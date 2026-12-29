@@ -3,13 +3,15 @@ package com.dispatchflow.planning.application.port.out;
 import com.dispatchflow.shared.GeoPoint;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Travel times for the tests and {@code just core-run}, from the straight line between two points at
  * a fixed speed, so a solve there gets a matrix without OSRM (#197's decision of 23 November). It
  * lives in test code only: main code's {@code OsrmTravelTimes} asks the road network, and this
  * one takes its place wherever {@link TravelTimesTestConfiguration} is imported.
- * Its times are made up, so no test of a route's real duration reads them.
+ * Its times are made up, so no test of a route's real duration reads them. It keeps each list of
+ * points it was asked for, so a test can count its calls without a context of its own.
  */
 public final class StraightLineTravelTimes implements TravelTimes {
 
@@ -19,8 +21,20 @@ public final class StraightLineTravelTimes implements TravelTimes {
     /** The made-up speed between any two points: 30 km/h, a city's pace, in metres per second. */
     static final double METRES_PER_SECOND = 30_000.0 / 3_600;
 
+    private final List<List<GeoPoint>> asked = new CopyOnWriteArrayList<>();
+
+    /**
+     * Each list of points {@link #between} was asked for, by every test that shares the context.
+     *
+     * @return the lists, in the order asked
+     */
+    public List<List<GeoPoint>> asked() {
+        return List.copyOf(asked);
+    }
+
     @Override
     public TravelMatrix between(List<GeoPoint> points) {
+        asked.add(List.copyOf(points));
         List<Integer> seconds = new ArrayList<>();
         List<Integer> metres = new ArrayList<>();
         for (GeoPoint from : points) {

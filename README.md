@@ -395,8 +395,8 @@ process's memory on the host ([ADR-226](docs/ADRs/ADR-226-a-service-that-crashes
 `DISPATCHFLOW_SERVICEAREA_BOUNDARY=/app/service-area/beer-sheva.geojson` in `core.env`, as
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
-rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193 and #191), the core starts only under the `dev` or
+rather than typing a password into an `export`. Until the adapter its stand-in holds the place of
+is built (#193), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as

@@ -386,7 +386,8 @@ sets `create` or `update`. `just core-schema-draft` writes the DDL Hibernate wou
 - **Plain HTTP and JSON**, synchronous, from the job worker's virtual thread. The client timeout is the
   solve limit plus 30 seconds (BR-32, BR-84).
 - The core sends the travel-time matrix over distinct locations with each request ([ADR-052](../ADRs/ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md)), and stores
-  each plan's matrix with the plan (BR-37), compressed in a `bytea` column.
+  each plan's matrix with the plan (BR-37), compressed with the JDK's Deflate in a `bytea` column and
+  found again by a SHA-256 of its locations ([ADR-231](../ADRs/ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md)).
 
 ---
 

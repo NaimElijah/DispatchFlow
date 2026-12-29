@@ -18,8 +18,6 @@ import java.util.Optional;
  * date, and keeps the matrix's numbers and the list's hash (NFR-257, NFR-260, ADR-121). The cache
  * keeps working through the hash: a caller that holds a list finds the matrix by the list's hash
  * ({@link #matching}), and the list it holds gives the rows their locations again.
- *
- * <p>To Be Implemented.
  */
 public interface StoredMatrices {
 
@@ -29,9 +27,8 @@ public interface StoredMatrices {
      * a re-optimization's when the stored one lacked a location and the request was built over a
      * new one. It replaces the plan's earlier matrix, which the job's own stored input still
      * records (DL §9.7). A matrix over the same list as the stored one, by the list's hash, leaves
-     * it as it is.
-     *
-     * <p>To Be Implemented.
+     * it as it is. It writes at once everything the caller's transaction holds unwritten, so the job
+     * is saved first (ADR-128).
      *
      * @param plan the plan
      * @param job the solve job that built it
@@ -42,8 +39,6 @@ public interface StoredMatrices {
     /**
      * The matrix the plan's latest stored solve was built with, with its list of locations, for an
      * edit check, the publishing re-check and a re-optimization to find which locations it has.
-     *
-     * <p>To Be Implemented.
      *
      * @param plan the plan
      * @return the matrix, or empty when the plan was never solved or retention dropped its list of
@@ -56,13 +51,11 @@ public interface StoredMatrices {
      * by the list's hash (ADR-052). It reads the numbers and the hash only, so it answers after
      * retention dropped the stored list (ADR-121).
      *
-     * <p>To Be Implemented.
-     *
      * @param plan the plan
      * @param locations the locations a new request needs, each once, in the order its matrix
      *     follows
-     * @return the matrix over {@code locations}, or empty when the plan was never solved or its
-     *     stored matrix is over another list
+     * @return the matrix over {@code locations}, or empty when the plan was never solved, its stored
+     *     matrix is over another list, or its stored numbers are damaged, which is logged
      */
     Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations);
 
