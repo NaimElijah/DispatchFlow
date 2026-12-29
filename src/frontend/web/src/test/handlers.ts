@@ -14,6 +14,7 @@ export const handlers: readonly AnyHandler[] = [
   http.get('/api/v1/fleet/rosters/:date', ({ params }) =>
     HttpResponse.json({ date: params.date, entries: [], unavailableVehicleIds: [] }),
   ),
+  http.get('/api/v1/customers', () => HttpResponse.json({ customers: [], more: false })),
   http.get('/api/v1/customers/flagged', () => HttpResponse.json({ customers: [] })),
   http.get('/api/v1/customers/geocoding-backlog', () =>
     HttpResponse.json({ waiting: 0, capReached: false }),
