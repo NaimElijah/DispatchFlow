@@ -87,15 +87,18 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
   })
 
   const tiles = await readFile(TILES_FILE)
+  // The first request is for the page itself, so its origin is the app's.
+  let appOrigin: string | undefined
   await page.route('**/*', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
-    if (request.isNavigationRequest()) {
+    appOrigin ??= url.origin
+    if (url.protocol.startsWith('http') && url.origin !== appOrigin) {
+      await route.abort('blockedbyclient')
+    } else if (request.isNavigationRequest()) {
       const response = await route.fetch()
       const headers = { ...response.headers(), 'content-security-policy': policy }
       await route.fulfill({ response, headers })
-    } else if (url.protocol.startsWith('http') && url.origin !== new URL(page.url()).origin) {
-      await route.abort('blockedbyclient')
     } else if (url.pathname.startsWith(WORKER_PATH)) {
       const response = await route.fetch()
       workerPolicies.push(response.headers()['content-security-policy'])
