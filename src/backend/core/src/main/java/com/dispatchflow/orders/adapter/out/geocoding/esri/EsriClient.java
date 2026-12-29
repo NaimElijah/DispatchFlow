@@ -145,12 +145,26 @@ public final class EsriClient {
      *     be read; its reason holds only a status, Esri's code or a word, never the address or the key
      */
     public Optional<ProviderAnswer> lookUp(GeocodeQuery query) {
+        return EsriCandidates.map(candidatesFor(query));
+    }
+
+    /**
+     * Asks Esri for one cut address's candidates, before they are mapped. {@link #lookUp} is its one
+     * caller in the product; the match-rate measurement also reads the second candidate, which the
+     * mapped answer leaves out (#175).
+     *
+     * @param query the cut text, sent as {@code SingleLine}
+     * @return the candidates as Esri lists them, at most {@value #MAX_LOCATIONS}, or none when Esri found
+     *     none or the text is longer than Esri accepts
+     * @throws GeocoderUnavailable as {@link #lookUp} does
+     */
+    List<EsriCandidate> candidatesFor(GeocodeQuery query) {
         int characters = query.text().codePointCount(0, query.text().length());
         if (characters > MOST_CHARACTERS) {
             log.atInfo()
                     .addKeyValue(CHARACTERS, characters)
                     .log("The address is too long for Esri, so it isn't looked up");
-            return Optional.empty();
+            return List.of();
         }
         Answer answer = send(query);
         if (answer.status() == HttpStatus.TOO_MANY_REQUESTS.value() || answer.status() >= 500) {
@@ -169,7 +183,7 @@ public final class EsriClient {
                     code,
                     null);
         }
-        return EsriCandidates.map(candidates(answer.body()));
+        return candidates(answer.body());
     }
 
     /** Sends the call, and reads the status and the whole body. */
