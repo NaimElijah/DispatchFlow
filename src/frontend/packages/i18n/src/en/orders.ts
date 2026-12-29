@@ -10,8 +10,9 @@
  * `announced` texts, which hold no count, so they aren't read out again as the number changes.
  *
  * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place, or
- * chooses the place on the map (#220, #227): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
- * `<name>` marks the customer's name, which the screen isolates in its own `<bdi>` (NFR-136).
+ * chooses the place on the map (#220, #227): *location*, never "pin", which in Planning fixes an
+ * order to a vehicle. In `heading`, `<name>` marks the customer's name, which the screen isolates in
+ * its own `<bdi>` (NFR-136).
  *
  * `customerForm` is the form that registers a customer (#203). A customer's default window and
  * service time stand in for an order's own when the order gives none (FR-125). With no window, the

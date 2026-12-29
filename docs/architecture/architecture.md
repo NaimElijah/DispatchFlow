@@ -622,7 +622,8 @@ flagged addresses, the location page, the customer form, the depots page, the ve
   such as `OUTSIDE_SERVICE_AREA`, answers 422, its record written once the transaction has rolled
   back. `CustomerControllerIT` and `PlaceCustomerLocationTest` test it in the same two ways, and
   `PlaceLocationPage.test.tsx` and `chooseOnMap.test.tsx` the location page against MSW's answers.
-  `tests/e2e/map/place-location.spec.ts` places a location in Chromium, by keyboard alone and by a click.
+  In Chromium, `tests/e2e/map/place-location.spec.ts` saves a location by keyboard alone, and checks
+  where a click puts the marker.
 - A call to `registerCustomer` or `searchCustomers`: the same filter, session and interceptor run.
   For `registerCustomer`, `CustomerController` passes the form's name, phone, address, note and
   window to `RegisterCustomer` as plain values, which runs `RegisterCustomerChange` through

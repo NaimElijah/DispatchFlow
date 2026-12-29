@@ -41,7 +41,7 @@ export const newCustomerRoute = createRoute({
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * `/customers/$customerId/location`: where a dispatcher drags a flagged customer's location into
+ * `/customers/$customerId/location`: where a dispatcher puts a flagged customer's location into
  * place (FR-14, FR-218). An ID that is no UUID matches no route, so it shows the not-found page. The
  * ID is kept in lower case, the core's own form, so it finds the customer in the flagged list.
  */
