@@ -1,13 +1,14 @@
 import { expect, test } from 'vitest'
 import { z } from './zod.ts'
-import { depotSchema } from './depot.ts'
-import { driverSchema } from './driver.ts'
+import { depotSchema } from './fleet/depot.ts'
+import { driverSchema } from './fleet/driver.ts'
 import { exampleSchema } from './example.ts'
 import { requestSolveSchema } from './requestSolve.ts'
 import { placeOrderSchema } from './placeOrder.ts'
 import { registerCustomerSchema } from './registerCustomer.ts'
 import { refusalOf } from './refusals.ts'
-import { vehicleSchema } from './vehicle.ts'
+import { rosterRowSchemaFor } from './fleet/rosterRow.ts'
+import { vehicleSchema } from './fleet/vehicle.ts'
 
 const SENTINEL = 'translated by the error map'
 
@@ -262,5 +263,27 @@ test('GivenTheDriverFormLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComes
     for (const issue of issues) {
       expect(issue.message, issue.path.join('.')).toBe(SENTINEL)
     }
+  }
+})
+
+test('GivenARosterRowLeftWrong_WhenParsedWithAnErrorMap_ThenEveryMessageComesFromTheMap', () => {
+  const schema = rosterRowSchemaFor({
+    own: undefined,
+    takenByOthers: new Set(['taken']),
+    inUse: new Set(),
+  })
+  for (const vehicleId of ['taken', 'retired']) {
+    const result = schema.safeParse(
+      { shift: { start: '16:00', end: '07:00' }, vehicleId },
+      { error: () => SENTINEL },
+    )
+
+    expect(
+      result.error?.issues.map(({ path, message }) => [path.join('.'), message]),
+      vehicleId,
+    ).toEqual([
+      ['shift', SENTINEL],
+      ['vehicleId', SENTINEL],
+    ])
   }
 })

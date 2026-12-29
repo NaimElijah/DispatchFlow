@@ -170,6 +170,14 @@ export const problems = {
       text: 'Another driver already has this vehicle on that date.',
       nextStep: 'Choose another vehicle, or take it off the other driver first.',
     },
+    DRIVER_NOT_ROSTERED: {
+      text: 'This driver has no shift on that date.',
+      nextStep: 'Give the driver a shift first, then choose the vehicle.',
+    },
+    DRIVER_ALREADY_HAS_VEHICLE: {
+      text: 'This driver already has another vehicle on that date.',
+      nextStep: 'Choose “No vehicle” and save, then choose the new vehicle.',
+    },
     // Fleet: registering a driver and changing one.
     BLANK_DRIVER_NAME: {
       text: 'A driver name is needed.',

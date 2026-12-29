@@ -1,8 +1,9 @@
 import { Text } from '@mantine/core'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import type { FieldValues, Path } from 'react-hook-form'
 import { SchemaForm, type SchemaFormProps } from '../../components/form/SchemaForm.tsx'
 import { FormCard } from './FormCard.tsx'
+import { useFormReload } from './useFormReload.ts'
 
 /** What a form over the fleet's records is made of, beside what every form is. */
 export interface RegisterFormProps<TValues extends FieldValues, TParsed> extends Omit<
@@ -26,10 +27,8 @@ export interface RegisterFormProps<TValues extends FieldValues, TParsed> extends
 /**
  * The form that adds or changes one of the fleet's records, in its card above the list.
  *
- * It reloads without losing anything unsaid. Until the records are read the refusal stays and the
- * fields are locked: an edit made meanwhile would be lost. A read that fails is said in the form,
- * which keeps its input and still offers the reload. One that works takes the refusal away, and moves
- * focus to the first field, since the button that was pressed goes with the refusal (NFR-46).
+ * Its reload is {@link useFormReload}'s, and a read that fails is said in the form. One that works
+ * moves focus to the first field, since the button that was pressed goes with the refusal (NFR-46).
  */
 export function RegisterForm<TValues extends FieldValues, TParsed>({
   heading,
@@ -42,49 +41,29 @@ export function RegisterForm<TValues extends FieldValues, TParsed>({
   children,
   ...others
 }: RegisterFormProps<TValues, TParsed>) {
-  const [reloading, setReloading] = useState<'no' | 'underway' | 'failed'>('no')
-  const [reloads, setReloads] = useState(0)
+  const reloading = useFormReload(save, async () => (await onReload?.()) ?? true)
   const { setFocus } = form
   // Once it is drawn, and not as the reload ends: React Hook Form finds no field to focus between a
   // reset and the next render.
   useEffect(() => {
     setFocus(firstField)
-  }, [setFocus, firstField, reloads])
-
-  const reload = async (reread: () => Promise<boolean>) => {
-    if (reloading === 'underway') {
-      return
-    }
-    setReloading('underway')
-    const isReread = await reread()
-    setReloading(isReread ? 'no' : 'failed')
-    if (isReread) {
-      save.reset()
-      setReloads((count) => count + 1)
-    }
-  }
+  }, [setFocus, firstField, reloading.count])
 
   return (
     <FormCard heading={heading}>
       <SchemaForm
         {...others}
         form={form}
-        save={{
-          isPending: save.isPending || reloading === 'underway',
-          error: save.error,
-          // The refusal goes once the reload has read, not as it is pressed.
-          reset: () => undefined,
-        }}
+        save={reloading.save}
         onSubmit={(values) => {
-          // A failure of this save is its own, not the last reload's.
-          setReloading('no')
+          reloading.forget()
           return onSubmit(values)
         }}
-        onReload={onReload === undefined ? undefined : () => void reload(onReload)}
+        onReload={onReload === undefined ? undefined : () => void reloading.reload()}
       >
-        {reloading !== 'no' && save.error !== null && (
+        {reloading.state !== 'no' && save.error !== null && (
           <Text size="sm" role="status">
-            {reloading === 'failed' ? reloadTexts.failed : reloadTexts.reading}
+            {reloading.state === 'failed' ? reloadTexts.failed : reloadTexts.reading}
           </Text>
         )}
         {children}

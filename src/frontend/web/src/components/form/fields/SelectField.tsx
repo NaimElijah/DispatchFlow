@@ -3,8 +3,9 @@ import { useEffect, useId, useMemo, useReducer, useState } from 'react'
 import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useSchemaFormState } from '../schemaFormState.ts'
-import type { FieldProps } from './fieldProps.ts'
+import type { CellFieldProps, FieldProps } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
+import cellError from './cellError.module.css'
 
 /** One choice of a select field: the value the form holds, and the words the user sees. */
 export interface SelectOption {
@@ -14,12 +15,12 @@ export interface SelectOption {
 }
 
 /** What a select field takes beyond every field's props. */
-export interface SelectFieldProps<
-  TValues extends FieldValues,
-  TParsed = TValues,
-> extends FieldProps<TValues, string, TParsed> {
+export interface SelectFieldProps<TValues extends FieldValues, TParsed = TValues>
+  extends FieldProps<TValues, string, TParsed>, CellFieldProps {
   /** The choices, in the order the list shows them. */
   readonly options: readonly SelectOption[]
+  /** What it says while nothing is chosen, already translated. */
+  readonly placeholder?: string
 }
 
 /** Whether the text is the option's name, whatever its case and the spaces around it. */
@@ -62,11 +63,13 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
   description,
   required,
   options,
+  placeholder,
+  isInCell = false,
 }: SelectFieldProps<TValues, TParsed>) {
   const { t } = useTranslation('common')
   const id = useId()
   const { field, fieldState } = useController({ control, name })
-  const { pending } = useSchemaFormState()
+  const { pending, formId } = useSchemaFormState()
   const data = useMemo(() => options.map(({ value, label }) => ({ value, label })), [options])
   const { onChange, onBlur } = field
   const value: string = field.value ?? ''
@@ -147,10 +150,16 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
         allowDeselect={false}
         nothingFoundMessage={t('select.nothingFound')}
         renderOption={({ option }) => <bdi>{option.label}</bdi>}
-        label={label}
+        label={isInCell ? undefined : label}
+        aria-label={isInCell ? label : undefined}
+        size={isInCell ? 'xs' : undefined}
+        placeholder={placeholder}
+        // Mantine gives its own `form` to a hidden input alone.
+        attributes={{ input: { form: formId } }}
         description={description}
         required={required}
         error={useFieldErrorText(fieldState.error)}
+        errorProps={isInCell ? { className: cellError.error } : undefined}
       />
       <VisuallyHidden role="status">
         {isTyping && listed.length === 0 ? t('select.nothingFound') : ''}

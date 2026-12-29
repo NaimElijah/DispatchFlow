@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { refusalOf } from './refusals.ts'
+import { refusalOf } from '../refusals.ts'
 import { vehicleSchema, type VehicleFormValues } from './vehicle.ts'
 
 const DEPOT_ID = '0190a5e2-0000-7000-8000-000000000001'
