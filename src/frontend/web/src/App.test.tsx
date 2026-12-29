@@ -82,7 +82,7 @@ test('GivenTheMenu_WhenAnAreaIsFollowed_ThenItsFirstPageShowsAndOnlyItsItemIsCur
   const items = await navigation()
 
   for (const [link, heading] of [
-    ['Orders', 'New order'],
+    ['Orders', 'All orders'],
     ['Customers', 'All customers'],
     ['Fleet', 'Depots'],
     ['Plan', 'Plan for 26/11/2026'],
@@ -102,8 +102,8 @@ test('GivenAPlanForAnotherDate_WhenOpened_ThenThePlanItemIsCurrent', async () =>
   expect(plan.getAttribute('aria-current')).toBe('page')
 })
 
-test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOne', async () => {
-  renderApp({ path: '/orders/new' })
+test('GivenAnAreaWithSeveralPages_WhenOpened_ThenItsRowListsEachAndMarksTheCurrentOne', async () => {
+  renderApp({ path: '/orders/all' })
   const row = await navigation('Pages of Orders')
   const areaItem = within(await navigation()).getByRole('link', { name: 'Orders' })
 
@@ -111,8 +111,8 @@ test('GivenAnAreaWithTwoPages_WhenOpened_ThenItsRowListsBothAndMarksTheCurrentOn
     within(row)
       .getAllByRole('link')
       .map(({ textContent }) => textContent),
-  ).toEqual(['New order', 'Import'])
-  expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('New order')
+  ).toEqual(['All orders', 'New order', 'Import'])
+  expect(within(row).getByRole('link', { current: 'page' }).textContent).toBe('All orders')
   expect(areaItem.getAttribute('aria-current')).toBe('page')
 
   fireEvent.click(within(row).getByRole('link', { name: 'Import' }))

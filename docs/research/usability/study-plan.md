@@ -53,10 +53,11 @@ What this round leaves to later rounds (section 12):
 Every Alpha screen appears in a task. The routes are the ones each screen's ticket names; "for
 example" means the ticket leaves the path to its builder. The menu on `dev` today is a top bar with
 *Plan*, *Orders*, *Customers* and *Fleet*, and a row under it that lists an area's pages when it has
-several (`src/frontend/web/src/routes/areas.ts`, [ADR-216]). *Orders* opens on *New order*, with
-*Import* in its row, *Customers* on *All customers*, with *Flagged addresses* and *New customer* in its
-row, and *Fleet* on the depots, with *Vehicles*, *Drivers* and *Roster* in its row. *All customers* has
-no task of its own: a participant passes through it in task 2.
+several (`src/frontend/web/src/routes/areas.ts`, [ADR-216]). *Orders* opens on *All orders*, with
+*New order* and *Import* in its row, *Customers* on *All customers*, with *Flagged addresses* and
+*New customer* in its row, and *Fleet* on the depots, with *Vehicles*, *Drivers* and *Roster* in its
+row. Neither list has a task of its own: a participant passes through *All customers* in task 2
+and *All orders* in task 3.
 
 - **Seven tickets ask for a menu entry.** #203, #207, #212, #217, #218, #219 and #226 ask that their
   screen be reachable from the shell's menu, and that their pull request name the path (decided on
@@ -77,7 +78,8 @@ no task of its own: a participant passes through it in task 2.
 | Place a location without dragging | [#227][I-227] | The same screen as #220 | #219's *Place location* link | 2 |
 | Import: upload and the rejected rows | [#224][I-224] | For example `/orders/import` | *Orders*, then *Import* | 3 |
 | Import: confirm or discard | [#231][I-231] | The same screen as #224 | *Orders*, then *Import* | 3 |
-| Order form | [#212][I-212] | `/orders/new` | *Orders* | 3 |
+| All orders | [#533][I-533] | `/orders/all` | *Orders* | Passed through in 3 |
+| Order form | [#212][I-212] | `/orders/new` | *Orders*, then *New order* | 3 |
 | Planning: solve and watch the progress | [#225][I-225] | `/plans/$date` | *Plan* | 4 |
 | Planning: each route's stop list | [#233][I-233] | `/plans/$date` | *Plan* | 4 |
 | Planning: the dropped orders | [#234][I-234] | `/plans/$date` | *Plan* | 4 |
@@ -500,4 +502,5 @@ Decided on 2026-12-10.
 [I-240]: https://github.com/NaimElijah/DispatchFlow/issues/240
 [I-241]: https://github.com/NaimElijah/DispatchFlow/issues/241
 [I-242]: https://github.com/NaimElijah/DispatchFlow/issues/242
+[I-533]: https://github.com/NaimElijah/DispatchFlow/issues/533
 [I-534]: https://github.com/NaimElijah/DispatchFlow/issues/534

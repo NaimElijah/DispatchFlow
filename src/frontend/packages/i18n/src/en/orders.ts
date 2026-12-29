@@ -22,6 +22,8 @@
  * `orderForm` is the form that places an order (#212): priority 1 is the most important, as the
  * ARD's Appendix A has it (BR-53). `customerPicker` finds the order's customer by name, phone or
  * address (FR-134). `{{count}}` in `cut` and `found` is how many customers the list shows.
+ * `orderList` is the list of every order (#533): its `{{count}}` is how many orders it shows, and
+ * `foundMore` says only that more match than those, never how many.
  *
  * `importScreen` is the screen where an orders file is uploaded, checked, then confirmed or discarded
  * (#224, #231). A rejected row is left out of the import, never imported, and the count of rows that
@@ -136,6 +138,45 @@ export const orders = {
     },
     active: 'Active',
     retired: 'Retired',
+  },
+  orderList: {
+    title: 'All orders',
+    intro:
+      'Every order, the latest delivery date first. Priority 1 is the most important, 5 the least.',
+    search: 'Find an order',
+    searchHint: "The customer's name, phone or address, or the order reference",
+    from: 'From delivery date',
+    to: 'To delivery date',
+    anyDate: 'Any date',
+    clearFrom: 'Clear the from date',
+    clearTo: 'Clear the to date',
+    today: 'Today',
+    tomorrow: 'Tomorrow',
+    toCheckOnly: 'Show only orders with an address to check',
+    clearFilters: 'Clear filters',
+    caption: 'Orders',
+    loading: 'Loading the orders…',
+    updating: 'Updating the list…',
+    found: 'Orders found: {{count}}',
+    foundMore: 'More than {{count}} orders match.',
+    empty: 'There are no orders yet. Add one in New order, or upload a file in Import.',
+    none: 'No order matches. Check the spelling and the dates, or clear the filters.',
+    listedSoFar: 'Orders listed so far: {{count}}',
+    allListed: 'All orders are listed: {{count}}',
+    allMatchingListed: 'All matching orders are listed: {{count}}',
+    columns: {
+      date: 'Delivery date',
+      window: 'Window',
+      customer: 'Customer',
+      address: 'Address',
+      reference: 'Order reference',
+      priority: 'Priority',
+      weight: 'Kg',
+      volume: 'Litres',
+    },
+    cancelled: 'Cancelled',
+    noLocation: 'No location yet',
+    customerDeleted: 'Customer details deleted',
   },
   flagged: {
     title: 'Flagged addresses',
