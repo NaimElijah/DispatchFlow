@@ -41,15 +41,15 @@ A folder's `CLAUDE.md` loads once you read, write or edit a file in it or below 
 ## Team agents
 
 `.claude/agents/` holds four subagents, for everyone: `df-code-reviewer`,
-`df-security-reviewer`, `df-debugger` and `df-tester` ([ADR-020]). None of them commits or pushes.
+`df-security-reviewer`, `df-debugger` and `df-tester` (ADR-020). None of them commits or pushes.
 An agent in the user's `~/.claude/agents/` comes before a team agent that does the same job: their
-`code-reviewer` before `df-code-reviewer` ([ADR-022]). Use a team agent only for a job none of
+`code-reviewer` before `df-code-reviewer` (ADR-022). Use a team agent only for a job none of
 theirs covers, or when the user names it. Never give a personal agent a `df-`
 name: Claude Code would load the team agent in its place.
 
 ## Team skills
 
-`.claude/skills/` holds three skills for the branch workflow, for everyone ([ADR-025]).
+`.claude/skills/` holds three skills for the branch workflow, for everyone (ADR-025).
 Only a person starts one, by typing its command.
 
 | Command | Use it to |
@@ -59,7 +59,7 @@ Only a person starts one, by typing its command.
 | `/fix-pr-feedback` | Act on the review comments on your pull request, push, and reply to them |
 
 The finish skill runs no agent review: if you want one, run it before you type the command
-([ADR-122]).
+(ADR-122).
 
 ## Commands
 
@@ -83,6 +83,9 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - Never claim something works without running it. Say which checks ran and what they printed.
 - Say "I don't know" instead of guessing. Never invent APIs, flags, config keys or library
   behaviour: check the lockfile, the installed version or the docs.
+- Name functions, variables, types and files in plain words that say what they do or hold, so that
+  anyone on the team can explain the code when presenting it: `isActiveDriver`, not `standingOf`
+  (ADR-174). If a name needs a comment to explain it, rename it.
 - Comments explain why, never what. Every public type, function and module gets a doc comment:
   purpose, contract, errors, and any non-obvious precondition or side effect.
 - No dead code, no commented-out code, no debug prints, no magic values. `TODO` only with an owner
@@ -183,14 +186,10 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 [RM]: ../docs/roadmap.md
 [ADRS]: ../docs/ADRs/README.md
 [ADR-018]: ../docs/ADRs/ADR-018-ai-assistant-context-in-the-repository.md
-[ADR-020]: ../docs/ADRs/ADR-020-team-subagents-in-the-repository.md
-[ADR-022]: ../docs/ADRs/ADR-022-personal-subagents-come-before-team-subagents.md
 [ADR-024]: ../docs/ADRs/ADR-024-one-delivery-company-no-multi-tenancy.md
-[ADR-025]: ../docs/ADRs/ADR-025-team-skills-in-the-repository.md
 [ADR-088]: ../docs/ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
 [ADR-090]: ../docs/ADRs/ADR-090-scope-cuts-for-the-first-release.md
 [ADR-093]: ../docs/ADRs/ADR-093-the-implementation-plan-is-retired-and-a-roadmap-holds-the-dates.md
-[ADR-122]: ../docs/ADRs/ADR-122-the-finish-skill-runs-no-agent-review.md
 [ADR-124]: ../docs/ADRs/ADR-124-a-claude-md-holds-only-what-a-session-would-otherwise-get-wrong.md
 [ADR-125]: ../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
 [ADR-126]: ../docs/ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
