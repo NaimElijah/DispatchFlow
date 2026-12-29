@@ -167,6 +167,7 @@ export const fleet: Strings<typeof english> = {
     nothingToSave: 'אין שינויים לשמירה',
     saveFailed: 'לא הכול נשמר',
     shiftSaved: 'המשמרת החדשה נשמרה.',
+    onlyShiftSaved: 'רק המשמרת החדשה נשמרה.',
     leftWithoutVehicle: 'הרכב הקודם הוסר, ולכן לנהג הזה אין עכשיו רכב.',
     newVehicleUnsure: 'הרכב הקודם הוסר, אבל ייתכן שהרכב החדש לא נשמר.',
     reloadFailed: 'הטעינה מחדש לא הצליחה. השינויים עדיין כאן. יש ללחוץ שוב על "טעינה מחדש".',

@@ -175,6 +175,7 @@ export const fleet = {
     nothingToSave: 'No changes to save',
     saveFailed: 'Not everything was saved',
     shiftSaved: 'The new shift was saved.',
+    onlyShiftSaved: 'Only the new shift was saved.',
     leftWithoutVehicle: 'The previous vehicle was taken off, so this driver has no vehicle now.',
     newVehicleUnsure:
       'The previous vehicle was taken off, but the new one may not have been saved.',

@@ -646,6 +646,20 @@ describe('a refused change of a row', () => {
     expect(screen.queryByText(LEFT_WITHOUT)).toBeNull()
   })
 
+  test('GivenTheShiftIsSavedAndTheVehicleRefused_WhenSaving_ThenTheRowSaysOnlyTheShiftWasSaved', async () => {
+    const user = userEvent.setup()
+    const core = startWithDana()
+    renderApp({ path: ROSTER })
+    await typeTime(user, 'Dana Levi', 'From', '0815')
+    await choose(user, 'Dana Levi', 'V02')
+    core.answerNext('unassignVehicle', () => problem(412, 'STALE_VERSION'))
+
+    await save(user, 'Dana Levi')
+
+    const message = await screen.findByRole('alert')
+    expect(message.textContent).toContain('Only the new shift was saved.')
+  })
+
   test('GivenTheNewVehiclesAnswerIsLost_WhenTriedAgain_ThenTheRowSaysWhatIsUnsureAndOnlyTheVehicleIsSent', async () => {
     const user = userEvent.setup()
     const core = startWithDana()

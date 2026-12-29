@@ -86,8 +86,10 @@ function storedBeforeFailure(
     return undefined
   }
   const mayBeStored = failure.kind === 'network' || failure.kind === 'unexpected'
+  // "Only" is true when the rest was surely refused and the vehicle is as it was.
+  const isOnlyShift = !mayBeStored && !stored.includes('TAKE_VEHICLE_OFF')
   const texts = [
-    stored.includes('SHIFT') && t('roster.shiftSaved'),
+    stored.includes('SHIFT') && (isOnlyShift ? t('roster.onlyShiftSaved') : t('roster.shiftSaved')),
     stored.includes('TAKE_VEHICLE_OFF') &&
       (mayBeStored ? t('roster.newVehicleUnsure') : t('roster.leftWithoutVehicle')),
   ].filter((text) => text !== false)
