@@ -480,17 +480,32 @@ describe('the plan’s route lines', () => {
     expect(document.activeElement).toBe(panel())
   })
 
+  test('GivenThePlanShown_WhenAnotherLanguageDrawsANewMap_ThenThePlanIsNotReadAgain', async () => {
+    const { queryClient } = renderApp({ path: PLAN_PATH })
+    await waitFor(() => expect(linesDrawn()).toHaveLength(2))
+    // A map's contents mount once MapLibre has loaded, often after the panel has read the plan.
+    await userEvent.click(screen.getByText('עב'))
+    await screen.findByRole('region', { name: 'מפה' })
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    expect(core.count('GET', paths.plans)).toBe(1)
+    expect(core.count('GET', paths.plan)).toBe(1)
+  })
+
   test('GivenAShapeNoRoadReaches_WhenTheUserReturnsToTheTabOrChangesTheLanguage_ThenItIsNotReadAgain', async () => {
     core.shapes = { ...core.shapes, 'route 2': 'unavailable' }
-    renderApp({ path: PLAN_PATH })
+    const { queryClient } = renderApp({ path: PLAN_PATH })
     await messageHeaded(ROUTE_2_NOT_DRAWN)
-    await waitFor(() => expect(core.count('GET', paths.orders)).toBe(1))
+    // The map reads the orders too, once or twice in all: that depends on when it mounts.
+    await waitFor(() => expect(linesDrawn()).toHaveLength(1))
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    const orderReads = core.count('GET', paths.orders)
 
     onTestFinished(() => focusManager.setFocused(undefined))
     act(() => focusManager.setFocused(false))
     act(() => focusManager.setFocused(true))
     // The orders are read again on a return, so a read of the shape would have been sent by then too.
-    await waitFor(() => expect(core.count('GET', paths.orders)).toBe(2))
+    await waitFor(() => expect(core.count('GET', paths.orders)).toBeGreaterThan(orderReads))
     expect(shapeReads(core)).toEqual({ 'route 1': 1, 'route 2': 1 })
 
     // Another language draws a new map.
