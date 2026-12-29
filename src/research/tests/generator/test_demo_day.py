@@ -804,3 +804,142 @@ def test_given_the_bad_row_with_a_blank_priority_when_written_then_refused_and_n
         write_demo_day(blank, tmp_path / "day", order_entries(blank), None)
 
     assert not (tmp_path / "day").exists()
+
+
+# --replace (#550): a row whose address real Esri doesn't match exactly gets another house.
+
+NEAR_STREET = "הזית"
+
+
+@pytest.fixture
+def day_to_fix(extract: Path, tmp_path: Path) -> tuple[Path, Path]:
+    """A day drawn from `extract`, whose houses all stand on one street, and its stubs' folder."""
+    day_folder, mappings = tmp_path / "day", tmp_path / "mappings"
+    run(
+        "--generate", "--extract", str(extract), "--date", DEMO_DATE.isoformat(),
+        "--day", str(day_folder), "--mappings", str(mappings),
+    )  # fmt: skip
+    return day_folder, mappings
+
+
+def replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]:
+    """An extract with `extract`'s houses and three on another street, the second nearest the row.
+
+    Returns:
+        The extract, and the text of the house the row should get.
+    """
+    old = next(e for e in read_entries(tmp_path / "day") if e.get("reference") == row["ref"])
+    houses = [
+        Node(id=n, location=(34.75 + n / 1000, 31.25), tags=tagged("הרימון", str(n), "באר שבע"))
+        for n in range(1, HOUSES + 1)
+    ]
+    for n, offset in ((1, 0.004), (2, 0.0005), (3, 0.002)):
+        location = (old["longitude"] + offset, old["latitude"] + 0.0005)
+        houses.append(
+            Node(id=HOUSES + n, location=location, tags=tagged(NEAR_STREET, str(n), "באר שבע"))
+        )
+    return write_extract(
+        tmp_path / "replacements.osm.pbf", nodes=houses
+    ), f"{NEAR_STREET} 2, באר שבע"
+
+
+def test_given_a_row_to_replace_when_run_then_it_alone_gets_the_nearest_house_on_another_street(
+    day_to_fix: tuple[Path, Path], tmp_path: Path
+) -> None:
+    day_folder, mappings = day_to_fix
+    before = rows_of(day_folder / ORDERS_FILE)
+    fleet_before = fleet_of(day_folder)
+    row = next(r for r in before if r["ref"] not in (BAD_ORDER, HEAVY_ORDER))
+    replacements, expected = replacement_extract(tmp_path, row)
+
+    run("--replace", row["ref"], "--extract", str(replacements), "--day", str(day_folder),
+        "--mappings", str(mappings))  # fmt: skip
+
+    after = rows_of(day_folder / ORDERS_FILE)
+    assert after == [{**r, "address": expected} if r["ref"] == row["ref"] else r for r in before]
+    entry = next(e for e in read_entries(day_folder) if e.get("reference") == row["ref"])
+    assert entry["address"] == expected
+    assert fleet_of(day_folder) == fleet_before
+    assert normalize(expected) in stub_kinds(mappings)
+    assert normalize(row["address"]) not in stub_kinds(mappings)
+
+
+def test_given_the_bad_row_to_replace_when_run_then_the_fix_file_gets_the_same_house(
+    day_to_fix: tuple[Path, Path], tmp_path: Path
+) -> None:
+    day_folder, mappings = day_to_fix
+    row = next(r for r in rows_of(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)
+    replacements, expected = replacement_extract(tmp_path, row)
+
+    run("--replace", BAD_ORDER, "--extract", str(replacements), "--day", str(day_folder),
+        "--mappings", str(mappings))  # fmt: skip
+
+    assert [r["address"] for r in rows_of(day_folder / FIX_FILE)] == [expected]
+    assert (
+        next(r for r in rows_of(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)["address"]
+        == expected
+    )
+
+
+def test_given_a_reference_that_is_no_row_when_replaced_then_refused_and_nothing_written(
+    day_to_fix: tuple[Path, Path], extract: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    day_folder, mappings = day_to_fix
+    before = (day_folder / ORDERS_FILE).read_bytes()
+
+    with pytest.raises(SystemExit):
+        run("--replace", "SYN-179-9999", "--extract", str(extract), "--day", str(day_folder),
+            "--mappings", str(mappings))  # fmt: skip
+
+    assert "SYN-179-9999" in capsys.readouterr().err
+    assert (day_folder / ORDERS_FILE).read_bytes() == before
+
+
+def test_given_no_house_on_another_street_when_replaced_then_refused_naming_the_row(
+    day_to_fix: tuple[Path, Path], extract: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    day_folder, mappings = day_to_fix
+    row = rows_of(day_folder / ORDERS_FILE)[0]
+    before = (day_folder / ORDERS_FILE).read_bytes()
+
+    with pytest.raises(SystemExit):
+        run("--replace", row["ref"], "--extract", str(extract), "--day", str(day_folder),
+            "--mappings", str(mappings))  # fmt: skip
+
+    assert row["ref"] in capsys.readouterr().err
+    assert (day_folder / ORDERS_FILE).read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ("--generate",),
+        ("--date", "2027-03-09"),
+        ("--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE),
+    ],
+)
+def test_given_replace_with_another_mode_when_run_then_refused(
+    day_to_fix: tuple[Path, Path],
+    extract: Path,
+    extra: tuple[str, ...],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    day_folder, mappings = day_to_fix
+    row = rows_of(day_folder / ORDERS_FILE)[0]
+
+    with pytest.raises(SystemExit):
+        run("--replace", row["ref"], "--extract", str(extract), "--day", str(day_folder),
+            "--mappings", str(mappings), *extra)  # fmt: skip
+
+    assert "--replace" in capsys.readouterr().err
+
+
+def test_given_replace_without_an_extract_when_run_then_refused_naming_it(
+    day_to_fix: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    day_folder, _ = day_to_fix
+
+    with pytest.raises(SystemExit):
+        run("--replace", BAD_ORDER, "--day", str(day_folder))
+
+    assert "--replace needs --extract" in capsys.readouterr().err
