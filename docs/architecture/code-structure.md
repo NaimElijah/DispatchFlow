@@ -805,7 +805,8 @@ src/frontend/web/
                          (searchCustomers.ts), and the list of every customer
                          (CustomersPage.tsx) with its pages (listCustomers.ts), the order
                          form and its page in orders/,
-                         with its save (placeOrder.ts), and the import screen in import/,
+                         with its save (placeOrder.ts), and the list of every order
+                         (AllOrdersPage.tsx) with its pages and filters (listOrders.ts), and the import screen in import/,
                          with its upload step and the chosen file, which the screen
                          keeps (useFileUpload.ts), its preview table, the row errors'
                          words (rowErrorText.ts), the confirm and discard buttons
