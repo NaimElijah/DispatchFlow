@@ -67,7 +67,8 @@ class AggregateRecordsTest {
         "Delivery, STOP",
         "StopMessages, STOP",
         "Alert, ALERT",
-        "RatingRequest, RATING_REQUEST"
+        "RatingRequest, RATING_REQUEST",
+        "DayRoster, DAY_ROSTER"
     })
     void GivenAnAggregateKeyedByARecordOfTheAuditTrail_WhenItsRecordIsAsked_ThenItNamesThatRecord(
             String aggregate, AuditedKind kind) {
@@ -76,7 +77,7 @@ class AggregateRecordsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"CompanyProfile", "PlanningSettings", "MessagingSettings", "FleetRegister", "DayRoster"})
+    @ValueSource(strings = {"CompanyProfile", "PlanningSettings", "MessagingSettings", "FleetRegister"})
     void GivenAnAggregateKeyedByNoRecordOfTheAuditTrail_WhenItsRecordIsAsked_ThenItNamesNothingAndIsListed(
             String aggregate) {
         assertThat(AggregateRecords.lists(aggregate)).isTrue();

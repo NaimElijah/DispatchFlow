@@ -1,0 +1,13 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": { "SingleLine": { "equalTo": "רחוב ז׳ בוטינסקי הבדוי 7 באר שבע" } }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "spatialReference": { "wkid": 4326, "latestWkid": 4326 }, "candidates": [ { "address": "רחוב ז׳בוטינסקי הבדוי 7, באר שבע", "location": { "x": 34.7887, "y": 31.2455 }, "score": 99, "attributes": { "Score": 99, "Addr_type": "PointAddress" } } ] }
+  }
+}

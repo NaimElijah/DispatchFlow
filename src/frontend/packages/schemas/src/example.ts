@@ -1,13 +1,13 @@
 import { z } from './zod.ts'
 import {
   choice,
-  durationMinutes,
   localDate,
   optionalNumber,
   optionalText,
   optionalTimeWindow,
   phoneNumber,
   requiredText,
+  serviceTimeMinutes,
   volumeLitres,
   weightKg,
   wholeNumber,
@@ -37,7 +37,7 @@ export const exampleSchema = z.object({
   window: optionalTimeWindow,
   weightKg,
   volumeLitres,
-  serviceMinutes: optionalNumber(durationMinutes),
+  serviceMinutes: optionalNumber(serviceTimeMinutes),
   priority: wholeNumber(PRIORITY.min, PRIORITY.max),
 })
 

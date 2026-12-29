@@ -34,6 +34,7 @@ import com.dispatchflow.orders.domain.OrderDetails;
 import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
 import com.dispatchflow.orders.domain.OrdersError.DateFull;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
+import com.dispatchflow.orders.domain.OrdersError.DateTooFarAhead;
 import com.dispatchflow.orders.domain.OrdersError.DuplicateOrderReference;
 import com.dispatchflow.orders.domain.OrdersError.FieldMissing;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
@@ -178,6 +179,17 @@ class PreviewOrderImportTest {
 
         assertThat(batch.rows().get(0).errors()).contains(new DateInPast(yesterday));
         assertThat(batch.previewedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void GivenARowDatedTooFarAhead_WhenPreviewed_ThenTheRowIsRejected() {
+        DeliveryDate aYearAhead = DeliveryDate.of(LocalDate.of(2028, 6, 15));
+        DeliveryDate aDayLater = DeliveryDate.of(LocalDate.of(2028, 6, 16));
+
+        ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, aYearAhead), cleanRow(3, NEW_ADDRESS, aDayLater));
+
+        assertThat(batch.rows().get(0).errors()).isEmpty();
+        assertThat(batch.rows().get(1).errors()).containsExactly(new DateTooFarAhead(aDayLater, aYearAhead));
     }
 
     @Test

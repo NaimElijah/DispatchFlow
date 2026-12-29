@@ -220,8 +220,8 @@ class DriverPersistenceIT {
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     Driver mine = active(n);
-                    transactions.inANewTransaction(() -> repository.add(
-                            Driver.register(account(n), contact(100 + n), MORNING, vehicle(n), ActiveState.ACTIVE)));
+                    transactions.inANewTransaction(() -> repository.add(Driver.register(
+                            account(n), contact(100 + n), MORNING, vehicle(n), ActiveState.ACTIVE, Optional.empty())));
                     repository.add(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
@@ -413,7 +413,7 @@ class DriverPersistenceIT {
     // --- states, reached through the domain's commands
 
     private static Driver active(int n) {
-        return Driver.register(account(n), contact(n), DAY, vehicle(n), ActiveState.ACTIVE);
+        return Driver.register(account(n), contact(n), DAY, vehicle(n), ActiveState.ACTIVE, Optional.empty());
     }
 
     private static Driver withWeeklyShifts(int n) {

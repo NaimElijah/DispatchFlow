@@ -61,8 +61,10 @@ export function isLocalDate(text: string): boolean {
     return false
   }
   const [year, month, day] = match.slice(1).map(Number)
-  // Date.UTC rolls an impossible day over into the next month, so only a real date round-trips.
-  const date = new Date(Date.UTC(year, month - 1, day))
+  // setUTCFullYear rolls an impossible day over into the next month, so only a real date
+  // round-trips. Date.UTC would read a year below 100 as 1900 plus it, and refuse 0027-01-05.
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
   return (
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
   )

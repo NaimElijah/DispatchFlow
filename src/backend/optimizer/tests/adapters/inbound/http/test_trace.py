@@ -111,7 +111,7 @@ def test_given_an_invalid_traceparent_when_logged_then_a_fresh_id_is_used_and_he
     ("body", "status"),
     [
         pytest.param(f'{{"name": "Dana Cohen", "phone": "{PHONE}"}}', 200, id="valid"),
-        pytest.param(f'{{"name": "Dana Cohen", "phone": ["{PHONE}"]}}', 422, id="invalid"),
+        pytest.param(f'{{"name": "Dana Cohen", "phone": ["{PHONE}"]}}', 400, id="invalid"),
     ],
 )
 def test_given_a_request_body_when_the_request_is_handled_then_no_line_holds_it(

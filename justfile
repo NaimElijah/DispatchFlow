@@ -1,5 +1,5 @@
-# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml), so a check that
-# passes here passes there. `just` lists them all.
+# DispatchFlow's commands. CI runs these same recipes (.github/workflows/ci.yml and secrets.yml),
+# so a check that passes here passes there. `just` lists them all.
 
 # Every recipe line runs through `mise exec`, with JAVA_HOME set to mise.toml's Java and its tools
 # first on PATH (ADR-182). A tool not yet installed is installed on first use, except in CI, where
@@ -62,7 +62,8 @@ caddy_image := "caddy:2.11.9-alpine"
 # against its SHA-256, retaken in the same change as a moved date. osmium-tool has no official
 # image, so infra/osrm/Dockerfile builds one from Debian's package at osmium_tool, and tags it with
 # that version; a Docker tag can't hold Debian's + or ~, so each becomes _ there. OSRM's image is on
-# its tag until January (ADR-047).
+# its tag until January (ADR-047); when it moves to another version, read again what OSRM logs at
+# ERROR, which must hold no coordinate (ADR-224).
 geofabrik_extract := "261201"
 israel_extract_sha256 := "4d219e40f9b9e13d4cfdbec88ad6761e270ac6f64042503b4071d49a40258704"
 osmium_tool := "1.18.0-1"
@@ -79,7 +80,7 @@ default:
     @{{ just_executable() }} --list
 
 # Install the git hooks and every component's dependencies. Run `mise install` first.
-setup: hooks-setup core-setup optimizer-setup research-setup web-setup mobile-setup
+setup: hooks-setup core-setup optimizer-setup research-setup web-setup mobile-setup e2e-setup
 
 # Install the git hooks lefthook.yml runs: the staged files' format and lint, and the secret scan,
 # before each commit, and commitlint on its message.
@@ -106,16 +107,17 @@ commit-message-check file:
 
 # Run every check that CI runs, but the pull request title's, which has no title to check here.
 # Needs Docker, for the core's integration tests, the audit and the development stack.
-check: core-check optimizer-check research-check web-check mobile-check contracts-check audit infra-check secrets
+check: core-check optimizer-check research-check web-check mobile-check e2e-check contracts-check audit infra-check secrets
 
 # Reformat every component's code.
-format: core-format optimizer-format research-format web-format mobile-format infra-format
+format: core-format optimizer-format research-format web-format mobile-format e2e-format infra-format
 
 # Regenerate the code built from the contracts, which is never committed: the core's interfaces and
-# models, which every core build generates too, and the apps' client types, which web-setup and
-# web-check generate too (ADR-043, ADR-160, ADR-161).
+# models and its optimizer client, which every core build generates too, the apps' client types, which
+# web-setup and web-check generate too, and the optimizer's models, which optimizer-setup,
+# optimizer-check and optimizer-run generate too (ADR-043, ADR-160, ADR-161, ADR-195).
 [doc("Regenerate the code built from the contracts")]
-gen: core-gen web-gen
+gen: core-gen web-gen optimizer-gen
 
 # --- backend/core: Java 25, Spring Boot, Maven ---
 
@@ -132,13 +134,13 @@ core-check:
 core-format:
     {{ mvnw }} -B -ntp spotless:apply
 
-# Generate the core's Spring interfaces and models from the client API's contract into
-# target/generated-sources, running the generator's execution alone, so an unformatted file
-# elsewhere doesn't stop it.
-[doc("Generate the core's interfaces and models from the client API's contract")]
+# Generate the core's Spring interfaces and models from the client API's contract, and its optimizer
+# client from the optimization API's, into target/generated-sources, running the generator's two
+# executions alone, so an unformatted file elsewhere doesn't stop them.
+[doc("Generate the core's interfaces and models, and its optimizer client, from the two contracts")]
 [working-directory('src/backend/core')]
 core-gen:
-    {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api
+    {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api org.openapitools:openapi-generator-maven-plugin:generate@optimization-api
 
 # Start the core backend on 127.0.0.1:8080, under the dev profile, against a throwaway PostgreSQL
 # container. Needs Docker. The console is readable text with each request's trace ID, and the JSON
@@ -159,12 +161,18 @@ core-schema-draft:
 # --- backend/optimizer: Python, FastAPI, uv ---
 
 [working-directory('src/backend/optimizer')]
-optimizer-setup:
+optimizer-setup: && optimizer-gen
     uv sync --locked
 
-# Format check, lint, strict type check, import-linter and tests.
+# Generate the optimization API's Pydantic models from the contract into the HTTP adapter, never
+# committed; pyproject.toml's [tool.datamodel-codegen] holds the options (ADR-195).
 [working-directory('src/backend/optimizer')]
-optimizer-check:
+optimizer-gen:
+    uv run --locked datamodel-codegen --input ../../../contracts/optimization-api/v1/openapi.yaml --output src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+
+# Generate the models first, then format check, lint, strict type check, import-linter and tests.
+[working-directory('src/backend/optimizer')]
+optimizer-check: optimizer-gen
     uv run --locked ruff format --check .
     uv run --locked ruff check .
     uv run --locked mypy src tests
@@ -182,7 +190,7 @@ optimizer-format:
 [working-directory('src/backend/optimizer')]
 [env("DISPATCHFLOW_LOG_FORMAT", "console")]
 [env("DISPATCHFLOW_LOG_FILE", justfile_directory() / "logs" / "optimizer.log")]
-optimizer-run:
+optimizer-run: optimizer-gen
     uv run --locked uvicorn dispatchflow_optimizer.adapters.inbound.http.app:create_app --factory --reload
 
 # --- research: Python, uv; never deployed ---
@@ -263,6 +271,32 @@ mobile-format:
 mobile-run:
     npm start
 
+# --- tests/e2e: the browser tests, Playwright, npm ---
+
+# Install Playwright and the Chromium its version names, which is downloaded again only when that
+# version moves. It is the headless one alone, which is all the tests run. On Linux, which only CI
+# runs, Chromium also needs the system's libraries, which --with-deps installs as root.
+[doc("Install the browser tests' dependencies and their headless Chromium")]
+[working-directory('tests/e2e')]
+e2e-setup:
+    npm ci
+    npx --no-install playwright install {{ if os() == "linux" { "--with-deps" } else { "" } }} --only-shell chromium
+
+# Format check, strict type check, then the web app's production build in Chromium: the map under
+# the Content Security Policy (#187, ADR-232). It runs the `map` project by name, since #259's demo
+# needs a running stack. Needs no Docker, no `just data` and no network.
+[doc("Check the browser tests, then run the map's on the web app's production build")]
+[working-directory('tests/e2e')]
+e2e-check: web-gen
+    npm run format:check
+    npm run typecheck
+    pnpm --dir ../../src/frontend/web run build
+    npm run test:map
+
+[working-directory('tests/e2e')]
+e2e-format:
+    npm run format
+
 # --- contracts and dependencies ---
 
 # Lint both OpenAPI contracts.
@@ -284,15 +318,17 @@ dev_env := justfile_directory() / "infra/deploy/.env"
 # Build and start the whole stack, wait until every service is healthy and the migrate step has
 # finished, print where each one listens, then watch: an edit to the web app, the shared web packages
 # or the optimizer reloads in its container (ADR-151, ADR-156). Ctrl+C stops only the watch, which
-# just then reports as a failed recipe, and leaves the stack running; a change to the core, or to
-# the client API's contract in contracts/client-api/v1/, needs Ctrl+C and `just dev` again. Needs
-# Docker.
+# just then reports as a failed recipe, and leaves the stack running. A change to the core, or to
+# the client API's contract in contracts/client-api/v1/ or the optimization API's in
+# contracts/optimization-api/v1/, needs Ctrl+C and `just dev` again: the watch rebuilds the
+# optimizer for the second, and never the core. Needs Docker.
 [doc("Start the whole development stack, healthy, then reload edits until Ctrl+C")]
 dev: _dev-env _dev-data
     {{ dev_stack }} up --build --wait
     @echo "Web app:    http://$({{ dev_stack }} port web 5173)"
     @echo "Core:       http://$({{ dev_stack }} port core 8080)"
     @echo "Optimizer:  http://$({{ dev_stack }} port optimizer 8000)"
+    @echo "Fake Esri:  http://$({{ dev_stack }} port wiremock 8089)"
     @echo "Tiles:      http://$({{ dev_stack }} port tiles 8090)"
     @echo "OSRM:       http://$({{ dev_stack }} port osrm 5000)"
     @echo "PostgreSQL: $({{ dev_stack }} port postgres 5432)"
@@ -315,6 +351,19 @@ dev-down: _dev-env
 [doc("Stop the development stack and delete its database")]
 db-reset: _dev-env
     {{ dev_stack }} down --volumes
+
+# Give the core that `just dev` or `just core-run` started a day to plan: a depot, 5 vehicles with
+# their drivers on the date's roster, and 20 customers in Be'er Sheva with an order each, through
+# the client API (#243, ADR-221). It loads an empty database only, and one date per database, since
+# it gives every seeded Driver account its one driver record. So never seed the demo's database: the
+# demo enters its own fleet (#179), and starts from `just db-reset`. Run it with the fake geocoder: the
+# real one may be asked, and paid, for a customer before the seed places it (ADR-200). The date's
+# pattern keeps anything but a date out of the shell.
+[doc("Load a day to plan into the running core's empty database: tomorrow in Israel, or YYYY-MM-DD")]
+[working-directory('src/research')]
+[arg("date", pattern='(\d{4}-\d{2}-\d{2})?')]
+seed date="":
+    uv run --locked python -m dispatchflow_research.seed.load_day {{ date }}
 
 # On a clean clone data/osrm/ holds no road network, so the osrm service would never turn healthy and
 # `up --wait` would fail with no hint. BUILD is written last, after every step of `just data` passed,
@@ -373,8 +422,8 @@ infra-format:
 #      older extract of Israel and Palestine, and leaves every other file in data/osm/.
 #   6. Clip it to infra/osrm/beer-sheva.geojson with osmium.
 #   7. Prepare the clip for contraction hierarchies with OSRM's car profile, in two steps.
-#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, which the demo's addresses are checked
-#      against (#179, #159), replace data/osrm/'s files with the prepared ones, and write BUILD
+#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, for a look at the roads OSRM routes on
+#      (the demo's addresses are checked against infra/osrm/beer-sheva.geojson), replace data/osrm/'s files with the prepared ones, and write BUILD
 #      last. A running osrm service keeps what it loaded until it restarts, so the recipe ends
 #      with the command that restarts it.
 # Steps 6 to 8 fetch nothing, so they run with no network.

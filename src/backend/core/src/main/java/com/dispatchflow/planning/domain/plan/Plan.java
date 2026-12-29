@@ -111,6 +111,7 @@ import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -226,7 +227,54 @@ public class Plan extends AggregateRoot {
 
         /** Never published by the midnight after its date; final and read-only (BR-127, ADR-053). */
         record Abandoned() implements Status {}
+
+        /**
+         * Rebuilds a status from the plan's stored columns. The plan's own getter calls it, and so does
+         * the module's read side, which loads no plan (ADR-178 decision 3). Nothing else may.
+         *
+         * @param kind the stored status's name
+         * @param solvingJob the job a solving plan waits for
+         * @param solvingRequestedAt when that job was requested
+         * @param revision a published, completed or cancelled plan's current revision
+         * @param cancelledAt when a cancelled plan was cancelled
+         * @return the status, with what it keeps
+         * @throws StoredStateInvalid when no status has the name, or the columns are not exactly the
+         *     ones that status keeps
+         */
+        static Status ofStored(
+                String kind,
+                @Nullable JobId solvingJob,
+                @Nullable Instant solvingRequestedAt,
+                @Nullable RevisionNo revision,
+                @Nullable Instant cancelledAt) {
+            StatusKind statusKind = Arrays.stream(StatusKind.values())
+                    .filter(known -> known.name().equals(kind))
+                    .findFirst()
+                    .orElseThrow(() -> new StoredStateInvalid(Plan.class, STATUS_IS_KNOWN));
+            boolean solving = statusKind == StatusKind.SOLVING;
+            boolean cancelled = statusKind == StatusKind.CANCELLED;
+            boolean revised = cancelled || statusKind == StatusKind.PUBLISHED || statusKind == StatusKind.COMPLETED;
+            if (solving != (solvingJob != null)
+                    || solving != (solvingRequestedAt != null)
+                    || revised != (revision != null)
+                    || cancelled != (cancelledAt != null)) {
+                throw new StoredStateInvalid(Plan.class, STATUS_KEEPS_ITS_OWN_PARTS);
+            }
+            return switch (statusKind) {
+                case DRAFT -> new Draft();
+                case SOLVING -> new Solving(new SolveBasis(stored(solvingJob), stored(solvingRequestedAt)));
+                case READY -> new Ready();
+                case PUBLISHED -> new Published(stored(revision));
+                case COMPLETED -> new Completed(stored(revision));
+                case CANCELLED -> new Cancelled(stored(revision), stored(cancelledAt));
+                case ABANDONED -> new Abandoned();
+            };
+        }
     }
+
+    private static final String STATUS_IS_KNOWN = "the stored status has no known name";
+    private static final String STATUS_KEEPS_ITS_OWN_PARTS =
+            "a status keeps exactly its own basis, revision and cancellation time";
 
     /** Which {@link Status} a plan is in. */
     private enum StatusKind {
@@ -441,6 +489,28 @@ public class Plan extends AggregateRoot {
     }
 
     /**
+     * Whether the plan is solving for this job, the only one whose end changes it (BR-59). The use
+     * case that hears a job's end asks before it saves: a save moves the plan's version even when
+     * nothing changed, so saving for a repeated event would make the version a dispatcher holds stale
+     * (BR-76).
+     *
+     * @param job the job
+     * @return {@code true} while the plan is solving for it; {@code false} for any other job, and in
+     *     any other state
+     */
+    public boolean isWaitingFor(JobId job) {
+        return pendingSolveOf(job).isPresent();
+    }
+
+    /** The solve the plan waits for, if it is this job's. */
+    private Optional<SolveBasis> pendingSolveOf(JobId job) {
+        return status() instanceof Status.Solving solving
+                        && solving.pending().job().equals(job)
+                ? Optional.of(solving.pending())
+                : Optional.empty();
+    }
+
+    /**
      * Applies the result of the job the plan is solving for: its routes, drops and excluded vehicles
      * replace the plan's, and the plan becomes ready (BR-15, BR-59, FR-197). A result from any other
      * job, or in any other state, changes nothing, so the listener's repeats are harmless; that
@@ -461,14 +531,13 @@ public class Plan extends AggregateRoot {
      *     DriverAlreadyHasRoute} (BR-39); each means a check upstream was skipped
      */
     public void applySolveResult(SolveJob job, FreshIds ids, Instant now) {
+        Optional<SolveBasis> waitedFor = pendingSolveOf(job.id());
         Optional<SolveResult> kept = job.result();
-        if (!(status() instanceof Status.Solving solving)
-                || !solving.pending().job().equals(job.id())
-                || !job.plan().equals(id())
-                || kept.isEmpty()) {
+        if (waitedFor.isEmpty() || !job.plan().equals(id()) || kept.isEmpty()) {
             forgetPendingRevision();
             return;
         }
+        SolveBasis pending = waitedFor.get();
         SolveResult result = kept.get();
         Optional<Route> broken = locksBrokenBy(result.routes()).stream().findFirst();
         if (broken.isPresent()) {
@@ -479,10 +548,10 @@ public class Plan extends AggregateRoot {
         List<PlacedRoute> placed =
                 place(result.routes(), before, before, List.of(), ids, vehicle -> Optional.empty(), route -> List.of());
         List<PlacedRoute> next = carryLocks(before, placed);
-        Instant solvedAt = TimeOrder.notBefore(now, solving.pending().requestedAt());
+        Instant solvedAt = TimeOrder.notBefore(now, pending.requestedAt());
         forgetPendingRevision();
         storeStatus(new Status.Ready());
-        storeApplied(Optional.of(new AppliedSolve(solving.pending(), solvedAt)));
+        storeApplied(Optional.of(new AppliedSolve(pending, solvedAt)));
         layRoutes(next);
         storeDrops(result.dropped());
         excluded.clear();
@@ -501,8 +570,7 @@ public class Plan extends AggregateRoot {
      */
     public void solveFailed(JobId jobId) {
         forgetPendingRevision();
-        if (status() instanceof Status.Solving solving
-                && solving.pending().job().equals(jobId)) {
+        if (isWaitingFor(jobId)) {
             storeStatus(applied().isEmpty() ? new Status.Draft() : new Status.Ready());
             requireInvariants();
         }
@@ -1361,15 +1429,7 @@ public class Plan extends AggregateRoot {
      * @return the state, with the basis, revision and time it keeps
      */
     public Status status() {
-        return switch (status) {
-            case DRAFT -> new Status.Draft();
-            case SOLVING -> new Status.Solving(new SolveBasis(stored(solvingJob), stored(solvingRequestedAt)));
-            case READY -> new Status.Ready();
-            case PUBLISHED -> new Status.Published(stored(revision));
-            case COMPLETED -> new Status.Completed(stored(revision));
-            case CANCELLED -> new Status.Cancelled(stored(revision), stored(cancelledAt));
-            case ABANDONED -> new Status.Abandoned();
-        };
+        return Status.ofStored(status.name(), solvingJob, solvingRequestedAt, revision, cancelledAt);
     }
 
     /**

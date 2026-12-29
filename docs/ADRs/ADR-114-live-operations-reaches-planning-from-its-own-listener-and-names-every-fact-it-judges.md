@@ -1,6 +1,6 @@
 # ADR-114: Live Operations reaches Planning from its own listener, and names every fact it judges
 
-- **Status:** Accepted; extended by ADR-121
+- **Status:** Accepted; extended by ADR-121; amended by ADR-218
 - **Date:** 2026-11-15
 
 ## Context

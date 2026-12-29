@@ -49,7 +49,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * statuses and headers, and what the calls store.
  *
  * <p>Every test opens its plan for a date of its own, from {@link #FIRST_DATE}, far from the other
- * tests' dates and from any today the core's real clock reads, since the database is shared and
+ * tests' dates and from any today the tests' clock reads, since the database is shared and
  * never cleaned. The daily lane is shared too, and refuses a sixth queued job (BR-112), so each test
  * starts and ends by ending every unfinished daily job, its own and those other test classes left,
  * as {@code SolveJobPersistenceIT} does inside its transactions: here the calls commit, so the
@@ -64,7 +64,7 @@ class PlanControllerIT {
     private static final long QUEUED_KEYS = 0x0194d6f0_0000_7000L;
     /** Where the race test's planted jobs start among {@link #QUEUED_KEYS}, past the full lane's five. */
     private static final long RACE_KEYS = 10;
-    /** A date always past, whatever today the core's real clock reads. */
+    /** A date always past, whatever today the tests' clock reads. */
     private static final LocalDate A_PAST_DATE = LocalDate.of(2020, 1, 1);
 
     private static final String PLANS = "/api/v1/plans";
@@ -122,9 +122,9 @@ class PlanControllerIT {
         assertThat(plan).matches(UUID_PATTERN);
         assertThat(result).headers().hasValue(HttpHeaders.LOCATION, PLANS + "/" + plan);
         assertThat(result).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
-        assertThat(storedPlan(plan))
-                .containsEntry("status", "DRAFT")
-                .containsEntry("delivery_date", dateOf(1).toString());
+        MvcTestResult opened = getPlan(plan);
+        assertThat(read(opened, "$.status.kind")).isEqualTo("DRAFT");
+        assertThat(read(opened, "$.date")).isEqualTo(dateOf(1).toString());
     }
 
     @Test
@@ -189,6 +189,37 @@ class PlanControllerIT {
                 .extractingPath("$.errors[0].pointer")
                 .asString()
                 .isEqualTo("/date");
+    }
+
+    /** A lenient reader takes each form for the date, and opens its plan (#438). */
+    @ParameterizedTest
+    @MethodSource("aDateInOtherForms")
+    void GivenADateInAnotherForm_WhenOpeningAPlan_Then400AtTheDate(String date) {
+        MvcTestResult result = mvc.post()
+                .uri(PLANS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\":" + date + "}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].code")).isEqualTo("WRONG_TYPE");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/date");
+        assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED INVALID_REQUEST");
+        assertThat(mvc.get().uri(PLANS + "?date={date}", dateOf(95)).exchange())
+                .bodyJson()
+                .extractingPath("$.plans")
+                .asArray()
+                .isEmpty();
+    }
+
+    private static Stream<String> aDateInOtherForms() {
+        LocalDate date = dateOf(95);
+        return Stream.of(
+                "\"" + date + "T10:00:00\"",
+                "\"" + date + "T23:30:00Z\"",
+                "[" + date.getYear() + "," + date.getMonthValue() + "," + date.getDayOfMonth() + "]",
+                "\" " + date + " \"");
     }
 
     @Test
@@ -278,13 +309,13 @@ class PlanControllerIT {
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
         String job = read(result, "$.jobId");
         assertThat(result).headers().hasValue(HttpHeaders.LOCATION, "/api/v1/solve-jobs/" + job);
-        assertThat(storedPlan(plan)).containsEntry("status", "SOLVING");
-        assertThat(storedJob(job))
-                .containsEntry("plan_id", UUID.fromString(plan))
-                .containsEntry("phase", "QUEUED")
-                .containsEntry("lane", "DAILY")
-                .containsEntry("solver", "ortools")
-                .containsEntry("solve_limit", 30_000_000_000L);
+        assertThat(statusOf(plan)).isEqualTo("SOLVING");
+        assertThat(read(getPlan(plan), "$.status.jobId")).isEqualTo(job);
+        MvcTestResult progress = getSolveProgress(job);
+        assertThat(read(progress, "$.planId")).isEqualTo(plan);
+        assertThat(read(progress, "$.phase.kind")).isEqualTo("QUEUED");
+        assertThat(limitOf(job)).isEqualTo(30);
+        assertThat(laneAndSolverOf(job)).containsEntry("lane", "DAILY").containsEntry("solver", "ortools");
     }
 
     @Test
@@ -298,7 +329,7 @@ class PlanControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
         String job = read(result, "$.jobId");
-        assertThat(storedJob(job)).containsEntry("solve_limit", 45_000_000_000L);
+        assertThat(limitOf(job)).isEqualTo(60);
     }
 
     /** The contract reads a request's null for an optional field as leaving it out. */
@@ -309,7 +340,7 @@ class PlanControllerIT {
         MvcTestResult result = solve(plan, "\"0\"", "{\"limitSeconds\":null}");
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(storedJob(read(result, "$.jobId"))).containsEntry("solve_limit", 45_000_000_000L);
+        assertThat(limitOf(read(result, "$.jobId"))).isEqualTo(60);
     }
 
     @Test
@@ -321,7 +352,7 @@ class PlanControllerIT {
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
         assertThat(result).bodyJson().extractingPath("$.params.id").asString().isEqualTo(plan);
-        assertThat(storedPlan(plan)).containsEntry("status", "DRAFT");
+        assertThat(statusOf(plan)).isEqualTo("DRAFT");
         // The race's one refused record names the plan whose version moved (NFR-93, ADR-162).
         assertThat(namedRecords(traceIdOf(result)))
                 .containsExactly(Map.of("kind", "PLAN", "record_id", UUID.fromString(plan)));
@@ -375,7 +406,7 @@ class PlanControllerIT {
                 .extractingPath("$.errors[0].code")
                 .asString()
                 .isEqualTo("WRONG_FORMAT");
-        assertThat(storedPlan(plan)).containsEntry("status", "DRAFT");
+        assertThat(statusOf(plan)).isEqualTo("DRAFT");
     }
 
     /** The largest version the pattern takes still reads as a version, one the plan isn't at. */
@@ -387,7 +418,7 @@ class PlanControllerIT {
 
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
-        assertThat(storedPlan(plan)).containsEntry("status", "DRAFT");
+        assertThat(statusOf(plan)).isEqualTo("DRAFT");
     }
 
     @Test
@@ -462,7 +493,7 @@ class PlanControllerIT {
                 .asNumber()
                 .isEqualTo(5);
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED SOLVE_QUEUE_FULL");
-        assertThat(storedPlan(plan)).containsEntry("status", "DRAFT");
+        assertThat(statusOf(plan)).isEqualTo("DRAFT");
         assertThat(jobsOf(plan)).isZero();
     }
 
@@ -540,7 +571,7 @@ class PlanControllerIT {
         MvcTestResult result = solve(plan, "\"0\"", "{\"limitSeconds\":" + seconds + "}");
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(storedJob(read(result, "$.jobId"))).containsEntry("solve_limit", seconds * 1_000_000_000L);
+        assertThat(limitOf(read(result, "$.jobId"))).isEqualTo(seconds);
     }
 
     @Test
@@ -681,22 +712,37 @@ class PlanControllerIT {
 
     /** One string of an answer's JSON body. */
     private static String read(MvcTestResult result, String path) {
+        return JsonPath.read(bodyOf(result), path);
+    }
+
+    private static String bodyOf(MvcTestResult result) {
         try {
-            return JsonPath.read(result.getResponse().getContentAsString(), path);
+            return result.getResponse().getContentAsString();
         } catch (UnsupportedEncodingException unreadable) {
             throw new AssertionError("the answer's body is unreadable", unreadable);
         }
     }
 
-    private Map<String, Object> storedPlan(String plan) {
-        return owner.sql("SELECT status, delivery_date::text AS delivery_date FROM planning.plan WHERE id = ?")
-                .param(UUID.fromString(plan))
-                .query()
-                .singleRow();
+    private MvcTestResult getPlan(String plan) {
+        return mvc.get().uri(PLANS + "/" + plan).exchange();
     }
 
-    private Map<String, Object> storedJob(String job) {
-        return owner.sql("SELECT plan_id, phase, lane, solver, solve_limit FROM planning.solve_job WHERE id = ?")
+    private MvcTestResult getSolveProgress(String job) {
+        return mvc.get().uri("/api/v1/solve-jobs/" + job).exchange();
+    }
+
+    private String statusOf(String plan) {
+        return read(getPlan(plan), "$.status.kind");
+    }
+
+    /** A job's search limit, in seconds. */
+    private int limitOf(String job) {
+        return JsonPath.read(bodyOf(getSolveProgress(job)), "$.limitSeconds");
+    }
+
+    /** What the API doesn't show of a job: the lane it waits in, and its solver. */
+    private Map<String, Object> laneAndSolverOf(String job) {
+        return owner.sql("SELECT lane, solver FROM planning.solve_job WHERE id = ?")
                 .param(UUID.fromString(job))
                 .query()
                 .singleRow();

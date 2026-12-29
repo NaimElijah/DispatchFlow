@@ -2,8 +2,10 @@ package com.dispatchflow.orders.domain;
 
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.PersonalData;
+import com.dispatchflow.shared.StoredStateInvalid;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Where a customer is (DL §3.3, §17): not known yet, geocoded with the match's quality, or placed by
@@ -18,6 +20,41 @@ public sealed interface Location extends PersonalData {
      * @return the point, or empty for {@link Missing}
      */
     Optional<GeoPoint> point();
+
+    /**
+     * Rebuilds a location from a customer's stored columns: what the customer's own getter and
+     * Customers &amp; Orders' views call, so both read the columns one way (ADR-178 decision 3). Only
+     * this module's domain and persistence adapter call it.
+     *
+     * @param kind the stored kind's name: {@code MISSING}, {@code GEOCODED} or {@code HAND_PLACED}
+     * @param point the stored point; only a missing location has none
+     * @param quality the stored match quality, which only a geocoded location has
+     * @return the location
+     * @throws StoredStateInvalid when the kind is unknown, or the point and quality don't fit it
+     */
+    static Location ofStored(String kind, @Nullable GeoPoint point, @Nullable MatchQuality quality) {
+        return switch (kind) {
+            case "MISSING" -> {
+                if (point != null || quality != null) {
+                    throw new StoredStateInvalid(Location.class, "a missing location has no point and no quality");
+                }
+                yield new Missing();
+            }
+            case "GEOCODED" -> {
+                if (point == null || quality == null) {
+                    throw new StoredStateInvalid(Location.class, "a geocoded location has a point and a quality");
+                }
+                yield new Geocoded(point, quality);
+            }
+            case "HAND_PLACED" -> {
+                if (point == null || quality != null) {
+                    throw new StoredStateInvalid(Location.class, "a hand-placed location has a point and no quality");
+                }
+                yield new HandPlaced(point);
+            }
+            default -> throw new StoredStateInvalid(Location.class, "an unknown location kind");
+        };
+    }
 
     /** No coordinates: geocoding has not answered or found nothing, so the order drops as missing location (BR-14). */
     record Missing() implements Location {

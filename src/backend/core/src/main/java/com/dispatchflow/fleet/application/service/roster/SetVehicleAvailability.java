@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * re-optimization (FR-300). It keeps its driver, and BR-20 refuses publishing it. A date with no
  * roster yet is opened empty, never saved, so a vehicle can be marked before anyone is
  * rostered; whether the vehicle is active comes from the register. Like every changing call it
- * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * writes its audit record, which names the roster first (ADR-220), a refused attempt's in its own
+ * transaction (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.
  */
@@ -59,8 +60,8 @@ public class SetVehicleAvailability {
      * @param availability whether the vehicle may be used that date
      * @param expected the version of the date's roster the caller last read, or empty for a date
      *     with none yet, which sends {@code If-None-Match: *} (BR-76)
-     * @throws RuleViolation with Fleet's {@code VehicleNotActive} when a vehicle marked unavailable
-     *     is retired or not in the register
+     * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142), or {@code
+     *     VehicleNotActive} when a vehicle marked unavailable is retired or not in the register
      * @throws StaleVersion when the roster is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */

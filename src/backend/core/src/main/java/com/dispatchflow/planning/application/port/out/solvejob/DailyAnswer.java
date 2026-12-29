@@ -11,8 +11,6 @@ import java.util.Optional;
  * The optimizer's answer to a daily solve: a solution its validator accepted, or why the solve
  * failed (BR-15, BR-57, FR-65). The optimizer adapter builds it, and is the only builder of the
  * {@code ValidationReport} a {@link ValidatedSolution} comes from (DL §13).
- *
- * <p>To Be Implemented.
  */
 public sealed interface DailyAnswer {
 
@@ -23,8 +21,6 @@ public sealed interface DailyAnswer {
      *
      * <p>{@code RunSolveJob} passes the objective and the stats to {@code SolveJob.succeed}, whose
      * {@code SolveResult} keeps them (NFR-11).
-     *
-     * <p>To Be Implemented.
      *
      * @param solution the validated routes, drops and excluded vehicles
      * @param objective the shared objective's terms, as the optimizer scored the solution (BR-09,
@@ -53,8 +49,6 @@ public sealed interface DailyAnswer {
      *
      * <p>{@code RunSolveJob} passes the stats to {@code SolveJob.fail}, which keeps them beside the
      * failure (NFR-11).
-     *
-     * <p>To Be Implemented.
      *
      * @param failure why
      * @param stats how the search ran, up to its failure, whenever the optimizer answered: a

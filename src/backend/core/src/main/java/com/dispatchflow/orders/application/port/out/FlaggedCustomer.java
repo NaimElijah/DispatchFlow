@@ -19,8 +19,6 @@ import java.util.Set;
  * FR-149), through {@code PlaceCustomerLocation}, which takes the version read here. The name,
  * address and location are personal data, so it prints redacted.
  *
- * <p>To Be Implemented.
- *
  * @param customer the customer
  * @param name its name
  * @param address its address as typed
@@ -38,17 +36,22 @@ public record FlaggedCustomer(
         Version version)
         implements PersonalData {
 
-    /** Checks every part is present, and copies the flags. */
+    /**
+     * Checks every part is present and at least one flag, and copies the flags.
+     *
+     * @throws IllegalArgumentException when there is no flag: a customer with none isn't flagged,
+     *     and the contract promises at least one
+     */
     public FlaggedCustomer {
         Objects.requireNonNull(customer, "customer");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(address, "address");
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(version, "version");
-        // EnumSet.copyOf refuses an empty collection that is not itself an EnumSet.
-        flags = flags.isEmpty()
-                ? Collections.unmodifiableSet(EnumSet.noneOf(AddressFlag.class))
-                : Collections.unmodifiableSet(EnumSet.copyOf(flags));
+        if (flags.isEmpty()) {
+            throw new IllegalArgumentException("a flagged customer has at least one flag");
+        }
+        flags = Collections.unmodifiableSet(EnumSet.copyOf(flags));
     }
 
     /**

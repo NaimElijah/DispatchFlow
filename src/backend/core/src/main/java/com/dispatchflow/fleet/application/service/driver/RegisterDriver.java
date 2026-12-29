@@ -1,17 +1,15 @@
 package com.dispatchflow.fleet.application.service.driver;
 
-import com.dispatchflow.access.application.api.Accounts;
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
-import com.dispatchflow.fleet.application.port.out.DriverRepository;
-import com.dispatchflow.fleet.domain.ShiftHours;
-import com.dispatchflow.fleet.domain.driver.DriverContact;
+import com.dispatchflow.audit.application.api.AuditedRecord;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.RuleViolation;
-import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
-import org.springframework.transaction.annotation.Transactional;
+import com.dispatchflow.shared.application.StaleVersion;
+import java.util.List;
 
 /**
  * A dispatcher registers a driver for an account that is active and holds the Driver role, with
@@ -19,51 +17,51 @@ import org.springframework.transaction.annotation.Transactional;
  * date (FR-06, FR-132, FR-189). Whether the vehicle is active is not checked here: a fill skips a
  * driver whose default vehicle is not.
  *
- * <p>Fleet has no error yet for an account that already has a driver record; it is not added yet.
- * Like every changing call it writes its audit record, a refused attempt's in its own transaction
- * (NFR-23, ADR-110).
- *
- * <p>To Be Implemented.
+ * <p>{@link RegisterDriverChange} holds the transaction, which stores the driver and writes the
+ * audit record of its success (ADR-129). A refused registration rolls the change back, and the use
+ * case then records the refusal in a transaction of its own, through {@link Refusals} (NFR-23,
+ * ADR-110, ADR-149, ADR-150). Either record names the account, which the request names.
  */
-@Transactional
-public class RegisterDriver {
+public final class RegisterDriver {
 
-    private final DriverRepository drivers;
-    private final Accounts accounts;
-    private final Clock clock;
+    private final RegisterDriverChange change;
     private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
-     * @param drivers where the driver records are kept
-     * @param accounts Access's answer on whether an account is an active driver
-     * @param clock the time
-     * @param auditLog where the audit record is written
+     * @param change the registration's transaction
+     * @param auditLog the audit trail, which a refused registration is recorded in
+     * @param clock the time a refused registration is recorded at
      */
-    public RegisterDriver(DriverRepository drivers, Accounts accounts, Clock clock, AuditLog auditLog) {
-        this.drivers = drivers;
-        this.accounts = accounts;
-        this.clock = clock;
+    public RegisterDriver(RegisterDriverChange change, AuditLog auditLog, Clock clock) {
+        this.change = change;
         this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
      * Registers the driver.
      *
-     * <p>To Be Implemented.
-     *
-     * @param actor the signed-in user acting
-     * @param driver the account the record is keyed by
-     * @param contact their name and phone
-     * @param defaultShift the shift hours a date gets by default
-     * @param defaultVehicle the vehicle a date gets by default
-     * @throws RuleViolation with Fleet's {@code NotAnActiveDriver} when the account is not active
-     *     or holds no Driver role
-     * @throws NotFound when no account has the ID
+     * @param actor the dispatcher
+     * @param account the account the record is keyed by
+     * @param driver their name, phone and defaults, as the request gave them
+     * @return the account, with the version its driver record was stored at
+     * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
+     *     ProposedDriver#contact} and {@link ProposedDriver#defaultShift} say; then with Fleet's {@code
+     *     DriverAlreadyRegistered} when the account has a driver record, or {@code NotAnActiveDriver}
+     *     when it is not active or holds no Driver role
+     * @throws NotFound when no account has the ID, once its refused record is stored
+     * @throws StaleVersion when another call registered the account's driver first; the call wrapper
+     *     runs the call again, which then answers {@code DriverAlreadyRegistered} (ADR-140)
      */
-    public void register(
-            Actor actor, AccountId driver, DriverContact contact, ShiftHours defaultShift, VehicleId defaultVehicle) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public RegisteredDriver register(Actor actor, AccountId account, ProposedDriver driver) {
+        return Refusals.recordedBy(
+                auditLog,
+                actor.call(),
+                clock.now(),
+                List.of(AuditedRecord.of(account)),
+                () -> change.apply(actor, account, driver.contact(), driver.defaultShift(), driver.defaultVehicle()));
     }
 }

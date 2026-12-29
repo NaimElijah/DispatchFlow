@@ -117,6 +117,14 @@ public sealed interface FleetError extends DomainError {
     record NotAnActiveDriver(AccountId driver) implements FleetError {}
 
     /**
+     * The account already keys a driver record, active or not: a record stays for good, so an account
+     * is registered as a driver once (FR-06, BR-43).
+     *
+     * @param driver the driver's account
+     */
+    record DriverAlreadyRegistered(AccountId driver) implements FleetError {}
+
+    /**
      * A driver is anonymized only a year after retirement (BR-98, NFR-184, ADR-075). The same code
      * means the same in the other contexts that anonymize.
      */
@@ -137,6 +145,14 @@ public sealed interface FleetError extends DomainError {
      * @param vehicle the vehicle they drive
      */
     record DriverAlreadyHasVehicle(AccountId driver, VehicleId vehicle) implements FleetError {}
+
+    /**
+     * The roster's date is before today, so a dispatcher no longer changes it (BR-142). Other modules
+     * declare the same error with the same meaning.
+     *
+     * @param date the roster's date
+     */
+    record DateInPast(DeliveryDate date) implements FleetError {}
 
     /**
      * The driver has no shift on this date's roster (FR-54).

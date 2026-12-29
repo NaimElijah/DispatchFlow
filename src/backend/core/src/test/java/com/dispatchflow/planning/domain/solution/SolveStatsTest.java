@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.planning.domain.PlanningError.InvalidSolveStats;
 import java.time.Duration;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -14,7 +15,8 @@ import org.junit.jupiter.api.Test;
  */
 class SolveStatsTest {
 
-    private static final SolveStats.Reached NONE_REACHED = new SolveStats.Reached(SolveStats.Counted.ITERATIONS, 0);
+    private static final Optional<SolveStats.Reached> NONE_REACHED =
+            Optional.of(new SolveStats.Reached(SolveStats.Counted.ITERATIONS, 0));
 
     @Test
     void GivenANegativeCount_WhenTheBudgetIsBuilt_ThenInvalidSolveStats() {
@@ -30,5 +32,11 @@ class SolveStatsTest {
     void GivenAZeroCountAndSearchTime_WhenTheStatsAreBuilt_ThenTheyAreKept() {
         assertThat(new SolveStats("9.15", NONE_REACHED, Duration.ZERO).searchTime())
                 .isZero();
+    }
+
+    @Test
+    void GivenAFailedSearchWithNoCountToReplay_WhenTheStatsAreBuilt_ThenTheyHaveNoReachedCount() {
+        assertThat(new SolveStats("9.15", Optional.empty(), Duration.ofSeconds(3)).reached())
+                .isEmpty();
     }
 }

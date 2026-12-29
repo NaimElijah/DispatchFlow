@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest'
 import { z } from './zod.ts'
 import {
   choice,
-  durationMinutes,
   localDate,
   optionalNumber,
   optionalPhoneNumber,
@@ -10,8 +9,10 @@ import {
   optionalTimeWindow,
   phoneNumber,
   requiredText,
+  serviceTimeMinutes,
   timeOfDay,
   timeWindow,
+  volumeLitres,
   weightKg,
   wholeNumber,
 } from './fields.ts'
@@ -109,6 +110,15 @@ describe('dates and times', () => {
     expect(refusalsOf(timeWindow, { start: '09:30:00', end: '09:31' })).toEqual([])
   })
 
+  test('GivenAWindowWithAHalfTypedEnd_WhenChecked_ThenOnlyThatEndIsRefused', () => {
+    expect(refusalsOf(timeWindow, { start: '08:00', end: '12:--' })).toEqual([
+      { path: 'end', code: 'WRONG_FORMAT', params: {} },
+    ])
+    expect(refusalsOf(timeWindow, { start: '08:--', end: '12:00' })).toEqual([
+      { path: 'start', code: 'WRONG_FORMAT', params: {} },
+    ])
+  })
+
   test('GivenAWindowWithoutItsStart_WhenChecked_ThenTheStartIsRequired', () => {
     expect(refusalsOf(timeWindow, { start: '', end: '08:00' })).toEqual([
       { path: 'start', code: 'REQUIRED', params: {} },
@@ -152,6 +162,26 @@ describe('numbers', () => {
     expect(refusalsOf(weightKg, 12.35)).toEqual([])
   })
 
+  test('GivenALargeAmountWithTwoDecimals_WhenChecked_ThenItIsAccepted', () => {
+    // Each times 100 lands beside a whole number: a float holds fewer decimals the larger it is.
+    for (const amount of [131_115.48, 131_344.42, 999_999.99]) {
+      expect(refusalsOf(weightKg, amount), String(amount)).toEqual([])
+      expect(refusalsOf(volumeLitres, amount), String(amount)).toEqual([])
+    }
+    expect(refusalsOf(weightKg, 131_115.485)).toEqual([
+      { path: '', code: 'WRONG_FORMAT', params: {} },
+    ])
+  })
+
+  test('GivenAWeightAndAVolumeAtAndPastTheMostTheServerKeeps_WhenChecked_ThenOnlyThosePastItAreRefused', () => {
+    const outOfRange = [{ path: '', code: 'QUANTITY_OUT_OF_RANGE', params: {} }]
+
+    expect(refusalsOf(weightKg, 999_999.99)).toEqual([])
+    expect(refusalsOf(weightKg, 1_000_000)).toEqual(outOfRange)
+    expect(refusalsOf(volumeLitres, 9_999_999.99)).toEqual([])
+    expect(refusalsOf(volumeLitres, 10_000_000)).toEqual(outOfRange)
+  })
+
   test('GivenNoWeight_WhenChecked_ThenItIsRequired', () => {
     expect(refusalsOf(weightKg, undefined)).toEqual([{ path: '', code: 'REQUIRED', params: {} }])
   })
@@ -163,9 +193,17 @@ describe('numbers', () => {
     expect(refusalsOf(wholeNumber(1, 5), 6)).toEqual([
       { path: '', code: 'TOO_LARGE', params: { max: 5 } },
     ])
-    expect(refusalsOf(wholeNumber(1, 5), 2.5)).toEqual([
-      { path: '', code: 'WRONG_FORMAT', params: {} },
-    ])
+  })
+
+  test('GivenANumberThatIsNotWhole_WhenChecked_ThenItIsRefusedOnlyForThat', () => {
+    // 0.5 is below the first block's range too, but its decimals are what to put right first.
+    for (const value of [2.5, 0.5]) {
+      for (const block of [wholeNumber(1, 5), serviceTimeMinutes]) {
+        expect(refusalsOf(block, value), String(value)).toEqual([
+          { path: '', code: 'NOT_A_WHOLE_NUMBER', params: {} },
+        ])
+      }
+    }
   })
 
   test('GivenWholeNumbersAtEitherEndOfTheirRange_WhenChecked_ThenBothAreAccepted', () => {
@@ -176,23 +214,30 @@ describe('numbers', () => {
   test('GivenAnOptionalNumberLeftEmpty_WhenParsed_ThenItIsAcceptedAndLeftOutOfTheBody', () => {
     // `null` is what the number field holds once its box is emptied; `undefined`, before any typing.
     for (const empty of [null, undefined]) {
-      expect(refusalsOf(optionalNumber(durationMinutes), empty), String(empty)).toEqual([])
-      expect(optionalNumber(durationMinutes).parse(empty), String(empty)).toBeUndefined()
+      expect(refusalsOf(optionalNumber(serviceTimeMinutes), empty), String(empty)).toEqual([])
+      expect(optionalNumber(serviceTimeMinutes).parse(empty), String(empty)).toBeUndefined()
     }
   })
 
   test('GivenAnOptionalNumberFilledIn_WhenChecked_ThenItsBlocksChecksStillApply', () => {
-    expect(refusalsOf(optionalNumber(durationMinutes), 0)).toEqual([
+    expect(refusalsOf(optionalNumber(serviceTimeMinutes), 0)).toEqual([
       { path: '', code: 'TOO_SMALL', params: { min: 1 } },
     ])
-    expect(optionalNumber(durationMinutes).parse(15)).toBe(15)
+    expect(optionalNumber(serviceTimeMinutes).parse(15)).toBe(15)
   })
 
-  test('GivenADurationOfNoMinutes_WhenChecked_ThenItIsTooSmall', () => {
-    expect(refusalsOf(durationMinutes, 0)).toEqual([
+  test('GivenAServiceTimeOfNoMinutes_WhenChecked_ThenItIsTooSmall', () => {
+    expect(refusalsOf(serviceTimeMinutes, 0)).toEqual([
       { path: '', code: 'TOO_SMALL', params: { min: 1 } },
     ])
-    expect(refusalsOf(durationMinutes, 15)).toEqual([])
+    expect(refusalsOf(serviceTimeMinutes, 1)).toEqual([])
+  })
+
+  test('GivenAServiceTimeOverADay_WhenChecked_ThenItIsRefusedAsTooLong', () => {
+    expect(refusalsOf(serviceTimeMinutes, 1440)).toEqual([])
+    expect(refusalsOf(serviceTimeMinutes, 1441)).toEqual([
+      { path: '', code: 'SERVICE_TIME_TOO_LONG', params: {} },
+    ])
   })
 })
 
@@ -205,6 +250,20 @@ describe('phones', () => {
 
   test('GivenAForeignNumberInItsInternationalForm_WhenChecked_ThenItIsAccepted', () => {
     expect(refusalsOf(phoneNumber, '+44 20 7946 0958')).toEqual([])
+  })
+
+  test('GivenAPhoneCopiedWithInvisibleDirectionMarks_WhenChecked_ThenItIsAcceptedWithoutThem', () => {
+    for (const value of [
+      '\u200f050-123-4567',
+      '\u202a 050-123-4567\u202c',
+      '050\u200e-123-4567',
+      '\u061c050-123-4567',
+    ]) {
+      expect(phoneNumber.parse(value), value).toBe('050-123-4567')
+      expect(optionalPhoneNumber.parse(value), value).toBe('050-123-4567')
+    }
+    expect(refusalsOf(phoneNumber, '\u200f')).toEqual([{ path: '', code: 'REQUIRED', params: {} }])
+    expect(optionalPhoneNumber.parse('\u200f')).toBeUndefined()
   })
 
   test('GivenTextsThatAreNotPhoneNumbers_WhenChecked_ThenEachIsRefusedAsAPhoneNumber', () => {

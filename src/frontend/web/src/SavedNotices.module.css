@@ -1,0 +1,9 @@
+/*
+ * While a notice is at the top of a narrow window, the browser brings a field that takes the focus
+ * into the part below it, rather than under it (WCAG 2.4.11). The space fits one notice with an
+ * action and two lines of text, and the gap above it. It doesn't fit several notices, and it can't
+ * clear a control at the very top of the page, such as the top bar's: the page scrolls no further.
+ */
+:root:has(.atTop [role='alert']) {
+  scroll-padding-block-start: 8rem;
+}

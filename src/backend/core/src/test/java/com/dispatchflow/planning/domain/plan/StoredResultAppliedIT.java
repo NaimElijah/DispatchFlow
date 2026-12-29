@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
+import com.dispatchflow.planning.application.port.out.plan.PlanRepository;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
 import com.dispatchflow.planning.domain.PlanningError.DriverAlreadyHasRoute;
 import com.dispatchflow.planning.domain.PlanningError.OrderAlreadyInPlan;
@@ -33,8 +34,11 @@ import com.dispatchflow.planning.domain.solution.SolvedRoute;
 import com.dispatchflow.planning.domain.solution.ValidatedSolution;
 import com.dispatchflow.planning.domain.solution.ValidationReport;
 import com.dispatchflow.planning.events.Lane;
+import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.JobId;
+import com.dispatchflow.shared.PlanId;
 import com.dispatchflow.shared.RouteId;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -57,6 +61,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class StoredResultAppliedIT {
 
     private static final long JOB_PREFIX = 0x0190a5e2_6261_636bL;
+
+    /** Far enough ahead that no other test's plan is on this date. */
+    private static final DeliveryDate STORED_PLANS_DATE = DeliveryDate.of(LocalDate.of(9_500, 1, 1));
+
+    @Autowired
+    private PlanRepository plans;
 
     @Autowired
     private SolveJobRepository jobs;
@@ -147,8 +157,22 @@ class StoredResultAppliedIT {
                 PlanningFixtures.anObjective(),
                 PlanningFixtures.someStats(),
                 NOW);
+        storeADraftOf(plan.id());
         transactions.inTransaction(() -> jobs.add(job));
         return id;
+    }
+
+    /**
+     * Stores a draft under the plan's ID, unless an earlier test did. Planning's listener hears the
+     * job's end, and fails on a plan that doesn't exist; a draft waits for no job, so the listener
+     * leaves the job for the test to damage.
+     */
+    private void storeADraftOf(PlanId plan) {
+        transactions.inTransaction(() -> {
+            if (plans.get(plan).isEmpty()) {
+                plans.add(Plan.open(plan, STORED_PLANS_DATE, PlansOnDate.none(), STORED_PLANS_DATE.value(), NOW));
+            }
+        });
     }
 
     /**

@@ -1,7 +1,10 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { formatTimeRange } from '@dispatchflow/formatters'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { renderComponent } from '../test/renderComponent.tsx'
+import classes from './DataTable.module.css'
+import stylesheet from './DataTable.module.css?inline'
 import { DataTable } from './DataTable.tsx'
 import { createDataTableColumns } from './dataTableColumns.ts'
 
@@ -51,6 +54,36 @@ function renderTable(language: 'en' | 'he' = 'en', shown: readonly Row[] = rows)
 }
 
 describe('DataTable', () => {
+  test('GivenARowWithMoreToSay_WhenShown_ThenItStandsUnderThatRowAcrossEveryColumn', () => {
+    renderComponent(
+      <DataTable
+        caption="Refused rows"
+        columns={columns}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="Every row was imported."
+        aroundRow={({ row }, tableRow, columnCount) => (
+          <>
+            {tableRow}
+            {row === 3 && (
+              <tr>
+                <td colSpan={columnCount}>The phone number is wrong.</td>
+              </tr>
+            )}
+          </>
+        )}
+      />,
+    )
+
+    const shown = screen.getAllByRole('row').map((row) => row.textContent)
+    const note = shown.indexOf('The phone number is wrong.')
+    expect(shown).toHaveLength(rows.length + 2)
+    expect(shown[note - 1]).toContain('+972 50-123-4567')
+    expect(
+      screen.getByRole('cell', { name: 'The phone number is wrong.' }).getAttribute('colspan'),
+    ).toBe('3')
+  })
+
   test('GivenRows_WhenShown_ThenTheyAreARealTableWithItsCaptionAndColumnHeaders', () => {
     renderTable()
 
@@ -63,6 +96,18 @@ describe('DataTable', () => {
     // A header row, then one row per refused row.
     expect(within(table).getAllByRole('row')).toHaveLength(rows.length + 1)
     expect(within(table).getByRole('cell', { name: 'ORD-2026-0042' })).toBeDefined()
+  })
+
+  test('GivenATable_WhenShown_ThenItSitsInABoxThatScrollsSideways', () => {
+    renderTable()
+
+    const box = screen.getByRole('table').parentElement
+    expect([...(box?.classList ?? [])]).toContain(classes.scrollBox)
+    // jsdom lays nothing out, so the stylesheet itself says that the box scrolls, and that it holds
+    // hidden text too. The class carries another hash in a stylesheet read as text.
+    const rules = stylesheet.replaceAll(/\/\*.*?\*\//gs, '')
+    expect(rules).toMatch(/\.[\w-]*scrollBox[\w-]*\s*\{[^}]*\boverflow-x:\s*auto\b/)
+    expect(rules).toMatch(/\.[\w-]*scrollBox[\w-]*\s*\{[^}]*\bposition:\s*relative\b/)
   })
 
   test('GivenAHebrewAddressWithNumbers_WhenShown_ThenItSitsInABdi', () => {
@@ -137,5 +182,56 @@ describe('DataTable', () => {
 
     expect(document.documentElement.dir).toBe('rtl')
     expect(screen.getByRole('table').closest('[dir="ltr"]')).toBeNull()
+  })
+
+  test('GivenASelectedAndARefusedRow_WhenShown_ThenOnlyTheSelectedOneIsTheCurrentRow', () => {
+    renderComponent(
+      <DataTable
+        caption="Rows"
+        columns={columns}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="No rows."
+        markOf={({ row }) => (row === 2 ? 'selected' : row === 3 ? 'refused' : undefined)}
+      />,
+    )
+
+    const [, ...shown] = screen.getAllByRole('row')
+    expect(shown.map((row) => row.getAttribute('aria-current'))).toEqual(['true', null, null, null])
+    expect(shown.map(({ dataset }) => dataset.mark)).toEqual([
+      'selected',
+      'refused',
+      undefined,
+      undefined,
+    ])
+  })
+
+  test('GivenRowsThatCanBeClicked_WhenOneIsClickedOrItsButtonIsPressedByKey_ThenItIsThatRowOnce', async () => {
+    const user = userEvent.setup()
+    const onRowClick = vi.fn<(row: Row) => void>()
+    const withButton = helper.columns([
+      helper.accessor('row', {
+        header: 'Row',
+        cell: ({ getValue }) => <button type="button">{`Row ${getValue()}`}</button>,
+      }),
+      helper.accessor('address', { header: 'Address' }),
+    ])
+    renderComponent(
+      <DataTable
+        caption="Rows"
+        columns={withButton}
+        rows={rows}
+        getRowId={(row) => String(row.row)}
+        emptyText="None"
+        onRowClick={onRowClick}
+      />,
+    )
+
+    await user.click(screen.getByText('ORD-2026-0042'))
+    expect(onRowClick.mock.calls).toEqual([[rows[3]]])
+
+    screen.getByRole('button', { name: 'Row 3' }).focus()
+    await user.keyboard('{Enter}')
+    expect(onRowClick.mock.calls).toEqual([[rows[3]], [rows[1]]])
   })
 })

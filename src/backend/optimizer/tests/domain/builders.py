@@ -78,6 +78,7 @@ class DayBuilder:
         door: bool = False,
         pin: Pin | None = None,
         reachable: bool = True,
+        outside: bool = False,
     ) -> int:
         location = None if at is None else self.location(at, reachable=reachable)
         self.orders.append(
@@ -91,6 +92,7 @@ class DayBuilder:
                 priority=priority,
                 leave_at_door=door,
                 pin=pin,
+                outside_service_area=outside,
             )
         )
         return len(self.orders) - 1

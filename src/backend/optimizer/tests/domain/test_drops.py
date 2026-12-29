@@ -436,3 +436,42 @@ def test_given_vehicles_with_no_road_between_their_depots_when_explained_then_no
     day.order(100)
 
     assert day.build().explain_drop(0, NOTHING_SERVED) == NoVehicleAvailable()
+
+
+def test_given_a_pin_whose_target_was_not_sent_when_explained_then_pin_not_honoured_with_the_target_out() -> (  # noqa: E501 -- the issue's Given/When/Then name
+    None
+):
+    day = a_day()
+    day.order(100, pin=Pin(target_sent=False))
+
+    assert day.build().explain_drop(0, NOTHING_SERVED) == PinNotHonoured(
+        Pin(target_sent=False), True
+    )
+
+
+def test_given_a_pin_whose_target_was_not_sent_and_no_location_when_explained_then_missing_location() -> (  # noqa: E501 -- the issue's Given/When/Then name
+    None
+):
+    day = a_day()
+    day.order(None, pin=Pin(target_sent=False))
+
+    assert day.build().explain_drop(0, NOTHING_SERVED) == MissingLocation()
+
+
+@pytest.mark.parametrize(
+    ("reachable", "removed", "expected"),
+    [
+        pytest.param(False, False, UnreachableLocation(), id="unreachable"),
+        pytest.param(True, True, RemovedByDispatcher(), id="removed by a dispatcher"),
+    ],
+)
+def test_given_a_pin_target_not_sent_and_an_earlier_reason_when_explained_then_that_reason(
+    reachable: bool, removed: bool, expected: object
+) -> None:
+    # ADR-053: checks 1 to 3 come before the pin's check 4.
+    day = a_day()
+    day.order(100, pin=Pin(target_sent=False), reachable=reachable)
+    if removed:
+        day.removed_by_dispatcher.add(0)
+
+    assert day.build().explain_drop(0, NOTHING_SERVED) == expected

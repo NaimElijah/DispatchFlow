@@ -1,0 +1,5 @@
+/* Fills its place on the screen, and holds the legend over the map. */
+.map {
+  position: relative;
+  block-size: 100%;
+}

@@ -44,28 +44,29 @@ hold:
 - the planned arrival time they read for the card's customer is the one the stop list shows;
 - the route they point to on the map is the one that serves that customer.
 
-The observer sheet also records the solve's time limit, since the participant may change it
-([#225][I-225]), and whether the screen showed what [#222][I-222] tunes: five routes and one drop for
-capacity. A difference there is DispatchFlow's, not the participant's, and the results list it apart.
+The observer sheet also records whether the screen showed what [#222][I-222] tunes: five routes and
+one drop for capacity. A difference there is DispatchFlow's, not the participant's, and the results
+list it apart.
 
 ## Screens to find from the menu
 
 The observer sheet records, for each one: where the participant looked first, each wrong place they
 tried, in order, and whether they found it unaided.
 
-- the planning screen, and on it the solve control;
+- the planning screen, and on it the button *Plan routes* (חישוב מסלולים);
 - the list of dropped orders;
 - the stop list of the route that serves the card's customer.
 
 **If the solve fails,** the screen shows its reason ([#225][I-225]). Record the reason, and let the
-participant solve once more. If it fails again, end the task. It is *not scored*: DispatchFlow
+participant press the button once more: *Plan routes*, or *Plan routes again* (חישוב מסלולים שוב) when
+the plan already holds routes. If it fails again, end the task. It is *not scored*: DispatchFlow
 failed, not the participant.
 
 ## Before the next step
 
 Task 4 is the last task of round 1, so nothing waits on its end state. If the stretch step to publish
-the plan is built ([#236][I-236]) and added at the dry run, the facilitator first solves tomorrow with
-the default limit, unless the plan is already ready, so that the step starts from a ready plan.
+the plan is built ([#236][I-236]) and added at the dry run, the facilitator first solves tomorrow,
+unless the plan is already ready, so that the step starts from a ready plan.
 
 ## Observer sheet
 
@@ -73,9 +74,9 @@ Filled in from the recording after the session, one copy for each participant. A
 with the recording in the laptop's folder, outside the repository, and is deleted with it ([study
 plan §10](../study-plan.md#10-data-handling)).
 
-| Participant | Success (unaided, assisted, failed, not scored) | Time (mm:ss) | Highest hint step | Errors (count) | Limit used (s) | Routes and drops on screen |
-|---|---|---|---|---|---|---|
-| P_ | | | | | | |
+| Participant | Success (unaided, assisted, failed, not scored) | Time (mm:ss) | Highest hint step | Errors (count) | Routes and drops on screen |
+|---|---|---|---|---|---|
+| P_ | | | | | |
 
 | Answer | What the screen showed | What the participant said | Matches |
 |---|---|---|---|
@@ -86,7 +87,7 @@ plan §10](../study-plan.md#10-data-handling)).
 
 | Screen | Looked first | Wrong places, in order | Found unaided |
 |---|---|---|---|
-| Planning screen and the solve control | | | |
+| Planning screen and *Plan routes* (חישוב מסלולים) | | | |
 | Dropped orders | | | |
 | The customer's stop list | | | |
 

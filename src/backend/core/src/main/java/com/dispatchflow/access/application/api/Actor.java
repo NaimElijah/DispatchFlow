@@ -45,4 +45,15 @@ public record Actor(AccountId account, Set<ActorRole> roles, CallContext call) {
                 ? Collections.unmodifiableSet(EnumSet.noneOf(ActorRole.class))
                 : Collections.unmodifiableSet(EnumSet.copyOf(roles));
     }
+
+    /**
+     * Whether the actor holds a role that sees the whole company's work. A query answers one that
+     * doesn't, because it only drives or holds no role, with nothing but that driver's own route
+     * (BR-02, BR-41), whatever the role check on the operation let through (ADR-068).
+     *
+     * @return {@code true} for an Admin or a Dispatcher, who may also drive
+     */
+    public boolean isAdminOrDispatcher() {
+        return roles.contains(ActorRole.ADMIN) || roles.contains(ActorRole.DISPATCHER);
+    }
 }

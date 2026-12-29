@@ -1,6 +1,6 @@
 # ADR-163: Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry
 
-- **Status:** Accepted; extended by ADR-176
+- **Status:** Accepted; extended by ADR-176 and ADR-208
 - **Date:** 2026-12-01
 
 ## Context

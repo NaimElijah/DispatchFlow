@@ -76,8 +76,9 @@ card:
 1. **Correct** any value the participant entered differently: the depot's name, and vehicle 5's and
    driver 5's details.
 2. **Undo** any change the participant made to vehicles 1 to 4, drivers 1 to 4 or their roster rows.
-3. **Take anything extra off tomorrow's roster,** such as a second new vehicle or driver, so the
-   solve in task 4 doesn't use it.
+3. **Take the vehicle off every extra driver on tomorrow's roster,** such as a second new one: choose
+   *No vehicle* in their row and save. No screen takes a driver off a date, but the solve in task 4
+   uses only the vehicles that a driver has.
 4. **Add** whatever is still missing:
    1. Rename the depot.
    2. Register vehicle 5.

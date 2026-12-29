@@ -17,6 +17,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * <p>{@link ReconcileLateOutcomeServiceChange} holds the transaction, which reconciles the plan and
  * writes the audit record; after it commits, the dispatchers' open screens are told (ADR-129).
  *
+ * <p>A stop moves with its old leg, and both routes stay checked, so {@code RouteView.travel} would sum
+ * legs that don't join up: #457 comes with this use case.
+ *
  * <p>To Be Implemented.
  */
 public final class ReconcileLateOutcomeService implements ReconcileLateOutcome {

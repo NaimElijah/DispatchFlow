@@ -1,12 +1,19 @@
 import { notifications } from '@mantine/notifications'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
-import { drawnMaps } from './drawnMaps.ts'
+import { usePlanSelection } from '../features/planning/selectionStore.ts'
+import theme from '../styles/theme.css?raw'
+import { forgetDrawnMaps } from './drawnMaps.ts'
 import { endTest, listen, server } from './server.ts'
 import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
 
 // Taken before any test can install fake timers, which would leave the yield below pending forever.
 const realSetTimeout = globalThis.setTimeout
+
+// How long `findBy…` and `waitFor` wait. Testing Library's 1 s failed the first whole-app test of a
+// file on a busy computer, where the first render alone can take that long (#225). What never shows
+// still fails, by name, before the test's own 10 s run out (vite.config.ts).
+configure({ asyncUtilTimeout: 5_000 })
 
 // jsdom has no matchMedia, and MantineProvider calls it for the colour scheme. This one, as
 // Mantine's Vitest guide gives it, matches no media query: the desktop layout, light scheme.
@@ -37,16 +44,31 @@ window.ResizeObserver = class {
 
 // jsdom has no WebGL, so no map draws in a test: every test sees react-map-gl's stand-in, and a
 // MapLibre that only records its setup, so no test loads the real library (#187 draws it).
-vi.mock('react-map-gl/maplibre', () => import('./mapLibreStub.tsx'))
+vi.mock('react-map-gl/maplibre', async () => ({
+  ...(await import('./mapLibreStub.tsx')),
+  ...(await import('./useMapStub.ts')),
+}))
 vi.mock('maplibre-gl', () => ({ addProtocol: vi.fn(), setWorkerUrl: vi.fn() }))
 
 beforeAll(() => {
   listen()
 })
 
+/**
+ * The theme's own colours, which no stylesheet gives in jsdom. A browser always has them, and the map's
+ * layers read them as they mount (`themeColour`), so every planning screen with routes needs them.
+ */
+const THEME_COLOURS = [...theme.matchAll(/^\s*(--app-color-[\w-]+):\s*(#\w+);/gm)].map(
+  ([, name = '', colour = '']) => [name, colour] as const,
+)
+
 // From the test's first render, so a <style> element the test adds and removes is caught too.
 beforeEach(() => {
   watchForStyleElements()
+  const { style } = document.documentElement
+  for (const [name, colour] of THEME_COLOURS) {
+    style.setProperty(name, colour)
+  }
 })
 
 /** Resolves after one turn of the event loop, on the real timer whatever a test faked. */
@@ -78,10 +100,15 @@ afterEach(async () => {
     notifications.cleanQueue()
   })
   // What the app writes outside its React tree, which unmounting leaves behind: the language
-  // setting, the one thing it keeps in browser storage (ADR-143), and <html>'s language, direction
-  // and the tab's title, so no test passes on what an earlier one set.
+  // setting, the one thing it keeps in browser storage (ADR-143), the planning screen's selection,
+  // and <html>'s language, direction and the tab's title, so no test passes on what an earlier one
+  // set.
   localStorage.clear()
-  drawnMaps.length = 0
+  for (const [name] of THEME_COLOURS) {
+    document.documentElement.style.removeProperty(name)
+  }
+  usePlanSelection.setState(usePlanSelection.getInitialState(), true)
+  forgetDrawnMaps()
   document.documentElement.removeAttribute('lang')
   document.documentElement.removeAttribute('dir')
   document.title = ''

@@ -12,15 +12,11 @@ import java.util.Optional;
  * ADR-056). Each answer is read now; the caller translates it into its own values (DL §2.3
  * rule 1). Whether a driver is active combines Access's answer on the account, asked at each read,
  * with the driver record's state (ADR-062, ADR-103).
- *
- * <p>To Be Implemented.
  */
 public interface FleetFacts {
 
     /**
      * The whole fleet register: its depots and vehicles (FR-04, FR-05, FR-129).
-     *
-     * <p>To Be Implemented.
      *
      * @return the register
      */
@@ -32,8 +28,6 @@ public interface FleetFacts {
      * the Driver role (DL §4.2, ADR-062, ADR-103, FR-193). A date nobody rostered yet has no
      * driver.
      *
-     * <p>To Be Implemented.
-     *
      * @param date the date
      * @return the roster of that date, its active drivers only
      */
@@ -44,8 +38,6 @@ public interface FleetFacts {
      * whether they are available and their status, for Live Operations' start deadline and
      * tracking cut-off (FR-101, FR-328, NFR-30). A route published before its driver stopped
      * being active keeps its driver (ADR-062), so this read doesn't drop them.
-     *
-     * <p>To Be Implemented.
      *
      * @param date the date
      * @param driver the driver's account

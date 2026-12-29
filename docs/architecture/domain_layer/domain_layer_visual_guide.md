@@ -6,6 +6,8 @@ were brought up to date on 23 November 2026 for [ADR-126](../../ADRs/ADR-126-jpa
 with them. The placeholder message was brought up to date on 24 November 2026 for [ADR-132](../../ADRs/ADR-132-unbuilt-bodies-say-to-be-implemented.md); the body counts are still those of `6e3028f`.
 Planning's first two use cases, `OpenPlan` and `RequestSolve`, and the adapters they use were brought up to date on 28 November 2026 for #161 and #184: §1, §9, §10 and the last row of §12.
 The daily solve job's worker, #197, brought §10, the last row of §12, the solution package's table and `SolveJob`'s line count up to date on 11 December 2026. The `ImportBatch` and `ImportResult` entries of §5.3 and the new `RejectedRow` were brought up to date on 4 December 2026 for [ADR-172](../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md); their file and line counts are still those of the earlier commits.
+The daily solve job's end, #204, brought §9 up to date on 19 December 2026, its worker's half from #197 included, and with the optimizer client, #198, the diagrams of §1 and §5.4, §1's *Wired* and §7's listeners.
+The roster's typed ID, `DayRosterId`, was added to §2, §3 and §5.2 on 24 December 2026, with the day its commands now take (BR-142), for [ADR-220](../../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md).
 
 This guide is a map of the domain layer **as it is built today**, for a person learning the repository
 before building a milestone. After reading it you should be able to find any aggregate, value, event or
@@ -62,8 +64,8 @@ paper, but only the inner one holds working code.
 ```mermaid
 flowchart TB
   subgraph CORE["core (Java): one module per context"]
-    CADP["adapters<br/>persistence, and Planning's web, random and sse; the other packages are declared, empty"]
-    CAPP["application: api, spi, port/out, service<br/>declared, not built, but for Audit's and Planning's first use cases"]
+    CADP["adapters<br/>persistence, the first web, job and listener adapters, and Planning's optimizer client; most other packages are declared, empty"]
+    CAPP["application: api, spi, port/out, service<br/>declared, not built, but for the audit log and the first use cases"]
     CDOM["domain and events<br/>built and tested"]
     CKER["shared: the kernel<br/>and shared/application"]
     CADP --> CAPP
@@ -78,10 +80,10 @@ flowchart TB
     SADP --> SAPP
     SAPP --> SDOM
   end
-  CAPP -.->|"HTTP: no client yet"| SADP
+  CADP -.->|"HTTP: solve"| SADP
 ```
 
-An arrow means *depends on*. The sources for each box:
+An arrow means *depends on*, and the dotted one is the call over HTTP. The sources for each box:
 
 - **Built and tested.** Every module's `domain/` and `events/`, and the kernel `shared/`, under `core/`;
   `optimizer/domain/`. Their tests are in `core-test/` and `optimizer-test/domain/`.
@@ -94,23 +96,24 @@ An arrow means *depends on*. The sources for each box:
   three ports (`Clock`, `IdGenerator`, `ProcessedEvents`) are interfaces. `Clock` and `IdGenerator`
   have implementations, `SystemClock` in `shared/adapter/out/clock` and `UuidV7Generator` in
   `shared/adapter/out/uuid`; only `ProcessedEvents` has none.
-- **Wired.** Three use cases are wired: Audit's `AuditLogService`, which `AuditConfiguration` imports
+- **Wired.** The first three use cases to be wired were Audit's `AuditLogService`, which `AuditConfiguration` imports
   ([ADR-149](../../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)),
   and Planning's `OpenPlan` and `RequestSolve`, each with its `…Change`, which `PlanningConfiguration`
   imports. Each module has a persistence adapter, in
   `core/<module>/adapter/out/persistence/`, which implements the module's repository and record
-  ports over the module's PostgreSQL schema, and nothing calls it yet but Audit's, which
-  `AuditLogService` appends through, and Planning's plan, solve-job and settings repositories, which
-  `OpenPlanChange` and `RequestSolveChange` call. Planning's `Plan` has its own
-  in `core/planning/adapter/out/persistence/plan/`. The kernel has the shared one,
+  ports over the module's PostgreSQL schema, and only the use cases built so far call one. Planning's `Plan` has its own
+  in `core/planning/adapter/out/persistence/plan/`. The solve's use cases followed, `RunSolveJob`,
+  `ApplySolveResult` and `RecordSolveFailure` (§9), with the first of Access's and Customers & Orders';
+  [`bounded-contexts.md`](../bounded-contexts.md) lists each one built and its adapters. The kernel has the shared one,
   `core/shared/adapter/out/persistence/`, and beside it the problem factory in `shared/adapter/in/web/`
   and the clock and ID adapters. Planning also has `PlanController` in `in/web/`, `RandomSeeds` in
-  `out/random/` and `LiveUpdatesStandIn` in `out/sse/`. Every other adapter package of the core is declared, empty
+  `out/random/` and `LiveUpdatesStandIn` in `out/sse/`, its lane workers in `in/job/`, its two listeners in `in/listen/`
+  and `OptimizerRouteOptimizer` in `out/optimizer/`. Most other adapter packages of the core are declared, empty
   ([ADR-130](../../ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). The Spring annotations are `@SpringBootApplication` on the
   entry point `core/DispatchFlowApplication.java`; in `core/web/`, `@RestControllerAdvice` on the three
-  error handlers, `@ControllerAdvice` on `BodySizeLimit`, `@RestController` on the error endpoint,
+  error handlers, `@ControllerAdvice` on `BodySizeLimit` and `ServedParameters`, `@RestController` on the error endpoint,
   `@Configuration` on `ServedJson` and `@Component` on the filter and the call wrapper's classes, while
-  `Race`, `WebCodes`, `Traceparent` and `ContractBreaks` carry none; `@Configuration` on `SchedulingConfiguration`
+  `Race`, `WebCodes`, `Traceparent`, `ContractForms` and `ContractBreaks` carry none; `@Configuration` on `SchedulingConfiguration`
   and on each module's root `<Module>Configuration`; `@Component` on the adapters, `SystemClock` and
   `UuidV7Generator` among them, and on `VersionedSave`; a class-level `@Transactional` on every service or its `<UseCase>Change` ([ADR-129](../../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)), and Spring Data's
   `@DomainEvents` and `@AfterDomainEventPublication` on `AggregateRoot`. The adapters also carry Jakarta
@@ -191,7 +194,7 @@ arrows (or to Access or Audit), and `audit/` imports no other module.
 A package above 20 files splits by aggregate, then by concept, wherever a group of 4 files can move
 ([ADR-118](../../ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md), [ADR-125](../../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)):
 the root `domain/` keeps the module's error type and what several packages use, and imports none of its
-subpackages. `orders` has 42 files and stays flat, because its types form a cycle (`OrderStatus`,
+subpackages. `orders` has 45 files and stays flat, because its types form a cycle (`OrderStatus`,
 `OrdersError` and `Order` name each other) and `ImportBatch` calls package-private methods of `Customer`
 and `Order`; ADR-118 records it. The kernel and every `api/`, `spi/` and `events/` package stay flat
 (ADR-118, ADR-125).
@@ -207,7 +210,7 @@ There are 20 roots in Java (`extends AggregateRoot`). Audit has none, and the Py
 | `CompanyProfile` (Access) | none: one per company | `create` | 162 |
 | `FleetRegister` (Fleet) | none: one per company | `empty` | 432 |
 | `Driver` (Fleet) | `AccountId`, the driver's account | `register` | 428 |
-| `DayRoster` (Fleet) | `DeliveryDate` | `open` | 510 |
+| `DayRoster` (Fleet) | `DayRosterId`, found by its `DeliveryDate` | `open` | 510 |
 | `Customer` (Orders) | `CustomerId` | `register` | 624 |
 | `Order` (Orders) | `OrderId` | `place` | 689 |
 | `ImportBatch` (Orders) | `ImportBatchId` | `preview` | 558 |
@@ -282,6 +285,8 @@ classDiagram
   class RuleViolation {
     <<exception>>
     DomainError error
+    Optional field
+    inField(field, build)
   }
   class RuleViolations {
     <<exception>>
@@ -366,7 +371,7 @@ How the pieces work together:
 ### Typed IDs
 
 Every ID is a record wrapping a UUID, so one kind can't be passed for another (DL
-[§3.3](domain_layer_design.md#33-value-objects)). There are 14, each in `core/shared/`:
+[§3.3](domain_layer_design.md#33-value-objects)). There are 15, each in `core/shared/`:
 
 | ID | Names | Also the key of |
 |---|---|---|
@@ -380,6 +385,7 @@ Every ID is a record wrapping a UUID, so one kind can't be passed for another (D
 | `JobId`, `ProposalId` | the other two Planning aggregates | none |
 | `AlertId` | an alert | none |
 | `RatingRequestId` | a rating request | none |
+| `DayRosterId` | a date's roster, which its date finds | none |
 
 Ids that only one module names stay in that module: `RefreshTokenId` in `core/access/domain/session/`,
 `CredentialLinkId` in `core/access/domain/account/`, `OutgoingMessageId` in `core/messaging/domain/`,
@@ -422,7 +428,7 @@ classDiagram
     ShiftHours defaultShift
     VehicleId defaultVehicle
     WeeklyShifts weeklyShifts
-    register(id, contact, defaultShift, defaultVehicle, account) Driver
+    register(id, contact, defaultShift, defaultVehicle, account, existing) Driver
     checkStored() "PostLoad"
     changeDetails(...)
     retire(uses, today, now)
@@ -468,8 +474,8 @@ The pattern, with where `Driver` shows each part:
 2. **A creation factory checks every invariant of a new aggregate** and returns it with no version yet. Its
    name says what the business does: `register` here, `place`, `open`, `start`, `raise`, `compute` in the
    table of roots in §2. The new ID and `now` are parameters, never made inside (DL
-   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `ActiveState`,
-   a fact the driver can't see itself.
+   [§3.5](domain_layer_design.md#35-factories)). `Driver.register` also takes the account's `ActiveState`
+   and the driver record it already has, if any, facts a new driver can't see itself.
 3. **Only Hibernate rebuilds a stored aggregate, and a `@PostLoad` check refuses a damaged one.**
    `checkStored` runs the invariants at rest and throws `StoredStateInvalid` for a damaged row (it checks
    that a driver has a name and phone exactly until anonymized). A command that changes
@@ -679,11 +685,12 @@ classDiagram
   }
   class DayRoster {
     <<root>>
+    DayRosterId id
     DeliveryDate date
     List entries
     List unavailableVehicles
-    open(date)
-    fill(defaults, activeVehicles) RosterFill
+    open(id, date)
+    fill(defaults, activeVehicles, today) RosterFill
     assign(...)
     moveVehicleWithRoute(...)
     checkAssignable(...) Assignability
@@ -841,11 +848,11 @@ classDiagram
   OrderStatus ..> Order : derived, never stored
 ```
 
-- **Package:** one flat package, `core/orders/domain/` (42 files, the largest of the flat ones). Beyond
+- **Package:** one flat package, `core/orders/domain/` (45 files, the largest of the flat ones). Beyond
   the three roots: the personal-data values (`Address`, `ContactName`, `DriverNote`, `Floor`,
   `Apartment`, `EntranceCode`, `AccessDetails`, `Recipient`), `NormalizedAddress` and `CustomerMatch` for
   matching, `OrderDefaults` and `DailyWindow`, `ServiceArea` for the area test, and the import types
-  (`ImportLine`, `ImportRow`, `PreviewRow`, `RejectedRow`, `ImportContext`, `ImportResult`).
+  (`ImportLine`, `ImportRow`, `CellTexts`, `PreviewRow`, `RejectedRow`, `ImportContext`, `ImportResult`).
 - **`OrderStatus` is derived, not stored.** It comes from the order's own `State`, a `Placement`
   (Planning's answer) and a `StopState` (Live Operations' answer). DL
   [§9.6](domain_layer_design.md#96-order-status-br-33-is-derived-not-stored) draws it.
@@ -912,7 +919,7 @@ flowchart LR
     JOB["SolveJob<br/>queue: package-private"]
     PROP["ReoptimizationProposal<br/>create: package-private"]
   end
-  ADP["optimizer adapter<br/>declared, not built"]
+  ADP["optimizer adapter<br/>OptimizerRouteOptimizer"]
   VAL["ValidatedSolution<br/>built only from an accepted ValidationReport"]
   PLAN -->|"queue"| JOB
   JOB -->|"succeed with a re-optimization result: create"| PROP
@@ -928,7 +935,7 @@ The solid arrows are Java calls. The dotted one is an event (§7). Only the opti
 `DomainPurityRules.optimizerResultsOnlyFromOptimizerAdapter`, run by `DomainPurityTest`).
 
 **What `Plan` holds.** Its fields are in `core/planning/domain/plan/Plan.java`, and the tables it is stored
-in are in [data-model.md](../data-model.md#planning-v8-v15).
+in are in [data-model.md](../data-model.md#planning-v8-v15-v17-v18).
 
 ```mermaid
 classDiagram
@@ -1612,8 +1619,10 @@ Audit and Reporting raise none. An event is raised by an aggregate's method and 
 (§3), and is a past-tense record of IDs and kernel values.
 
 The diagram below shows which module raises each event and which module's declared listener hears it.
-An arrow from a module to itself is a listener in the same module. The listeners are in the
-`application/service/` packages and are declared, not built.
+An arrow from a module to itself is a listener in the same module. The use cases the listeners call
+are in the `application/service/` packages. Two are built, each with its listener in
+`core/planning/adapter/in/listen/`: those of `SolveSucceeded` and `SolveFailed`. The rest are
+declared, not built.
 
 ```mermaid
 flowchart LR
@@ -1665,7 +1674,7 @@ the listeners:
   `(listener, event ID)` through `ProcessedEvents` first (DL
   [§7.3](domain_layer_design.md#73-shape-and-delivery)).
 - **`SessionsRevoked` has a second listener that is not declared.** DL §7.2 names a live-updates adapter
-  that closes the account's open streams. Adapter classes are absent (the packages are declared, empty), so only Access's own listener exists.
+  that closes the account's open streams. That adapter isn't built (its package is declared, empty), so only Access's own use case exists.
 
 ---
 
@@ -1759,19 +1768,19 @@ group. The arrows come from the `import` lines of each file in `optimizer/domain
 
 ## 9. How a use case will drive the domain
 
-The request path runs today: `PlanController` takes the call, and `RequestSolve` and
-`RequestSolveChange` are built and wired. The worker's half does not: `RunSolveJob`,
-`RunSolveJobChange`, `ApplySolveResult` and the rest are still declared. This sequence follows DL
+The whole path runs today: `PlanController` takes the call, `RequestSolve` queues the job, the lane's
+worker runs it with `RunSolveJob`, and a listener gives its end to the plan with `ApplySolveResult` or
+`RecordSolveFailure`, each with its `Change`. Fleet's and Customers & Orders' facts are not built yet,
+so a solve requested on the running core still fails before it reaches the optimizer. This sequence follows DL
 [§6.1](domain_layer_design.md#61-the-rule),
 [§6.2](domain_layer_design.md#62-commands) and [§6.3](domain_layer_design.md#63-outside-calls-happen-before-the-transaction)
-for the command "Request a solve" and shows the classes the code has or declares for it. **Outside
-`Plan`, `SolveJob`, the kernel, `PlanController`, `RequestSolve` and `RequestSolveChange`, and the
-adapters they call (the repositories, `Seeds` and `LiveUpdates`), everything is declared, not built.**
+for the command "Request a solve" and shows the classes the code has for it.
 
 The use case is `RequestSolve` (`core/planning/application/service/plan/RequestSolve.java`), and its
 transaction is `RequestSolveChange` beside it. The lane's worker is `RunSolveJob`
 (`core/planning/application/service/solvejob/`), whose transactions are `RunSolveJobChange`'s. The
-listener that ends the solve is `ApplySolveResult` (`service/plan/reaction/`). The repositories are
+listener that hears a success is `ApplySolveResultListener` (`core/planning/adapter/in/listen/`), which
+calls the use case `ApplySolveResult` (`service/plan/reaction/`). The repositories are
 ports in `core/planning/application/port/out/`. A use case with outside calls makes them itself,
 outside any transaction, and its `Change` holds the transaction ([ADR-129](../../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)).
 
@@ -1787,9 +1796,9 @@ sequenceDiagram
   participant LU as LiveUpdates
   participant P as Plan
   participant J as SolveJob
-  participant W as RunSolveJob (declared)
-  participant WC as RunSolveJobChange (declared)
-  participant L as ApplySolveResult (declared)
+  participant W as RunSolveJob (built)
+  participant WC as RunSolveJobChange (built)
+  participant L as ApplySolveResult (built)
   Web->>UC: request(actor, plan, solver, limit, expected)
   Note over UC,C: From M4: outside calls first, before any transaction (DL 6.3). Today RequestSolve asks the optimizer nothing, runs OR-Tools and refuses another named solver
   UC->>C: apply(...)
@@ -1833,6 +1842,7 @@ sequenceDiagram
   J->>J: raises SolveSucceeded
   WC->>JR: save(job), which stores the event with it
   Note over L,P: The event is delivered after the commit, at least once
+  L->>P: isWaitingFor(job), and stops here when it isn't
   L->>P: applySolveResult(job, ids, now)
   P->>P: status = Ready
 ```
@@ -1851,8 +1861,9 @@ Reading the diagram:
 - **Two aggregates, one transaction.** The plan changes (`Solving`) and a new `SolveJob` is created. This
   is the allowed case of DL §6.1: one existing aggregate changes, and a new one of the same module is
   created beside it.
-- **The plan follows by an event.** `ApplySolveResult` is idempotent by nature: `Plan.applySolveResult`
-  ignores a job the plan no longer waits for, an abandoned plan included.
+- **The plan follows by an event.** `ApplySolveResult` is idempotent by nature: it asks
+  `Plan.isWaitingFor` and saves nothing for a job the plan no longer waits for, an abandoned plan's
+  included, so a repeated event never moves the plan's version.
 
 Other commands follow the same shape; DL §6.2 lists each one with what it changes, creates and raises.
 
@@ -1867,7 +1878,7 @@ pull request closes each one. The ones below are the ones a reader is most likel
 | Module | What is missing in the domain | Written in | Closed by |
 |---|---|---|---|
 | Orders | `Order.endPutBack`, and a put-back keeping the earlier attempt's date and window ([ADR-121](../../ADRs/ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md)) | `orders/application/service/order/EndSupersededPutBackService.java` | M8 |
-| Orders | A `Customer` method that changes the customer's fields; `Customer.activeDefaults()` | `orders/application/service/customer/ChangeCustomer.java`, `order/PlaceOrder.java` | M2 |
+| Orders | A `Customer` method that changes the customer's fields | `orders/application/service/customer/ChangeCustomer.java` | M2 |
 | Orders | A method that copies an order to another date | `orders/application/service/order/CopyOrdersFromDate.java` | unscheduled |
 | Planning | A default solver of each kind in `PlanningSettings`; until then `RequestSolve` runs OR-Tools and refuses another named solver | `planning/application/port/out/settings/SolversView.java`, `planning/application/service/plan/RequestSolveChange.java` | M4 |
 | Planning | A re-optimization's `SolveJob.succeed` keeps no stats, which NFR-11 records; a daily job keeps its objective and stats since #197 | `planning/application/service/solvejob/RunSolveJob.java` | M0 |

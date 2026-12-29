@@ -1,6 +1,6 @@
 # The development stack on one laptop (ADR-042, as ADR-151 amends it): PostgreSQL, the one-shot
-# migrate step, the core, the optimizer, the map's tiles, OSRM's road network and the web app's dev
-# server, each with a health check.
+# migrate step, the core, the optimizer, the fake Esri, the map's tiles, OSRM's road network and
+# the web app's dev server, each with a health check.
 #
 #   cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 #   just dev        # up --build --wait, print the addresses, then watch
@@ -9,7 +9,8 @@
 #
 # The watch is Compose Watch: an edit under the web app, the shared web packages or the optimizer's
 # src/ is copied into its container, where Vite and uvicorn reload it, and a changed lockfile or
-# manifest rebuilds that image. A change to the core, to the client API's contract in
+# manifest rebuilds that image, as a change to contracts/optimization-api/v1/ rebuilds the
+# optimizer's. A change to the core, to a contract it generates from, that one or
 # contracts/client-api/v1/, or to any Dockerfile, needs Ctrl+C and `just dev` again, which builds.
 # The web app is on http://localhost:5173, and proxies /api/ to the core on its own origin
 # (ADR-148), and /map/ to the tiles service, which serves what `just data` builds. No sync sets
@@ -55,9 +56,9 @@
 #   named past the project or set by a service, on a network_mode but none, on a service that names
 #   no log driver or one past Docker's own files, on any line but a comment that names include or
 #   extends, on a bind mount, a build context or a watch path outside the repository, on a writable
-#   bind, on initial_sync, and on a user, group, power, image, log driver, namespace or mount set
-#   through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists with the rule
-#   that reads it.
+#   bind, on initial_sync, and on a user, group, power, limit, image, log driver, namespace or
+#   mount set through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists
+#   with the rule that reads it.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
 #   which deletes every named volume the file creates and every anonymous one, so another service
 #   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image
@@ -66,8 +67,7 @@
 # - A service that publishes a port adds the line that prints its address to `just dev`, in the
 #   root justfile.
 #
-# Still to join: wiremock (#165, 8089), from ADR-042's table, and Mailpit with the first ticket
-# that sends an email.
+# Still to join: Mailpit, from ADR-042's table, with the first ticket that sends an email.
 
 name: dispatchflow
 
@@ -79,13 +79,21 @@ x-logging: &logging
     max-file: "3"
 
 # Every service holds no Linux capability and can't gain one: those built from our own images run
-# as the non-root dispatchflow (ADR-019), tiles and osrm as nobody, and postgres as its image's postgres user
-# from the start (ADR-169).
+# as the non-root dispatchflow (ADR-019), tiles, osrm and wiremock as nobody, and postgres as its
+# image's postgres user from the start (ADR-169).
+#
+# Nor does one that crashes leave a copy of its memory, which holds customers' data and its own
+# passwords: Docker Desktop on Windows saves one in the laptop's temp folder. The limit is 1 byte
+# and not 0, because Linux ignores 0 where it hands the copy to a program, as it does there. One
+# that runs Java also starts with -XX:ErrorFile=/dev/null, since the limit doesn't stop Java's own
+# report (ADR-226).
 x-hardening: &hardening
   cap_drop:
     - ALL
   security_opt:
     - no-new-privileges:true
+  ulimits:
+    core: 1
 
 # The core's image, which both the migrate step and the core run. Its context is the repository's
 # root, so the build sees contracts/ (ADR-140 decision 2). Its ignore file is Dockerfile.dockerignore
@@ -172,7 +180,8 @@ services:
   core:
     <<: *core-image
     environment:
-      # Never DISPATCHFLOW_DEPLOYED or a provider's credential: either stops a dev core (ADR-147).
+      # Never DISPATCHFLOW_DEPLOYED or a messaging provider's credential (SMS, email, push): either
+      # stops a dev core (ADR-147). The geocoder's key is no such credential (below).
       SPRING_PROFILES_ACTIVE: dev
       # The dev profile listens on 127.0.0.1, which inside a container nothing outside reaches; the
       # published port below binds 127.0.0.1 on the host instead (ADR-140 decision 4).
@@ -189,9 +198,26 @@ services:
       DISPATCHFLOW_SOLVE_LATENESSRATE: ${DISPATCHFLOW_SOLVE_LATENESSRATE:-5}
       DISPATCHFLOW_SOLVE_MOVEDSTOPCOST: ${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}
       DISPATCHFLOW_SOLVE_BREAKSRESERVED: ${DISPATCHFLOW_SOLVE_BREAKSRESERVED:-false}
+      # Where the core asks the optimizer to solve, which it can't start without, and how long past a
+      # solve's limit it waits for the answer, the default of application.properties (ADR-051).
+      DISPATCHFLOW_OPTIMIZER_BASEURL: ${DISPATCHFLOW_OPTIMIZER_BASEURL:-http://optimizer:8000}
+      DISPATCHFLOW_OPTIMIZER_GRACE: ${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}
       # The service area's boundary, the Be'er Sheva clip committed in #309, mounted below (FR-320).
       # The core's default reaches it only from src/backend/core, which the image isn't.
       DISPATCHFLOW_SERVICEAREA_BOUNDARY: ${DISPATCHFLOW_SERVICEAREA_BOUNDARY:-/app/service-area/beer-sheva.geojson}
+      # Where the core asks OSRM for a solve's travel times, a route's line and how far a geocoded point
+      # is from a road (ADR-085), which it can't start without, and how long a call for the first two
+      # waits, the default of application.properties. The osrm service runs only under the data profile,
+      # so the core doesn't wait on it: until it answers, a geocoding request waits and is tried again
+      # (FR-64), and a solve or a route's line fails as road network unavailable (FR-65).
+      DISPATCHFLOW_OSRM_BASEURL: ${DISPATCHFLOW_OSRM_BASEURL:-http://osrm:5000}
+      DISPATCHFLOW_OSRM_TIMEOUT: ${DISPATCHFLOW_OSRM_TIMEOUT:-10s}
+      # The geocoder (ADR-173 decision 4, ADR-200): fake, the default, asks the wiremock service below
+      # and never Esri. real asks Esri, on a team member's card with no cap, so set it in .env only for
+      # a check by hand on a public place, with DISPATCHFLOW_ESRI_API_KEY, the one secret here.
+      DISPATCHFLOW_GEOCODER_MODE: ${DISPATCHFLOW_GEOCODER_MODE:-fake}
+      DISPATCHFLOW_ESRI_FAKEBASEURL: ${DISPATCHFLOW_ESRI_FAKEBASEURL:-http://wiremock:8089/arcgis/rest/services/World/GeocodeServer}
+      DISPATCHFLOW_ESRI_API_KEY: ${DISPATCHFLOW_ESRI_API_KEY}
     volumes:
       - ../osrm/beer-sheva.geojson:/app/service-area/beer-sheva.geojson:ro
     ports:
@@ -199,6 +225,11 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # Healthy once its solver worker has loaded, so the core's first solve finds a ready lane.
+      optimizer:
+        condition: service_healthy
+      wiremock:
+        condition: service_healthy
     healthcheck:
       # The JRE image has no curl or wget, so bash asks over a socket of its own. Health answers 200
       # only while the core is up, and 503 otherwise, whatever its body lists, so the status line
@@ -221,7 +252,10 @@ services:
   optimizer:
     <<: *hardening
     build:
-      context: ../../src/backend/optimizer
+      # The repository's root, so the image generates its models from the contract (ADR-195);
+      # Dockerfile.dockerignore beside the Dockerfile keeps the rest out.
+      context: ../..
+      dockerfile: src/backend/optimizer/Dockerfile
       # The dev stage, whose src/ dispatchflow owns, so Compose Watch can delete and rename in it.
       target: dev
     # The image's own command, reloading on a change under src/ alone, not the whole virtualenv.
@@ -240,12 +274,13 @@ services:
     ports:
       - 127.0.0.1:8081:8000
     healthcheck:
-      # The slim image has no curl; urlopen fails on anything but a 2xx answer.
+      # Ready, not just alive: the solver worker has loaded (ADR-199). The slim image has no curl;
+      # urlopen fails on anything but a 2xx answer.
       test:
         - CMD
         - /app/.venv/bin/python
         - -c
-        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/liveness', timeout=4)"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/readiness', timeout=4)"
       interval: 5s
       timeout: 5s
       retries: 5
@@ -258,10 +293,59 @@ services:
           target: /app/src
           ignore:
             - "**/__pycache__"
+            # The image generated its own; a laptop's may come from another contract.
+            - dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+        - action: rebuild
+          path: ../../contracts/optimization-api/v1
         - action: rebuild
           path: ../../src/backend/optimizer/uv.lock
         - action: rebuild
           path: ../../src/backend/optimizer/pyproject.toml
+    logging: *logging
+
+  wiremock:
+    # The fake Esri (ADR-173 decision 4): WireMock answers findAddressCandidates from the stubs in
+    # wiremock/mappings/: written by hand with invented addresses, except the demo day's in
+    # demo-day/, which #179's command writes at OpenStreetMap's points. None is copied from an Esri
+    # answer (ADR-200, ADR-219). Its image is the version of the core's test WireMock, which
+    # check_dev_stack.py holds to the pom's wiremock.version, and the tag built for amd64, arm64 and arm, so an Apple Silicon
+    # Mac runs it natively; the -alpine tag is amd64 only. It keeps no request journal, and the
+    # catch-all stub answers every other address, so no request reaches its log. Its admin API on the
+    # loopback could take a proxy stub, so it may proxy to no address at all. README.md beside the
+    # stubs says how to add one.
+    image: wiremock/wiremock:3.13.3
+    <<: *hardening
+    # nobody: the image runs as root otherwise, port 8089 needs no privilege, and it only reads.
+    user: "65534:65534"
+    # Java's report of a crash would quote the address it was asked for (ADR-226).
+    environment:
+      JAVA_OPTS: -XX:ErrorFile=/dev/null
+    command:
+      - --port
+      - "8089"
+      - --root-dir
+      - /home/wiremock
+      - --no-request-journal
+      - --disable-banner
+      - --deny-proxy-targets
+      - "*,0.0.0.0-255.255.255.255"
+    volumes:
+      - ./wiremock:/home/wiremock:ro
+    ports:
+      - 127.0.0.1:8089:8089
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8089/__admin/health
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+      start_interval: 1s
     logging: *logging
 
   tiles:
@@ -313,15 +397,24 @@ services:
     # A plan's matrix is up to 216 locations (NFR-57, TS §9), past OSRM's default table limit of
     # 100, so the limit is 256 rather than exactly 216: a limit at 216 would refuse every plan the
     # day NFR-04's fleet or NFR-05's plan size rises, with no change here to show it.
+    #
+    # The log keeps only errors. When a request fails inside OSRM, its warning prints the request's
+    # whole address, which holds every coordinate of a call by GET (NFR-19), and OSRM warns of
+    # nothing else while it serves. The core logs the failed call itself, with OSRM's status and no
+    # point. A healthy OSRM's log is empty (ADR-224).
     command:
       - osrm-routed
       - --algorithm
       - ch
       - --max-table-size
       - "256"
+      - --verbosity
+      - ERROR
       - /data/beer-sheva.osrm
-    # OSRM writes every request, every coordinate in it, to its log unless this variable exists,
-    # whatever its value (NFR-19).
+    # At INFO, OSRM also writes every request, a POST's body included, to its log unless this
+    # variable exists, whatever its value. ERROR already leaves those lines out: this keeps them out
+    # when someone raises the level to look into a failure (NFR-19). The warnings above come back
+    # with the level, so do that with made-up points alone (ADR-224).
     environment:
       DISABLE_ACCESS_LOGGING: "1"
     volumes:

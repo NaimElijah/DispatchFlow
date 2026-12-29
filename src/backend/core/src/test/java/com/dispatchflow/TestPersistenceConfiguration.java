@@ -212,6 +212,25 @@ public class TestPersistenceConfiguration {
         }
 
         /**
+         * How many deliveries a listener has completed of events whose serialized form carries an ID.
+         *
+         * @param listenerId the listener's ID, as its annotation names it
+         * @param id an ID the events carry, such as their aggregate's
+         * @return the count, 0 while none has completed
+         */
+        public int completedBy(String listenerId, UUID id) {
+            return jdbc.sql("""
+                            SELECT count(*) FROM events.event_publication
+                            WHERE listener_id = :listener AND serialized_event LIKE :id
+                              AND completion_date IS NOT NULL
+                            """)
+                    .param("listener", listenerId)
+                    .param("id", "%" + id + "%")
+                    .query(Integer.class)
+                    .single();
+        }
+
+        /**
          * Moves a probe's completion back in time, as if it completed that long before it did. It
          * moves the time the registry wrote, by the JVM's clock, so the purge, which reads that clock
          * too, compares two times from one clock.

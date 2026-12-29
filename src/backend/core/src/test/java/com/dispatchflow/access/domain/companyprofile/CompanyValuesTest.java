@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.access.domain.AccessError.BlankCompanyName;
 import com.dispatchflow.access.domain.AccessError.CompanyNameTooLong;
+import com.dispatchflow.access.domain.AccessError.DefaultServiceTimeTooLong;
 import com.dispatchflow.access.domain.AccessError.InvalidDefaultWindow;
 import com.dispatchflow.access.domain.AccessError.NonPositiveDefaultServiceTime;
 import com.dispatchflow.shared.SharedKernelError.TextHasForbiddenCharacters;
@@ -82,9 +83,16 @@ class CompanyValuesTest {
         assertRefused(() -> new DefaultWindow(opens, closing), new InvalidDefaultWindow(opens, closing));
     }
 
-    @Test
-    void GivenOneSecond_WhenChecked_ThenItIsTheDefaultServiceTime() {
-        assertThat(new DefaultServiceTime(1).seconds()).isEqualTo(1);
+    @ParameterizedTest
+    @ValueSource(longs = {1, 86_400})
+    void GivenOneSecondOrExactlyADay_WhenChecked_ThenItIsTheDefaultServiceTime(long seconds) {
+        assertThat(new DefaultServiceTime(seconds).seconds()).isEqualTo(seconds);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {86_401, Long.MAX_VALUE})
+    void GivenMoreThanADay_WhenChecked_ThenDefaultServiceTimeTooLong(long seconds) {
+        assertRefused(() -> new DefaultServiceTime(seconds), new DefaultServiceTimeTooLong(seconds));
     }
 
     @ParameterizedTest

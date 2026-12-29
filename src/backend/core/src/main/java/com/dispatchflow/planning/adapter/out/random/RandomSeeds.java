@@ -6,8 +6,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Component;
 
 /**
- * Draws each solve job's seed from the thread's own random generator. Any {@code long} is a seed,
- * so every draw is one.
+ * Draws each solve job's seed from the thread's own random generator, uniformly over the seeds the
+ * optimizer takes: 0 to {@link Seed#LARGEST}.
  *
  * <p>A seed needs no secrecy: it only fixes the solver's search, and the job stores the seed it ran
  * with, so the same input, seed and budget give the same solution when a solve is run again
@@ -19,6 +19,7 @@ final class RandomSeeds implements Seeds {
 
     @Override
     public Seed next() {
-        return Seed.of(ThreadLocalRandom.current().nextLong());
+        // nextLong's bound is exclusive, so the largest seed is drawn too.
+        return Seed.of(ThreadLocalRandom.current().nextLong(Seed.LARGEST + 1));
     }
 }

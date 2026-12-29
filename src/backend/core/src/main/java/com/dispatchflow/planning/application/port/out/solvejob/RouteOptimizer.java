@@ -44,8 +44,6 @@ public interface RouteOptimizer {
     /**
      * Solves a day (FR-15, FR-17, FR-18).
      *
-     * <p>To Be Implemented.
-     *
      * @param request the daily solve
      * @return the validated solution with its objective and stats, or the failure: the optimizer
      *     unreachable, the call past its timeout, the validator's rejection (FR-65), or the

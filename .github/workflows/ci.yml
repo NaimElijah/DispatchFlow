@@ -1,6 +1,7 @@
-# Every job runs the same `just` recipe we run locally, so CI checks exactly what `just check`
-# checks. Actions are pinned to full commit SHAs; Dependabot keeps them current. Checkouts keep no
-# credentials, because no step pushes, and every job has a timeout, so a hung run stops early.
+# Every job runs the same `just` recipe we run locally, so this workflow and secrets.yml check
+# exactly what `just check` checks. Actions are pinned to full commit SHAs; Dependabot keeps them
+# current. Checkouts keep no credentials, because no step pushes, and every job has a timeout, so a
+# hung run stops early.
 #
 # Each job installs its tools from mise.toml, at the versions every laptop runs, through mise's
 # action, which checks the mise it downloads against the release's signed checksums and installs the
@@ -9,15 +10,20 @@
 # in for without a word.
 name: CI
 
+# A branch is built through its pull request, once per push; a push alone builds only dev and main
+# (ADR-206). A branch with no pull request yet is built when one is opened, and secrets.yml still
+# scans each of its pushes.
 on:
   push:
+    branches: [dev, main]
   pull_request:
     branches: [dev, main]
 
 permissions:
   contents: read
 
-# A newer push to a pull request cancels its older run; every push to dev or main keeps its own.
+# A newer push to a pull request cancels its older run. A run on dev or main is never cancelled once
+# it starts, but a newer push replaces one still waiting.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -42,7 +48,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: java just
@@ -75,7 +81,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: python uv just
@@ -93,7 +99,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: python uv just
@@ -111,7 +117,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: node pnpm just
@@ -133,7 +139,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: node just
@@ -145,6 +151,36 @@ jobs:
       - run: just mobile-setup
       - run: just mobile-check
 
+  # The web app's production build in a real browser. Chromium's download is cached on the lockfile,
+  # which pins Playwright, whose version names the one Chromium it runs: with no restore-keys, an
+  # older Playwright's browser is never restored beside it.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: ${{ env.MISE_VERSION }}
+          install_args: node pnpm just
+      - id: pnpm-store
+        working-directory: src/frontend
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ hashFiles('src/frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('tests/e2e/package-lock.json') }}
+      - run: just web-setup
+      - run: just e2e-setup
+      - run: just e2e-check
+
   contracts:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -152,7 +188,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: node just
@@ -165,7 +201,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: just
@@ -178,7 +214,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: ${{ env.MISE_VERSION }}
           install_args: python uv just
@@ -188,23 +224,3 @@ jobs:
           key: uv-infra-${{ hashFiles('src/backend/optimizer/uv.lock') }}
           restore-keys: uv-infra-
       - run: just infra-check
-
-  # The pushed branch's whole history, so a secret pushed and removed since is still found: it was
-  # exposed when it was pushed, and is rotated (NFR-103, NFR-105, ADR-072). Each branch is scanned
-  # on its own pushes, so one branch's finding never fails another's check.
-  secrets:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      # Downloaded and checked against mise.lock on every run, never restored from a cache that an
-      # earlier run could have written, since this job is what finds a leaked secret.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          version: ${{ env.MISE_VERSION }}
-          install_args: gitleaks just
-          cache: false
-      - run: just secrets

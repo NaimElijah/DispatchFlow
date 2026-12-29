@@ -84,6 +84,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "address",
                     "addressLine",
                     "normalizedAddress",
+                    "addressNorm",
                     "matchQuality",
                     "locationKind",
                     "addressFlags",
@@ -127,6 +128,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "newHash",
                     "phoneHash",
                     "secret",
+                    "apiKey",
                     "authorization",
                     "cookie",
                     // Free text and proofs
@@ -144,6 +146,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
                     "messageText",
                     "reply",
                     "externalReference",
+                    "cellTexts",
                     "signature",
                     "signatures",
                     "photo",

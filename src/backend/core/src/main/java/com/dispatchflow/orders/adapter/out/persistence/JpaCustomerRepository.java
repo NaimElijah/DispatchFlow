@@ -11,7 +11,10 @@ import com.dispatchflow.shared.StoredStateInvalid;
 import com.dispatchflow.shared.adapter.out.persistence.VersionedSave;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -54,6 +57,11 @@ class JpaCustomerRepository implements CustomerRepository {
     }
 
     @Override
+    public void addAll(List<Customer> added) {
+        BatchedInserts.addAll(entityManager, added, customers::save);
+    }
+
+    @Override
     public void save(Customer customer) {
         versionedSave.save(customer, customers::save);
     }
@@ -61,9 +69,28 @@ class JpaCustomerRepository implements CustomerRepository {
     @Override
     public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
         return customers.activeAt(address.text()).stream()
-                .map(customer -> customer.asCandidate()
-                        .orElseThrow(() -> new AssertionError("the lookup reads active customers only")))
+                .map(JpaCustomerRepository::candidateOf)
                 .toList();
+    }
+
+    @Override
+    public Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(List<NormalizedAddress> addresses) {
+        Map<NormalizedAddress, List<CustomerMatch.Candidate>> found = new LinkedHashMap<>();
+        addresses.forEach(address -> found.put(address, new ArrayList<>()));
+        if (addresses.isEmpty()) {
+            return found;
+        }
+        for (Customer customer : customers.activeAtAny(
+                addresses.stream().map(NormalizedAddress::text).toList())) {
+            NormalizedAddress at = customer.normalizedAddress()
+                    .orElseThrow(() -> new AssertionError("the lookup reads customers by their address"));
+            found.get(at).add(candidateOf(customer));
+        }
+        return found;
+    }
+
+    private static CustomerMatch.Candidate candidateOf(Customer customer) {
+        return customer.asCandidate().orElseThrow(() -> new AssertionError("the lookup reads active customers only"));
     }
 
     @Override

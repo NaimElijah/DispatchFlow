@@ -1,0 +1,13 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": { "SingleLine": { "equalTo": "רחוב הדמיון 8 באר שבע" } }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "spatialReference": { "wkid": 4326, "latestWkid": 4326 }, "candidates": [{ "address": "רחוב הדמיון 8, באר שבע", "location": { "x": 34.7869, "y": 31.2534 }, "score": 85, "attributes": { "Score": 85, "Addr_type": "PointAddress" } }] }
+  }
+}

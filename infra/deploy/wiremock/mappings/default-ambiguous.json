@@ -1,0 +1,13 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": { "SingleLine": { "equalTo": "רחוב התאומים 3 באר שבע" } }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "spatialReference": { "wkid": 4326, "latestWkid": 4326 }, "candidates": [ { "address": "רחוב התאומים 3, באר שבע", "location": { "x": 34.7801, "y": 31.2602 }, "score": 97, "attributes": { "Score": 97, "Addr_type": "PointAddress" } }, { "address": "רחוב התאומים 3, באר שבע", "location": { "x": 34.8023, "y": 31.2388 }, "score": 96, "attributes": { "Score": 96, "Addr_type": "PointAddress" } } ] }
+  }
+}

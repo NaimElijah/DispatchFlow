@@ -10,8 +10,8 @@ the workspace, so nothing here touches the DOM, React or a screen.
 - Build a schema from `src/fields.ts`. Its keys are the request body's, so a 400's pointer names the
   field it refused.
 - Take `z` from `src/zod.ts`, set never to compile code (ESLint; `src/zod.test.ts`).
-- A check never sets a message, because one set here beats the app's translating error map and
-  reaches the screen untranslated (NFR-143). It names its code with `refusal(code, params)`: the
+- A check never sets a message, because one set here beats the app's error map, and the field, which
+  reads a code there, fails (ADR-216, NFR-143). It names its code with `refusal(code, params)`: the
   code goes into `SchemaCode`, and its text and next step into `@dispatchflow/i18n`'s `problems`.
   `src/refusals.test.ts` proves it for `exampleSchema`; add a form's own schema to that test. The
   web app's `src/lib/problemText.test.ts` fails a `SchemaCode` with no text.

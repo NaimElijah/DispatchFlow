@@ -3,8 +3,9 @@ import { z } from '@dispatchflow/schemas'
 import type { Problem, ProblemItem } from '@dispatchflow/api-client'
 
 /**
- * Names the field a refusal belongs on when the core gave no pointer to it: a 422's rules name no
- * field, so a form maps the codes it knows, such as `INVALID_PHONE_NUMBER` to `phone`.
+ * Names the field a rule's refusal belongs on when the core named none. The core names the field of
+ * a refused text or phone in the refusal's `field` param (ADR-215), so a form maps only the other
+ * codes it knows, such as `DATE_FULL` to `date`.
  */
 export type FieldFor<TValues extends FieldValues> = (
   code: string,
@@ -71,18 +72,14 @@ function childOf(schema: z.ZodType, key: string): z.ZodType | undefined {
 }
 
 /**
- * The form's field at a pointer, when its schema has one there; the keys join as the form's path.
- * A list is no field: no field shows a refusal of the list as a whole, such as one with too many
- * stops, so it goes to the summary.
+ * The form's field that these keys walk to, when its schema has one there; the keys join as the
+ * form's path. A list is no field: no field shows a refusal of the list as a whole, such as one
+ * with too many stops, so it goes to the summary.
  */
 function fieldAt<TValues extends FieldValues>(
   schema: z.ZodType,
-  pointer: string,
+  keys: readonly string[],
 ): FieldPath<TValues> | undefined {
-  const keys = keysOf(pointer)
-  if (keys === undefined || keys.length === 0) {
-    return undefined
-  }
   let node: z.ZodType | undefined = schema
   for (const key of keys) {
     node = childOf(node, key)
@@ -99,9 +96,9 @@ function fieldAt<TValues extends FieldValues>(
 
 /**
  * Decides where each part of a refusal shows. A 400's item goes onto the field its pointer names,
- * when the form's schema has that field. Any other item, and a refusal that lists none, goes onto
- * the field `fieldFor` names. What lands on no field stays for the error summary, which also shows
- * the refusal's own words.
+ * when the form's schema has that field. A rule's refusal goes onto the field its `field` param
+ * names, when the schema has it, else onto the one `fieldFor` names. What lands on no field stays
+ * for the error summary, which also shows the refusal's own words.
  *
  * @param problem the core's refusal
  * @param schema the form's schema, whose keys are the request body's
@@ -112,15 +109,24 @@ export function planProblem<TValues extends FieldValues>(
   schema: z.ZodType,
   fieldFor?: FieldFor<TValues>,
 ): ProblemPlan<TValues> {
+  const fieldOfRule = (
+    code: string,
+    params: Readonly<Record<string, unknown>>,
+  ): FieldPath<TValues> | undefined => {
+    const named =
+      typeof params.field === 'string' ? fieldAt<TValues>(schema, [params.field]) : undefined
+    return named ?? fieldFor?.(code, params)
+  }
   const fieldOf = (item: ProblemItem): FieldPath<TValues> | undefined => {
     if (item.pointer !== undefined) {
-      return fieldAt<TValues>(schema, item.pointer)
+      const keys = keysOf(item.pointer)
+      return keys === undefined ? undefined : fieldAt<TValues>(schema, keys)
     }
-    return item.parameter === undefined ? fieldFor?.(item.code, item.params ?? {}) : undefined
+    return item.parameter === undefined ? fieldOfRule(item.code, item.params ?? {}) : undefined
   }
 
   if (problem.errors === undefined) {
-    const path = fieldFor?.(problem.code, problem.params)
+    const path = fieldOfRule(problem.code, problem.params)
     return path === undefined
       ? { onFields: [], items: [], onField: false }
       : {

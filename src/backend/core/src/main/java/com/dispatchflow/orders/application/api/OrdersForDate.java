@@ -15,11 +15,9 @@ public interface OrdersForDate {
     /**
      * Every uncancelled order of a date: what a solve and a publication read, and what Live
      * Operations takes for its live map and for Navigate, the orders' locations and last change
-     * times alone (FR-15, FR-325, FR-397, BR-22, BR-71). Each order's {@code placedAt} has no
-     * source yet: the time the order joined its date, set by {@code place}, {@code reschedule} and
-     * a put-back to another date (BR-71), is not recorded yet.
-     *
-     * <p>To Be Implemented.
+     * times alone (FR-15, FR-325, FR-397, BR-22, BR-71). Each order's {@code placedAt} is the time
+     * it joined its date, which {@code place}, {@code reschedule} and a put-back to another date
+     * set (BR-71).
      *
      * @param date the date
      * @return the orders, each once; empty for a date with none

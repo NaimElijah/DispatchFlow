@@ -32,6 +32,7 @@ import java.util.Optional;
  * @param attempt its current attempt
  * @param state active or cancelled
  * @param anonymized whether its personal fields were removed
+ * @param placedAt when it joined its date
  * @param lastChangedAt when it was last placed, changed, moved, cancelled or put back
  */
 public record OrderDescription(
@@ -51,6 +52,7 @@ public record OrderDescription(
         Attempt attempt,
         Order.State state,
         boolean anonymized,
+        Instant placedAt,
         Instant lastChangedAt) {
 
     /**
@@ -77,6 +79,7 @@ public record OrderDescription(
                 order.attempt(),
                 order.state(),
                 order.isAnonymized(),
+                order.placedAt(),
                 order.lastChangedAt());
     }
 }

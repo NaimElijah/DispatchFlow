@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": {
+      "SingleLine": {
+        "equalTo": "הדעת 87 באר שבע"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "candidates": [
+        {
+          "address": "הדעת 87, באר שבע",
+          "location": {
+            "x": 34.8035458,
+            "y": 31.2699525
+          },
+          "score": 100,
+          "attributes": {
+            "Score": 100,
+            "Addr_type": "PointAddress"
+          }
+        }
+      ]
+    }
+  }
+}

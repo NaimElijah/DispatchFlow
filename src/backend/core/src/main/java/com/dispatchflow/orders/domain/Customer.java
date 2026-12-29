@@ -100,6 +100,56 @@ public class Customer extends AggregateRoot implements PersonalData {
                 Objects.requireNonNull(at, "at");
             }
         }
+
+        /**
+         * Rebuilds a stored state from its columns (ADR-178 decision 3), running every check the
+         * root's load runs: the kind must be a known {@link StateKind}, {@code since} must be absent
+         * for an active customer and present and no earlier than {@code createdAt} for a retired or
+         * anonymized one. Only the module's domain and its persistence adapter call it.
+         *
+         * @param kind the stored {@code state} column: {@code ACTIVE}, {@code RETIRED} or {@code
+         *     ANONYMIZED}
+         * @param since the stored {@code state_since}: null for an active customer, the time the
+         *     state began for a retired or anonymized one
+         * @param createdAt the stored {@code created_at}, which {@code since} is checked against
+         * @return the state
+         * @throws StoredStateInvalid when the kind is unknown, or {@code since} is missing for a
+         *     retired or anonymized customer, present for an active one, or earlier than {@code
+         *     createdAt}
+         */
+        static State ofStored(String kind, @Nullable Instant since, Instant createdAt) {
+            StateKind parsed;
+            try {
+                parsed = StateKind.valueOf(kind);
+            } catch (IllegalArgumentException unknown) {
+                throw new StoredStateInvalid(Customer.class, "unknown customer state: " + kind);
+            }
+            return fromStoredKind(parsed, since, createdAt);
+        }
+
+        private static State fromStoredKind(StateKind kind, @Nullable Instant since, Instant createdAt) {
+            return switch (kind) {
+                case ACTIVE -> {
+                    if (since != null) {
+                        throw new StoredStateInvalid(Customer.class, "an active customer has no state_since");
+                    }
+                    yield new Active();
+                }
+                case RETIRED -> new Retired(sinceOf(since, createdAt, "RETIRED"));
+                case ANONYMIZED -> new Anonymized(sinceOf(since, createdAt, "ANONYMIZED"));
+            };
+        }
+
+        private static Instant sinceOf(@Nullable Instant since, Instant createdAt, String kind) {
+            if (since == null) {
+                throw new StoredStateInvalid(Customer.class, "a " + kind + " customer has its state_since");
+            }
+            if (since.isBefore(createdAt)) {
+                throw new StoredStateInvalid(
+                        Customer.class, "a " + kind + " customer's state is older than its creation");
+            }
+            return since;
+        }
     }
 
     /** Which {@link Location} a customer has. */
@@ -317,6 +367,18 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /**
+     * Whether an answer for this address would still be recorded: the customer still has it and its
+     * location was not placed by hand (BR-104, BR-13). The geocoding job asks before a lookup, so an
+     * answer that would be thrown away is never paid for (ADR-200).
+     *
+     * @param lookedUp the normalized address a request names
+     * @return {@code true} when {@link #recordGeocode} would record an answer for it
+     */
+    public boolean awaitsGeocodeOf(NormalizedAddress lookedUp) {
+        return normalizedAddress().filter(lookedUp::equals).isPresent() && locationKind != LocationKind.HAND_PLACED;
+    }
+
+    /**
      * Records the geocoder's answer (FR-12, FR-63). It is ignored when a location was placed by hand
      * (BR-13) or when the answer is for an address the customer no longer has (BR-104). A found point
      * becomes the location, flagged when the match is partial or ambiguous, outside the service area,
@@ -328,8 +390,7 @@ public class Customer extends AggregateRoot implements PersonalData {
      * @return {@code true} when the answer was recorded
      */
     public boolean recordGeocode(GeocodeResult result, ServiceArea area) {
-        boolean current = normalizedAddress().filter(result.lookedUp()::equals).isPresent();
-        if (!current || locationKind == LocationKind.HAND_PLACED) {
+        if (!awaitsGeocodeOf(result.lookedUp())) {
             return false;
         }
         EnumSet<AddressFlag> found = EnumSet.noneOf(AddressFlag.class);
@@ -533,20 +594,25 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /**
+     * What a new order for the customer takes when given no window or service time (BR-49,
+     * BR-124), asked only to place one: a retired or anonymized customer gets no new order (FR-193).
+     *
+     * @return its defaults
+     * @throws RuleViolation with {@link CustomerAnonymized} or {@link CustomerRetired}
+     */
+    public OrderDefaults activeDefaults() {
+        refuseUnlessActive();
+        return orderDefaults();
+    }
+
+    /**
      * Where the customer is.
      *
      * @return its location
+     * @throws StoredStateInvalid when the stored columns fit no location
      */
     public Location location() {
-        return switch (locationKind) {
-            case MISSING -> new Location.Missing();
-            case GEOCODED ->
-                new Location.Geocoded(
-                        Objects.requireNonNull(locationPoint, "a geocoded location has a point"),
-                        Objects.requireNonNull(matchQuality, "a geocoded location has a match quality"));
-            case HAND_PLACED ->
-                new Location.HandPlaced(Objects.requireNonNull(locationPoint, "a hand-placed location has a point"));
-        };
+        return Location.ofStored(locationKind.name(), locationPoint, matchQuality);
     }
 
     /**
@@ -566,14 +632,7 @@ public class Customer extends AggregateRoot implements PersonalData {
      * @return the state
      */
     public State state() {
-        return switch (state) {
-            case ACTIVE -> new State.Active();
-            case RETIRED ->
-                new State.Retired(Objects.requireNonNull(stateSince, "a retired customer has its retirement time"));
-            case ANONYMIZED ->
-                new State.Anonymized(
-                        Objects.requireNonNull(stateSince, "an anonymized customer has its anonymization time"));
-        };
+        return State.fromStoredKind(state, stateSince, createdAt);
     }
 
     /**

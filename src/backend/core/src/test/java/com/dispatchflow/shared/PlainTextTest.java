@@ -22,6 +22,7 @@ class PlainTextTest {
     private static final String FIGURE_SPACE = Character.toString(0x2007);
     private static final String NARROW_NO_BREAK_SPACE = Character.toString(0x202F);
     private static final String ZERO_WIDTH_SPACE = Character.toString(0x200B);
+    private static final String RIGHT_TO_LEFT_MARK = Character.toString(0x200F);
     private static final String BYTE_ORDER_MARK = Character.toString(0xFEFF);
     private static final String COMBINING_ACUTE = Character.toString(0x0301);
     private static final String E_ACUTE = Character.toString(0x00E9);
@@ -50,6 +51,28 @@ class PlainTextTest {
         String raw = NO_BREAK_SPACE + ZERO_WIDTH_SPACE + " Van  1 " + BYTE_ORDER_MARK + NARROW_NO_BREAK_SPACE + "\t";
 
         assertThat(PlainText.of(TextKind.NAME, raw).text()).isEqualTo("Van  1");
+    }
+
+    @Test
+    void GivenATextPastedWithInvisibleEnds_WhenMadeASearchText_ThenItIsTheNameAsStored() {
+        String pasted = RIGHT_TO_LEFT_MARK + NO_BREAK_SPACE + "Rene" + COMBINING_ACUTE + " 1" + ZERO_WIDTH_SPACE;
+
+        assertThat(PlainText.searchTextOf(pasted))
+                .isEqualTo("Ren" + E_ACUTE + " 1")
+                .isEqualTo(PlainText.of(TextKind.NAME, pasted).text());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0x3000, 0x00A0, 0x2007, 0x202F, 0x200B, 0x200F, 0x3164})
+    void GivenATextThatRendersAsNothing_WhenMadeASearchText_ThenItIsEmpty(int codePoint) {
+        assertThat(PlainText.searchTextOf(Character.toString(codePoint).repeat(2)))
+                .isEmpty();
+    }
+
+    /** A search refuses nothing: a character no stored text holds finds nothing. */
+    @Test
+    void GivenACharacterANameRefuses_WhenMadeASearchText_ThenItIsKept() {
+        assertThat(PlainText.searchTextOf("a" + HIGH_SURROGATE + "b")).isEqualTo("a" + HIGH_SURROGATE + "b");
     }
 
     @Test

@@ -32,7 +32,9 @@ class ApplicationRefusalsTest {
             "com.dispatchflow.access.application.service.session.SignInRefused",
             "the substitute sign-in answers once the specific refusal is recorded",
             "com.dispatchflow.planning.application.port.out.OptimizerRefusedRequest",
-            "a defect of the request the core built, which fails loudly");
+            "a defect of the request the core built, which fails loudly",
+            "com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable",
+            "an outage of the road network, which refuses nothing a user asked");
 
     /**
      * The exceptions in an {@code application} package, at any depth, that carry a code, through a

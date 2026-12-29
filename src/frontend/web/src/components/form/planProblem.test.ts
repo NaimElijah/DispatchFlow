@@ -25,6 +25,10 @@ function invalidRequest(errors: Problem['errors']): Problem {
   }
 }
 
+function ruleRefusal(code: string, params: Problem['params']): Problem {
+  return { ...invalidRequest(undefined), title: 'Unprocessable Content', status: 422, code, params }
+}
+
 describe('planProblem', () => {
   test('GivenPointersToTheSchemasFields_WhenPlanned_ThenEachLandsOnItsField', () => {
     const plan = planProblem<Values>(
@@ -99,12 +103,7 @@ describe('planProblem', () => {
 
   test('GivenARuleRefusalTheFormMapsToAField_WhenPlanned_ThenItLandsThereAndTheSummaryNeedNotRepeatIt', () => {
     const plan = planProblem<Values>(
-      {
-        ...invalidRequest(undefined),
-        status: 422,
-        code: 'TEXT_TOO_LONG',
-        params: { maxLength: 9 },
-      },
+      ruleRefusal('TEXT_TOO_LONG', { maxLength: 9 }),
       schema,
       (code) => (code === 'TEXT_TOO_LONG' ? 'name' : undefined),
     )
@@ -116,11 +115,60 @@ describe('planProblem', () => {
     })
   })
 
-  test('GivenARuleRefusalTheFormDoesNotMap_WhenPlanned_ThenTheSummaryShowsItAlone', () => {
+  test('GivenARuleRefusalThatNamesItsField_WhenPlanned_ThenItLandsThereWithNoMapFromTheForm', () => {
+    const params = { kind: 'NAME', field: 'note' }
+
+    const plan = planProblem<Values>(ruleRefusal('TEXT_HAS_FORBIDDEN_CHARACTERS', params), schema)
+
+    expect(plan).toEqual({
+      onFields: [{ path: 'note', code: 'TEXT_HAS_FORBIDDEN_CHARACTERS', params }],
+      items: [],
+      onField: true,
+    })
+  })
+
+  test('GivenARuleRefusalThatNamesItsField_WhenTheFormMapsItsCodeElsewhere_ThenTheNamedFieldWins', () => {
     const plan = planProblem<Values>(
-      { ...invalidRequest(undefined), status: 422, code: 'DATE_FULL' },
+      ruleRefusal('TEXT_TOO_LONG', { field: 'note' }),
       schema,
+      () => 'name',
     )
+
+    expect(plan.onFields.map(({ path }) => path)).toEqual(['note'])
+  })
+
+  test('GivenAListedRefusalThatNamesItsField_WhenPlanned_ThenItLandsThereAndNotInTheSummary', () => {
+    const params = { field: 'note' }
+
+    const plan = planProblem<Values>(invalidRequest([{ code: 'TEXT_TOO_LONG', params }]), schema)
+
+    expect(plan.onFields).toEqual([{ path: 'note', code: 'TEXT_TOO_LONG', params }])
+    expect(plan.items).toEqual([])
+  })
+
+  test.each([
+    ['no field of the form', 'floor'],
+    ['a name every object inherits', 'constructor'],
+    ['a list', 'stops'],
+    ['no name at all', 7],
+  ])(
+    'GivenARuleRefusalThatNames %s_WhenPlanned_ThenTheFormsMapDecidesAndElseTheSummary',
+    (_, field) => {
+      const refusal = ruleRefusal('TEXT_TOO_LONG', { field })
+
+      expect(planProblem<Values>(refusal, schema, () => 'name').onFields).toEqual([
+        { path: 'name', code: 'TEXT_TOO_LONG', params: { field } },
+      ])
+      expect(planProblem<Values>(refusal, schema)).toEqual({
+        onFields: [],
+        items: [],
+        onField: false,
+      })
+    },
+  )
+
+  test('GivenARuleRefusalTheFormDoesNotMap_WhenPlanned_ThenTheSummaryShowsItAlone', () => {
+    const plan = planProblem<Values>(ruleRefusal('DATE_FULL', {}), schema)
 
     expect(plan).toEqual({ onFields: [], items: [], onField: false })
   })

@@ -15,11 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
  * its own read port, so Planning and Live Operations never read its schema (DL §2.3 rules 1 and 3,
  * BR-22).
  *
- * <p>{@link OrderFact#placedAt} has no source yet, because {@code Order} holds only its last change
- * time: the time the order joined its date, set by {@code place}, {@code reschedule} and a
- * put-back to another date (BR-71), is not recorded yet.
+ * <p>{@link OrderFact#placedAt} is the time the order joined its date, which {@code place}, {@code
+ * reschedule} and a put-back to another date set (BR-71), stored in its {@code placed_at} column.
  *
- * <p>To Be Implemented.
+ * <p>Planning's daily solve calls {@link #uncancelledOn} twice, each time inside its caller's
+ * transaction, which it joins (ADR-178 decision 5, ADR-179): once to size the travel-time matrix,
+ * and once to read the day's facts. {@link #changesSince} serves re-optimization, which is not in
+ * the Alpha: To Be Implemented.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrdersForDateService implements OrdersForDate {
@@ -35,14 +37,9 @@ public class OrdersForDateService implements OrdersForDate {
         this.views = views;
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>To Be Implemented.
-     */
     @Override
     public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return views.uncancelledOn(date);
     }
 
     /**

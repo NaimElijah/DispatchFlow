@@ -51,6 +51,16 @@ const toZod = {
 }
 
 /**
+ * Zustand's own middleware, of which `persist` writes a store to the browser's storage, where it
+ * would outlive the session (NFR-230, NFR-269). A store needs none of the rest.
+ */
+const toStoreMiddleware = {
+  regex: '^zustand/middleware(/|$)',
+  message:
+    "Keep a store in memory only: Zustand's middleware holds persist, which writes it to the browser's storage (NFR-230).",
+}
+
+/**
  * `fetchFromCore`, the fetch the one client sends through: a call made with it alone names no app
  * and is checked against no type (ADR-082, ADR-161).
  */
@@ -177,7 +187,7 @@ export default defineConfig([
   // replaces it for the files it names.
   restrict(
     ['src/**/*.{ts,tsx}'],
-    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, ...toMaps],
+    [toAppModules, toTestCode, toDayjs, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps],
     ['src/test/**', CORE_CLIENT_FILE],
   ),
   // reactVite's HTML sinks stay: no-restricted-syntax takes one list, and this one replaces it.
@@ -193,6 +203,7 @@ export default defineConfig([
         toTestCode,
         toDayjs,
         toZod,
+        toStoreMiddleware,
         toFetchFromCore,
         ...toMaps,
         toFolders(FEATURES.filter((other) => other !== feature)),
@@ -201,7 +212,16 @@ export default defineConfig([
   ),
   restrict(
     ['src/routes/**'],
-    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, ...toMaps, toFolders(['features'])],
+    [
+      toAppModules,
+      toTestCode,
+      toDayjs,
+      toZod,
+      toStoreMiddleware,
+      toFetchFromCore,
+      ...toMaps,
+      toFolders(['features']),
+    ],
   ),
   restrict(
     ['src/components/**'],
@@ -210,6 +230,7 @@ export default defineConfig([
       toTestCode,
       toDayjs,
       toZod,
+      toStoreMiddleware,
       toFetchFromCore,
       ...toMaps,
       toFolders(['features', 'routes']),
@@ -219,7 +240,15 @@ export default defineConfig([
   // The one map, which loads MapLibre and draws react-map-gl's Map.
   restrict(
     [MAP_FOLDER],
-    [toAppModules, toTestCode, toDayjs, toZod, toFetchFromCore, toFolders(['features', 'routes'])],
+    [
+      toAppModules,
+      toTestCode,
+      toDayjs,
+      toZod,
+      toStoreMiddleware,
+      toFetchFromCore,
+      toFolders(['features', 'routes']),
+    ],
   ),
   restrict(
     ['src/lib/**'],
@@ -228,6 +257,7 @@ export default defineConfig([
       toTestCode,
       toDayjs,
       toZod,
+      toStoreMiddleware,
       toFetchFromCore,
       ...toMaps,
       toFolders(['features', 'routes', 'components']),
@@ -242,17 +272,18 @@ export default defineConfig([
       toTestCode,
       toDayjs,
       toZod,
+      toStoreMiddleware,
       ...toMaps,
       toFolders(['features', 'routes', 'components']),
     ],
   ),
   restrict(
     ['src/*.{ts,tsx}'],
-    [toTestCode, toDayjs, toZod, toFetchFromCore, ...toMaps],
+    [toTestCode, toDayjs, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps],
     [DAYJS_LOCALE_FILE],
   ),
   // The one file that may load Day.js still takes Zod only from @dispatchflow/schemas.
-  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toFetchFromCore, ...toMaps]),
+  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps]),
   // The tests' own helpers, which no other block covers; the test files themselves stay free.
-  restrict(['src/test/**'], [toDayjs, toZod, ...toMaps]),
+  restrict(['src/test/**'], [toDayjs, toZod, toStoreMiddleware, ...toMaps]),
 ])

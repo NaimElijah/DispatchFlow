@@ -12,12 +12,20 @@ authors = [
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "dispatchflow-optimizer",
+    "faker>=40.83.0",
+    "osmium>=4.4.0",
     "pyvrp>=0.14.1",
 ]
 
 [build-system]
 requires = ["uv_build>=0.12.7,<0.13.0"]
 build-backend = "uv_build"
+
+[tool.uv]
+# PyVRP declares matplotlib but imports it only to draw plots, and matplotlib brings in pillow, which
+# GHSA-rr9w-vmjp-9cg9 affects up to 13.0.0. Only PyVRP's request is dropped: declaring matplotlib
+# above, for the study's figures, installs it, and this entry then goes (ADR-209).
+exclude-dependencies = [{ package = { name = "pyvrp" }, dependencies = ["matplotlib"] }]
 
 [tool.uv.sources]
 dispatchflow-optimizer = { path = "../backend/optimizer", editable = true }
@@ -44,7 +52,14 @@ convention = "google"
 
 [tool.mypy]
 strict = true
+# tests/ has no __init__.py, so mypy names its modules from the project root (tests.generator...),
+# the names the tests import each other by.
+explicit_package_bases = true
+mypy_path = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The project root on the path lets tests import shared helpers as `tests.generator...`, which
+# importlib mode does not otherwise allow.
+pythonpath = ["."]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config"]

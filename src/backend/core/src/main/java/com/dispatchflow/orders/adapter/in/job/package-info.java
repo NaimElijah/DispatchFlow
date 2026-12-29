@@ -1,5 +1,6 @@
 /**
- * Customers & Orders' worker (ADR-130): {@code GeocodeCustomers}, which works the geocoding outbox.
+ * Customers & Orders' worker (ADR-130): {@code GeocodeCustomersSchedule}, which runs {@code
+ * GeocodeCustomers} on the geocoding outbox every few seconds.
  */
 @NullMarked
 package com.dispatchflow.orders.adapter.in.job;

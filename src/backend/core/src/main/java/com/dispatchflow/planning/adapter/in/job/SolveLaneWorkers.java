@@ -33,7 +33,8 @@ import org.springframework.stereotype.Component;
  * <p>It is an {@link ApplicationRunner}, as a startup step is (ADR-133): the threads start once the
  * context has started. #205's startup recovery is to run first in the same {@link #run}, so that no
  * job is claimed before an interrupted one is failed (BR-74). Not {@code @Scheduled}: a solve would
- * hold Spring's one scheduler thread for its whole length, and the watchdog with it. On shutdown,
+ * hold one of the scheduler's two threads (ADR-213) for its whole length, and the watchdog and
+ * the other jobs would share the one left. On shutdown,
  * {@link #destroy} stops each loop, interrupts its thread and waits for it up to {@link #STOP_WAIT}.
  * The step it cuts short fails its job as <em>interrupted</em> where it can still write, and is
  * logged at WARN, since a deploy is no defect; a job it can't fail stays started, and its plan

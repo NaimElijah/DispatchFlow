@@ -1,6 +1,6 @@
 # ADR-073: A request that breaks its contract is refused by validation generated from the contract
 
-- **Status:** Accepted; extended by ADR-140
+- **Status:** Accepted; extended by ADR-140 and ADR-212
 - **Date:** 2026-11-13
 
 ## Context

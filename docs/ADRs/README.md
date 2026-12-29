@@ -12,10 +12,12 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-003](ADR-003-dispatcher-console-and-driver-app.md) | Two clients: a React web app and a React Native phone app | Superseded by ADR-035 |
 | [ADR-004](ADR-004-pluggable-solver-port.md) | Every solver behind one solver port | Accepted; extended by ADR-029; amended by ADR-044 |
 | [ADR-005](ADR-005-or-tools-first-research-solver-for-re-optimization.md) | OR-Tools first, with our own solver as a measured research track aimed at re-optimization | Accepted; extended by ADR-029 and ADR-184; amended by ADR-091 |
-| [ADR-006](ADR-006-versioned-openapi-contracts.md) | Every API between components is a versioned OpenAPI contract, written first | Accepted; extended by ADR-026 and ADR-043; amended by ADR-037, ADR-123 and ADR-159 |
+| [ADR-006](ADR-006-versioned-openapi-contracts.md) | Every API between components is a versioned OpenAPI contract, written first | Accepted; extended by ADR-026 and ADR-043; amended by ADR-037, ADR-123, ADR-159, ADR-197 and ADR-223 |
 | [ADR-007](ADR-007-postgresql-with-flyway-migrations.md) | PostgreSQL is the system of record, and Flyway migrations own its schema | Superseded by ADR-041 |
 | [ADR-024](ADR-024-one-delivery-company-no-multi-tenancy.md) | DispatchFlow serves one delivery company, with no multi-tenancy | Accepted |
-| [ADR-026](ADR-026-server-sent-events-and-push-for-live-updates.md) | Live updates use server-sent events and push, and clients act through HTTP POST | Accepted; extended by ADR-035 and ADR-083 |
+| [ADR-026](ADR-026-server-sent-events-and-push-for-live-updates.md) | Live updates use server-sent events and push, and clients act through HTTP POST | Accepted; extended by ADR-035, ADR-083 and ADR-202 |
+| [ADR-202](ADR-202-the-web-app-polls-a-solve-until-the-event-stream-is-built.md) | The web app polls a solve until the event stream is built | Accepted; amended by ADR-229 |
+| [ADR-229](ADR-229-the-flagged-addresses-page-polls-the-geocoding-backlog.md) | The flagged-addresses page polls the geocoding backlog | Accepted |
 | [ADR-029](ADR-029-solver-objective-and-re-optimization-rules.md) | How both solvers trade drops, moved stops, lateness and travel time | Accepted; extended by ADR-032, ADR-048, ADR-049, ADR-053, ADR-091 and ADR-121 |
 | [ADR-030](ADR-030-admin-issued-credentials-and-token-revocation.md) | Admins issue drivers' credentials, and a revoked access token is refused at once | Superseded by ADR-036 |
 | [ADR-031](ADR-031-sms-through-an-israeli-provider-for-recipient-messages.md) | Messages to recipients go by SMS through an Israeli provider, from a two-way virtual number | Accepted |
@@ -26,54 +28,63 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-036](ADR-036-one-account-per-person-signed-in-by-email.md) | Each person has one account, signed in with their email, holding one or more roles | Accepted; extended by ADR-069; amended by ADR-045 |
 | [ADR-040](ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md) | The core is a Spring Modulith monolith with one module per bounded context, checked in CI | Accepted; extended by ADR-097, ADR-118, ADR-120, ADR-130, ADR-140 and ADR-166; amended by ADR-126 and ADR-166 |
 | [ADR-118](ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md) | A domain package above 30 files splits into one package per aggregate, over a root that holds the module's error | Accepted; extended by ADR-166; amended by ADR-120, ADR-125 and ADR-177 |
-| [ADR-125](ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md) | A source folder above 20 files splits wherever a group of four files can move | Accepted; extended by ADR-126, ADR-129 and ADR-130; amended by ADR-166 and ADR-177 |
+| [ADR-125](ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md) | A source folder above 20 files splits wherever a group of four files can move | Accepted; extended by ADR-126, ADR-129, ADR-130 and ADR-204; amended by ADR-166 and ADR-177 |
 | [ADR-177](ADR-177-the-plan-package-stays-whole-past-30-files-because-the-language-binds-its-aggregates.md) | `planning.domain.plan` stays one package past 30 files, because the language binds its three aggregates | Accepted |
-| [ADR-097](ADR-097-the-shared-kernel-holds-the-domains-building-blocks.md) | The shared kernel also holds the building blocks every module's domain uses | Accepted; extended by ADR-106, ADR-111, ADR-128 and ADR-181; amended by ADR-126 |
-| [ADR-106](ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md) | Free text is normalized and capped by one kernel rule, and personal values carry a marker | Accepted; extended by ADR-111 |
+| [ADR-097](ADR-097-the-shared-kernel-holds-the-domains-building-blocks.md) | The shared kernel also holds the building blocks every module's domain uses | Accepted; extended by ADR-106, ADR-111, ADR-128, ADR-181 and ADR-215; amended by ADR-126 |
+| [ADR-106](ADR-106-free-text-is-normalized-and-capped-by-one-kernel-rule.md) | Free text is normalized and capped by one kernel rule, and personal values carry a marker | Accepted; extended by ADR-111; amended by ADR-215 and ADR-228 |
 | [ADR-111](ADR-111-attempt-is-a-shared-kernel-value-and-names-and-addresses-drop-invisible-fillers.md) | Attempt is a shared-kernel value, and names and addresses drop invisible fillers | Accepted |
-| [ADR-119](ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md) | The application layer is declared ahead of its milestones, as signatures whose bodies throw | Accepted; extended by ADR-130; amended by ADR-121, ADR-129, ADR-132 and ADR-187 |
+| [ADR-215](ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md) | The use case names the field whose text or phone was refused | Accepted |
+| [ADR-119](ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md) | The application layer is declared ahead of its milestones, as signatures whose bodies throw | Accepted; extended by ADR-130; amended by ADR-121, ADR-129, ADR-132, ADR-187 and ADR-203 |
 | [ADR-120](ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md) | The application layer takes an Actor and a CallContext, keeps its shared ports in shared.application, and reads through query ports | Accepted; extended by ADR-125, ADR-130, ADR-131, ADR-140 and ADR-166; amended by ADR-121 and ADR-190 |
-| [ADR-121](ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md) | The application skeleton's review settles its seams, its conflicts, its retention and its scoring inputs | Accepted; extended by ADR-131, ADR-136, ADR-140 and ADR-187; amended by ADR-126, ADR-132, ADR-139 and ADR-190 |
+| [ADR-121](ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md) | The application skeleton's review settles its seams, its conflicts, its retention and its scoring inputs | Accepted; extended by ADR-131, ADR-136, ADR-140, ADR-187 and ADR-214; amended by ADR-126, ADR-132, ADR-139 and ADR-190 |
 | [ADR-174](ADR-174-the-types-once-named-standing-are-named-for-what-they-answer.md) | The types once named standing are named for what they answer | Accepted |
 | [ADR-041](ADR-041-one-postgresql-schema-per-module-read-and-written-through-jooq.md) | Each module owns a PostgreSQL schema, read and written through jOOQ by a role that owns no table | Accepted; extended by ADR-166; amended by ADR-126, ADR-127 and ADR-145 |
 | [ADR-126](ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md) | JPA replaces jOOQ in the core, and the domain classes carry their own mapping | Accepted; extended by ADR-130, ADR-162 and ADR-166; extended and amended by ADR-178; amended by ADR-127, ADR-128, ADR-181 and ADR-190 |
-| [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162 and ADR-180; extended and amended by ADR-178; amended by ADR-172 |
+| [ADR-127](ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md) | How the 20 aggregates are mapped, and where their stored state is tested | Accepted; extended by ADR-128, ADR-145, ADR-162, ADR-180 and ADR-204; extended and amended by ADR-178; amended by ADR-172, ADR-228 and ADR-231 |
 | [ADR-128](ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md) | The persistence rules the JPA mapping settled after ADR-127 | Accepted; extended by ADR-181 |
 | [ADR-180](ADR-180-a-test-holds-each-enum-check-to-its-enum-and-the-shared-lists-stay-copies.md) | A test holds each enum's CHECK to its enum, and the shared lists stay copies | Accepted; extended by ADR-181 and ADR-183 |
 | [ADR-181](ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md) | Each personal column is marked, and the data inventory lists it | Accepted; extended by ADR-183 |
+| [ADR-204](ADR-204-an-adapter-table-is-mapped-by-an-entity-with-a-natural-key-and-no-version.md) | An adapter table is mapped by an entity with a natural key and no version | Accepted |
 | [ADR-190](ADR-190-the-migration-creates-the-one-company-profile-and-company-not-set-up-is-dropped.md) | The migration creates the one company profile, and `CompanyNotSetUp` is dropped | Accepted |
 | [ADR-178](ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md) | A read adapter rebuilds a stored value through the code that rebuilds it on load | Accepted; amended by ADR-179 |
-| [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended by ADR-178 and ADR-179; extended and amended by ADR-149 |
+| [ADR-129](ADR-129-transactions-start-only-in-the-service-layer.md) | Transactions start only in the service layer | Accepted; extended by ADR-178 and ADR-179; extended and amended by ADR-149; amended by ADR-204 |
 | [ADR-179](ADR-179-a-read-only-transaction-may-ask-for-repeatable-read-where-its-reads-must-agree.md) | A read-only transaction may ask for REPEATABLE READ where its reads must agree | Accepted |
 | [ADR-136](ADR-136-the-core-waits-two-seconds-for-a-lock-and-a-lock-it-cannot-get-is-retried.md) | The core waits at most 2 seconds for a lock, and a call that can't get one is retried | Accepted; extended by ADR-145; amended by ADR-140 |
 | [ADR-145](ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md) | The migrate command runs Flyway as the owner, and the core connects as app with only what its adapters run | Accepted; extended by ADR-151; amended by ADR-146 |
 | [ADR-146](ADR-146-the-jar-takes-only-options-but-for-its-command-and-the-roles-guards-cover-every-object-and-log.md) | The jar takes only options but for its command, and the roles' guards cover every object and log | Accepted; extended by ADR-151; amended by ADR-162 |
 | [ADR-130](ADR-130-every-folder-is-declared-ahead-empty-and-documented.md) | Every folder the design draws is declared ahead, empty and documented | Accepted; extended by ADR-140 and ADR-166; amended by ADR-131, ADR-132, ADR-133 and ADR-173 |
-| [ADR-131](ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md) | The declared structure's review tightens its rules and fills its gaps | Accepted; extended by ADR-140 and ADR-164; amended by ADR-173 |
+| [ADR-131](ADR-131-the-declared-structures-review-tightens-its-rules-and-fills-its-gaps.md) | The declared structure's review tightens its rules and fills its gaps | Accepted; extended by ADR-140 and ADR-164; amended by ADR-173 and ADR-199 |
 | [ADR-132](ADR-132-unbuilt-bodies-say-to-be-implemented.md) | Unbuilt bodies say "To Be Implemented." and name no milestone | Accepted |
 | [ADR-133](ADR-133-a-startup-step-is-a-job-and-access-declares-one.md) | A step that runs once at startup is a `job` adapter, and Access declares one | Accepted; extended by ADR-147 and ADR-187 |
-| [ADR-140](ADR-140-the-app-wide-web-package-sits-above-the-modules.md) | The app-wide `web` package sits above the modules, and what they need from it sits beside the kernel | Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160, ADR-162, ADR-165, ADR-166, ADR-170 and ADR-187; amended by ADR-142, ADR-147, ADR-148, ADR-150, ADR-164, ADR-166 and ADR-187 |
+| [ADR-140](ADR-140-the-app-wide-web-package-sits-above-the-modules.md) | The app-wide `web` package sits above the modules, and what they need from it sits beside the kernel | Accepted; extended by ADR-147, ADR-148, ADR-155, ADR-157, ADR-160, ADR-162, ADR-165, ADR-166, ADR-170, ADR-187 and ADR-212; amended by ADR-142, ADR-147, ADR-148, ADR-150, ADR-164, ADR-166, ADR-187 and ADR-203 |
 | [ADR-142](ADR-142-the-call-wrappers-retry-its-400s-and-its-error-endpoint-as-162-built-them.md) | The call wrapper's retry, its 400s and its error endpoint, as #162 built them | Accepted; amended by ADR-149 and ADR-170 |
 | [ADR-147](ADR-147-the-stand-in-condition-sits-in-the-root-package-and-a-refused-access-token-answers-one-code.md) | The stand-in condition sits in the root package, a deployed environment is told by a marker and three keys, and a refused access token answers one code | Accepted; amended by ADR-148 and ADR-149 |
 | [ADR-148](ADR-148-the-stand-in-serves-only-its-own-origin-every-unsigned-api-call-answers-401-and-the-guard-outlives-the-session.md) | The stand-in serves only its own origin, every unsigned call under `/api/v1` answers 401, and the guard outlives the session | Accepted; extended by ADR-160 |
 | [ADR-149](ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md) | The use case records its refusal after the rollback, and the audit purge counts its year back from now | Accepted; extended and amended by ADR-150 |
-| [ADR-150](ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md) | One Audit helper records the refusals a use case sees, and the contract's handler records a changing call it refuses | Accepted; amended by ADR-190 |
+| [ADR-150](ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md) | One Audit helper records the refusals a use case sees, and the contract's handler records a changing call it refuses | Accepted; amended by ADR-190 and ADR-223 |
 | [ADR-164](ADR-164-both-services-log-one-json-shape-with-the-trace-id-and-local-runs-read-as-text.md) | Both services log one JSON shape carrying the trace ID, the core masks named personal fields, and local runs read as text | Accepted; extended by ADR-187; amended by ADR-165 and ADR-170 |
 | [ADR-165](ADR-165-every-log-line-is-written-whole-one-level-reaches-every-logger-and-the-scrubber-covers-the-cores-names.md) | Every log line is written whole, one level and the warnings reach every logger, and the scrubber covers the core's names | Accepted; extended by ADR-181 |
 | [ADR-166](ADR-166-spring-modulith-verifies-the-modules-through-named-interfaces-and-a-kernel-job-retries-the-event-registry.md) | Spring Modulith verifies the modules through named interfaces, and a kernel job retries the event registry | Accepted; amended by ADR-168 |
 | [ADR-168](ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md) | Every layer of a module keeps to the `spi` its arrows name, and the registry's job is tested as scheduled | Accepted |
 | [ADR-170](ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md) | Spring MVC's exceptions are logged by their types and stack traces, never by their messages | Accepted; amended by ADR-171 and ADR-187 |
 | [ADR-171](ADR-171-tomcats-and-springs-lines-that-quote-a-request-are-held-off-by-tested-levels.md) | Tomcat's and Spring's lines that quote a request are held off by levels of their own, each one tested | Accepted |
-| [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140 and ADR-161; amended by ADR-123, ADR-153 and ADR-160 |
-| [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted |
+| [ADR-043](ADR-043-generated-code-from-both-contracts-and-problem-details-errors.md) | Code is generated from both contracts on both sides, and errors are RFC 9457 Problem Details | Accepted; extended by ADR-068, ADR-073, ADR-087, ADR-094, ADR-140, ADR-161 and ADR-195; amended by ADR-123, ADR-153, ADR-160 and ADR-221 |
+| [ADR-094](ADR-094-each-pull-requests-contract-check-compares-against-its-base-branch.md) | Each pull request's contract check compares against its base branch | Accepted; amended by ADR-197 and ADR-223 |
 | [ADR-155](ADR-155-the-client-api-keeps-instants-and-local-times-apart-and-sends-a-list-that-may-grow-as-a-string.md) | The client API keeps instants and local times apart, and sends a list that may grow as a string | Accepted; extended by ADR-161 |
 | [ADR-157](ADR-157-an-if-match-is-exactly-one-strong-tag-the-core-sent-and-the-proxy-leaves-the-apis-tags-alone.md) | An `If-Match` is exactly one strong tag the core sent, and the proxy leaves the API's tags alone | Accepted |
-| [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted |
+| [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted; amended by ADR-197, ADR-221 and ADR-223 |
+| [ADR-197](ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md) | An operation may reach `dev` with its consumer before its provider, when both sides reviewed it and the consumer fails safe | Accepted |
 | [ADR-160](ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md) | The core's generated interfaces take a `Dto` suffix, leave absent fields out, and are served under a literal `/api/v1` prefix | Accepted; amended by ADR-162 and ADR-166 |
 | [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended and amended by ADR-162 |
-| [ADR-162](ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) | The client guards its final request, the schema draft starts without the use cases, a race's record names its record, and the pool pins READ COMMITTED | Accepted; extended by ADR-178, ADR-179 and ADR-187 |
+| [ADR-217](ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md) | The apps' client types each answer from the contract itself, so a list stays a list | Accepted |
+| [ADR-218](ADR-218-an-order-imports-audit-record-names-its-import-alone.md) | An order import's audit record names its import alone | Accepted |
+| [ADR-220](ADR-220-a-roster-changes-audit-record-names-the-roster.md) | A roster change's audit record names the roster | Accepted |
+| [ADR-195](ADR-195-the-optimizers-models-are-generated-before-every-check-and-in-its-image-never-committed.md) | The optimizer's models are generated before every check and in its image, never committed | Accepted; extends ADR-043 |
+| [ADR-196](ADR-196-the-optimizer-answers-through-its-response-models-without-orjson.md) | The optimizer answers through its response models, without orjson | Accepted |
+| [ADR-162](ADR-162-the-client-guards-its-final-request-the-schema-draft-starts-without-the-use-cases-and-the-pool-pins-read-committed.md) | The client guards its final request, the schema draft starts without the use cases, a race's record names its record, and the pool pins READ COMMITTED | Accepted; extended by ADR-178, ADR-179 and ADR-187; amended by ADR-217 and ADR-220 |
 | [ADR-044](ADR-044-solver-port-takes-start-budget-and-seed-and-problem-judges.md) | The solver port takes a start, a budget and a seed, and `Problem` alone judges a solution | Accepted; extended by ADR-050 and ADR-099; extended and amended by ADR-184; amended by ADR-105, ADR-120 and ADR-121 |
-| [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted |
+| [ADR-184](ADR-184-the-or-tools-solver-takes-a-time-limit-or-a-solution-limit-and-refuses-an-iteration-limit.md) | The OR-Tools solver takes a time limit or a solution limit, and refuses an iteration limit | Accepted; amended by ADR-194 |
+| [ADR-194](ADR-194-with-drops-the-or-tools-search-also-stops-after-10000-failures-without-a-new-solution.md) | With drops, the OR-Tools search also stops after 10,000 failures without a new solution | Accepted; amends ADR-184 |
 | [ADR-045](ADR-045-generation-counters-revoke-tokens.md) | Generation counters on the user and the session revoke tokens | Accepted; extended by ADR-131; amended by ADR-104 |
 | [ADR-048](ADR-048-travel-times-from-buckets-and-a-buffer-with-no-live-traffic.md) | Travel times come from time-of-day buckets and a buffer, with no live traffic | Accepted; amended by ADR-098 and ADR-188 |
 | [ADR-098](ADR-098-the-validator-works-in-double-precision-with-a-tolerance.md) | The validator works in double precision, compares limits within 1e-6, and rounds only product travel times | Accepted |
@@ -84,11 +95,16 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-050](ADR-050-re-optimization-conventions-live-only-in-the-python-problem-factory.md) | Re-optimization conventions live only in the Python problem factory | Accepted; extended by ADR-105 |
 | [ADR-105](ADR-105-a-re-optimizations-problem-carries-its-conventions-and-only-a-vehicle-that-is-out-has-no-driver.md) | A re-optimization's problem carries its conventions, and only a vehicle that is out has no driver | Accepted; amended by ADR-112 and ADR-113 |
 | [ADR-113](ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md) | Route stability is a cost of its own, the rules read a problem through a protocol, and untimed and past-the-day outputs are documented | Accepted |
-| [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187 |
-| [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted |
-| [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 |
+| [ADR-051](ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md) | Each lane has one solver worker process, killed 30 seconds past its limit | Accepted; extended by ADR-131 and ADR-187; amended by ADR-199 |
+| [ADR-199](ADR-199-a-lanes-backstop-covers-every-budget-a-busy-lane-answers-503-and-readiness-waits-for-the-worker.md) | A lane's backstop covers every budget, a lane that can't take a job answers 503, and readiness waits for the worker | Accepted; amends ADR-051 and ADR-131 |
+| [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted; extended by ADR-213; amended by ADR-198 and ADR-214 |
+| [ADR-234](ADR-234-a-solve-searches-for-60-seconds-and-the-screen-asks-for-no-limit.md) | A solve searches for 60 seconds by default, and the planning screen asks for no limit | Accepted |
+| [ADR-213](ADR-213-a-geocoding-run-claims-at-most-20-requests-and-the-scheduler-has-two-threads.md) | A geocoding run claims at most 20 requests, and the scheduler has two threads | Accepted |
+| [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted; amended by ADR-201 |
+| [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 and ADR-231 |
+| [ADR-231](ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md) | A plan's matrix is compressed with the JDK's Deflater and found by a SHA-256 of its locations | Accepted |
 | [ADR-053](ADR-053-plan-lifecycle-publishing-stability-drop-reasons-and-abandoned-plans.md) | A plan follows one lifecycle that ends in completed, cancelled or abandoned, and every drop has a reason | Accepted; amended by ADR-100 and ADR-101 |
-| [ADR-101](ADR-101-completed-plans-take-late-outcomes-as-revisions-and-routes-keep-an-index.md) | A completed plan takes late outcomes as revisions, a hand-over takes an optional check, and each route keeps an index from 1 to 30 | Accepted; amended by ADR-112 and ADR-126 |
+| [ADR-101](ADR-101-completed-plans-take-late-outcomes-as-revisions-and-routes-keep-an-index.md) | A completed plan takes late outcomes as revisions, a hand-over takes an optional check, and each route keeps an index from 1 to 30 | Accepted; amended by ADR-112, ADR-126, ADR-198 and ADR-234 |
 | [ADR-112](ADR-112-a-re-optimization-keeps-every-order-and-route-a-solve-that-breaks-a-lock-fails-and-publishing-clears-locks.md) | A re-optimization keeps every order and route, a solve that breaks a lock fails, and publishing clears locks | Accepted |
 | [ADR-054](ADR-054-publishing-re-checks-every-route-against-the-current-fleet.md) | Publishing re-checks every route against the current fleet and orders | Accepted |
 | [ADR-055](ADR-055-accepting-a-re-optimization-checks-the-vehicles-it-keeps-driving.md) | Accepting a re-optimization checks the vehicles it keeps driving | Accepted |
@@ -105,7 +121,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-065](ADR-065-facts-outrank-intent.md) | Facts outrank intent: an accepted report stands, the plan is corrected, and a person is told | Accepted; amended by ADR-121 |
 | [ADR-066](ADR-066-every-asynchronous-step-has-a-watcher.md) | Every asynchronous step that crosses a commit has a watcher | Accepted |
 | [ADR-067](ADR-067-live-arrivals-propagate-delay-along-stored-legs-when-asked.md) | Live arrival times propagate delay along the stored legs, and are computed when asked | Accepted |
-| [ADR-073](ADR-073-runtime-contract-validation.md) | A request that breaks its contract is refused by validation generated from the contract | Accepted; extended by ADR-140 |
+| [ADR-073](ADR-073-runtime-contract-validation.md) | A request that breaks its contract is refused by validation generated from the contract | Accepted; extended by ADR-140 and ADR-212 |
+| [ADR-212](ADR-212-a-requests-value-is-read-only-in-the-form-the-contract-gives-it.md) | A request's value is read only in the form the contract gives it | Accepted; amended by ADR-223 |
+| [ADR-235](ADR-235-a-client-api-list-is-paged-by-offset-and-says-whether-more-follow.md) | A client API list is paged by offset, and says whether more follow | Accepted; amended by ADR-237 |
+| [ADR-237](ADR-237-the-list-of-every-order-is-one-read-by-post-paged-by-offset-with-no-new-index.md) | The list of every order is one read by `POST`, paged by offset, with no new index | Accepted |
 | [ADR-082](ADR-082-supported-phone-app-versions.md) | The server supports the current and the previous phone app version, and an older one still drains its queue | Accepted; extended by ADR-140; amended by ADR-094 |
 | [ADR-083](ADR-083-admins-and-dispatchers-get-alerts-by-stream-and-push-in-the-phone-app.md) | Admins and Dispatchers get alerts in the phone app by event stream while it is open and by push in the background | Accepted |
 | [ADR-084](ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md) | Both apps draw maps with MapLibre, from self-hosted Protomaps tiles | Accepted; amended by ADR-158 and ADR-189 |
@@ -115,21 +134,31 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-085](ADR-085-govmap-geocodes-addresses-with-nominatim-as-the-fallback.md) | GovMap geocodes addresses, and self-hosted Nominatim replaces it only if GovMap's terms fail | Accepted; amended by ADR-121, ADR-139 and ADR-173 |
 | [ADR-086](ADR-086-csv-imports-upload-then-confirm-within-an-hour.md) | An order import is two calls, upload then confirm within an hour, and writes every row or none | Accepted; extended by ADR-102; amended by ADR-139 and ADR-172 |
 | [ADR-139](ADR-139-govmap-geocoding-comes-into-the-alpha.md) | GovMap geocoding comes into the Alpha, behind the `Geocoder` port, and the demo reaches the real GovMap | Accepted; amended by ADR-173 |
-| [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted |
+| [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted; extended by ADR-204; amended by ADR-200 and ADR-205 |
+| [ADR-200](ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md) | Esri's agreement is accepted with its conditions, and a lookup asks Esri for two candidates | Accepted; amended by ADR-219 |
+| [ADR-205](ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md) | A door code's cut reaches its digits, and a marker stuck to its number is cut | Accepted |
+| [ADR-219](ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md) | The demo day's Esri stubs are generated at OpenStreetMap's points | Accepted; extended by ADR-221 |
 | [ADR-102](ADR-102-order-references-are-checked-on-every-move-to-a-date.md) | Order references are checked on every move to a date, and the abbreviation table starts with three | Accepted; extended by ADR-137; amended by ADR-115 and ADR-172 |
 | [ADR-137](ADR-137-the-address-abbreviation-table-gains-six-entries.md) | The address abbreviation table gains six entries, and ambiguous ones stay out | Accepted |
 | [ADR-115](ADR-115-import-rows-keep-their-own-recipient-put-backs-raise-an-event-and-orders-clamp-a-stepped-back-clock.md) | An import row keeps its own recipient, a put-back onto another date raises `OrderPutBack`, and Orders' commands clamp a clock that stepped back | Accepted |
-| [ADR-172](ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md) | An order import writes its valid rows and keeps its rejected rows' numbers and reasons | Accepted |
+| [ADR-172](ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md) | An order import writes its valid rows and keeps its rejected rows' numbers and reasons | Accepted; extended by ADR-228 |
+| [ADR-228](ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md) | An unreadable import row keeps its cells' text to show, and for nothing else | Accepted |
+| [ADR-230](ADR-230-an-imports-confirmation-is-kept-until-its-end-was-seen.md) | An import's confirmation is kept until its end was seen | Accepted |
 | [ADR-087](ADR-087-driver-reports-sync-through-an-idempotent-outbox.md) | Driver reports wait in an outbox on the phone and reach the server with a user-scoped idempotency key | Accepted; extended by ADR-121 and ADR-140 |
 | [ADR-107](ADR-107-live-operations-alerts-once-per-key-corrects-a-put-back-by-event-and-treats-a-reschedule-as-a-cancellation.md) | Live Operations alerts once per key, corrects a put-back by event, and treats a reschedule as a cancellation | Accepted; extended by ADR-121; amended by ADR-114 |
-| [ADR-114](ADR-114-live-operations-reaches-planning-from-its-own-listener-and-names-every-fact-it-judges.md) | Live Operations reaches Planning from its own listener, and names every fact it judges | Accepted; extended by ADR-121 |
+| [ADR-114](ADR-114-live-operations-reaches-planning-from-its-own-listener-and-names-every-fact-it-judges.md) | Live Operations reaches Planning from its own listener, and names every fact it judges | Accepted; extended by ADR-121; amended by ADR-218 |
 | [ADR-109](ADR-109-reporting-computes-exact-on-time-shares-from-current-facts-and-keeps-no-personal-data.md) | Reporting computes exact on-time shares from current facts and keeps no personal data | Accepted; extended by ADR-112 |
-| [ADR-088](ADR-088-israel-local-time-for-every-date-and-schedule.md) | Every date, time window, shift and schedule is Israel local time, held as elapsed seconds in a solve | Accepted; extended by ADR-155; amended by ADR-098 |
+| [ADR-088](ADR-088-israel-local-time-for-every-date-and-schedule.md) | Every date, time window, shift and schedule is Israel local time, held as elapsed seconds in a solve | Accepted; extended by ADR-155; amended by ADR-098 and ADR-201 |
+| [ADR-201](ADR-201-a-depots-hours-and-a-travel-time-peak-read-as-the-first-moment-after-a-skipped-hour-and-the-optimizer-client-keeps-the-value-free-stand-in.md) | A depot's hours and a travel-time peak read as the first moment after a skipped hour, and the optimizer client keeps the value-free stand-in | Accepted |
 | [ADR-089](ADR-089-interface-languages.md) | Both apps are available in Hebrew, right to left, and in English only | Accepted; extended by ADR-143; amended by ADR-189 |
-| [ADR-143](ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md) | The web app's shell declares routes per area, opens in English, and renders no `<style>` element | Accepted; extended by ADR-153; amended by ADR-144 |
+| [ADR-143](ADR-143-the-web-app-shell-declares-routes-per-area-opens-in-english-and-renders-no-style-element.md) | The web app's shell declares routes per area, opens in English, and renders no `<style>` element | Accepted; extended by ADR-153; amended by ADR-144 and ADR-216 |
 | [ADR-144](ADR-144-the-web-apps-features-stay-apart-and-its-lower-folders-never-import-upward.md) | The web app's features stay apart, its lower folders never import upward, and sign-in stands beside the shell | Accepted; extended by ADR-153 and ADR-161 |
-| [ADR-153](ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md) | The web app builds every form, refusal and row list from one set of shared pieces, and its schemas name codes, never messages | Accepted; extended by ADR-162; amended by ADR-154 and ADR-161 |
-| [ADR-154](ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md) | The audit of the web app's shared pieces amends how a call fails, how a saved notice closes and how a time range reads | Accepted; amended by ADR-161 |
+| [ADR-153](ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md) | The web app builds every form, refusal and row list from one set of shared pieces, and its schemas name codes, never messages | Accepted; extended by ADR-162; amended by ADR-154, ADR-161, ADR-215, ADR-216, ADR-222 and ADR-233 |
+| [ADR-154](ADR-154-the-audit-of-the-shared-web-pieces-amends-how-a-call-fails-a-notice-closes-and-a-range-reads.md) | The audit of the web app's shared pieces amends how a call fails, how a saved notice closes and how a time range reads | Accepted; amended by ADR-161, ADR-222 and ADR-227 |
+| [ADR-222](ADR-222-a-form-that-creates-a-record-never-offers-to-send-it-again-after-a-failure-that-may-have-stored-it.md) | A form that creates a record never offers to send it again after a failure that may have stored it | Accepted |
+| [ADR-227](ADR-227-a-form-saves-at-the-version-its-values-were-read-with.md) | A form saves at the version its values were read with, not the newest one the app knows | Accepted |
+| [ADR-233](ADR-233-a-tables-row-may-be-a-form-and-its-refusal-shows-under-it.md) | A table's row may be a form, and its refusal shows in a row under it | Accepted |
+| [ADR-216](ADR-216-the-web-app-takes-the-exam-mockups-design-through-one-theme-a-top-bar-and-shared-pieces.md) | The web app takes the exam mockups' design, through one theme, a top bar and shared pieces | Accepted |
 | [ADR-090](ADR-090-scope-cuts-for-the-first-release.md) | The first release cuts ten capabilities, and each has its own trigger to reopen | Accepted |
 | [ADR-091](ADR-091-study-design-for-the-solver-comparison.md) | The solver comparison follows eleven fixed design choices, and a mutation run checks the validator first | Accepted |
 | [ADR-092](ADR-092-the-alns-package-runs-our-solvers-outer-loop.md) | The `alns` package runs our solver's outer loop, and the rest of the solver stays ours | Accepted |
@@ -141,29 +170,40 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-012](ADR-012-javascript-tooling-npm-eslint-prettier.md) | Both frontend apps use npm, ESLint and Prettier, with TypeScript held at 6.0 | Superseded by ADR-039 |
 | [ADR-013](ADR-013-java-tooling-maven-wrapper-and-spotless.md) | The core backend builds with the Maven wrapper and formats with Spotless and palantir-java-format | Accepted; amended by ADR-038 |
 | [ADR-014](ADR-014-real-dependencies-in-containers-for-tests-and-local-runs.md) | Integration tests and local runs use a real PostgreSQL in a container | Superseded by ADR-042 |
-| [ADR-015](ADR-015-ci-one-workflow-one-job-per-component.md) | CI is one workflow with one job per component, and Dependabot keeps dependencies current | Accepted; extended by ADR-021; amended by ADR-046, ADR-135, ADR-151 and ADR-182 |
+| [ADR-015](ADR-015-ci-one-workflow-one-job-per-component.md) | CI is one workflow with one job per component, and Dependabot keeps dependencies current | Accepted; extended by ADR-021; amended by ADR-046, ADR-135, ADR-151, ADR-182, ADR-206 and ADR-232 |
 | [ADR-016](ADR-016-dependency-audit-with-osv-scanner.md) | One OSV-Scanner pass audits every lockfile, and an accepted vulnerability expires | Accepted; extended by ADR-023 and ADR-072; amended by ADR-095 and ADR-134 |
 | [ADR-023](ADR-023-accept-minimatch-and-glob-advisories.md) | Accept the minimatch and glob advisories in the frontends' tooling until 2027-01-31 | Accepted; extended by ADR-095; amended by ADR-163 |
-| [ADR-095](ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md) | Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31 | Accepted; amended by ADR-163 |
-| [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176 |
-| [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted |
+| [ADR-095](ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md) | Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31 | Accepted; amended by ADR-163 and ADR-211 |
+| [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176 and ADR-208 |
+| [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted; extended by ADR-208; amended by ADR-210 |
+| [ADR-208](ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md) | Take Spring Boot 4.1.4 and accept the parse5 and plist advisories until 2027-01-31 | Accepted |
+| [ADR-209](ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md) | Research drops the matplotlib that PyVRP declares until the study draws its figures | Accepted |
+| [ADR-210](ADR-210-drop-the-third-glob-exception-now-that-its-advisory-no-longer-covers-our-copies.md) | Drop the third glob exception, now that its advisory no longer covers our copies | Accepted |
+| [ADR-211](ADR-211-the-phone-apps-lint-tooling-takes-zod-4-6-7-and-the-zod-exception-goes.md) | The phone app's lint tooling takes zod 4.6.7, and the zod exception goes | Accepted |
 | [ADR-134](ADR-134-the-audit-resolves-the-cores-pom-from-a-mirror-of-maven-central.md) | The audit resolves the core's pom from Google's mirror of Maven Central | Accepted; extended by ADR-151 |
-| [ADR-135](ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md) | The seven CI jobs are required checks on `dev` and `main`, and a pull request needs one approval | Accepted; amended by ADR-138, ADR-151 and ADR-182 |
+| [ADR-135](ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md) | The seven CI jobs are required checks on `dev` and `main`, and a pull request needs one approval | Accepted; amended by ADR-138, ADR-151, ADR-182, ADR-206 and ADR-232 |
 | [ADR-138](ADR-138-the-admin-bypass-returns-to-always-because-a-pull-request-bypass-refuses-the-promotion.md) | The Admin bypass returns to `always`, because a pull-request bypass refuses the merge from `dev` to `main` | Accepted; extended by ADR-191 |
 | [ADR-191](ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md) | `dev` reaches `main` by a merge commit, so every author's commits count, and the root CLAUDE.md holds up to 12,500 characters | Accepted |
+| [ADR-192](ADR-192-the-customer-search-scans-the-table-and-pg-trgm-is-not-adopted.md) | The customer search scans the table, and `pg_trgm` is not adopted | Accepted |
+| [ADR-203](ADR-203-a-query-service-is-wired-once-its-first-called-body-is-built.md) | A query or use-case service is wired once its first called body is built | Accepted; amended by ADR-214 |
+| [ADR-214](ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md) | A class a built use case's constructor needs is wired before its bodies are built, and the order list's two unbuilt reads answer no entry | Accepted |
 | [ADR-037](ADR-037-flat-layout-under-src-with-deploy-and-infra.md) | The code moves to a flat layout under `src/`, with deployment in `deploy/` and Terraform in `infra/` | Superseded by ADR-123 |
 | [ADR-123](ADR-123-the-code-keeps-its-grouped-layout-and-three-components-take-new-names.md) | The code keeps its grouped layout, and three components take new names | Accepted; extended by ADR-130 |
 | [ADR-038](ADR-038-mise-pins-every-toolchain-and-core-moves-to-java-25.md) | mise pins every toolchain, and the core moves to Java 25 | Accepted; extended by ADR-182 |
 | [ADR-039](ADR-039-one-pnpm-workspace-for-both-apps-and-shared-packages.md) | Both apps and the shared TypeScript packages live in one pnpm workspace | Accepted; extended by ADR-130, ADR-141, ADR-143, ADR-161 and ADR-182; amended by ADR-123 |
 | [ADR-141](ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md) | Prettier's settings live in one file in `src/frontend`, for the web app and every workspace package | Accepted |
-| [ADR-182](ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md) | mise installs every toolchain, git hooks check each commit, and CI scans for secrets | Accepted; amended by ADR-183 |
+| [ADR-182](ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md) | mise installs every toolchain, git hooks check each commit, and CI scans for secrets | Accepted; amended by ADR-183 and ADR-206 |
 | [ADR-183](ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md) | The audit of ADR-180 to ADR-182 tightens the hooks, the title check, the secret scan and the schema tests | Accepted |
-| [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; amended by ADR-123, ADR-139, ADR-151 and ADR-173 |
+| [ADR-206](ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md) | CI builds a branch through its pull request, and scans every push for secrets | Accepted |
+| [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; extended by ADR-221; amended by ADR-123, ADR-139, ADR-151 and ADR-173 |
 | [ADR-151](ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md) | The dev stack runs the core as a Compose service, and the core checks its database session at startup | Accepted; amended by ADR-152 and ADR-156 |
 | [ADR-152](ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md) | The session guard reads the real login and accepts only untranslated messages, and the stack's check checks what it claims | Accepted; extended by ADR-156, ADR-167 and ADR-182 |
 | [ADR-156](ADR-156-just-dev-waits-for-a-healthy-stack-then-watches-and-the-stack-outlives-the-watch.md) | `just dev` waits for a healthy stack, then watches, and the stack outlives the watch | Accepted; extended by ADR-167 |
-| [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 |
+| [ADR-221](ADR-221-just-seed-loads-a-development-day-through-the-client-api-from-research.md) | `just seed` loads a development day through the client API, from the research project | Accepted |
+| [ADR-167](ADR-167-the-stack-check-allows-only-the-compose-keys-a-rule-reads-and-checks-every-id-a-container-runs-as.md) | The stack's check allows only the Compose keys a rule reads, and checks every id a container runs as | Accepted; extended by ADR-169 and ADR-226 |
 | [ADR-169](ADR-169-the-stack-check-closes-adr-167s-gaps-and-postgres-runs-as-its-own-user-from-the-start.md) | The stack's check closes ADR-167's gaps, and postgres runs as its own user from the start | Accepted |
+| [ADR-224](ADR-224-osrm-logs-only-errors-so-no-customers-coordinates-reach-its-log.md) | OSRM logs only errors, so no customer's coordinates reach its log | Accepted; extended by ADR-226; amended by ADR-225 |
+| [ADR-226](ADR-226-a-service-that-crashes-leaves-no-copy-of-its-memory-on-its-host.md) | A service that crashes leaves no copy of its memory on its host | Accepted |
 | [ADR-046](ADR-046-renovate-replaces-dependabot-and-targets-dev.md) | Renovate replaces Dependabot and keeps opening updates against `dev` | Accepted; extended by ADR-152 and ADR-182 |
 | [ADR-072](ADR-072-images-scanned-by-pinned-trivy-and-secrets-by-gitleaks.md) | A pinned Trivy scans images and Terraform, and Gitleaks scans the full history for secrets | Accepted; extended by ADR-182 |
 | [ADR-074](ADR-074-dependency-licences-checked-against-an-allow-list.md) | Dependency licences are checked in CI against an allow-list, and GPL and AGPL services run unmodified | Accepted; amended by ADR-173 |
@@ -177,10 +217,11 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-020](ADR-020-team-subagents-in-the-repository.md) | Specialised team subagents live in `.claude/agents/`, beside each person's own | Accepted; extended by ADR-022, ADR-033, ADR-124 and ADR-175 |
 | [ADR-021](ADR-021-dependabot-targets-dev-and-skips-pinned-majors.md) | Dependabot opens its updates against `dev`, and skips the versions other ADRs pin | Superseded by ADR-046 |
 | [ADR-022](ADR-022-personal-subagents-come-before-team-subagents.md) | Each person's own subagents come before the team's | Accepted; extended by ADR-025 and ADR-033 |
-| [ADR-025](ADR-025-team-skills-in-the-repository.md) | Team skills live in `.claude/skills/`, and only a person can start them | Accepted; extended by ADR-033 and ADR-034; amended by ADR-122 |
-| [ADR-033](ADR-033-sync-with-dev-reviews-the-merge-on-sonnet.md) | `/sync-with-dev` reviews a merge with df-code-reviewer on Sonnet, and fixes what it finds | Accepted; amended by ADR-122 |
+| [ADR-025](ADR-025-team-skills-in-the-repository.md) | Team skills live in `.claude/skills/`, and only a person can start them | Accepted; extended by ADR-033 and ADR-034; amended by ADR-122 and ADR-207 |
+| [ADR-033](ADR-033-sync-with-dev-reviews-the-merge-on-sonnet.md) | `/sync-with-dev` reviews a merge with df-code-reviewer on Sonnet, and fixes what it finds | Accepted; amended by ADR-122 and ADR-207 |
 | [ADR-034](ADR-034-ask-before-merging-changes-to-the-assistant-setup.md) | Both team skills ask before merging a `dev` change to the assistant's setup | Accepted; amended by ADR-182 |
-| [ADR-122](ADR-122-the-finish-skill-runs-no-agent-review.md) | The finish skill runs no agent review, and keeps its check for secrets | Accepted; extended by ADR-182 |
+| [ADR-122](ADR-122-the-finish-skill-runs-no-agent-review.md) | The finish skill runs no agent review, and keeps its check for secrets | Accepted; extended by ADR-182; amended by ADR-207 |
+| [ADR-207](ADR-207-a-push-runs-the-checks-of-what-it-changes-and-ci-runs-the-rest.md) | A push runs the checks of what it changes, and CI runs the rest | Accepted |
 | [ADR-093](ADR-093-the-implementation-plan-is-retired-and-a-roadmap-holds-the-dates.md) | The implementation plan is retired, and a roadmap holds the dates | Accepted; amended by ADR-165 |
 | [ADR-080](ADR-080-team-accounts-stand-in-when-there-is-no-company.md) | The team's own accounts stand in when there is no company | Accepted |
 | **Deployment** | | |
@@ -194,11 +235,15 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-068](ADR-068-every-web-handler-is-authorized-by-role-from-the-contract.md) | Every web handler is authorized by role, from the `x-capability` of its contract operation | Accepted; extended by ADR-140; amended by ADR-104 and ADR-120 |
 | [ADR-104](ADR-104-the-company-profile-holds-customer-defaults-and-capabilities-follow-the-role-matrix.md) | The company profile holds a new customer's defaults, and capabilities follow the role matrix | Accepted; extended by ADR-121; amended by ADR-116 |
 | [ADR-116](ADR-116-only-an-admin-changes-their-own-email.md) | Only an Admin changes their own email | Accepted |
-| [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143 |
-| [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted |
+| [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143; amended by ADR-232 |
+| [ADR-232](ADR-232-the-map-worker-loads-from-our-own-origin.md) | The map's worker loads from our own origin, so the policy's `worker-src` is `'self'` | Accepted |
+| [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted; extended by ADR-223 |
+| [ADR-223](ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No client API URL holds personal data, so the customer search is a `POST` that only reads | Accepted; extended by ADR-225 and ADR-236; amended by ADR-235 |
+| [ADR-225](ADR-225-the-core-asks-osrm-by-post-so-no-address-holds-a-customers-coordinates.md) | The core asks OSRM by `POST`, so no address holds a customer's coordinates | Accepted |
+| [ADR-236](ADR-236-a-second-read-by-post-keeps-its-hand-written-reads-only-mark.md) | A second read by `POST` keeps its hand-written `@ReadsOnly` mark | Accepted; extended by ADR-237 |
 | [ADR-071](ADR-071-api-rate-limits-in-process-with-bucket4j.md) | API rate limits run in the core's process, with Bucket4j | Accepted; extended by ADR-121 |
 | [ADR-075](ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md) | Retention deletes positions, proofs and messages, and anonymizes customers and drivers in place | Accepted; extended by ADR-121; amended by ADR-102, ADR-131 and ADR-181 |
-| [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120 and ADR-121; amended by ADR-149 |
+| [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120, ADR-121 and ADR-220; amended by ADR-149 |
 | [ADR-076](ADR-076-admin-and-dispatcher-data-stays-in-memory-on-devices.md) | Admin and Dispatcher data stays in memory on devices, and sign-out wipes it | Accepted |
 | [ADR-077](ADR-077-push-builds-and-app-stores-are-accepted-exceptions-to-hosting-in-israel.md) | Push, app builds, the app stores and map-app links are accepted exceptions to hosting in Israel, on conditions | Accepted; amended by ADR-173 |
 | [ADR-186](ADR-186-the-usability-questionnaire-runs-in-google-forms-and-collects-only-a-participant-code.md) | The usability study's questionnaire runs in Google Forms and collects only a participant's code | Accepted |
@@ -681,5 +726,213 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > and only a merge commit brings every author's own commits there, each on the date it carries. The
 > promotion runs `gh pr merge <N> --merge --admin` and never falls back to a squash. The root
 > `CLAUDE.md` may hold 12,500 characters, up from ADR-124's 12,000, to fit the rule.
+>
+> ADR-194, on 2026-12-18 with #176, bounds the OR-Tools search once every order can be
+> dropped. Guided local search then never ends on a small day under a solution limit above 1, and
+> no first solution alone serves every day built around a feasible plan: path cheapest arc missed
+> 254 of 2,000. So the search also stops after 10,000 failures without a new solution, counted
+> after the first solution and under both budgets, so `reached` still replays it. Tests on small days
+> that want every order served send `SolutionLimit(10)`, which served all 2,000. The CP-SAT fallback
+> stays off. It amends ADR-184's decisions 1, 2, 5 and 7.
+>
+> ADR-195, on 2026-12-15, settles ADR-043's open point for the optimizer (#177): its
+> Pydantic models are generated by datamodel-code-generator before every check, run and image
+> build, from options in its `pyproject.toml`, into a git-ignored module of the HTTP adapter, which
+> alone may import them. The image is built from the repository's root, with a gen stage. It extends
+> ADR-043.
+>
+> ADR-196, on 2026-12-15, drops orjson from the optimizer's HTTP adapter: FastAPI 0.168
+> deprecates `ORJSONResponse` and serializes a response model with Pydantic directly. It changes no
+> accepted ADR.
+>
+> ADR-197, on 2026-12-18, amends ADR-159 decisions 1 and 2, and ADR-006's and ADR-094's
+> major-version rule for an operation no provider serves yet: an operation may reach `dev` with its
+> consumer before its provider, when both owners reviewed it and the pull request links that review,
+> the consumer fails safe while no provider serves it, and the pull request names the provider's
+> ticket still to come. Until a provider serves it, the operation may change in place, and the pull
+> request that changes it updates its consumers. The client API can't meet the conditions today. `POST /v1/solve` is the first use (#156, #198; #177 and #189 serve it later), and
+> `POST /v1/evaluate` (#194, #216) may follow.
+>
+> ADR-198, on 2026-12-18, puts BR-138's half that belongs to the core in its domain: `TravelFactor`
+> refuses a factor above 5 and `Buffer` a buffer above 100%, which amends ADR-101 point 35's "no
+> upper bounds"; the optimizer's half stays with ADR-193 (#371). A search that returned nothing keeps
+> its stats without the count that replays it, while a succeeded or rejected solution keeps its
+> count, which amends ADR-187 decision 10's "each group is whole" for the stats (#198, V18).
+>
+> ADR-199, on 2026-12-19, amends ADR-051 (#189): readiness is `GET /health/readiness`, not `/ready`;
+> the worker's backstop covers a solution or iteration limit too, at 60 seconds plus the grace; a
+> lane that is busy, starting or replacing its worker answers 503; a worker that dies in a solve is
+> replaced, and one that can't load is started again after a pause; a body over 2 MiB is refused with
+> 413. It also amends ADR-131 decision 3: the worker fills the solver registry, not `create_app()`.
+>
+> ADR-200, on 2026-12-20, records #342's reading of Esri's agreement and accepts it. Stored
+> geocodes may be shown on our own map and kept after the subscription ends, on conditions: they
+> are never merged into open-licensed data such as OpenStreetMap's, never published, and shown with
+> "Powered by Esri". #175's accuracy figures stay with the team. A lookup asks for two candidates,
+> not three, so it costs at most two stored geocodes, and two close candidates at different places
+> are ambiguous whatever their types. The account has no second sign-in factor. It amends ADR-173
+> decisions 1, 2 and 9 and its cost. Real addresses still wait for Q-42.
+>
+> ADR-201, on 2026-12-19, follows the audit of #198 and #204. A depot's hour or a travel-time peak's
+> that falls in the hour the clock skips is sent to the optimizer as the first moment after it
+> (BR-139), which amends ADR-088's conversion of those two; a window chosen for a date, the default
+> window (ADR-104) and a usual shift (ADR-103) are refused or skipped as before. It also records that
+> ADR-170's trigger was weighed and the value-free stand-in kept, and corrects ADR-198: the contract
+> doesn't refuse a value above BR-138's limits yet.
+>
+> ADR-202, on 2026-12-20, extends ADR-026 (#225): until #193 builds the event stream, the planning
+> page reads a solve's progress every 2 seconds until the job ends, and then the plan until it takes
+> the result. The time it shows between two answers stops at the limit. Nothing else polls.
+>
+> ADR-204, on 2026-12-20, settles how an adapter table is mapped (#165): an entity in its module's
+> persistence package, its natural key as an `@IdClass`, no version where a lost update is harmless,
+> and a package-private `Repository<Entity, Key>`. It extends ADR-127, ADR-173 decision 3 and ADR-125
+> decision 1, and amends ADR-129 decisions 3 and 6: the geocode cache writes in Spring Data's own
+> transactions, outside any service's, and keeps the first answer stored.
+>
+> ADR-205, on 2026-12-20, amends ADR-173 decision 1 after PR #428's review found door codes still
+> reaching Esri (NFR-288). A code marker is cut up to its first word holding a digit, within 3
+> words, and the digit words right after it; an apartment, floor or entrance marker keeps the one
+> word after it; `דירה מספר` and its kin are markers; and a marker stuck to its number, such as
+> `דירה4`, is cut. The second review corrected it on 2026-12-21, before it reached `dev`: a code
+> marker also matches after one or two of the prefix letters ו, ה, ב, ל and ש (`הקוד`, `והקוד`),
+> and a code marker stuck to its number takes the digit words after it (`קוד12-34`).
+>
+> ADR-206, on 2026-12-21, stops CI building each push to a pull request twice, once for the push
+> and once for the pull request. `ci.yml` builds a branch through its pull request, and on a push
+> only `dev` and `main`; the secret scan moves to `secrets.yml`, which runs on every push to every
+> branch and on no pull request. It amends ADR-015's triggers, ADR-182 decision 15 and ADR-135.
+>
+> ADR-207, on 2026-12-21, ends the full `just check` before each commit and each push. A commit
+> runs only the git hooks. A push runs `just secrets` and the checks of what it changes, which a
+> table beside the finish skill maps from the changed files, and CI runs the rest. After a red
+> check, only what failed or never ran and what the fix touched runs again, and `/sync-with-dev`
+> runs no check.
+> It amends ADR-025, ADR-033 and ADR-122.
+>
+> ADR-208, on 2026-12-22, clears the audit that three advisories turned red while #113 changed no
+> dependency. The core takes Spring Boot 4.1.4, which brings Tomcat 11.0.30: it fixes the 9.1
+> RewriteValve flaw and 18 more that affect 11.0.29, with no `tomcat.version` override for a later
+> Boot update to undo. Tomcat's and Spring's request-quoting lines are read again for ADR-171. The
+> phone app accepts parse5's GHSA-wp8c-jm64-5g84 and plist's GHSA-rwwr-mcmf-whxp until 2027-01-31:
+> parse5 is dev-only, held on 7.x by `jest-environment-jsdom`'s `jsdom` range, and no plist in the
+> lockfile holds the flawed `parseBinary`, which only plist 5.0.0 has. It extends ADR-163 and
+> ADR-176.
+>
+> ADR-209, on 2026-12-22, clears a pillow advisory that has no fixed release yet, by removing pillow:
+> research leaves out the matplotlib that PyVRP declares, which brings pillow in and which nothing
+> uses until the study draws its figures.
+>
+> ADR-210, on 2026-12-22, removes the phone app's exception for glob's GHSA-c6wh-w8c3-cv3g: its
+> range was narrowed to glob 14.0.0 to 14.0.5, which no lockfile holds. It amends ADR-176.
+>
+> ADR-211, on 2026-12-22, takes zod 4.6.7 in the phone app's lint tooling and removes the exception
+> for zod's GHSA-mrhx-c7xc-m3w5: `@expo/cli` no longer installs zod 3, and what still asks for zod
+> accepts 4. It amends ADR-095.
+>
+> ADR-212, on 2026-12-22, has the core read each value of a request only in the contract's form: a
+> date with a time, a number for a text or a blank text for a number answers 400 `WRONG_TYPE` where it
+> is. It extends ADR-073 and ADR-140 (NFR-56).
+>
+> ADR-213, on 2026-12-22, has a geocoding run claim at most 20 requests and gives Spring
+> Boot's scheduler two threads, so a hanging geocoder never holds up the event registry's retries.
+> It extends ADR-187.
+>
+> ADR-215, on 2026-12-22, has a refused text or phone name its field: the use case that builds the
+> value names it through `RuleViolation.inField`, and the answer carries the name as `params.field`,
+> which the web app's shared form reads. It extends ADR-097 and amends ADR-106 and ADR-153.
+>
+> ADR-216, on 2026-12-22, makes the 1 December exam's mockups the web app's design: the colours live
+> in one theme file held to WCAG 2.2 AA by a test, a top bar takes the side menu's place, the
+> language is switched there and the Settings page goes, each route's colour comes from one function,
+> and shared pieces carry the look. A field words its refusal as it renders, since the language can
+> change with a form open. It amends ADR-143 and ADR-153.
+>
+> ADR-217, on 2026-12-22, has the apps' client type each answer from the contract itself: openapi-fetch
+> took a read-only list for an object, so every read of a list asserted its type. It amends ADR-162.
+>
+> ADR-220, on 2026-12-24, has the audit record of a roster change name the roster, so the trail says
+> which date was changed. It extends ADR-110 and amends ADR-162.
+>
+> ADR-221, on 2026-12-24, has `just seed` load a day to plan through the client API, from
+> `src/research`: an empty database gets a depot, vehicles, drivers, a roster, customers and orders by
+> the rules every record passes. The seed isn't the demo's day. It is a tool that is never deployed, so
+> it writes its requests by hand. It extends ADR-042 and ADR-219, and amends ADR-043 and ADR-159.
+>
+> ADR-222, on 2026-12-24, has a form that creates a record, such as the customer form, never offer
+> Try again or Reload after a lost or unexpected answer: nothing stops a second send from storing the
+> record twice, so the form says it may already be saved. A busy core keeps Try again. It amends
+> ADR-153 and ADR-154.
+>
+> ADR-223, on 2026-12-25, keeps personal data out of every URL of the client API, since proxies log
+> URLs and ASVS 5.0 item 14.2.1 forbids it: `searchCustomers` becomes `POST /customers/search`, with
+> its text in the body, and a `POST` marked `@ReadsOnly` leaves no audit record when refused. The
+> operation changes in place, since no release has it and nothing calls it. It extends ADR-070 and
+> amends ADR-006, ADR-094, ADR-150, ADR-159 and ADR-212 (NFR-19, NFR-23, NFR-40).
+>
+> ADR-224, on 2026-12-25, has OSRM log only errors: its warning for a request it fails on prints the
+> whole address, every customer's coordinates included. `just infra-check` holds the `osrm` service to
+> `--verbosity ERROR`. The core's calls stay `GET` for now, and moving them to `POST` is looked at
+> again before the pilot.
+>
+> ADR-225, on 2026-12-25, moves them: the core asks OSRM by `POST`, with the points in the body, so no
+> trace, proxy or error message that records an address records a customer. `OsrmRoadSnap` does so now,
+> and Planning's calls follow in #221. It extends ADR-223 and amends ADR-224, whose log settings stay
+> (NFR-19).
+>
+> ADR-226, on 2026-12-25, keeps a crashed service's memory off its host: every service of the dev stack
+> runs with a core-file limit of 1 byte, since Linux ignores 0 where it hands the dump to a program, as
+> under Docker Desktop on Windows, and Java writes no crash report. It extends ADR-167 and
+> ADR-224 (NFR-19).
+>
+> ADR-227, on 2026-12-25, has a form save at the version its values were read with. Sending the newest
+> version the screen knows, as ADR-154 had it, lets a read in the background give a form a new version
+> beside its old values, and its save would then overwrite someone else's change. It amends ADR-154
+> (BR-76).
+>
+> ADR-228, on 2026-12-27, has a preview's row with a bad cell keep the text of its cells as the file has
+> them, the bad one included, so the import screen shows whose row it is and what is wrong. The text is
+> only shown, and goes with the preview. It amends ADR-106 and ADR-127 and extends ADR-172 (FR-420).
+>
+> ADR-229, on 2026-12-28, has the flagged-addresses page poll how many geocoding lookups wait: every 5
+> seconds while one may end, and every minute when none waits or the day's limit is reached. It reads
+> the list again before it says that none waits. It amends ADR-202, so nothing polls but a solve and
+> this count (FR-64, NFR-135).
+>
+> ADR-230, on 2026-12-28, has the web app keep an import's confirmation in memory until the screen has
+> shown its end, and upload nothing while the orders may be in already. Only the core settles a
+> confirmation that got no answer, and a preview it calls gone proves nothing (FR-204, NFR-230).
+>
+> ADR-231, on 2026-12-28, compresses each plan's stored matrix with the JDK's Deflater rather than
+> zstd, so no library is added, and finds it again by a SHA-256 of its locations' exact values. The list
+> of locations stays a `jsonb` column of the adapter table, which ADR-127's rule on JSON columns,
+> written of the aggregates, doesn't cover. It amends ADR-052 and ADR-127 (BR-37).
+>
+> ADR-232, on 2026-12-29, changes the Content Security Policy's `worker-src` from `blob:` to `'self'`.
+> MapLibre starts its worker from a file on our own origin, which `blob:` refused, so the production
+> build drew no map. A Playwright test in `tests/e2e` now draws it under the policy, in `just check` and
+> in CI, where `e2e` is the eleventh required check. It amends ADR-069, ADR-135 and ADR-015 (NFR-55,
+> NFR-209).
+>
+> ADR-233, on 2026-12-29, lets a table's row be a form: the roster's rows hold fields and a save each,
+> with a refusal in a row under the driver's, and none takes the focus from another. It amends ADR-153,
+> whose table rows had no form and whose refusals show at the top (FR-54, BR-76).
+>
+> ADR-234, on 2026-12-29, raises a daily solve's default limit from 45 seconds to 60, the longest
+> allowed, which amends ADR-101 point 35. The planning screen no longer asks for a limit (FR-19).
+>
+> ADR-235, on 2026-12-29, pages the client API's first long list, every customer, by `offset` and
+> `limit`, and answers whether more follow. A page may repeat or skip a row while the list changes, so an
+> app drops repeats. `GET /customers` is served again, reading only two numbers, which amends ADR-223
+> (FR-56).
+>
+> ADR-236, on 2026-12-29, keeps `@ReadsOnly` hand-written on the second `POST` that only reads,
+> `findLikelyDuplicateCustomers` (FR-212), and moves both marks into the contract when ADR-068's
+> `@RequiresCapability` is generated. It extends ADR-223, whose first trigger it answers (NFR-23).
+>
+> ADR-237, on 2026-12-29, lists every order, of every delivery date, through one `POST` read,
+> `searchOrders`, paged by offset with no new index, since a new system holds far fewer orders than the
+> 230,000 it was timed with. It amends ADR-235, whose paging was by query parameters, and extends ADR-236,
+> with `@ReadsOnly` still by hand on this third read by `POST` (FR-421, FR-259).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

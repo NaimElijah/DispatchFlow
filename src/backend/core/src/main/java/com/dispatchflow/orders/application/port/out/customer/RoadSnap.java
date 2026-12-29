@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.port.out.customer;
 
-import com.dispatchflow.orders.application.port.out.Geocoder;
+import com.dispatchflow.orders.application.port.out.geocoding.Geocoder;
 import com.dispatchflow.shared.GeoPoint;
 
 /**
@@ -11,18 +11,15 @@ import com.dispatchflow.shared.GeoPoint;
  *
  * <p>The geocoding job calls it before its transaction opens (DL §6.3), as it calls the {@link
  * Geocoder}.
- *
- * <p>To Be Implemented.
  */
 public interface RoadSnap {
 
     /**
      * Measures how far a point lies from the nearest road.
      *
-     * <p>To Be Implemented.
-     *
      * @param point the point the geocoder found
-     * @return the distance in metres, 0 or more
+     * @return the distance in metres, 0 or more; {@link Double#POSITIVE_INFINITY} when no road lies
+     *     near the point at all, which flags it far from a road
      * @throws RoadSnapUnavailable when the road network can't be reached or refuses the call, so
      *     the request stays in the outbox and is tried again (FR-64)
      */

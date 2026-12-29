@@ -1,14 +1,20 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { buildMapStyle } from '@dispatchflow/map-style'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AttributionControl, Map as MapLibreMap, NavigationControl } from 'react-map-gl/maplibre'
+import {
+  AttributionControl,
+  Map as MapLibreMap,
+  NavigationControl,
+  type MapLayerMouseEvent,
+  type MapRef,
+  type ViewState,
+} from 'react-map-gl/maplibre'
 import { useLanguage } from '../useLanguage.ts'
+import classes from './BaseMap.module.css'
 import { mapUrlsOn } from './mapPaths.ts'
+import { CENTRAL_BEER_SHEVA_VIEW, type MapView } from './mapViews.ts'
 import { loadMapLibre } from './loadMapLibre.ts'
-
-/** Where every map opens: central Be'er Sheva, close enough to read its streets. */
-const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 12 } as const
 
 /**
  * The map every screen builds on: Be'er Sheva from our own tiles, labelled in the screen's
@@ -17,8 +23,8 @@ const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 1
  * credit always shows, and the credits stay open at every width: a compact control would hide them
  * behind a button on a narrow map once dragged. The canvas takes the keyboard, and its name and buttons are translated.
  *
- * The map fills its parent, which gives it its size. A language change draws a new map, since
- * MapLibre takes its button labels only when created; only the Settings page changes the language.
+ * The map fills its parent, which gives it its size. A language change draws a new map at the view
+ * the last one was left at, since MapLibre takes its button labels only when created.
  *
  * Each map loads MapLibre once, when mounted, since react-map-gl reads `mapLib` only then. When
  * that load fails, the map throws it while rendering, so the page's error boundary shows it, and
@@ -27,11 +33,34 @@ const CENTRAL_BEER_SHEVA_VIEW = { longitude: 34.7913, latitude: 31.2518, zoom: 1
  *
  * @param children the layers, sources and markers a caller draws on the map. Draw many points as a
  *   GeoJSON layer, never as one marker each, to hold 30 frames a second (NFR-109).
+ * @param initialView where the map opens, central Be'er Sheva when left out. Read only when the
+ *   map is first mounted: to open somewhere else, mount a new map with a new `key`.
+ * @param onClick called when the map itself is clicked or tapped, never a marker on it, nor at the end
+ *   of a drag, of the map or of a marker.
+ * @param doubleClickZoom whether a double click zooms in, as it does when left out
+ * @param cursor the pointer over the map, as CSS names it; MapLibre's hand when left out
+ * @param ref the map itself, for what lies outside it, such as a button that reads its middle; `null`
+ *   until MapLibre has loaded. What lies on the map takes it from `useMap`.
  */
-export function BaseMap({ children }: { children?: ReactNode }) {
+export function BaseMap({
+  children,
+  initialView = CENTRAL_BEER_SHEVA_VIEW,
+  onClick,
+  doubleClickZoom,
+  cursor,
+  ref,
+}: {
+  children?: ReactNode
+  initialView?: MapView
+  onClick?: (event: MapLayerMouseEvent) => void
+  doubleClickZoom?: boolean
+  cursor?: string
+  ref?: Ref<MapRef>
+}) {
   const language = useLanguage()
   const { t } = useTranslation('common')
   const [mapLibre] = useState(loadMapLibre)
+  const [view, setView] = useState<Partial<ViewState>>(initialView)
   // Wrapped, since a rejection's reason may be anything, undefined included.
   const [failure, setFailure] = useState<{ error: unknown }>()
   useEffect(() => {
@@ -60,17 +89,30 @@ export function BaseMap({ children }: { children?: ReactNode }) {
     throw failure.error
   }
   return (
-    <MapLibreMap
-      key={language}
-      mapLib={mapLibre}
-      mapStyle={style}
-      initialViewState={CENTRAL_BEER_SHEVA_VIEW}
-      locale={locale}
-      attributionControl={false}
-    >
-      <NavigationControl />
-      <AttributionControl compact={false} customAttribution={t('map.poweredByEsri')} />
-      {children}
-    </MapLibreMap>
+    <div className={classes.map}>
+      <MapLibreMap
+        key={language}
+        ref={ref}
+        mapLib={mapLibre}
+        mapStyle={style}
+        initialViewState={view}
+        onMoveEnd={({ viewState }) => setView(viewState)}
+        onClick={(event) => {
+          // MapLibre also tells of a click on a marker, and of one on the canvas's container, which the
+          // browser sends when a marker is dragged away and put back.
+          if (event.originalEvent.target === event.target.getCanvas()) {
+            onClick?.(event)
+          }
+        }}
+        doubleClickZoom={doubleClickZoom}
+        cursor={cursor}
+        locale={locale}
+        attributionControl={false}
+      >
+        <NavigationControl />
+        <AttributionControl compact={false} customAttribution={t('map.poweredByEsri')} />
+        {children}
+      </MapLibreMap>
+    </div>
   )
 }

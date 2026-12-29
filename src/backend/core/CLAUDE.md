@@ -73,11 +73,11 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   user-facing refusal. No test checks this; review does.
 - A controller in `adapter/in/web` implements its module's generated `<Tag>Api`, one each
   (`ApplicationRules` 22), and builds only values the contract fully checks: one only the domain can
-  refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160). It passes
-  `CurrentActor`'s `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21;
-  tests use `TestActors`). `just core-gen` writes the interfaces and `Dto`s into `target/`.
-  Changing use cases call their port's `save` or `add`, which publish events; fakes call
-  `SaveEvents.publish`.
+  refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160), a text or
+  phone in `RuleViolation.inField` with its property's name (ADR-215). It passes `CurrentActor`'s
+  `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21; tests use
+  `TestActors`). `just core-gen` writes these and the optimizer client to `target/`. Changing use
+  cases call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.
 - No handler takes a streaming parameter (`ApplicationRules` 16). A module's handler builds its body
   with `shared.adapter.in.web.Problems` and takes `@Order(HandlerOrder.MODULE)` (ADR-142).
 - Another module is reached only through its `api`, `spi` and `events` packages ([DL §2.3]):
@@ -106,22 +106,21 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   and lets any principal through, so no access token is accepted until the role check's 403, from
   `x-capability`, is in it (ADR-140 decision 3). The token filter will set the principal and answer
   nothing. A check on the data, such as a driver's own route, lives in the use case ([ADR-068],
-  [ADR-140]). `web.ClientApiPaths` adds `/api/v1` to `<Tag>Api` controllers only; a hand-written
-  one maps it.
+  [ADR-140]). `web.ClientApiPaths` adds `/api/v1` to `<Tag>Api` controllers only; others map it.
 - The schema changes only through a new migration, `src/main/resources/db/migration/V<n>__<x>.sql`:
   never edit an applied one; `ddl-auto` stays `validate`; an enum column takes a `*_known` CHECK
   (`EnumChecksIT`). `MigrateCommand` runs Flyway as the owner; the core, as `app`, gets only what
   the adapters run, so a new table, or a mapping that starts to update or delete, needs a grant
   (`DatabaseRolesIT` keeps them exact); test damage goes through `@DatabaseOwner` ([ADR-145]).
-- A solve's seconds of the day convert with `ZonedDateTime`. The database keeps instants as
-  `timestamptz`, a local date and time as `timestamp(6)`, a date and a time of day as `date` and
-  `time`, and a solve's seconds as `bigint` beside a `date`, in a UTC session (ADR-088, [TS §6.3]).
-- Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): every `save` but a session's
-  contact-only one goes through `VersionedSave`, which moves it by 1; `StaleVersion.requireCurrent`
-  checks a sent version and marks the error. `STALE_VERSION` answers 412 to `If-Match` or
-  `If-None-Match`, 409 to a body version, never retried. The call wrapper re-runs any other, and a
-  failed lock wait (by thrown type, not cause), up to 3 times until a read-write transaction of the
-  try commits, then 503; after such a commit a race answers 500 ([ADR-140], ADR-142).
+- A solve's seconds of the day convert with `ZonedDateTime`, a depot's or peak's skipped hour to the
+  first moment after it (ADR-201). Stored: instants `timestamptz`, local date-times `timestamp(6)`,
+  dates `date`, times of day `time`, a solve's seconds `bigint` beside a `date`, in UTC (ADR-088, [TS §6.3]).
+- Optimistic locking is `AggregateRoot`'s `@Version` ([ADR-057]): each root's `save` (ADR-204) but a
+  session's contact-only one goes through `VersionedSave`, which moves it by 1;
+  `StaleVersion.requireCurrent` checks a sent version and marks the error. `STALE_VERSION` answers
+  412 to `If-Match` or `If-None-Match`, 409 to a body version, never retried. The call wrapper
+  re-runs any other, and a failed lock wait (by type, not cause), up to 3 times until a read-write
+  transaction of the try commits, then 503; once one has, a race answers 500 ([ADR-140], ADR-142).
 - The stand-in session acts as a `seeded-accounts.properties` entry only under exactly `dev` or
   exactly `test`, for a request whose `Host` is loopback, from its own origin or no browser, with no
   `Authorization` or refresh cookie; each run names its account, the `dev` file none. It boots
@@ -131,22 +130,23 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   and refuse a token lifetime but 15 minutes unless `dev` is alone ([ADR-140]). Only `e2e` has its
   endpoints, and refuses a deployed environment (NFR-206). Test each refusal.
 - No Lombok. A new setting follows the rule atop `infra/deploy/compose.dev.yaml`.
-- Persistence is JPA ([ADR-126], [ADR-127], [TS §6.3]): a port's `@Component` works over a
+- Persistence is JPA ([ADR-126], [ADR-127], ADR-204, [TS §6.3]): a port's `@Component` works over a
   package-private Spring Data `Repository<Root, UUID>` with `save` and its queries, never
   `@Repository`, whose exception translation rewraps a port's `IllegalArgumentException`.
   `PersistenceRules` checks the mapping, a `*PersistenceIT` the stored state; a load check refuses a
   list gap first. A flushing call (an `add`, native SQL, a query of a changed table) writes every
-  changed aggregate: save those first, or `VersionedSave` fails its one-step check. A renamed
-  stored error or field needs a migration. For an error an import can raise, change the stored form
-  `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178.
-  A personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`),
-  and its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
-- Build the optimizer adapter over plain synchronous HTTP, its client timeout the solve limit plus
-  30 seconds, from configuration so a test sets it in milliseconds ([TS §6.5], ADR-051).
-- Build the geocoding adapter to send Esri only the address text, each apartment, floor, entrance
-  or code marker cut with the word after it, by POST form, the key in `Authorization: Bearer`,
-  logging neither; `real` mode sends only synthetic and public addresses until Q-42, NFR-148 and
-  #342 allow (ADR-173).
+  changed aggregate: save those first, or `VersionedSave` fails its one-step check. A renamed stored
+  error or field needs a migration. For an error an import can raise, change the stored form
+  `RowErrorsConverterTest` pins only together with that migration (ADR-172). Views follow ADR-178. A
+  personal column carries `@PersonalColumn` and a `data-inventory.md` row (`PersonalColumnsIT`), and
+  its aggregate's anonymize or erase method clears it, which only review checks (ADR-181).
+- The optimizer adapter is plain synchronous HTTP, never retried, its timeout the solve's limit plus
+  the configured grace, milliseconds in a test ([TS §6.5], ADR-051; `OptimizerRouteOptimizerTest`).
+- The geocoder sends Esri only the cut address text, by POST form, the key in `Authorization:
+  Bearer`, logging neither. `fake` is the default; `test` refuses `real`, which needs a key and https
+  (`GeocoderPropertiesTest`). No Esri answer is committed, fixtures and stubs included; `real` sends
+  only synthetic and public addresses until Q-42 allows (ADR-173, ADR-200).
+- A call to OSRM is a `POST`, its points in the body, not the URL (ADR-225).
 - Logging ([ADR-164], ADR-165): `web.LogScrubber` masks a field named on its list or ending in a
   personal stem, only as a backstop: it can't read a message's text. A personal field's name joins
   the list (`LogScrubberInventoryTest`); one named `at` or `text` is renamed for what it holds.

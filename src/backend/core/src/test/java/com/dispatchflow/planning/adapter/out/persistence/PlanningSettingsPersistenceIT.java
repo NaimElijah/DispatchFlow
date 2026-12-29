@@ -259,7 +259,7 @@ class PlanningSettingsPersistenceIT {
     private static void changeEverySetting(PlanningSettings settings) {
         settings.changeTravelBuckets(CHANGED_BUCKETS);
         settings.changeBuffer(Buffer.percent(new BigDecimal("7.25")));
-        settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(60)));
+        settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(30)));
         settings.changeFixedVehicleCost(
                 new FixedVehicleCost.On(Duration.ofMinutes(30).plusNanos(1)));
         settings.changeDepartureAllowance(DepartureAllowance.ofMinutes(15));

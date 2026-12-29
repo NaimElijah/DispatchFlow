@@ -22,7 +22,7 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   `notFoundComponent: NotFoundPage` on its route, or the shell is lost ([ADR-144]).
 - Imports point from `src/` to `features/`, `routes/`, `components/` and `lib/`, never back; no
   feature imports another; only tests import `src/test/` (`eslint.config.js`, pinned by
-  `src/test/importDirection.test.ts`; `import()` is not checked). What two features need goes in
+  `src/test/lint/importDirection.test.ts`; `import()` is not checked). What two features need goes in
   `lib/`, `components/` or a package ([ADR-144]).
 - **Sign-in** stands outside the shell: parent its route on `rootRoute` and list it beside
   `shellRoute` in `routeTree.ts`, keep the session in `lib/`, reaching routes through the router
@@ -36,14 +36,13 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   translations are not HTML-escaped. Render text as text, or markup through `Trans`.
 - **No `<style>` element** (`setup.ts` fails the test that adds one; ADR-069's policy refuses it):
   no `AppShell`, `Grid`, `SimpleGrid` or responsive style props; use a CSS module. A theme change
-  is a CSS variable in `src/styles/theme.css`: `createTheme` reaches no CSS ([ADR-143]).
+  is a CSS variable in `src/styles/theme.css`: `createTheme` reaches no CSS ([ADR-143], ADR-216).
 - A page title, path or search parameter carries IDs and dates only, never personal data: the
   browser keeps them in its history, which sign-out cannot clear ([ADR-076]).
 - **Text on screen** comes through `useTranslation('<namespace>')`, never as a literal, and a page
   names its browser tab with `usePageTitle`.
-- **Language.** The app opens in English, and only the Settings page changes it. The choice is kept
-  under `dispatchflow.language`, the one key the app writes to browser storage, until FR-124 keeps
-  it on the account ([ADR-143]).
+- **Language.** Only the top bar's switch changes it, and it is kept under `dispatchflow.language`,
+  the one key the app writes to browser storage, until FR-124 keeps it on the account ([ADR-143]).
 - Mixed-direction text sits in `<bdi>` (NFR-136), and fonts come through Fontsource ([TS §10]).
 - Lay it out for a desktop screen, except the driver screens, which must also work in a phone's
   browser (NFR-15, NFR-219).
@@ -53,7 +52,7 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   never through a file picker (NFR-222).
 - A call goes through `lib/coreClient.ts`'s `coreClient`, with its path written as the contract's
   literal, and reads its answer with `answerOf` (ADR-154, ADR-161, ADR-162). ESLint refuses every
-  other way to the server, `fetchFromCore` included (`src/test/fetchGlobal.test.ts`). The event
+  other way to the server, `fetchFromCore` included (`src/test/lint/fetchGlobal.test.ts`). The event
   stream needs plain `fetch` and eventsource-parser, since `EventSource` cannot send an
   `Authorization` header ([TS §10]); only `lib/coreCalls.ts` may call `fetch`.
 - ESLint keeps Day.js in `DatesLanguage.tsx` and takes Zod from `@dispatchflow/schemas` only.
@@ -71,11 +70,11 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   test that sent it fails, one sent on unmount included (`endTest` in `server.ts`, called by
   `setup.ts`). Happy paths go in `handlers.ts`; a test overrides an answer with `server.use()`,
   and nothing else calls `setupServer`. Import `http` and `HttpResponse` from `msw/http`.
-- jsdom runs no CSS transition, so an opening select's list or calendar stays out of the
-  accessibility tree in tests: query its options and days by their text or label.
-- A lint test at a path no file has lints through `src/test/lintAs.ts`: typed ESLint can't read it.
-- Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`: add a stand-in there for each
-  component you import, such as `Source`. Never call `setRTLTextPlugin` (ADR-189).
+- jsdom runs no CSS transition, so query a select's options and a calendar's days by text or label.
+- A lint test at a path no file has lints through `src/test/lint/lintAs.ts`: typed ESLint can't read it.
+- Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`, and its hook as `useMapStub.ts`:
+  add a stand-in there for each export you import. Never call `setRTLTextPlugin` (ADR-189).
+- The map under the policy is tested in Chromium, in `/tests/e2e`, which holds its own copy (ADR-232).
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.
 
 ## Commands
@@ -88,7 +87,7 @@ so the pinned Node and pnpm run.
 | `just web-check`                                     | The client's types, then ESLint, Prettier check, Vitest, `tsc -b` and `vite build` |
 | `just web-format`                                    | Prettier                                                                           |
 | `just web-run`                                       | Vite dev server, which sends no Content Security Policy                            |
-| `pnpm run build && pnpm run preview`                 | The production build under ADR-069's policy, on `:4173`; no map worker until #187  |
+| `pnpm run build && pnpm run preview`                 | The production build under ADR-069's policy as ADR-232 amends it, on `:4173`       |
 | `mise exec -- pnpm exec vitest run src/App.test.tsx` | One test file                                                                      |
 
 `web-check` and `web-format` run each script in this app and in every shared package that has it.

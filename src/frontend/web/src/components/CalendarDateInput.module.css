@@ -1,0 +1,4 @@
+/* Mantine halves the opacity of the days around the month, which can be chosen like any other. */
+.day[data-outside] {
+  opacity: 1;
+}

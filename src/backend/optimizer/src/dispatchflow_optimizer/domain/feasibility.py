@@ -28,6 +28,7 @@ import numpy.typing as npt
 from dispatchflow_optimizer.domain._arrays import frozen_floats
 from dispatchflow_optimizer.domain.exclusions import (
     FINISHED_ROUTES,
+    LOCATION_EXCLUSIONS,
     OUT_BEFORE_A_STOP,
     ROAD_EXCLUSIONS,
     VehicleExclusion,
@@ -451,9 +452,11 @@ class _RouteCheck:
             pinned_driver = int(orders.pinned_driver[order])
             # A driver pin is judged by the vehicle's rostered driver, as every other check is; a
             # route naming someone else already breaks BR-20.
-            if pinned_vehicle not in (NO_INDEX, self.route.vehicle) or pinned_driver not in (
-                NO_INDEX,
-                self.rostered,
+            # No vehicle in the problem honours a pin whose target was not sent (FR-228).
+            if (
+                orders.pin_target_not_sent[order]
+                or pinned_vehicle not in (NO_INDEX, self.route.vehicle)
+                or pinned_driver not in (NO_INDEX, self.rostered)
             ):
                 self._report(RuleId.FR_91, order=order)
 
@@ -484,7 +487,9 @@ class _RouteCheck:
                 self._report(RuleId.BR_10, order=order)
                 continue
             there = int(problem.orders.location[order])
-            base = road(problem, here, there) if problem.orders.is_routable(order) else None
+            # An order excluded for its pin alone is timed: serving it breaks FR-91, not BR-14.
+            located = problem.orders.exclusion[order] not in LOCATION_EXCLUSIONS
+            base = road(problem, here, there) if located else None
             if base is None:
                 self._report(RuleId.BR_14, order=order)
                 continue

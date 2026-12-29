@@ -1,0 +1,24 @@
+# The optimizer's image is built from the repository's root, so the build sees contracts/ (ADR-195).
+# Only the optimizer's own files and the optimization API's contract enter the context: the root
+# also holds data/, every node_modules/ and .venv/, and infra/deploy/.env, every password in it.
+*
+!src/backend/optimizer/
+!contracts/optimization-api/v1/
+src/backend/optimizer/.venv/
+src/backend/optimizer/tests/
+src/backend/optimizer/.pytest_cache/
+src/backend/optimizer/.mypy_cache/
+src/backend/optimizer/.ruff_cache/
+src/backend/optimizer/.hypothesis/
+src/backend/optimizer/.import_linter_cache/
+**/__pycache__/
+# The image's gen stage writes its own models from the contract; a laptop's copy never enters.
+src/backend/optimizer/src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py
+# A .env file anywhere in the build context, not only at its root, never enters an image
+**/.env*
+**/*.env
+# Nor does a key or a certificate, which the root .gitignore keeps out of the repository too
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks

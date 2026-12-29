@@ -56,6 +56,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -283,6 +284,37 @@ class CustomerPersistenceIT {
     void GivenAnAddressNoCustomerHas_WhenTheCandidatesThereAreRead_ThenThereAreNone() {
         assertThat(transactions.inTransaction(() -> repository.candidatesAt(NormalizedAddress.of(address(21)))))
                 .isEmpty();
+    }
+
+    @Test
+    void GivenCustomersAtTwoAddresses_WhenTheCandidatesAtEachAreReadTogether_ThenEachAddressHasOnlyItsOwnActiveOnes() {
+        int n = 22;
+        Address first = address(n);
+        Address second = address(100 + n);
+        Address none = address(200 + n);
+        transactions.inTransaction(() -> {
+            repository.add(registeredAt(n, first, DEFAULTS));
+            repository.add(registeredAt(300 + n, first, DEFAULTS));
+            repository.add(registeredAt(100 + n, second, DEFAULTS));
+            Customer retired = registeredAt(400 + n, second, DEFAULTS);
+            retired.retire(InUse.NONE, LATER);
+            repository.add(retired);
+        });
+
+        Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidates =
+                transactions.inTransaction(() -> repository.candidatesAtEach(List.of(
+                        NormalizedAddress.of(first), NormalizedAddress.of(second), NormalizedAddress.of(none))));
+
+        assertThat(candidates)
+                .containsOnlyKeys(
+                        NormalizedAddress.of(first), NormalizedAddress.of(second), NormalizedAddress.of(none));
+        assertThat(candidates.get(NormalizedAddress.of(first)))
+                .extracting(CustomerMatch.Candidate::id)
+                .containsExactlyInAnyOrder(customer(n), customer(300 + n));
+        assertThat(candidates.get(NormalizedAddress.of(second)))
+                .extracting(CustomerMatch.Candidate::id)
+                .containsExactly(customer(100 + n));
+        assertThat(candidates.get(NormalizedAddress.of(none))).isEmpty();
     }
 
     // --- the last delivery date (ADR-102)

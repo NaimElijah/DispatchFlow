@@ -201,6 +201,16 @@ def bind_trace_id(trace_id: str) -> None:
     structlog.contextvars.bind_contextvars(**{_TRACE_ID: trace_id})
 
 
+def bound_trace_id() -> str | None:
+    """The trace ID `bind_trace_id` bound to the current context, so an answer can carry it.
+
+    Returns:
+        The bound trace-id, or None outside a request.
+    """
+    trace_id = structlog.contextvars.get_contextvars().get(_TRACE_ID)
+    return trace_id if isinstance(trace_id, str) else None
+
+
 class _NoValidationInput(logging.Filter):
     """Rewrites a validation error given as a record's message or argument by its errors' places.
 

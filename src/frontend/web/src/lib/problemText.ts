@@ -21,6 +21,13 @@ export function isProblemCode(code: string): code is ProblemCode {
 /** An instant as the API writes one, with its offset; a date or time without one is Israel's. */
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
 
+/**
+ * A local date and time with no offset, Israel's, as a refusal names an hour the clock skips, such
+ * as `2027-03-26T02:30:00` for NONEXISTENT_LOCAL_TIME, as the contract writes its `localTime`: its
+ * time is group 1.
+ */
+const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?$/
+
 /** A value as a code's text shows it: Israel's dates and times as every screen writes them. */
 function shownValue(value: unknown): string | number | undefined {
   if (typeof value === 'number') {
@@ -37,6 +44,11 @@ function shownValue(value: unknown): string | number | undefined {
   if (isLocalTime(value)) {
     return formatLocalTime(value)
   }
+  const localDateTime = LOCAL_DATE_TIME.exec(value)
+  if (localDateTime !== null && isLocalTime(localDateTime[1])) {
+    // Every text that names one says the day around it, such as "that day", so the time is enough.
+    return formatLocalTime(localDateTime[1])
+  }
   if (INSTANT.test(value)) {
     // The pattern lets an impossible instant through, such as month 13; it shows as sent.
     const instant = new Date(value)
@@ -45,7 +57,16 @@ function shownValue(value: unknown): string | number | undefined {
   return value
 }
 
-function shownParams(params: Readonly<Record<string, unknown>>): Record<string, string | number> {
+/**
+ * A refusal's `params` as its text shows them: Israel's dates and times as every screen writes them,
+ * a skipped hour by its time, and a list or a nested object, which has no place in a sentence, left
+ * out. Every text that words a code's params goes through it, the import's row errors included.
+ *
+ * @param params the values the server or a schema gave
+ */
+export function shownParams(
+  params: Readonly<Record<string, unknown>>,
+): Record<string, string | number> {
   const shown: Record<string, string | number> = {}
   for (const [name, value] of Object.entries(params)) {
     const text = shownValue(value)
@@ -85,6 +106,25 @@ export function problemText(
     text: t(`codes.${code}.text`, { replace }),
     nextStep: t(`codes.${code}.nextStep`, { replace }),
   }
+}
+
+/** A refusal as a form keeps it until a field words it: its code, and the values its text needs. */
+export interface KeptRefusal {
+  readonly code: string
+  readonly params: Readonly<Record<string, unknown>>
+}
+
+/**
+ * Writes a refusal as the one text that Zod and React Hook Form carry with an error. It is never
+ * shown: a field reads it back with {@link readRefusal} and words it in the language on screen.
+ */
+export function refusalAsText(code: string, params: KeptRefusal['params'] = {}): string {
+  return JSON.stringify({ code, params } satisfies KeptRefusal)
+}
+
+/** Reads back what {@link refusalAsText} wrote. */
+export function readRefusal(text: string): KeptRefusal {
+  return JSON.parse(text) as KeptRefusal
 }
 
 /** A refusal in one line, as a field shows it under its input: its text, then its next step. */

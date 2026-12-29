@@ -1,0 +1,119 @@
+/*
+ * The panel on the start side and the map filling the rest, as docs/design/address-fix.png lays them
+ * out. Logical properties only, so the page mirrors in Hebrew with no rule of its own (NFR-27).
+ *
+ * The box is two parts of the grid, one above the other, because the map comes between them in the
+ * page's order: the Tab key goes from the box's text to the map, and from there to Save (#227).
+ */
+.page {
+  display: grid;
+  flex: 1;
+  grid-template-areas:
+    'cards map'
+    'boxStart map'
+    'boxEnd map';
+  /* The cards give up their room first, so a refusal in the box leaves Save in the window. */
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-columns: 24rem minmax(0, 1fr);
+  column-gap: var(--mantine-spacing-md);
+  /* In a window too low for the box and a card, as at 200% zoom, the page scrolls instead. */
+  min-block-size: 27rem;
+}
+
+/*
+ * The cards scroll on their own, so the box with Save and Cancel and the map stay in sight beside a
+ * long list. They are placed over their area, since cards in the grid's flow would stretch the rows
+ * and scroll the whole page.
+ */
+.cardsArea {
+  position: relative;
+  grid-area: cards;
+}
+
+.cardsContent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  /* Room for a card's outline, which the scrolling box would cut off. */
+  padding: 0 0.25rem var(--mantine-spacing-md);
+  margin-inline: -0.25rem;
+  overflow-y: auto;
+}
+
+/* The cards scroll rather than squeeze. */
+.cardsContent > * {
+  flex-shrink: 0;
+}
+
+.boxStart,
+.boxEnd {
+  padding-inline: 1rem;
+  background-color: var(--app-color-card);
+  border: 1px solid var(--app-color-line);
+}
+
+.boxStart {
+  grid-area: boxStart;
+  padding-block: 0.875rem 0;
+  border-block-end: none;
+  border-start-start-radius: var(--mantine-radius-default);
+  border-start-end-radius: var(--mantine-radius-default);
+}
+
+.boxEnd {
+  grid-area: boxEnd;
+  padding-block: var(--mantine-spacing-sm) 0.875rem;
+  border-block-start: none;
+  border-end-start-radius: var(--mantine-radius-default);
+  border-end-end-radius: var(--mantine-radius-default);
+}
+
+.mapArea {
+  grid-area: map;
+  min-block-size: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--app-color-line);
+  border-radius: var(--mantine-radius-default);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The card a link stretches over. The margin keeps its outline in sight when it is scrolled to. */
+.card {
+  position: relative;
+  scroll-margin-block: 0.25rem;
+}
+
+.name {
+  font-weight: 600;
+}
+
+/* The name's link covers its whole card, so a click anywhere on the card opens that customer. */
+.cardLink::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.address {
+  font-weight: 500;
+}
+
+.secondary {
+  color: var(--app-color-text-secondary);
+}
+
+.boxHeading {
+  margin: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+}

@@ -32,8 +32,8 @@ import java.util.Objects;
  * @param facts the date's orders, fleet, roster, settings and matrix
  * @param pins the plan's pins (FR-91)
  * @param removedByDispatcher the plan's dropped orders a dispatcher took off a route (FR-146), which
- *     the adapter sends as {@code removed_by_dispatcher}, so a drop keeps that reason; the solve may
- *     serve them again (BR-95)
+ *     the adapter sends as {@code orderIndexesRemovedByDispatcher}, so a drop keeps that reason;
+ *     the solve may serve them again (BR-95)
  * @param locks the plan's locked routes, which the solve must keep (FR-147, FR-238); not sent
  *     until the optimizer has a lock rule (ADR-112, ADR-121)
  */

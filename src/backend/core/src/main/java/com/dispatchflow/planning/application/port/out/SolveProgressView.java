@@ -15,8 +15,6 @@ import java.util.Objects;
  * FR-222). The phase carries its own times; the screen measures from {@code asOf}, the server's time
  * of the answer, so a phone's clock doesn't skew it.
  *
- * <p>To Be Implemented.
- *
  * @param job the job
  * @param plan the plan it solves
  * @param lane its lane
@@ -24,7 +22,7 @@ import java.util.Objects;
  * @param limit its search limit (FR-19, BR-84)
  * @param requestedAt when it was requested
  * @param phase where it is, with the failure for a failed job (FR-65)
- * @param asOf the server's time when the view was read
+ * @param asOf the server's time once the job was read, so no time of the phase is after it
  */
 public record SolveProgressView(
         JobId job,

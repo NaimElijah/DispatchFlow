@@ -32,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -46,12 +47,14 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.stereotype.Component;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.HttpRequestHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -339,6 +342,74 @@ class WebOverTomcatIT {
                     .contains("\"exception\":\"" + InvalidParameterException.class.getSimpleName() + "\"");
         });
         assertThat(newOutput()).doesNotContain(TOMCATS_OWN_LINE);
+    }
+
+    /** The file's cap answers before the order file reader runs, so no import is stored (#140, #213). */
+    @Test
+    void GivenAnOrderFileOverTheUploadCap_WhenUploaded_Then413BodyTooLargeBeforeItIsRead() throws Exception {
+        long importsBefore = storedImports();
+        String boundary = "dispatchflow-upload-cap";
+        String head = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"orders.csv\"\r\n"
+                + "Content-Type: text/csv\r\n\r\n";
+        String tail = "\r\n--" + boundary + "--\r\n";
+        String file = "a".repeat(Math.toIntExact(DataSize.ofMegabytes(5).toBytes()) + 1);
+
+        HttpResponse<String> response = send(to("/api/v1/order-imports")
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.MULTIPART_FORM_DATA_VALUE + "; boundary=" + boundary)
+                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+                .POST(BodyPublishers.ofString(head + file + tail)));
+
+        problemOf(response, 413, WebCodes.BODY_TOO_LARGE);
+        assertThat(storedImports()).isEqualTo(importsBefore);
+        // The servlet's cap refused it, not the reader's, whose own cap answers the same 413.
+        assertThat(linesMentioning(TRACE_ID))
+                .anySatisfy(line ->
+                        assertThat(line.toString()).contains(MaxUploadSizeExceededException.class.getSimpleName()));
+    }
+
+    /**
+     * Tomcat hands Spring every part, so a second file, or a field beside the file, is checked over
+     * the container's own parts, which the MockMvc tests never reach (#460 review G1).
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "name=\"file\"; filename=\"second.csv\" | DUPLICATE_PROPERTY | /file",
+                "name=\"note\"                           | UNKNOWN_PROPERTY   | /note"
+            })
+    void GivenAnUploadWithAPartBeyondItsFile_WhenUploaded_Then400AtThatPartAndNoImportIsStored(
+            String extraDisposition, String itemCode, String pointer) throws Exception {
+        long importsBefore = storedImports();
+        String boundary = "dispatchflow-extra-part";
+        String body = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"orders.csv\"\r\n"
+                + "Content-Type: text/csv\r\n\r\n"
+                + "customer_name\r\n"
+                + "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; " + extraDisposition + "\r\n"
+                + "Content-Type: text/csv\r\n\r\n"
+                + "more\r\n"
+                + "--" + boundary + "--\r\n";
+
+        HttpResponse<String> response = send(to("/api/v1/order-imports")
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.MULTIPART_FORM_DATA_VALUE + "; boundary=" + boundary)
+                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+                .POST(BodyPublishers.ofString(body)));
+
+        JsonNode item = problemOf(response, 400, Problems.INVALID_REQUEST)
+                .path("errors")
+                .path(0);
+        assertThat(item.path("code").asString()).isEqualTo(itemCode);
+        assertThat(item.path("pointer").asString()).isEqualTo(pointer);
+        assertThat(storedImports()).isEqualTo(importsBefore);
+    }
+
+    private long storedImports() {
+        return jdbc.sql("SELECT count(*) FROM orders.import_batch")
+                .query(Long.class)
+                .single();
     }
 
     @Test

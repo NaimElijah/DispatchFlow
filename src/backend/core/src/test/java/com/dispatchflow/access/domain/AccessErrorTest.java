@@ -29,6 +29,7 @@ class AccessErrorTest {
                         "ACTIVE_ADMIN_EXISTS",
                         "BLANK_COMPANY_NAME",
                         "COMPANY_NAME_TOO_LONG",
+                        "DEFAULT_SERVICE_TIME_TOO_LONG",
                         "EMAIL_IN_USE",
                         "EMAIL_OF_ANOTHER_ADMIN",
                         "EMAIL_SET_BY_ANOTHER_ACCOUNT",

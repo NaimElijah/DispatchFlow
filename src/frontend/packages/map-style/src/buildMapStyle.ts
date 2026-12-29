@@ -8,12 +8,10 @@ import type {
 // justfile pins as protomaps_build and basemaps_assets_commit: its layers read their fields, font
 // stacks and sprite names. A bump of one checks the other.
 import { layers, namedFlavor } from '@protomaps/basemaps'
+import { FLAVOR } from './mapBackgrounds.ts'
 
 /** The style's one source, the Protomaps basemap, named as `layers` expects. */
 const SOURCE = 'protomaps'
-
-/** The Protomaps flavour drawn under the routes: light, so route colours stand out on it. */
-const FLAVOR = 'light'
 
 /**
  * The credit the basemap's data needs: OpenStreetMap's licence asks for its copyright page

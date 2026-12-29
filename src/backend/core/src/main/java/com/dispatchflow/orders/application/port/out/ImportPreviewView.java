@@ -16,7 +16,9 @@ import java.util.Objects;
  * (ADR-172 decision 2), so the count is no promise of what the confirmation leaves out. The rows
  * are personal data, so it prints redacted.
  *
- * <p>To Be Implemented.
+ * <p>An {@code AmbiguousAddress} error holds its customers' IDs only, since an error never holds
+ * text, so the view also holds each of those customers' names and addresses, read with the preview,
+ * for the screen to tell them apart (FR-312). A customer anonymized since the preview is left out.
  *
  * @param batch the import
  * @param encoding how the file was decoded; Windows-1255 needs the dispatcher's confirmation
@@ -26,6 +28,8 @@ import java.util.Objects;
  *     or more; confirming checks every row again (FR-204, ADR-172 decision 2)
  * @param rows every row in row order, each with its errors (FR-203)
  * @param version the version the import was read at, for {@code If-Match} (BR-76)
+ * @param matches every customer an {@code AmbiguousAddress} error of the rows names and that is not
+ *     anonymized, each once, ordered by ID (FR-312)
  */
 public record ImportPreviewView(
         ImportBatchId batch,
@@ -33,16 +37,18 @@ public record ImportPreviewView(
         Instant expiresAt,
         int rejectedRows,
         List<PreviewRow> rows,
-        Version version)
-        implements PersonalData {
+        Version version,
+        List<CustomerSummary> matches)
+        implements ImportView, PersonalData {
 
-    /** Checks every part is present, and copies the rows. */
+    /** Checks every part is present, and copies the rows and the matches. */
     public ImportPreviewView {
         Objects.requireNonNull(batch, "batch");
         Objects.requireNonNull(encoding, "encoding");
         Objects.requireNonNull(expiresAt, "expiresAt");
         Objects.requireNonNull(version, "version");
         rows = List.copyOf(rows);
+        matches = List.copyOf(matches);
     }
 
     /**

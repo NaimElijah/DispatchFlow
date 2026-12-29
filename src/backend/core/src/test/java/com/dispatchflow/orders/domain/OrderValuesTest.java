@@ -8,6 +8,7 @@ import com.dispatchflow.orders.domain.OrdersError.BlankAddress;
 import com.dispatchflow.orders.domain.OrdersError.BlankContactName;
 import com.dispatchflow.orders.domain.OrdersError.InvalidDailyWindow;
 import com.dispatchflow.orders.domain.OrdersError.NonPositiveServiceTime;
+import com.dispatchflow.orders.domain.OrdersError.ServiceTimeTooLong;
 import com.dispatchflow.shared.TimeWindow;
 import java.time.LocalTime;
 import org.junit.jupiter.api.Test;
@@ -48,9 +49,16 @@ class OrderValuesTest {
         assertRefused(() -> ServiceTime.ofSeconds(seconds), new NonPositiveServiceTime(seconds));
     }
 
-    @Test
-    void GivenOneSecond_WhenAServiceTimeIsBuilt_ThenItIsKept() {
-        assertThat(ServiceTime.ofSeconds(1).seconds()).isEqualTo(1);
+    @ParameterizedTest
+    @ValueSource(longs = {86_401, Long.MAX_VALUE})
+    void GivenMoreThanADay_WhenAServiceTimeIsBuilt_ThenServiceTimeTooLong(long seconds) {
+        assertRefused(() -> ServiceTime.ofSeconds(seconds), new ServiceTimeTooLong(seconds));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {1, 86_400})
+    void GivenOneSecondOrExactlyADay_WhenAServiceTimeIsBuilt_ThenItIsKept(long seconds) {
+        assertThat(ServiceTime.ofSeconds(seconds).seconds()).isEqualTo(seconds);
     }
 
     @Test

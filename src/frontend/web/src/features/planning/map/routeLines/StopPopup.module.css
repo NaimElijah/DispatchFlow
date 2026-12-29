@@ -1,0 +1,20 @@
+/* Over the legend, which comes after the map on the page. */
+.popup {
+  z-index: 1;
+  /* MapLibre sets a font of its own on all it holds. */
+  font-family: var(--mantine-font-family);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.content {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+/* Into the corner of MapLibre's own padding, so it adds no height to a popup of two lines. */
+.close {
+  flex: none;
+  margin-block-start: -0.625rem;
+  margin-inline-end: -0.375rem;
+}

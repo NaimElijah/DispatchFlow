@@ -88,6 +88,18 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
     }
 
     @Override
+    public Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(List<NormalizedAddress> addresses) {
+        Map<NormalizedAddress, List<CustomerMatch.Candidate>> found = new LinkedHashMap<>();
+        addresses.forEach(address -> found.put(address, candidatesAt(address)));
+        return found;
+    }
+
+    @Override
+    public void addAll(List<Customer> added) {
+        added.forEach(this::add);
+    }
+
+    @Override
     public void save(Customer customer) {
         Version stored = storedVersions.get(customer.id());
         if (stored == null) {

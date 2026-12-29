@@ -3,11 +3,13 @@ package com.dispatchflow.planning.domain.settings;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.planning.domain.PlanningError.BufferTooHigh;
 import com.dispatchflow.planning.domain.PlanningError.InvalidTravelBuckets;
 import com.dispatchflow.planning.domain.PlanningError.NegativeBuffer;
 import com.dispatchflow.planning.domain.PlanningError.NegativeDepartureAllowance;
 import com.dispatchflow.planning.domain.PlanningError.NonPositiveFixedVehicleCost;
 import com.dispatchflow.planning.domain.PlanningError.NonPositiveTravelFactor;
+import com.dispatchflow.planning.domain.PlanningError.TravelFactorTooHigh;
 import com.dispatchflow.planning.domain.SolveLimit;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -29,7 +31,7 @@ class PlanningSettingsTest {
                 .isEqualTo(new TravelBucket(LocalTime.of(15, 30), LocalTime.of(18, 30), PEAK));
         assertThat(settings.travelBuckets().offPeak()).isEqualTo(TravelFactor.of(new BigDecimal("1.00")));
         assertThat(settings.buffer()).isEqualTo(Buffer.percent(new BigDecimal("10")));
-        assertThat(settings.defaultSolveLimit().duration()).isEqualTo(Duration.ofSeconds(45));
+        assertThat(settings.defaultSolveLimit().duration()).isEqualTo(Duration.ofSeconds(60));
         assertThat(settings.fixedVehicleCost()).isEqualTo(new FixedVehicleCost.Off());
         assertThat(settings.departureAllowance().minutes()).isZero();
         assertThat(settings.savedVersion()).isEmpty();
@@ -45,7 +47,7 @@ class PlanningSettingsTest {
 
         settings.changeTravelBuckets(buckets);
         settings.changeBuffer(Buffer.percent(BigDecimal.ZERO));
-        settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(60)));
+        settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(30)));
         settings.changeFixedVehicleCost(new FixedVehicleCost.On(Duration.ofMinutes(30)));
         settings.changeDepartureAllowance(DepartureAllowance.ofMinutes(15));
 
@@ -54,7 +56,7 @@ class PlanningSettingsTest {
                         Optional.empty(),
                         buckets,
                         Buffer.percent(BigDecimal.ZERO),
-                        SolveLimit.daily(Duration.ofSeconds(60)),
+                        SolveLimit.daily(Duration.ofSeconds(30)),
                         new FixedVehicleCost.On(Duration.ofMinutes(30)),
                         DepartureAllowance.ofMinutes(15)));
         assertThat(settings.pendingEvents()).isEmpty();
@@ -83,6 +85,26 @@ class PlanningSettingsTest {
     @Test
     void GivenANegativeBuffer_WhenBuilt_ThenNegativeBuffer() {
         assertRefused(() -> Buffer.percent(new BigDecimal("-0.01")), new NegativeBuffer());
+    }
+
+    @Test
+    void GivenAFactorAboveFive_WhenBuilt_ThenTravelFactorTooHigh() {
+        assertRefused(() -> TravelFactor.of(new BigDecimal("5.01")), new TravelFactorTooHigh());
+    }
+
+    @Test
+    void GivenAFactorOfExactlyFive_WhenBuilt_ThenItIsKept() {
+        assertThat(TravelFactor.of(new BigDecimal("5.00")).value()).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void GivenABufferAboveAHundredPercent_WhenBuilt_ThenBufferTooHigh() {
+        assertRefused(() -> Buffer.percent(new BigDecimal("100.01")), new BufferTooHigh());
+    }
+
+    @Test
+    void GivenABufferOfExactlyAHundredPercent_WhenBuilt_ThenItIsKept() {
+        assertThat(Buffer.percent(new BigDecimal("100.0")).percent()).isEqualByComparingTo("100");
     }
 
     @Test

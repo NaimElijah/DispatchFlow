@@ -116,6 +116,7 @@ public class AuditLogService implements AuditLog {
             case PROPOSAL -> RecordKind.PROPOSAL;
             case ALERT -> RecordKind.ALERT;
             case RATING_REQUEST -> RecordKind.RATING_REQUEST;
+            case DAY_ROSTER -> RecordKind.DAY_ROSTER;
         };
     }
 }

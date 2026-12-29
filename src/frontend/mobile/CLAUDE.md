@@ -41,8 +41,8 @@ Expo SDK 58, React Native 0.88, React 19, TypeScript 6.0, npm.
   at revocation and when Expo reports the device gone (NFR-218, NFR-263).
 - MapLibre needs a development build (`expo-dev-client`): Expo Go cannot load it ([TS §11]).
 - `tsconfig.json` sets `"types": ["jest"]`: a new global type package goes into that list.
-- The zod entry in `osv-scanner.toml` hides every zod in this lockfile, so any zod the app uses is
-  declared and 4.6.6 or later ([ADR-095]).
+- npm and ESLint let an undeclared import through: declare every package the app imports, zod
+  included ([ADR-095]).
 
 ## Tests
 

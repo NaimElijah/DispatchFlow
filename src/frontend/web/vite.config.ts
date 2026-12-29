@@ -1,18 +1,20 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
+import { searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 /**
- * ADR-069's Content Security Policy, which `vite preview` sends so that a production build can be
- * checked against it before Caddy serves it. `connect-src` names only our own origin until
- * GlitchTip's address is chosen (ADR-079). The dev server sends no policy: Vite injects its own
- * scripts and styles there.
+ * ADR-069's Content Security Policy, as ADR-232 amends it, which `vite preview` sends so that a
+ * production build can be checked against it before Caddy serves it. `connect-src` names only our own
+ * origin until GlitchTip's address is chosen (ADR-079). The dev server sends no policy: Vite injects
+ * its own scripts and styles there.
  */
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "img-src 'self' blob: data:",
   "connect-src 'self'",
-  'worker-src blob:',
+  "worker-src 'self'",
   "frame-ancestors 'none'",
   "base-uri 'none'",
   "form-action 'self'",
@@ -58,6 +60,9 @@ const APP_VERSION: string = JSON.parse(
  */
 const TEST_TIMEOUT_MS = 10_000
 
+/** The versioned contracts, outside the workspace. */
+const CONTRACTS_FOLDER = fileURLToPath(new URL('../../../contracts', import.meta.url))
+
 export default defineConfig({
   plugins: [react()],
   define: {
@@ -67,6 +72,9 @@ export default defineConfig({
     // Vite's own default answers CORS for any localhost origin, so a page on another local port
     // could read the proxied core's answers. The app calls only its own origin, so it needs none.
     cors: false,
+    // Vite's own default, and the contract, which contractTable.ts reads: without it a test that
+    // Vitest has in its cache is refused the file as soon as the contract changes.
+    fs: { allow: [searchForWorkspaceRoot(import.meta.dirname), CONTRACTS_FOLDER] },
     proxy: {
       // An object, never the string shorthand `'/api/': CORE_URL`, which turns `changeOrigin` on.
       '/api/': { target: CORE_URL },
@@ -87,6 +95,11 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     testTimeout: TEST_TIMEOUT_MS,
+    // Vitest gives every stylesheet as empty but these: the two that themeContrast.test.ts reads, and
+    // a component's own where a test asks for its text with `?inline`, which adds none to the page.
+    css: {
+      include: [/src\/styles\/theme\.css/, /@mantine\/core\/styles\.css/, /\.module\.css\?inline$/],
+    },
     // Far from Israel and from UTC, where CI runs, so a date or time read in the computer's zone
     // rather than Israel's fails on every computer, an Israeli one included (ADR-088).
     env: { TZ: 'America/New_York' },

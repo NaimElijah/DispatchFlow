@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AlertId;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.JobId;
@@ -48,7 +49,8 @@ class AuditedRecordTest {
                 Arguments.of(AuditedRecord.of(JobId.of(ID)), AuditedKind.JOB),
                 Arguments.of(AuditedRecord.of(ProposalId.of(ID)), AuditedKind.PROPOSAL),
                 Arguments.of(AuditedRecord.of(AlertId.of(ID)), AuditedKind.ALERT),
-                Arguments.of(AuditedRecord.of(RatingRequestId.of(ID)), AuditedKind.RATING_REQUEST));
+                Arguments.of(AuditedRecord.of(RatingRequestId.of(ID)), AuditedKind.RATING_REQUEST),
+                Arguments.of(AuditedRecord.of(DayRosterId.of(ID)), AuditedKind.DAY_ROSTER));
     }
 
     @ParameterizedTest

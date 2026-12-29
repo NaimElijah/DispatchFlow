@@ -53,6 +53,20 @@ class ErrorParamsTest {
                         .isTrue());
     }
 
+    /** {@link Problems} puts a refused field's name beside an error's own components (ADR-215). */
+    @Test
+    void GivenEveryProductionError_WhenItsComponentsAreRead_ThenNoneIsNamedField() {
+        assertThat(ProductionClasses.ALL.stream()
+                        .filter(type -> type.isAssignableTo(DomainError.class))
+                        .filter(type -> type.isRecord())
+                        .flatMap(type -> Stream.of(type.reflect().getRecordComponents()))
+                        .toList())
+                .isNotEmpty()
+                .allSatisfy(component -> assertThat(component.getName())
+                        .as(component.getDeclaringRecord().getName())
+                        .isNotEqualTo("field"));
+    }
+
     @Test
     void GivenEveryProductionError_WhenItsTypeIsRead_ThenItIsARecord() {
         assertThat(ProductionClasses.ALL.stream()

@@ -10,7 +10,11 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ActorTest {
 
@@ -75,5 +79,23 @@ class ActorTest {
         roles.add(ActorRole.ADMIN);
 
         assertThat(actor.roles()).containsExactly(ActorRole.DRIVER);
+    }
+
+    static Stream<Arguments> roleSets() {
+        return Stream.of(
+                Arguments.of(Set.of(ActorRole.ADMIN), true),
+                Arguments.of(Set.of(ActorRole.DISPATCHER), true),
+                Arguments.of(Set.of(ActorRole.DISPATCHER, ActorRole.DRIVER), true),
+                Arguments.of(Set.of(ActorRole.DRIVER), false),
+                Arguments.of(Set.of(), false));
+    }
+
+    @ParameterizedTest
+    @MethodSource("roleSets")
+    void GivenAnActorsRoles_WhenAskedIfAdminOrDispatcher_ThenDrivingAloneOrNoRoleIsNeither(
+            Set<ActorRole> roles, boolean adminOrDispatcher) {
+        Actor actor = new Actor(ACCOUNT, roles, call(Optional.of(ACCOUNT), Optional.of(SESSION)));
+
+        assertThat(actor.isAdminOrDispatcher()).isEqualTo(adminOrDispatcher);
     }
 }

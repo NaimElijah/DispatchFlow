@@ -9,6 +9,7 @@ import com.dispatchflow.planning.domain.PlanningError.InvalidSolverName;
 import com.dispatchflow.planning.domain.PlanningError.InvalidStopTimes;
 import com.dispatchflow.planning.domain.PlanningError.InvalidTravelLeg;
 import com.dispatchflow.planning.domain.PlanningError.MalformedRuleCode;
+import com.dispatchflow.planning.domain.PlanningError.SeedOutOfRange;
 import com.dispatchflow.planning.domain.PlanningError.SolveLimitOutOfRange;
 import com.dispatchflow.planning.domain.PlanningError.TimeBeforeTheDay;
 import com.dispatchflow.planning.domain.plan.RouteIndex;
@@ -105,8 +106,8 @@ class PlanningValuesTest {
     }
 
     @Test
-    void GivenTheRequirements_WhenTheNamedLimitsAreRead_ThenTheyAreFortyFiveAndTwenty() {
-        assertThat(SolveLimit.DEFAULT_DAILY.duration()).isEqualTo(Duration.ofSeconds(45));
+    void GivenTheRequirements_WhenTheNamedLimitsAreRead_ThenTheyAreSixtyAndTwenty() {
+        assertThat(SolveLimit.DEFAULT_DAILY.duration()).isEqualTo(Duration.ofSeconds(60));
         assertThat(SolveLimit.REOPTIMIZATION.duration()).isEqualTo(Duration.ofSeconds(20));
     }
 
@@ -191,9 +192,15 @@ class PlanningValuesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {Long.MIN_VALUE, -1, 0, Long.MAX_VALUE})
-    void GivenAnyLong_WhenASeedIsBuilt_ThenItIsKept(long value) {
+    @ValueSource(longs = {0, 1, 2_147_483_647})
+    void GivenASeedFromZeroToTheLargestInt_WhenBuilt_ThenItIsKept(long value) {
         assertThat(Seed.of(value).value()).isEqualTo(value);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {Long.MIN_VALUE, -1, 2_147_483_648L, Long.MAX_VALUE})
+    void GivenASeedOutsideZeroToTheLargestInt_WhenBuilt_ThenSeedOutOfRange(long value) {
+        assertRefused(() -> Seed.of(value), new SeedOutOfRange());
     }
 
     @Test

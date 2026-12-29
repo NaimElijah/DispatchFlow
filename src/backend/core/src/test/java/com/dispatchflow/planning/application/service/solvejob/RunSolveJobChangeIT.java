@@ -20,6 +20,7 @@ import com.dispatchflow.Transactions;
 import com.dispatchflow.audit.application.api.CallContext;
 import com.dispatchflow.planning.application.port.out.ProblemFacts;
 import com.dispatchflow.planning.application.port.out.SolveConfiguration;
+import com.dispatchflow.planning.application.port.out.StoredMatrices;
 import com.dispatchflow.planning.application.port.out.TravelMatrix;
 import com.dispatchflow.planning.application.port.out.solvejob.DailyAnswer;
 import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepository;
@@ -90,6 +91,9 @@ class RunSolveJobChangeIT {
     private SolveJobRepository jobs;
 
     @Autowired
+    private StoredMatrices storedMatrices;
+
+    @Autowired
     private Transactions transactions;
 
     @Autowired
@@ -121,8 +125,8 @@ class RunSolveJobChangeIT {
         RunSolveJobChange.Claimed claimed = change.claim(Lane.DAILY, call).orElseThrow();
         assertThat(change.hasEnded(queued.job())).isFalse();
         change.searchStarted(queued.job(), call);
-        change.endDaily(
-                queued.job(), requestFor(queued), new DailyAnswer.Solved(SOLUTION, anObjective(), someStats()), call);
+        SolveRequest request = requestFor(queued);
+        change.endDaily(queued.job(), request, new DailyAnswer.Solved(SOLUTION, anObjective(), someStats()), call);
 
         assertThat(claimed)
                 .isEqualTo(new RunSolveJobChange.Claimed(queued.job(), queued.plan(), DeliveryDate.of(FIRST_DATE)));
@@ -131,6 +135,9 @@ class RunSolveJobChangeIT {
         assertThat(result.routes()).isEqualTo(SOLUTION.routes());
         assertThat(result.objective()).isEqualTo(anObjective());
         assertThat(result.stats()).isEqualTo(someStats());
+        TravelMatrix solvedWith = request.facts().matrix();
+        assertThat(storedMatrices.matching(queued.plan(), solvedWith.locations()))
+                .contains(solvedWith);
         assertThat(events.committed())
                 .filteredOn(SolveSucceeded.class::isInstance)
                 .map(SolveSucceeded.class::cast)

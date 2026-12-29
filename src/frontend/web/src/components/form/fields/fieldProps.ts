@@ -8,7 +8,8 @@ import type {
 
 /**
  * What every field takes: the form's `control` and the field's `name`, which is type-checked
- * against the form's values so a field only binds a value of its own kind, and its words.
+ * against the form's values so a field only binds a value of its own kind, and its words. Every
+ * field sits in a `SchemaForm`, which tells it when to be read-only, and throws outside one.
  *
  * @typeParam TValues the form's values
  * @typeParam TValue the kind of value the field holds, such as `string` for a text field
@@ -23,6 +24,15 @@ export interface FieldProps<TValues extends FieldValues, TValue, TParsed = TValu
   readonly description?: string
   /** Marks the field as one the form needs; the schema is what refuses it empty. */
   readonly required?: boolean
+}
+
+/** What a field that can stand in a table's cell takes beside {@link FieldProps}. */
+export interface CellFieldProps {
+  /**
+   * Whether the field stands in a table's cell, under its column's heading: a small one, whose label
+   * only a screen reader gets. The label then names the row too, such as "Vehicle for Dana Levi".
+   */
+  readonly isInCell?: boolean
 }
 
 /**

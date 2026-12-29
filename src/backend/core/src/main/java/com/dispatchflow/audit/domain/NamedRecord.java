@@ -3,6 +3,7 @@ package com.dispatchflow.audit.domain;
 import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.AlertId;
 import com.dispatchflow.shared.CustomerId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DepotId;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.JobId;
@@ -181,5 +182,15 @@ public record NamedRecord(@Enumerated(EnumType.STRING) RecordKind kind, UUID id)
      */
     public static NamedRecord of(RatingRequestId id) {
         return new NamedRecord(RecordKind.RATING_REQUEST, id.value());
+    }
+
+    /**
+     * Names a delivery date's roster.
+     *
+     * @param id the roster's ID
+     * @return the named record
+     */
+    public static NamedRecord of(DayRosterId id) {
+        return new NamedRecord(RecordKind.DAY_ROSTER, id.value());
     }
 }

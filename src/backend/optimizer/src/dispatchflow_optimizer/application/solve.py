@@ -1,7 +1,7 @@
 """The daily solve: builds the date's problem, runs the chosen solver, and judges what it returns.
 
-The worker process that runs it, its lane and the 30-second overrun kill live in the adapter
-(ADR-051, BR-32), so this use case is a plain function of its request.
+The worker process that runs it, its lane and the kill past its deadline live in the adapter
+(ADR-051, ADR-199, BR-32), so this use case is a plain function of its request.
 """
 
 from typing import Final

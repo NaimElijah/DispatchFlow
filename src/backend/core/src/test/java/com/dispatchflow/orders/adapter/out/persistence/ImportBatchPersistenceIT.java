@@ -6,11 +6,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.dispatchflow.DatabaseOwner;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
+import com.dispatchflow.orders.application.port.out.CustomerRepository;
+import com.dispatchflow.orders.application.port.out.CustomerSummary;
 import com.dispatchflow.orders.application.port.out.ImportBatchRepository;
+import com.dispatchflow.orders.application.port.out.ImportPreviewView;
+import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderRepository;
+import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.domain.AccessDetails;
 import com.dispatchflow.orders.domain.Address;
+import com.dispatchflow.orders.domain.CellTexts;
 import com.dispatchflow.orders.domain.ContactName;
+import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.CustomerMatch;
 import com.dispatchflow.orders.domain.DailyWindow;
 import com.dispatchflow.orders.domain.DriverNote;
@@ -19,6 +26,7 @@ import com.dispatchflow.orders.domain.FileEncoding;
 import com.dispatchflow.orders.domain.FileHash;
 import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.orders.domain.ImportBatchDescription;
+import com.dispatchflow.orders.domain.ImportColumn;
 import com.dispatchflow.orders.domain.ImportContext;
 import com.dispatchflow.orders.domain.ImportLine;
 import com.dispatchflow.orders.domain.ImportResult;
@@ -29,6 +37,7 @@ import com.dispatchflow.orders.domain.OrderDetails;
 import com.dispatchflow.orders.domain.OrdersError.AmbiguousAddress;
 import com.dispatchflow.orders.domain.OrdersError.DateInPast;
 import com.dispatchflow.orders.domain.OrdersError.NewCustomerNeedsNameAndPhone;
+import com.dispatchflow.orders.domain.OrdersError.RowWidthMismatch;
 import com.dispatchflow.orders.domain.PreviewRow;
 import com.dispatchflow.orders.domain.Recipient;
 import com.dispatchflow.orders.domain.RejectedRow;
@@ -61,6 +70,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -80,7 +90,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@link ImportBatchRepository} against a real PostgreSQL (ADR-126, ADR-127): what an import, its
  * rows and a confirmed import's rejected rows store and load as, the rows a batch that leaves its
  * preview deletes, the version, the open previews oldest first, and the stored states the load check
- * and the schema refuse.
+ * and the schema refuse. Then {@link OrdersViews}' two reads of an import, a preview's and a
+ * confirmed import's (ADR-178 decision 8).
  *
  * <p>The database is shared and never cleaned, and the sweep's lookup reads every import. So test
  * {@code n} keys its own imports ({@code batch(n)}, {@code batch(100 + n)}, …), previews them at its
@@ -98,6 +109,8 @@ class ImportBatchPersistenceIT {
     private static final ContactName NAME = ContactName.of("רות ישראלי");
     private static final PhoneNumber PHONE = PhoneNumber.ofStored("+972523456780");
     private static final Duration HALF_AN_HOUR = Duration.ofMinutes(30);
+    private static final CellTexts CELL_TEXTS =
+            new CellTexts(Map.of(ImportColumn.CUSTOMER_NAME, "דנה \"דודי\" לוי", ImportColumn.WEIGHT_KG, "12 ק\"ג"));
 
     /** The first data row's number: the header is row 1 (FR-412). */
     private static final int FIRST_DATA_ROW = 2;
@@ -107,6 +120,12 @@ class ImportBatchPersistenceIT {
 
     @Autowired
     private OrderRepository orders;
+
+    @Autowired
+    private CustomerRepository customers;
+
+    @Autowired
+    private OrdersViews views;
 
     @Autowired
     private Transactions transactions;
@@ -204,6 +223,23 @@ class ImportBatchPersistenceIT {
     }
 
     @Test
+    void GivenAnUnreadableRowWithNoTextToShow_WhenLoaded_ThenItsColumnIsNullAndItHasNone() {
+        int n = 22;
+        ImportRow shifted = new ImportRow.Unreadable(RowNumber.of(2), List.of(new RowWidthMismatch(3, 12)));
+        transactions.inTransaction(() -> repository.add(previewed(n, List.of(shifted), FileEncoding.UTF_8)));
+
+        List<PreviewRow> rows = transactions.inTransaction(
+                () -> repository.get(batch(n)).orElseThrow().rows());
+
+        assertThat(rows).extracting(PreviewRow::row).containsExactly(shifted);
+        assertThat(owner.sql("SELECT cell_texts IS NULL FROM orders.import_row WHERE import_batch_id = ?")
+                        .param(batch(n).value())
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+    }
+
+    @Test
     void GivenAStoredPreviewWithRowsInError_WhenConfirmedAndSaved_ThenItReloadsWithItsRejectedRowsAndNoRow() {
         int n = 9;
         transactions.inTransaction(() -> repository.add(previewed(n, rowsWithErrors(n), FileEncoding.UTF_8)));
@@ -286,20 +322,21 @@ class ImportBatchPersistenceIT {
     @EnumSource(Ending.class)
     void GivenAStoredPreviewWithRows_WhenItEndsAndIsSaved_ThenItsRowsAreDeleted(Ending ending) {
         int n = 10 + ending.ordinal();
-        transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 3), FileEncoding.UTF_8)));
+        transactions.inTransaction(() -> repository.add(previewed(n, rowsWithErrors(n), FileEncoding.UTF_8)));
         long before = storedRows(n);
 
         transactions.inTransaction(() -> {
             ImportBatch batch = repository.get(batch(n)).orElseThrow();
             switch (ending) {
-                case CONFIRMED -> batch.confirm(context(n, cleanRows(n, 3)), true, ids(n, 6), today(n), confirmTime(n));
+                case CONFIRMED ->
+                    batch.confirm(context(n, rowsWithErrors(n)), true, ids(n, 8), today(n), confirmTime(n));
                 case DISCARDED -> batch.discard(previewedAt(n).plus(HALF_AN_HOUR));
                 case EXPIRED -> batch.expire(previewedAt(n).plus(ImportBatch.PREVIEW_LIFETIME));
             }
             repository.save(batch);
         });
 
-        assertThat(before).isEqualTo(3);
+        assertThat(before).as("the unreadable row with its texts among them").isEqualTo(4);
         assertThat(storedRows(n)).isZero();
         assertThat(transactions.inTransaction(
                         () -> repository.get(batch(n)).orElseThrow().rows()))
@@ -558,6 +595,8 @@ class ImportBatchPersistenceIT {
                         rows -> rows.updateRow(0, "address = NULL")),
                 Arguments.of("a parsed row with refused fields", 1_105, Base.PREVIEWED, (Damage)
                         rows -> rows.updateRow(0, "field_errors = '[]'")),
+                Arguments.of("a parsed row with cell texts", 1_112, Base.PREVIEWED, (Damage)
+                        rows -> rows.updateRow(0, "cell_texts = '{}'")),
                 Arguments.of("an unreadable row with an address", 1_106, Base.PREVIEWED_WITH_ERRORS, (Damage)
                         rows -> rows.updateRow(3, "address = 'הרצל 5'")),
                 Arguments.of(
@@ -738,7 +777,7 @@ class ImportBatchPersistenceIT {
                 new ImportRow.Parsed(
                         RowNumber.of(4),
                         new ImportLine(sharedAddress(n), Optional.of(NAME), Optional.of(PHONE), tomorrow, bare())),
-                new ImportRow.Unreadable(RowNumber.of(5), unreadableErrors()));
+                new ImportRow.Unreadable(RowNumber.of(5), unreadableErrors(), CELL_TEXTS));
     }
 
     private static List<DomainError> unreadableErrors() {
@@ -795,6 +834,109 @@ class ImportBatchPersistenceIT {
                 Recipient.NONE,
                 Optional.empty(),
                 AccessDetails.NONE);
+    }
+
+    // --- the views (ADR-178 decision 8)
+
+    @Test
+    void GivenAPreviewWithRowsInError_WhenReadThroughTheView_ThenItsRowsCountsAndMatchesComeBack() {
+        int n = 40;
+        List<CustomerId> sharing = transactions.inTransaction(
+                () -> List.of(aCustomerAtTheSharedAddress(n, 1), aCustomerAtTheSharedAddress(n, 2)));
+        ImportBatch added = transactions.inTransaction(() -> {
+            ImportBatch batch = previewed(n, rowsWithErrors(n), FileEncoding.WINDOWS_1255);
+            repository.add(batch);
+            return batch;
+        });
+
+        ImportPreviewView view = views.importPreview(batch(n)).orElseThrow();
+
+        assertThat(view.batch()).isEqualTo(batch(n));
+        assertThat(view.encoding()).isEqualTo(FileEncoding.WINDOWS_1255);
+        assertThat(view.expiresAt()).isEqualTo(previewedAt(n).plus(ImportBatch.PREVIEW_LIFETIME));
+        assertThat(view.rejectedRows()).isEqualTo(3);
+        assertThat(view.rows()).isEqualTo(added.rows());
+        assertThat(view.version()).isEqualTo(Version.of(0));
+        assertThat(view.matches()).extracting(CustomerSummary::customer).containsExactlyInAnyOrderElementsOf(sharing);
+        assertThat(view.matches()).extracting(CustomerSummary::address).containsOnly(sharedAddress(n));
+    }
+
+    @Test
+    void GivenACleanPreview_WhenReadThroughTheView_ThenNoRowIsRejectedAndNoCustomerIsListed() {
+        int n = 41;
+        transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 2), FileEncoding.UTF_8)));
+
+        ImportPreviewView view = views.importPreview(batch(n)).orElseThrow();
+
+        assertThat(view.rejectedRows()).isZero();
+        assertThat(view.rows()).hasSize(2);
+        assertThat(view.matches()).isEmpty();
+    }
+
+    @Test
+    void GivenAConfirmedImportWithRejectedRows_WhenReadThroughTheView_ThenItsRejectedRowsComeBackInOrder() {
+        int n = 42;
+        ImportBatch added = transactions.inTransaction(() -> {
+            ImportBatch batch = confirmedWithRejectedRows(n);
+            repository.add(batch);
+            return batch;
+        });
+
+        ImportRejectedRowsView view = views.confirmedImport(batch(n)).orElseThrow();
+
+        assertThat(view.batch()).isEqualTo(batch(n));
+        assertThat(view.confirmedAt()).isEqualTo(confirmTime(n));
+        assertThat(view.rejected()).isEqualTo(added.rejectedRows());
+        assertThat(view.rejected())
+                .extracting(RejectedRow::row)
+                .extracting(RowNumber::value)
+                .containsExactly(3, 4, 5);
+    }
+
+    @Test
+    void GivenAConfirmedImportWithNoRejectedRow_WhenReadThroughTheView_ThenItsListIsEmpty() {
+        int n = 43;
+        transactions.inTransaction(() -> repository.add(confirmed(n)));
+
+        assertThat(views.confirmedImport(batch(n)).orElseThrow().rejected()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Ending.class)
+    void GivenAnImportInEachState_WhenReadThroughTheViews_ThenOnlyTheViewOfItsStateFindsIt(Ending ending) {
+        int n = 44 + ending.ordinal();
+        transactions.inTransaction(() -> repository.add(
+                switch (ending) {
+                    case CONFIRMED -> confirmed(n);
+                    case DISCARDED -> discarded(n);
+                    case EXPIRED -> expired(n);
+                }));
+
+        assertThat(views.importPreview(batch(n))).isEmpty();
+        assertThat(views.confirmedImport(batch(n)).isPresent()).isEqualTo(ending == Ending.CONFIRMED);
+    }
+
+    @Test
+    void GivenAPreview_WhenReadThroughTheConfirmedView_ThenItIsNotFound() {
+        int n = 47;
+        transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 1), FileEncoding.UTF_8)));
+
+        assertThat(views.confirmedImport(batch(n))).isEmpty();
+        assertThat(views.importPreview(ImportBatchId.of(new UUID(KEY_PREFIX, 9_999))))
+                .isEmpty();
+    }
+
+    private CustomerId aCustomerAtTheSharedAddress(int n, int c) {
+        Customer customer = Customer.register(
+                customer(n, c),
+                NAME,
+                PhoneNumber.ofStored("+97253%07d".formatted(100 * n + c)),
+                sharedAddress(n),
+                Optional.empty(),
+                COMPANY_DEFAULTS,
+                previewedAt(n).minus(HALF_AN_HOUR));
+        customers.add(customer);
+        return customer.id();
     }
 
     // --- keys, times and stored rows

@@ -22,7 +22,14 @@ import org.springframework.test.context.ActiveProfiles;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(
         webEnvironment = WebEnvironment.RANDOM_PORT,
-        properties = {IntegrationTest.STAND_IN_DISPATCHER, TomcatIntegrationTest.LOOPBACK})
+        properties = {
+            IntegrationTest.STAND_IN_DISPATCHER,
+            IntegrationTest.NO_OPTIMIZER,
+            IntegrationTest.FAKE_GEOCODER,
+            IntegrationTest.NO_FAKE_GEOCODER,
+            IntegrationTest.NO_OSRM,
+            TomcatIntegrationTest.LOOPBACK
+        })
 @ActiveProfiles(StandInProfiles.TEST)
 @Import(TestcontainersConfiguration.class)
 public @interface TomcatIntegrationTest {

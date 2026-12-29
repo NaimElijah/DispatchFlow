@@ -1,0 +1,11 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": { "SingleLine": { "equalTo": "רחוב האסור 1 באר שבע" } }
+  },
+  "response": {
+    "status": 403
+  }
+}

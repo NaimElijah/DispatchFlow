@@ -121,19 +121,12 @@ steps.**
    - Write the message with the Write tool, to a temp file outside the repository. Run
      `git commit -F <file>`, then delete the file, whether or not the commit succeeded. Never put raw
      command output, environment values, tokens or personal data in a message.
-   - Follow the Git rules in `.claude/CLAUDE.md`, with two departures. Local commits may come before
-     `just check`, because the finish skill runs it before it pushes ([ADR-025]). Cite an issue only if
+   - Follow the Git rules in `.claude/CLAUDE.md`, with one departure: cite an issue only if
      `git log <merge-base>..<merge>^1` cites one, and then cite the same ones.
    - Never use `--amend` or `--no-verify`. If a fix or a commit fails, stop and report the state of the
      working tree.
-5. After the fixes, show `git log -p <merge>..HEAD`, then run `just <component>-check` for each component
-   a fix touched. If the merge changed a lockfile, run that component's `just <component>-setup` first
-   (`just web-setup` for `src/frontend/pnpm-lock.yaml`): the web app's scripts fail on stale
-   dependencies. Both run code that just arrived from `dev`, so the permission prompt for each is the
-   developer's go-ahead. They can take minutes: give them a long timeout or run them in the background.
-   Report each result.
-   A red check is reported, not fixed here. If a check cannot run, for example without Docker, report
-   the fixes as untested.
+5. After the fixes, show `git log -p <merge>..HEAD`. Run no check here: the checks before the next push
+   cover the merge and these fixes, and CI runs the rest ([ADR-207]).
 6. If you fixed a `blocker` or a `major`, run the reviewer once more. Use the same parameters and the same
    scope, plus `git diff <merge> HEAD` for your fix commits.
    - Reject its wrong findings, with the reason, and list its nits.
@@ -144,11 +137,11 @@ steps.**
 ## Finish
 
 When a merge finishes, list each finding: fixed (with its commit), rejected (with the reason), left
-open, and nits. If anything was fixed, give the component checks' results, and say that `just check`
-must pass before any push. Then end with exactly one line, where "left for you" names every file with
+open, and nits. If anything was fixed, say that the fixes are unchecked until the checks before the
+next push run. Then end with exactly one line, where "left for you" names every file with
 an open finding, a nit or an unanswered question:
 
 `<branch> | <n> commit(s) merged from <base> | conflicts resolved: <files or none> | review: <n> fixed, <n> rejected, <n> open, <n> nit(s), or skipped | left for you: <files or none>`
 
-[ADR-025]: ../../../docs/ADRs/ADR-025-team-skills-in-the-repository.md
 [ADR-033]: ../../../docs/ADRs/ADR-033-sync-with-dev-reviews-the-merge-on-sonnet.md
+[ADR-207]: ../../../docs/ADRs/ADR-207-a-push-runs-the-checks-of-what-it-changes-and-ci-runs-the-rest.md

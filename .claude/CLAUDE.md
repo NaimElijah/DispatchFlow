@@ -54,7 +54,7 @@ Only a person starts one, by typing its command.
 
 | Command | Use it to |
 |---|---|
-| `/finished-work-on-branch-and-making-pr-to-dev` | Commit finished work, merge the latest `dev`, check the commits for secrets, run `just check`, push, and open a pull request into `dev` |
+| `/finished-work-on-branch-and-making-pr-to-dev` | Commit finished work, merge the latest `dev`, check the commits for secrets, run its checks, push, and open a pull request into `dev` |
 | `/sync-with-dev` | Merge the latest `dev` into your branch mid-work, review the merge and fix what the review finds |
 | `/fix-pr-feedback` | Act on the review comments on your pull request, push, and reply to them |
 
@@ -66,10 +66,10 @@ The finish skill runs no agent review: if you want one, run it before you type t
 The root `justfile` is the only entry point; CI runs the same recipes. `just` lists them.
 
 - `mise install`, then `just setup`: the pinned tools, the git hooks and each component's packages.
-- `just check`: everything CI checks but a pull request's title. Run it before every push.
+- `just check`: everything CI checks but a pull request's title.
 - `just format`: reformat every component.
 - `just <component>-check`: one component's checks (`core`, `optimizer`, `research`, `web`,
-  `mobile`, `contracts`, `infra`).
+  `mobile`, `e2e`, `contracts`, `infra`).
 - `just <component>-run`: start `core`, `optimizer`, `web` or `mobile`.
 - `just dev`: the whole stack in Docker, watching until Ctrl+C; `just dev-down` stops it, and
   `just db-reset` wipes its database, the one every checkout and worktree shares.
@@ -133,6 +133,8 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
   hosted elsewhere unless [NFR-262] accepts it as an exception, and every outside service
   that receives company data is named in the data inventory (NFR-217). Fonts and map tiles load
   from our own host, and error reports go to our own GlitchTip.
+- Real Esri calls are charged to a team member's own card, with no cap: use the `fake` geocoder, and
+  call Esri only when the task can't be done without it, as few times as possible (ADR-200).
 - Parameterised queries only. Never build a query, command or path by concatenating input.
 - Pin dependencies and commit the lockfiles. `just audit` scans them, and CI fails on a known
   vulnerability; an accepted one goes into that folder's `osv-scanner.toml` with its reason and
@@ -152,9 +154,8 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
   template, and link the issue with `Closes #N`.
 - One logical change per commit. Never mix a refactor with a behaviour change, or formatting
   with logic.
-- Never commit a broken build: `just check` passes first. The one exception: the team skills that
-  push may commit first, and gate the push on `just check` ([ADR-025]). Never force-push a shared
-  branch.
+- Before every push, run [the checks of what it changes][PUSH]; CI runs the rest. A commit needs
+  none. Never force-push a shared branch.
 
 ## Documentation
 
@@ -194,5 +195,6 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 [ADR-125]: ../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
 [ADR-126]: ../docs/ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
 [ADR-191]: ../docs/ADRs/ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md
+[PUSH]: skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md
 [NFR-209]: ../docs/requirements/requirements.md#nfr-209
 [NFR-262]: ../docs/requirements/requirements.md#nfr-262

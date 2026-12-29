@@ -7,6 +7,7 @@ import com.dispatchflow.fleet.domain.ShiftHours;
 import com.dispatchflow.fleet.domain.driver.DriverBuilder;
 import com.dispatchflow.fleet.domain.register.FleetRegisterBuilder;
 import com.dispatchflow.shared.AccountId;
+import com.dispatchflow.shared.DayRosterId;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.VehicleId;
 import java.time.LocalDate;
@@ -20,24 +21,28 @@ import java.util.UUID;
  * June 2027.
  *
  * <p>The builder lists the entries and unavailable vehicles it wants, in order; {@link #build}
- * reaches that state through the roster's commands alone (ADR-127 decision 2), with every driver
- * and vehicle active, then saves it. Each entry's shift is set first, then its vehicle and its
- * availability. A state no command reaches, such as a shift on another date, fails the build. {@link
- * #description} is the state the builder describes, for a test to compare a roster with.
+ * reaches that state through the roster's commands alone (ADR-127 decision 2), on the roster's own
+ * day and with every driver and vehicle active, then saves it. Each entry's shift is set first,
+ * then its vehicle and its availability. A state no command reaches, such as a shift on another
+ * date, fails the build. {@link #description} is the state the builder describes, for a test to
+ * compare a roster with.
  */
-final class DayRosterBuilder {
+public final class DayRosterBuilder {
 
-    static final DeliveryDate ORDINARY_DAY = DeliveryDate.of(LocalDate.of(2027, 6, 15));
-    static final DeliveryDate SPRING_FORWARD = DeliveryDate.of(LocalDate.of(2027, 3, 26));
-    static final DeliveryDate FALL_BACK = DeliveryDate.of(LocalDate.of(2027, 10, 31));
-    static final AccountId DANA = DriverBuilder.DANA;
-    static final AccountId OMER = AccountId.of(UUID.fromString("0190a5e2-0000-7000-b000-000000000002"));
-    static final AccountId NOA = AccountId.of(UUID.fromString("0190a5e2-0000-7000-b000-000000000003"));
-    static final VehicleId V1 = FleetRegisterBuilder.vehicleId(1);
-    static final VehicleId V2 = FleetRegisterBuilder.vehicleId(2);
-    static final VehicleId V3 = FleetRegisterBuilder.vehicleId(3);
-    static final ShiftHours DAY_SHIFT = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
-    static final UUID ROSTER_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000000001");
+    public static final DeliveryDate ORDINARY_DAY = DeliveryDate.of(LocalDate.of(2027, 6, 15));
+    public static final DeliveryDate SPRING_FORWARD = DeliveryDate.of(LocalDate.of(2027, 3, 26));
+    public static final DeliveryDate FALL_BACK = DeliveryDate.of(LocalDate.of(2027, 10, 31));
+    public static final AccountId DANA = DriverBuilder.DANA;
+    public static final AccountId OMER = AccountId.of(UUID.fromString("0190a5e2-0000-7000-b000-000000000002"));
+    public static final AccountId NOA = AccountId.of(UUID.fromString("0190a5e2-0000-7000-b000-000000000003"));
+    public static final VehicleId V1 = FleetRegisterBuilder.vehicleId(1);
+    public static final VehicleId V2 = FleetRegisterBuilder.vehicleId(2);
+    public static final VehicleId V3 = FleetRegisterBuilder.vehicleId(3);
+    public static final ShiftHours DAY_SHIFT = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
+    public static final DayRosterId ROSTER_ID = DayRosterId.of(UUID.fromString("0190a5e2-0000-7000-c000-000000000001"));
+
+    /** A day before every date above, so none of their rosters is past (BR-142). */
+    public static final LocalDate TODAY = LocalDate.of(2027, 3, 1);
 
     private DeliveryDate date = ORDINARY_DAY;
     private final List<RosterEntry> entries = new ArrayList<>();
@@ -45,43 +50,43 @@ final class DayRosterBuilder {
 
     private DayRosterBuilder() {}
 
-    static DayRosterBuilder aRoster() {
+    public static DayRosterBuilder aRoster() {
         return new DayRosterBuilder();
     }
 
-    DayRosterBuilder on(DeliveryDate date) {
+    public DayRosterBuilder on(DeliveryDate date) {
         this.date = date;
         return this;
     }
 
     /** A driver whose shift a dispatcher set, with the vehicle not set yet. */
-    DayRosterBuilder withDriver(AccountId driver) {
+    public DayRosterBuilder withDriver(AccountId driver) {
         return withEntry(driver, new RosterVehicle.NotSet(), Availability.AVAILABLE);
     }
 
     /** A driver for whom a dispatcher chose no vehicle. */
-    DayRosterBuilder withDriverWithoutVehicle(AccountId driver) {
+    public DayRosterBuilder withDriverWithoutVehicle(AccountId driver) {
         return withEntry(driver, new RosterVehicle.NoVehicle(), Availability.AVAILABLE);
     }
 
-    DayRosterBuilder withDriverDriving(AccountId driver, VehicleId vehicle) {
+    public DayRosterBuilder withDriverDriving(AccountId driver, VehicleId vehicle) {
         return withEntry(driver, new RosterVehicle.Assigned(vehicle), Availability.AVAILABLE);
     }
 
-    DayRosterBuilder withUnavailableDriver(AccountId driver) {
+    public DayRosterBuilder withUnavailableDriver(AccountId driver) {
         return withEntry(driver, new RosterVehicle.NotSet(), Availability.UNAVAILABLE);
     }
 
-    DayRosterBuilder withEntry(AccountId driver, RosterVehicle vehicle, Availability availability) {
+    public DayRosterBuilder withEntry(AccountId driver, RosterVehicle vehicle, Availability availability) {
         return withEntry(new RosterEntry(driver, Shift.on(date, DAY_SHIFT), vehicle, availability));
     }
 
-    DayRosterBuilder withEntry(RosterEntry entry) {
+    public DayRosterBuilder withEntry(RosterEntry entry) {
         entries.add(entry);
         return this;
     }
 
-    DayRosterBuilder withUnavailableVehicle(VehicleId vehicle) {
+    public DayRosterBuilder withUnavailableVehicle(VehicleId vehicle) {
         unavailableVehicles.add(vehicle);
         return this;
     }
@@ -91,7 +96,7 @@ final class DayRosterBuilder {
      *
      * @return the description {@link #build}'s roster matches
      */
-    RosterDescription description() {
+    public RosterDescription description() {
         return new RosterDescription(date, entries, unavailableVehicles);
     }
 
@@ -102,22 +107,23 @@ final class DayRosterBuilder {
      * @return the roster, saved at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the builder describes
      */
-    DayRoster build() {
+    public DayRoster build() {
         DayRoster roster = DayRoster.open(ROSTER_ID, date);
         for (RosterEntry entry : entries) {
             AccountId driver = entry.driver();
-            roster.changeShift(driver, entry.shift().hours(), ActiveState.ACTIVE);
+            roster.changeShift(driver, entry.shift().hours(), ActiveState.ACTIVE, date.value());
             switch (entry.vehicle()) {
                 case RosterVehicle.NotSet notSet -> {}
-                case RosterVehicle.NoVehicle noVehicle -> roster.unassign(driver);
+                case RosterVehicle.NoVehicle noVehicle -> roster.unassign(driver, date.value());
                 case RosterVehicle.Assigned(VehicleId vehicle) ->
-                    roster.assign(driver, vehicle, ActiveState.ACTIVE, ActiveState.ACTIVE);
+                    roster.assign(driver, vehicle, ActiveState.ACTIVE, ActiveState.ACTIVE, date.value());
             }
             if (entry.availability() == Availability.UNAVAILABLE) {
-                roster.markDriverUnavailable(driver);
+                roster.markDriverUnavailable(driver, date.value());
             }
         }
-        unavailableVehicles.forEach(vehicle -> roster.markVehicleUnavailable(vehicle, ActiveState.ACTIVE));
+        unavailableVehicles.forEach(
+                vehicle -> roster.markVehicleUnavailable(vehicle, ActiveState.ACTIVE, date.value()));
         if (!RosterDescription.of(roster).equals(description())) {
             throw new AssertionError("the commands reached " + RosterDescription.of(roster) + ", not " + description());
         }

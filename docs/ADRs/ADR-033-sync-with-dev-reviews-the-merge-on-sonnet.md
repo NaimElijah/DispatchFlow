@@ -1,6 +1,6 @@
 # ADR-033: `/sync-with-dev` reviews a merge with df-code-reviewer on Sonnet, and fixes what it finds
 
-- **Status:** Accepted; amended by ADR-122
+- **Status:** Accepted; amended by ADR-122 and ADR-207
 - **Date:** 2026-11-11
 
 ## Context

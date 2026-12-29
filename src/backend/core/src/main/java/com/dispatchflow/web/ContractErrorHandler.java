@@ -8,6 +8,7 @@ import com.dispatchflow.shared.adapter.in.web.Problems;
 import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.web.security.Caller;
+import com.dispatchflow.web.security.ConflictingPreconditions;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -75,12 +76,12 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <p>A changing call it refuses before its handler runs leaves one refused audit record, with the
  * answer's code and no records, written once every transaction of the call has ended (NFR-23,
  * ADR-150 decision 4). That holds for a 4xx of the request's own dispatch whose caller the access
- * interceptor kept, under {@code /api}, whose method may change something, and whose handler
- * the call wrapper hadn't started: a 406 for an answer the handler already produced writes no
- * second record. A failed write answers 500 at ERROR, with the failure, the refusal's code and its
- * exception's type, never that exception, whose message can quote a refused value: an exception
- * thrown here would leave only Spring's WARN line, and Spring would then answer the original
- * exception itself.
+ * interceptor kept, under {@code /api}, that may change something ({@link Caller#mayChange}), and
+ * whose handler the call wrapper hadn't started: a 406 for an answer the handler already produced
+ * writes no second record. A failed write answers 500 at ERROR, with the failure, the refusal's
+ * code and its exception's type, never that exception, whose message can quote a refused value: an
+ * exception thrown here would leave only Spring's WARN line, and Spring would then answer the
+ * original exception itself.
  */
 @RestControllerAdvice
 @Order(HandlerOrder.CONTRACT)
@@ -155,6 +156,13 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
     @Nullable
     ResponseEntity<Object> unreadableMultipart(MultipartException unreadable, WebRequest request) {
         return handleExceptionInternal(unreadable, null, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+    }
+
+    /** Answers a call that sent both precondition headers to an operation whose pair allows one (ADR-157). */
+    @ExceptionHandler(ConflictingPreconditions.class)
+    @Nullable
+    ResponseEntity<Object> conflictingPreconditions(ConflictingPreconditions thrown, WebRequest request) {
+        return handleExceptionInternal(thrown, null, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
     }
 
     /**
@@ -268,6 +276,8 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
             case MissingServletRequestPartException missing ->
                 List.of(ContractBreaks.missingPart(missing.getRequestPartName()));
             case MultipartException unreadable -> List.of(ProblemItem.pointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY));
+            case ConflictingPreconditions ignored ->
+                List.of(ProblemItem.parameter(WebCodes.INVALID_VALUE, HttpHeaders.IF_NONE_MATCH, Place.HEADER));
             default -> List.of();
         };
     }

@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Fleet's implementation of {@code MoveVehicleWithRoute}: after Planning hands a route over, {@code
  * DayRoster.moveVehicleWithRoute} gives the date's vehicle to the new driver, so the roster follows
- * the plan (FR-191). It writes its audit record with the listener's server step (NFR-23, ADR-110).
+ * the plan (FR-191). It writes its audit record, which names the roster first (ADR-220), with the
+ * listener's server step (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.
  */

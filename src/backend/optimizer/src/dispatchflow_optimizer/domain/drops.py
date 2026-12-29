@@ -174,8 +174,8 @@ def explain_drop(problem: ProblemView, order: int, solution: Solution) -> DropRe
        own fault even when a vehicle is added (ADR-100);
     3. unreachable location, decided before the search (FR-66); a dispatcher's removal comes
        next, because it is why a routable order is off its route (FR-146);
-    4. a pin to a vehicle or driver that is out, or that cannot serve the order even alone
-       (FR-228);
+    4. a pin to a vehicle or driver that is out or that the request left out, or that cannot
+       serve the order even alone (FR-228);
     5. capacity: no vehicle that can reach it carries it alone;
     6. time window: the earliest arrival any vehicle that can carry it makes, leaving its depot
        at its earliest, is after the window ends; never for a door order (BR-121);
@@ -215,7 +215,8 @@ def explain_drop(problem: ProblemView, order: int, solution: Solution) -> DropRe
     match exclusion:
         case OrderExclusion.UNREACHABLE_LOCATION:
             return UnreachableLocation()
-        case None:
+        case OrderExclusion.PIN_TARGET_NOT_SENT | None:
+            # A pin whose target was not sent is check 4's, after a dispatcher's removal.
             pass
         case _:
             assert_never(exclusion)
@@ -329,6 +330,8 @@ def _time_reason(problem: ProblemView, trial: _Alone) -> Shift | DepotHours:
 
 
 def _honours(problem: ProblemView, vehicle: int, pin: Pin) -> bool:
+    if not pin.target_sent:
+        return False
     if pin.vehicle is not None:
         return vehicle == pin.vehicle
     return int(problem.vehicles.driver[vehicle]) == pin.driver

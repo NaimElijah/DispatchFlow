@@ -5,12 +5,25 @@ from typing import Final
 
 
 class OrderExclusion(StrEnum):
-    """Why an order never enters the search (BR-14, FR-66)."""
+    """Why an order never enters the search (BR-14, FR-66, FR-228).
+
+    Each order has the first that applies, in this order, which is also `explain_drop`'s.
+    """
 
     MISSING_LOCATION = "missing_location"
     """Its customer has no coordinates (BR-14)."""
     UNREACHABLE_LOCATION = "unreachable_location"
-    """No usable vehicle has a road from its start to the order and on to its end depot (FR-66)."""
+    """No usable vehicle has a road from its start to the order and on to its end depot (FR-66),
+    or the core flagged its location outside the service area (FR-320, ADR-139 decision 6)."""
+    PIN_TARGET_NOT_SENT = "pin_target_not_sent"
+    """It is pinned to a vehicle or driver the request left out, so nothing can honour its pin
+    (FR-228)."""
+
+
+LOCATION_EXCLUSIONS: Final = frozenset(
+    {OrderExclusion.MISSING_LOCATION, OrderExclusion.UNREACHABLE_LOCATION}
+)
+"""The order exclusions for where the order is: a route that serves such an order breaks BR-14."""
 
 
 class VehicleExclusion(StrEnum):

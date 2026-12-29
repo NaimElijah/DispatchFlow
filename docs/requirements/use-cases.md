@@ -413,8 +413,9 @@ FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307
    partial or ambiguous, that lies outside the service area, or whose location is far from the
    nearest road. A flag does not stop the solve. (FR-63, FR-216)
 8. The Dispatcher checks the flagged locations on the map and fixes a bad match by dragging the
-   customer's location. DispatchFlow saves the corrected location for that customer and uses it for
-   all their future orders. The correction clears that address's flag. (FR-14, FR-215, FR-217)
+   customer's location to the right place, or by choosing that place on the map. DispatchFlow saves
+   the corrected location for that customer and uses it for all their future orders. The correction
+   clears that address's flag. (FR-14, FR-215, FR-217)
 9. The Dispatcher sees, changes and retires customers. A retired customer is not offered for new
    plans, stays on past ones and matches no import row. (FR-56, FR-193, FR-307)
 
@@ -423,7 +424,7 @@ FR-197, FR-198, FR-199, FR-200, FR-305, FR-306, FR-307
 - **3a.** No match, from the geocoding provider and then from the fallback geocoder. The dispatcher
   places the customer's location by hand. (FR-419, FR-218)
 - **3b.** Several matches, or a partial one. DispatchFlow raises an address flag, and the Dispatcher
-  drags the location to the right place. (FR-63, FR-14)
+  drags the location to the right place, or chooses that place on the map. (FR-63, FR-14)
 - **3c.** The geocoding provider cannot be reached. DispatchFlow still saves the customer, without
   coordinates. It retries the lookup at intervals for a limited time, then asks the fallback
   geocoder, and if that finds nothing the address stays flagged for a hand-placed location. The
@@ -465,7 +466,7 @@ sequenceDiagram
     end
     Dispatcher->>App: Check the location on the map
     opt Fix a bad match
-        Dispatcher->>App: Drag the customer location
+        Dispatcher->>App: Drag the location, or choose it on the map
         App->>DF: Save corrected location
         DF-->>App: Saved, flag cleared
     end
@@ -525,9 +526,10 @@ FR-219, FR-220, FR-221, FR-305, FR-306, FR-307, FR-320, FR-318, FR-377
 - **3f.** The file has an empty row. DispatchFlow skips it without listing it, and the rows below
   keep their numbers. (FR-415, FR-412)
 - **4a.** A row is rejected. DispatchFlow lists every rejected row with its reason, by its row
-  number in the file with the header as row 1. The Dispatcher can still confirm: the other rows
-  import, and the rejected rows can be fixed in a file of their own and imported later. The same
-  holds for an Excel file. (FR-203, FR-412, FR-204, FR-213)
+  number in the file with the header as row 1, and shows the cells of one it couldn't read whole as
+  the file has them. The Dispatcher can still confirm: the other rows import, and the rejected rows
+  can be fixed in a file of their own and imported later. The same holds for an Excel file. (FR-203,
+  FR-412, FR-420, FR-204, FR-213)
 - **4b.** A row matches several customers. DispatchFlow rejects it and lists them. (FR-312)
 - **4c.** An order's reference already exists on the same delivery date. DispatchFlow refuses it and
   reports the reason. When two rows of the file share a reference, the first imports and the later
@@ -567,9 +569,9 @@ sequenceDiagram
 
 ### Rows exercised
 
-FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-415, FR-204, FR-413, FR-414,
-FR-417, FR-205, FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398, FR-311,
-FR-312, FR-313, FR-399, FR-314, FR-416, FR-418, FR-364, FR-377
+FR-09, FR-10, FR-60 to FR-62, FR-84, FR-85, FR-138, FR-203, FR-412, FR-415, FR-420, FR-204, FR-413,
+FR-414, FR-417, FR-205, FR-209, FR-211, BR-137, FR-213, NFR-287, FR-309, FR-319, FR-310, FR-398,
+FR-311, FR-312, FR-313, FR-399, FR-314, FR-416, FR-418, FR-364, FR-377
 
 ## UC-06: Plan the day
 
@@ -1541,6 +1543,7 @@ the column says so.
 | FR-76 | Should | See every order of a date with its state | No |
 | FR-104 | Should | The history of accepted re-optimizations | No |
 | FR-259 | Should | Find an order by customer name or phone | No |
+| FR-421 | Should | See every order of every date in one list, and search and narrow it | No |
 | FR-117 | Could | A live tracking page for a customer | No |
 | FR-160 | Could | Replay a past day on the map | No |
 
@@ -1593,7 +1596,7 @@ These look like steps of a process that no use case describes:
 - Solving again and failed solves: BR-59 and BR-60. Plans completing at midnight: BR-102.
 - Two dispatchers at once: BR-38 (one re-optimization at a time) and BR-76 (no silent overwrite).
 - A customer's address change, which clears a hand-corrected location after a warning: BR-104.
-- Past dates: BR-116 (orders) and BR-118 (plans).
+- Past dates: BR-116 (orders), BR-118 (plans) and BR-142 (rosters). Dates too far ahead: BR-141 (orders).
 - Limit refusals: BR-36 (vehicles), BR-101 and BR-113 (orders).
 - Personal-data removal and company exit: BR-98 and BR-99.
 
@@ -1604,9 +1607,9 @@ requirements.md is unchanged. Which to fix there is still to be decided.
 
 ### Words not used
 
-- UC-04's own row says "check geocoded pins; fix a bad pin by dragging it". The language says
-  *location*, so this file writes it so. Cited rows also use "pin" for a location: FR-14, FR-64,
-  FR-130, FR-215, FR-217, FR-218, FR-237, FR-311 and FR-325.
+- UC-04's own row says "check geocoded pins; fix a bad pin by dragging it or choosing its place
+  on the map". The language says *location*, so this file writes it so. Cited rows also use "pin" for
+  a location: FR-14, FR-64, FR-130, FR-215, FR-217, FR-218, FR-237, FR-311 and FR-325.
 - Cited rows use "flag" for a plan's violation: FR-196, FR-233, FR-234, FR-304, FR-306, FR-315 and
   BR-17. *Address flag* is a different thing and stays.
 
@@ -1653,11 +1656,12 @@ requirements.md is unchanged. Which to fix there is still to be decided.
   sign-in limits NFR-35 and NFR-216, and neither UC cites them.
 - UC-02: FR-52 and FR-177 mention changing an email, but the rows that define it (FR-387, FR-388,
   FR-392, FR-411) are uncited, so no use case covers it.
+- UC-03: BR-142 (no past rosters) is uncited, though step 4 depends on it.
 - UC-04: BR-13 (hand-corrected locations win) and BR-104 (an address change clears a hand-corrected
   location) are uncited, though steps 8 and 9 depend on them.
-- UC-05: BR-97 (invalid orders refused with their reason), BR-116 (no past dates), BR-35 (valid
-  windows) and BR-101 and BR-113 (the order limit) are uncited, though the import and the form
-  enforce them.
+- UC-05: BR-97 (invalid orders refused with their reason), BR-116 (no past dates), BR-141 (no dates
+  far ahead), BR-35 (valid windows) and BR-101 and BR-113 (the order limit) are uncited, though the
+  import and the form enforce them.
 - UC-06: BR-12, BR-59 and BR-60 (the plan lifecycle, a failed solve and solving again) are uncited,
   though steps 4 and 11 follow them.
 - UC-01: FR-184 and FR-185 apply only "where built", and the rows they wait on (FR-89, FR-108) are

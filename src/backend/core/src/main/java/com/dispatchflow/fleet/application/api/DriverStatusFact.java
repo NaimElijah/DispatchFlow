@@ -5,8 +5,6 @@ package com.dispatchflow.fleet.application.api;
  * with the driver record's own state (ADR-062, ADR-103, DL §4.2). Only an {@link #ACTIVE} driver is
  * planned. When more than one reason holds, the first in this order is given: {@link #ANONYMIZED},
  * {@link #RETIRED}, {@link #NOT_A_DRIVER}.
- *
- * <p>To Be Implemented.
  */
 public enum DriverStatusFact {
     /** The account is active and holds the Driver role, and the driver record is active. */

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.dispatchflow.archfixture.mappedcolumns.AuditedLabelsRecord;
 import com.dispatchflow.archfixture.mappedcolumns.AuditedRecord;
+import com.dispatchflow.archfixture.mappedcolumns.IdClassRecord;
 import com.dispatchflow.archfixture.mappedcolumns.IdentifiedLabelsRecord;
 import com.dispatchflow.archfixture.mappedcolumns.InheritedRecord;
 import com.dispatchflow.archfixture.mappedcolumns.InheritedRecordChild;
@@ -44,6 +45,18 @@ class MappedColumnsTest {
                 .containsExactlyInAnyOrder(
                         tuple("mapped_columns.plainrecord.id", "PlainRecord.id"),
                         tuple("mapped_columns.plainrecord.label", "PlainRecord.label"));
+    }
+
+    @Test
+    void GivenAnIdClassKey_WhenItsColumnsAreListed_ThenEachKeyColumnIsListedByItsOwnAttribute() {
+        assertThat(columnsOf(IdClassRecord.class))
+                .extracting(MappedColumn::tableAndColumn, MappedColumn::path, MappedColumn::isMarkedPersonal)
+                // Hibernate maps each key column twice, as the key's part and in its mirror of the key
+                // class: both list it under its own attribute, so containsOnly, not an exact count.
+                .containsOnly(
+                        tuple("mapped_columns.idclassrecord.address", "IdClassRecord.address", true),
+                        tuple("mapped_columns.idclassrecord.provider", "IdClassRecord.provider", false),
+                        tuple("mapped_columns.idclassrecord.label", "IdClassRecord.label", false));
     }
 
     static Stream<Arguments> mappingsWithAColumnNoAttributeHolds() {

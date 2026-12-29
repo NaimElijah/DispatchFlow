@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * answers in full, from the deliveries, once publishing and the drivers' reports are built
  * (ADR-121).
  *
- * <p>To Be Implemented. It answers no report for every stop first.
+ * <p>To Be Implemented. It answers no report for every stop first: {@link #stateOf} still throws,
+ * and {@link #statesOn} answers no entry until the deliveries are read.
  */
 @Transactional(readOnly = true)
 public class StopProgressService implements StopProgress {
@@ -57,10 +58,12 @@ public class StopProgressService implements StopProgress {
     /**
      * {@inheritDoc}
      *
-     * <p>To Be Implemented. It answers no entry first.
+     * <p>To Be Implemented. It answers no entry, which is <em>no report</em> for every stop of the
+     * date (ADR-121, ADR-214): no driver reports yet. Reading the date's deliveries waits for
+     * publishing and the drivers' reports.
      */
     @Override
     public List<OrderStopProgress> statesOn(DeliveryDate date) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return List.of();
     }
 }

@@ -17,12 +17,13 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   option but no-new-privileges, adds a capability or a device, sets a root user or root's group,
   or mounts Docker's socket, infra/deploy/.env or anything outside the repository, so the stand-in
   session answers nobody off the laptop (ADR-019, ADR-140 decision 4); the file as written sets
-  none of these, nor the capabilities it drops, through a variable, which a developer's own
-  infra/deploy/.env could change;
+  none of these, nor the capabilities it drops or its limits, through a variable, which a
+  developer's own infra/deploy/.env could change;
 - each lifecycle hook and Compose Watch exec, and each step another service waits on to finish,
   names a numeric non-root `"<uid>:<gid>"` user, and no hook runs privileged, since the live checks
   see none of them run;
-- every service gains no privilege and drops every capability;
+- every service gains no privilege, drops every capability, and leaves no dump of its memory when
+  it crashes (ADR-226);
 - each service holds only its own secrets, and no service reads an env file or a Compose secret or
   config, which the holder rule can't follow: the core never sees the owner's password (ADR-041,
   ADR-145). A key read with no default, a bare environment entry among them, is a secret, and must
@@ -36,7 +37,10 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   one, since `just db-reset` runs `down --volumes`, which deletes both; only postgres mounts the
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
-  images are the root justfile's caddy_image and osrm_image, which `just data` runs;
+  images are the root justfile's caddy_image and osrm_image, which `just data` runs, as is the
+  OSRM image the core's OSRM tests start, from TestRoadsOsrm (#178, #221);
+- the osrm service logs only errors, since OSRM's warning for a request it fails on holds every
+  coordinate of a call by GET (NFR-19, ADR-224);
 - each default the core's environment gives a setting of the core's application.properties is
   that file's value, since Compose always passes it and the core never reads the file's own, and
   every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
@@ -57,6 +61,8 @@ With ``--live``, the whole stack then starts in a project of its own, with a ran
 on the host, so it never meets a running ``just dev`` or another check. It first removes what an
 interrupted earlier check left stopped:
 
+- a crash of any process of a service would leave nothing of its memory: its own core-file limit is
+  still 1, and one that runs Java writes no crash report (ADR-226);
 - every service turns healthy, neither a service's main process nor what it execs, its health
   check among them, runs as root or in root's group inside its container, by any of its real,
   effective, saved and file-system ids, and the migrate step exits 0;
@@ -76,6 +82,7 @@ secret.
 from __future__ import annotations
 
 import fnmatch
+import itertools
 import json
 import os
 import posixpath
@@ -108,6 +115,13 @@ MISE_TOML = REPOSITORY / "mise.toml"
 FRONTEND_PACKAGE = REPOSITORY / "src/frontend/package.json"
 OPTIMIZER_DOCKERFILE = REPOSITORY / "src/backend/optimizer/Dockerfile"
 CORE_PROPERTIES = REPOSITORY / "src/backend/core/src/main/resources/application.properties"
+# The core's pom, whose wiremock.version Dependabot bumps, and the stack's fake Esri must follow.
+CORE_POM = REPOSITORY / "src/backend/core/pom.xml"
+OSRM_TEST = (
+    REPOSITORY
+    / "src/backend/core/src/test/java/com/dispatchflow/planning/adapter/out/osrm"
+    / "TestRoadsOsrm.java"
+)
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
 # The project the static checks resolve the file under, which starts nothing: a default network
@@ -123,6 +137,7 @@ SECRET_HOLDERS = {
     "POSTGRES_PASSWORD": {"postgres"},
     "DISPATCHFLOW_OWNER_PASSWORD": {"postgres", "migrate"},
     "DISPATCHFLOW_APP_PASSWORD": {"postgres", "core"},
+    "DISPATCHFLOW_ESRI_API_KEY": {"core"},
 }
 
 # Settings of the developer's own that would make a local check differ from CI's.
@@ -139,6 +154,33 @@ SHARED_NAMESPACE_PREFIXES = ("service:", "container:")
 DOCKER_SOCKETS = ("/var/run/docker.sock", "/run/docker.sock")
 NO_NEW_PRIVILEGES = "no-new-privileges:true"
 ALL_CAPABILITIES = "ALL"
+# The core-file limit, in bytes, under which a crash leaves no dump. Where the kernel hands the dump
+# to a program, as under Docker Desktop on Windows, it ignores every limit but exactly 1 (ADR-226).
+NO_CRASH_DUMP = 1
+# What a service's shell runs to print each of its processes' name and limits, and each one's
+# command line, a NUL after every argument and a line for every process. One that ends meanwhile
+# prints nothing, or its name alone. The name is read first: a process that Docker starts takes its
+# limits before its own name, so one that already has its own name has its own limits too.
+READ_EVERY_LIMIT = (
+    'for process in /proc/[0-9]*; do cat "$process/comm" "$process/limits" 2>/dev/null; done; true'
+)
+READ_EVERY_COMMAND_LINE = (
+    'for process in /proc/[0-9]*; do cat "$process/cmdline" 2>/dev/null; echo; done'
+)
+# A process's name, then the line of its /proc/<pid>/limits that holds its own core-file limit, the
+# soft one first.
+CORE_FILE_LIMIT = re.compile(
+    r"^(?P<process>.*)\nLimit .*\n(?:Max .*\n)*?Max core file size\s+(?P<soft>\S+)", re.MULTILINE
+)
+# How the names of Docker's own steps begin, runc:[1:CHILD] and runc:[2:INIT], which start a health
+# check or an exec. Each shows in the container for a moment before it takes the service's limits.
+# By then it can hold the service's environment, but its crash leaves no dump: runc marks itself as
+# not dumpable until it has those limits (nsexec.c and process_linux.go in runc 1.5.3).
+DOCKER_STEP_PREFIX = "runc:["
+# The option that keeps the report Java itself writes when it crashes, hs_err_pid<n>.log, off the
+# disk. The limit doesn't reach it, and it quotes the texts the crashed thread held (ADR-226).
+JAVA = "java"
+NO_JAVA_CRASH_REPORT = "-XX:ErrorFile=/dev/null"
 
 # The one profile `just dev` starts, for the services whose files git ignores (ADR-152, #172).
 DEV_PROFILES = frozenset({"data"})
@@ -181,6 +223,7 @@ SERVICE_KEYS_READ = frozenset(
         "profiles",
         "restart",
         "security_opt",
+        "ulimits",
         "user",
         "volumes",
         "volumes_from",
@@ -205,9 +248,9 @@ RUNS_ONCE = "service_completed_successfully"
 LIFECYCLE_HOOKS = ("post_start", "pre_stop")
 WATCH_EXEC = "develop.watch exec"
 
-# The settings that decide a service's user, groups, powers, namespaces and mounts, and what its
-# build and its watch rules read from the laptop, which the file as written must give outright: a
-# developer's own infra/deploy/.env could set a variable in one to root, privileged, the host's or
+# The settings that decide a service's user, groups, powers, limits, namespaces and mounts, and what
+# its build and its watch rules read from the laptop, which the file as written must give outright:
+# a developer's own infra/deploy/.env could set a variable in one to root, privileged, the host's or
 # a folder outside the repository, though CI's throwaway values pass.
 SETTINGS_WITHOUT_VARIABLES = (
     "user",
@@ -217,6 +260,7 @@ SETTINGS_WITHOUT_VARIABLES = (
     "cap_drop",
     "devices",
     "security_opt",
+    "ulimits",
     "volumes",
     "build",
     "develop",
@@ -255,6 +299,7 @@ DATABASE_SERVICE = "postgres"
 # The start order ADR-041 and ADR-145 require: (service, the service it waits for, the condition).
 START_ORDER = (
     ("core", "migrate", "service_completed_successfully"),
+    ("core", "optimizer", "service_healthy"),
     ("migrate", "postgres", "service_healthy"),
 )
 
@@ -270,14 +315,24 @@ LISTED_KEY = re.compile(r"^([A-Z0-9_]+)=", re.MULTILINE)
 PROPERTY_LINE = re.compile(r"^(?P<key>[a-z][a-z0-9.-]*)=(?P<value>.*)$", re.MULTILINE)
 # A service's environment value that is only a variable with a default, ${KEY:-default}.
 DEFAULTED_VARIABLE = re.compile(r"^\$\{(?P<key>[A-Z0-9_]+):?-(?P<default>[^}]*)\}$")
-# The core's variables that copy a setting of its application.properties, which each must bind.
-COPIED_SETTINGS_PREFIX = "DISPATCHFLOW_SOLVE_"
+# The core's variables that copy a setting of its application.properties, which each must bind: the
+# solve's values, the optimizer's grace (#198) and OSRM's timeout (#178). Not the two base URLs,
+# which the file leaves out.
+COPIED_SETTINGS_PREFIXES = (
+    "DISPATCHFLOW_SOLVE_",
+    "DISPATCHFLOW_OPTIMIZER_GRACE",
+    "DISPATCHFLOW_OSRM_TIMEOUT",
+)
 
 # Where the tests' PostgreSQL tag, the tests' server command, the web image's Node major and the
 # justfile's Caddy image are written.
 TESTS_POSTGRES_TAG = re.compile(
     r'POSTGRES_IMAGE\s*=\s*DockerImageName\.parse\("(?P<image>[^"]+)"\)'
 )
+# The core's test WireMock, which the stack's fake Esri runs as an image of the same version.
+POM_WIREMOCK_VERSION = re.compile(r"<wiremock\.version>(?P<version>[^<]+)</wiremock\.version>")
+WIREMOCK_IMAGE = "wiremock/wiremock"
+TESTS_OSRM_IMAGE = re.compile(r'OSRM_IMAGE\s*=\s*DockerImageName\.parse\("(?P<image>[^"]+)"\)')
 TESTS_POSTGRES_COMMAND = re.compile(r"POSTGRES_COMMAND\s*=\s*\{(?P<body>[^}]*)\}")
 JAVA_STRING = re.compile(r'"([^"]*)"')
 NODE_BASE_MAJOR = re.compile(r"^FROM node:(?P<major>\d+)", re.MULTILINE)
@@ -300,6 +355,10 @@ CADDY_BROWSE = re.compile(r"\bbrowse\b")
 TILES_BINARY_PATHS = ("*.pmtiles", "*.pbf")
 # Each data service whose image a `just data` step also runs, and the justfile's pin of that image.
 DATA_IMAGE_PINS = (("tiles", "caddy_image"), ("osrm", "osrm_image"))
+# OSRM's server, and the option that keeps its log to its errors, as the osrm service's command
+# writes them.
+OSRM_SERVER = "osrm-routed"
+OSRM_LOGS_ONLY_ERRORS = ("--verbosity", "ERROR")
 JUSTFILE_DEV_STACK = re.compile(r'^dev_stack := "(?P<command>[^"]+)"', re.MULTILINE)
 # A build's ignore file, beside its Dockerfile as BuildKit looks for it, and the patterns it needs
 # when the context holds infra/deploy/.env: ignore everything first, and every .env file last.
@@ -408,6 +467,8 @@ class Sources:
     justfile_text: str
     caddyfile_text: str
     core_properties_text: str
+    core_pom_text: str
+    osrm_test_text: str
 
 
 def main(arguments: list[str]) -> int:
@@ -519,6 +580,8 @@ def check_static(environment: dict[str, str]) -> None:
         justfile_text=read(JUSTFILE),
         caddyfile_text=read(TILES_CADDYFILE),
         core_properties_text=read(CORE_PROPERTIES),
+        core_pom_text=read(CORE_POM),
+        osrm_test_text=read(OSRM_TEST),
     )
     problems = static_problems(
         compose_configuration(environment, interpolate=True),
@@ -583,6 +646,7 @@ def static_problems(
         *unlisted_keys(keys, sources.env_example_text),
         *unmapped_secrets(keys),
         *tag_problems(resolved, sources.testcontainers_text),
+        *wiremock_tag_problems(resolved, sources.core_pom_text),
         *core_default_problems(written, sources.core_properties_text),
         *toolchain_pin_problems(
             sources.mise_text,
@@ -591,6 +655,8 @@ def static_problems(
             sources.optimizer_dockerfile_text,
         ),
         *data_image_pin_problems(resolved, sources.justfile_text),
+        *osrm_test_image_problems(sources.justfile_text, sources.osrm_test_text),
+        *osrm_log_problems(written),
         *dev_stack_problems(sources.justfile_text),
         *caddyfile_problems(sources.caddyfile_text),
         *build_context_problems(resolved),
@@ -880,7 +946,7 @@ def root_group_problems(configuration: Configuration) -> list[str]:
 
 
 def variable_problems(written: Configuration) -> list[str]:
-    """Each setting of a service's user, groups, powers, namespaces or mounts given by a variable.
+    """Each setting of a service's user, group, powers, limits or mounts given through a variable.
 
     It reads the file as written, since a developer's own infra/deploy/.env could set such a
     variable to root, privileged or the host's, though CI's throwaway values pass.
@@ -1039,13 +1105,23 @@ def is_root(identifier: str) -> bool:
 
 
 def hardening_problems(configuration: Configuration) -> list[str]:
-    """Each service that may gain a privilege, or that keeps a capability, its image's or ours."""
+    """Each service that may gain a privilege, keeps a capability, or may leave a crash dump.
+
+    A capability counts whether it is its image's or ours. A dump holds the service's memory,
+    customers' data and its own secrets included, so the limit is one number, soft and hard alike:
+    under a higher hard limit, a process could raise its own (ADR-226).
+    """
     problems = []
     for name, service in configuration["services"].items():
         if NO_NEW_PRIVILEGES not in security_options(service):
             problems.append(f"{name} lacks {NO_NEW_PRIVILEGES}")
         if ALL_CAPABILITIES not in service.get("cap_drop", []):
             problems.append(f"{name} keeps its capabilities: take *hardening")
+        if (service.get("ulimits") or {}).get("core") != NO_CRASH_DUMP:
+            problems.append(
+                f"{name} may leave a crash dump of its memory: take *hardening, which sets "
+                f"ulimits: core: {NO_CRASH_DUMP}"
+            )
     return problems
 
 
@@ -1263,6 +1339,29 @@ def tag_problems(configuration: Configuration, testcontainers_text: str) -> list
     return problems
 
 
+def wiremock_tag_problems(configuration: Configuration, pom_text: str) -> list[str]:
+    """The stack's WireMock image when it is not the core's test WireMock's version.
+
+    Dependabot bumps the pom's wiremock.version alone, so the stubs the tests check would run on one
+    version and the fake Esri on another until a bump of one copy fails here (#165).
+
+    Args:
+        configuration: the file as Compose resolves it.
+        pom_text: the core's pom.xml, which names the tests' WireMock.
+
+    Returns:
+        The problem when the two differ, or when either is missing.
+    """
+    stack_wiremock = configuration["services"].get("wiremock", {}).get("image")
+    tests_wiremock = POM_WIREMOCK_VERSION.search(pom_text)
+    expected = f"{WIREMOCK_IMAGE}:{tests_wiremock.group('version')}" if tests_wiremock else None
+    if expected is None or stack_wiremock != expected:
+        found = expected or "no wiremock.version"
+        runs = f"runs {stack_wiremock}" if stack_wiremock else "has no wiremock service"
+        return [f"the stack {runs} but the tests {found}: bump both together"]
+    return []
+
+
 def environment_name(property_key: str) -> str:
     """The environment variable Spring Boot binds to a property, `a.b-c` to `A_BC`.
 
@@ -1276,8 +1375,9 @@ def core_default_problems(written: Configuration, core_properties_text: str) -> 
 
     Compose always passes such a variable, so a core under `just dev` never reads the file's own
     value, and a change to one copy alone would leave the stack and the tests apart (ADR-187
-    decision 7). A DISPATCHFLOW_SOLVE_ variable that binds no property there is named too: it
-    would bind nothing, as one spelled with the property's dashes as underscores does.
+    decision 7). A DISPATCHFLOW_SOLVE_ or DISPATCHFLOW_OPTIMIZER_GRACE variable that binds no
+    property there is named too: it would bind nothing, as one spelled with the property's dashes as
+    underscores does.
 
     Args:
         written: the file as written, which still shows each variable's default.
@@ -1300,7 +1400,7 @@ def core_default_problems(written: Configuration, core_properties_text: str) -> 
             continue
         bound = properties.get(name)
         if bound is None:
-            if name.startswith(COPIED_SETTINGS_PREFIX):
+            if name.startswith(COPIED_SETTINGS_PREFIXES):
                 problems.append(f"core's {name} binds no property of application.properties")
             continue
         key, setting = bound
@@ -1389,6 +1489,60 @@ def data_image_pin_problems(configuration: Configuration, justfile_text: str) ->
                 f"{found}: bump both together"
             )
     return problems
+
+
+def osrm_test_image_problems(justfile_text: str, osrm_test_text: str) -> list[str]:
+    """The OSRM image the core's adapter tests start, when it is not the justfile's osrm_image.
+
+    The tests prepare and serve their hand-written map with the image that prepared the stack's road
+    network, so a bump of one copy fails until they follow, digest pins included (ADR-047).
+
+    Args:
+        justfile_text: the root justfile, which pins osrm_image.
+        osrm_test_text: TestRoadsOsrm.java, which names the OSRM tests' image.
+
+    Returns:
+        The problem when the two differ.
+    """
+    pinned = re.search(r'^osrm_image := "(?P<image>[^"]+)"', justfile_text, re.MULTILINE)
+    tested = TESTS_OSRM_IMAGE.search(osrm_test_text)
+    if pinned is not None and tested is not None and tested.group("image") == pinned.group("image"):
+        return []
+    found = tested.group("image") if tested else "no OSRM_IMAGE"
+    expected = pinned.group("image") if pinned else "no osrm_image"
+    return [
+        f"TestRoadsOsrm starts {found} but the justfile's osrm_image is {expected}: "
+        "bump both together"
+    ]
+
+
+def osrm_log_problems(written: Configuration) -> list[str]:
+    """The osrm service when OSRM may log more than its errors (NFR-19, ADR-224).
+
+    OSRM warns of a request it fails on with the request's whole address, which holds every
+    coordinate of a call by GET. It takes a level it doesn't know as INFO, without a word, so the
+    level must be ERROR as written here. A shell or an entrypoint around OSRM can swallow the
+    option, so the service must run OSRM directly.
+
+    Args:
+        written: the file as written, since a developer's own .env could set a variable's level.
+
+    Returns:
+        The one problem, or none when the stack has no osrm service, which data_image_pin_problems
+        names.
+    """
+    if "osrm" not in written["services"]:
+        return []
+    service = written["services"]["osrm"]
+    command = service.get("command") or []
+    runs_osrm_directly = not service.get("entrypoint") and command[:1] == [OSRM_SERVER]
+    if runs_osrm_directly and OSRM_LOGS_ONLY_ERRORS in itertools.pairwise(command):
+        return []
+    return [
+        "osrm may log a failed request's coordinates: it must set no entrypoint, and its command "
+        f"must be a list that starts with {OSRM_SERVER} and holds "
+        f"{', '.join(OSRM_LOGS_ONLY_ERRORS)}"
+    ]
 
 
 def caddyfile_problems(caddyfile_text: str) -> list[str]:
@@ -1581,6 +1735,7 @@ def check_live_stack(environment: dict[str, str]) -> int:
         try:
             stack.start()
             stack.check_no_process_runs_as_root_or_in_its_group()
+            stack.check_a_crash_would_leave_nothing()
             stack.check_migrate_succeeded()
             stack.check_server_settings()
             stack.check_core_connects_as_app()
@@ -1588,8 +1743,8 @@ def check_live_stack(environment: dict[str, str]) -> int:
             stack.check_proxy_keeps_the_browsers_headers()
             stack.check_dev_server_answers_no_other_origin()
             say(
-                "ok: the stack starts healthy, as no root, and migrate, the roles, the settings "
-                "and the proxy check out"
+                "ok: the stack starts healthy, as no root and with no crash dump, and migrate, the "
+                "roles, the settings and the proxy check out"
             )
         finally:
             removed = remove_project(project, environment)
@@ -1671,6 +1826,48 @@ def process_problems(who: str, status_text: str) -> list[str]:
         problems.append(f"{who} runs as root")
     if any(is_root(group) for group in process_groups(status_text)):
         problems.append(f"{who} runs in the root group")
+    return problems
+
+
+def crash_problems(name: str, limits_text: str, command_lines: str) -> list[str]:
+    """What a crash of any process of a service would leave of its memory (ADR-226).
+
+    The file's limit is only where a process starts: it may lower its own to 0, at which the kernel
+    hands the dump over again. Every process counts, since a service with `init: true` runs its
+    program under Docker's own, but for the steps in which Docker is still starting one.
+
+    Args:
+        name: the service.
+        limits_text: what READ_EVERY_LIMIT prints in it.
+        command_lines: what READ_EVERY_COMMAND_LINE prints in it.
+
+    Returns:
+        The problems found, none when neither a dump nor Java's own report would be written.
+
+    Raises:
+        CheckFailedError: when the limits name no core-file size.
+    """
+    limits = {
+        match["soft"]
+        for match in CORE_FILE_LIMIT.finditer(limits_text)
+        if not match["process"].startswith(DOCKER_STEP_PREFIX)
+    }
+    if not limits:
+        raise CheckFailedError(f"{name}'s limits name no core file size")
+    problems = [
+        f"a process of {name} has a core-file limit of {limit} and not {NO_CRASH_DUMP}, so a crash "
+        "may leave a dump of its memory"
+        for limit in sorted(limits - {str(NO_CRASH_DUMP)})
+    ]
+    commands = [line.split("\0") for line in command_lines.splitlines()]
+    if any(
+        posixpath.basename(program) == JAVA and NO_JAVA_CRASH_REPORT not in arguments
+        for program, *arguments in commands
+    ):
+        problems.append(
+            f"{name}'s Java writes a crash report, which quotes its memory: start it with "
+            f"{NO_JAVA_CRASH_REPORT}"
+        )
     return problems
 
 
@@ -1757,6 +1954,13 @@ class LiveStack:
         if result.returncode != 0:
             raise CheckFailedError(f"the stack did not start healthy:\n{self.logs()}")
 
+    def running_services(self) -> list[str]:
+        """The services with a running container, which leaves out the finished migrate step."""
+        services = parse_json_lines(
+            self.checked(self.command("ps", "--format", "json"), "docker compose ps")
+        )
+        return [str(service["Service"]) for service in services]
+
     def check_no_process_runs_as_root_or_in_its_group(self) -> None:
         """Each running service's main process, and what it execs, runs outside root and its group.
 
@@ -1767,12 +1971,8 @@ class LiveStack:
         leaves root, so it reads an exec's own ids too (ADR-169). An image whose user has no line
         in its /etc/passwd runs in group 0, which the user alone doesn't show (#311).
         """
-        services = parse_json_lines(
-            self.checked(self.command("ps", "--format", "json"), "docker compose ps")
-        )
         problems: list[str] = []
-        for service in services:
-            name = str(service["Service"])
+        for name in self.running_services():
             status = self.checked(
                 self.command("exec", "-T", name, "cat", "/proc/1/status"),
                 f"reading {name}'s user and groups",
@@ -1783,6 +1983,21 @@ class LiveStack:
                 f"reading what an exec in {name} runs as",
             )
             problems += process_problems(f"a health check or exec in {name}", exec_status)
+        if problems:
+            raise CheckFailedError("; ".join(problems))
+
+    def check_a_crash_would_leave_nothing(self) -> None:
+        """No process of a running service would leave a copy of its memory (ADR-226)."""
+        problems: list[str] = []
+        for name in self.running_services():
+            limits, command_lines = (
+                self.checked(
+                    self.command("exec", "-T", name, "sh", "-c", script),
+                    f"reading {name}'s processes",
+                )
+                for script in (READ_EVERY_LIMIT, READ_EVERY_COMMAND_LINE)
+            )
+            problems += crash_problems(name, limits, command_lines)
         if problems:
             raise CheckFailedError("; ".join(problems))
 

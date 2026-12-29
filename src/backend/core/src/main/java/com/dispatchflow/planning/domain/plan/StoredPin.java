@@ -13,10 +13,11 @@ import org.jspecify.annotations.Nullable;
  * The columns one {@link Pin} is stored in, a row of its plan's pin table (ADR-127 decision 3). Its
  * {@link PinTarget} is sealed, so the target is a vehicle column and a driver column, of which the
  * table's {@code CHECK} keeps exactly one, and {@link #pin()} builds the public record every caller
- * sees.
+ * sees. It is public only for the module's read side, which selects it and calls that getter; only
+ * Hibernate and the plan make one (ADR-178 decision 2).
  */
 @Embeddable
-class StoredPin {
+public class StoredPin {
 
     // PostgreSQL reserves "order".
     @Column(name = "order_id")
@@ -49,7 +50,7 @@ class StoredPin {
      *
      * @return the pin
      */
-    Pin pin() {
+    public Pin pin() {
         PinTarget target = vehicle != null
                 ? new PinTarget.ToVehicle(vehicle)
                 : new PinTarget.ToDriver(Objects.requireNonNull(driver, "a pin names a vehicle or a driver"));

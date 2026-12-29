@@ -5,15 +5,13 @@ import com.dispatchflow.shared.PersonalData;
 import java.util.List;
 
 /**
- * A list of customers, as a search finds them (FR-134, FR-259) or as the likely duplicates of a
- * customer being saved (FR-212). Each holds personal data, so the list prints redacted.
- *
- * <p>To Be Implemented.
+ * A list of customers, as a search finds them (FR-134, FR-259) or as one page of them all
+ * (FR-56). Each holds personal data, so the list prints redacted.
  *
  * @param customers the customers, each once, ordered by name
- * @param more whether more customers matched than the list holds, so a search was cut at its
- *     limit and the dispatcher types more to narrow it; {@code false} for the likely duplicates,
- *     which are never cut
+ * @param more whether there are more customers than the list holds: a search was cut at its limit,
+ *     and the dispatcher types more to narrow it, or others follow the page, and the next offset
+ *     reads them
  */
 public record CustomerList(List<CustomerSummary> customers, boolean more) implements PersonalData {
 

@@ -1,6 +1,7 @@
 package com.dispatchflow.shared.adapter.in.web;
 
 import com.dispatchflow.shared.DomainError;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.RuleViolations;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -72,6 +73,7 @@ public final class Problems {
     private static final String QUOTED_PERCENT = "%25";
     private static final String CODE = "code";
     private static final String PARAMS = "params";
+    private static final String FIELD = "field";
     private static final String ERRORS = "errors";
 
     private static final Logger log = LoggerFactory.getLogger(Problems.class);
@@ -120,6 +122,23 @@ public final class Problems {
      */
     public static ProblemDetail of(HttpStatusCode status, DomainError error) {
         return of(status, error.code(), ErrorParams.of(error));
+    }
+
+    /**
+     * A problem for one refusal: its error's code and components, and beside them the {@code field}
+     * whose value was refused, when the refusal names one (ADR-215). No error has a component of that
+     * name, which a test over every production error checks.
+     *
+     * @param status the answer's status, 422 unless a code overrides it
+     * @param violation the refusal
+     * @return the problem
+     * @throws IllegalStateException as {@link #of(HttpStatusCode, DomainError)} does
+     */
+    public static ProblemDetail of(HttpStatusCode status, RuleViolation violation) {
+        DomainError error = violation.error();
+        Map<String, Object> params = new LinkedHashMap<>(ErrorParams.of(error));
+        violation.field().ifPresent(field -> params.put(FIELD, field));
+        return of(status, error.code(), params);
     }
 
     /**

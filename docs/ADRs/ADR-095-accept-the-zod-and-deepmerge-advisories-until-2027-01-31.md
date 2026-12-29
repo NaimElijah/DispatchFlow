@@ -1,6 +1,6 @@
 # ADR-095: Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31
 
-- **Status:** Accepted; amended by ADR-163
+- **Status:** Accepted; amended by ADR-163 and ADR-211
 - **Date:** 2026-11-14
 
 ## Context

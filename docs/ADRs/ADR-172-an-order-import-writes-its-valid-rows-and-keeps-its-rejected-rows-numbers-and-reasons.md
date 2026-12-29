@@ -1,6 +1,6 @@
 # ADR-172: An order import writes its valid rows and keeps its rejected rows' numbers and reasons
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by ADR-228
 - **Date:** 2026-12-04
 
 ## Context

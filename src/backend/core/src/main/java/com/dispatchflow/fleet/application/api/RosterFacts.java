@@ -9,10 +9,8 @@ import java.util.Objects;
  * One date's roster as other modules read it (DL §2.2): who drives that date, with
  * which vehicle and shift, and which vehicles are marked unavailable (FR-54, FR-07, FR-301).
  *
- * <p>To Be Implemented.
- *
  * @param date the roster's date
- * @param drivers every rostered driver, each once
+ * @param drivers the date's active drivers, each once
  * @param unavailableVehicles the vehicles marked unavailable that date (FR-07, FR-301)
  */
 public record RosterFacts(DeliveryDate date, List<RosteredDriver> drivers, List<VehicleId> unavailableVehicles) {

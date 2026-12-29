@@ -10,11 +10,27 @@ import { fieldErrorText, problemText, type ProblemText } from '../lib/problemTex
 export interface ProblemMessageProps {
   /**
    * What the call did: a `read` changed nothing, so an unexpected failure offers to read again; a
-   * `write` may already be stored, so it asks the user to reload before sending it again.
+   * `write` may already be stored, so it asks the user to reload before sending it again; a
+   * `create` may be too, and a second one would make a second record, so it says that instead.
    */
-  readonly operation: 'read' | 'write'
+  readonly operation: 'read' | 'write' | 'create'
   /** How the call failed. */
   readonly failure: RequestFailure
+  /**
+   * The screen's own words for this failure, already translated, where the general ones name a step
+   * it doesn't have, such as choosing another driver in a driver's own row.
+   */
+  readonly words?: Partial<ProblemText>
+  /**
+   * What matters more than the failure itself, already translated, such as what is gone because of
+   * it: it takes the title's place, and what failed comes under it.
+   */
+  readonly headline?: string
+  /**
+   * What else the user must know before acting on this failure, such as that a write may be stored:
+   * said inside the message, so the focus and a screen reader get it with the failure.
+   */
+  readonly warning?: string
   /** A refusal's items that no field shows, listed under the message. */
   readonly items?: readonly ProblemItem[]
   /**
@@ -24,7 +40,10 @@ export interface ProblemMessageProps {
   readonly onField?: boolean
   /** Reloads what the screen shows: offered for a stale record and a write's unexpected failure. */
   readonly onReload?: () => void
-  /** Sends the call again: offered when the core was busy or out of reach, or a read failed. */
+  /**
+   * Sends the call again: offered when the core was busy or out of reach, or a read failed, but
+   * never for a `create` that got no answer (ADR-222).
+   */
   readonly onRetry?: () => void
   /** The message's element, which takes focus when a form moves the user to it. */
   readonly ref?: Ref<HTMLDivElement>
@@ -46,7 +65,11 @@ function shownFor(
   switch (failure.kind) {
     case 'stale':
       return {
-        words: problemText(t, 'STALE_VERSION'),
+        // What changed may be this very record: a create whose answer was lost, and was stored.
+        words:
+          operation === 'create'
+            ? { text: t('create.stale.text'), nextStep: t('create.stale.nextStep') }
+            : problemText(t, 'STALE_VERSION'),
         problem: failure.problem,
         action: 'reload',
       }
@@ -57,6 +80,13 @@ function shownFor(
         action: 'retry',
       }
     case 'network':
+      if (operation === 'create') {
+        return {
+          words: { text: t('create.network.text'), nextStep: t('create.network.nextStep') },
+          problem: undefined,
+          action: undefined,
+        }
+      }
       return {
         words: { text: t('network.text'), nextStep: t('network.nextStep') },
         problem: undefined,
@@ -70,6 +100,13 @@ function shownFor(
           words: { text: t('unknown.text'), nextStep: t('unknown.nextStep') },
           problem: failure.problem,
           action: 'retry',
+        }
+      }
+      if (operation === 'create') {
+        return {
+          words: { text: t('create.unexpected.text'), nextStep: t('create.unexpected.nextStep') },
+          problem: failure.problem,
+          action: undefined,
         }
       }
       // With no problem, something in front of the core answered, so there is no reference; the
@@ -115,6 +152,9 @@ function itemText(t: TFunction<'problems'>, item: ProblemItem): string {
 export function ProblemMessage({
   operation,
   failure,
+  words: ownWords,
+  headline,
+  warning,
   items = [],
   onField = false,
   onReload,
@@ -123,12 +163,15 @@ export function ProblemMessage({
 }: ProblemMessageProps) {
   const { t } = useTranslation('problems')
   const { t: tCommon } = useTranslation('common')
-  const { words, problem, action } = shownFor(operation, failure, onField, t)
+  const { words: generalWords, problem, action } = shownFor(operation, failure, onField, t)
+  const words = { ...generalWords, ...ownWords }
 
   return (
-    <Alert ref={ref} tabIndex={-1} color="red" title={words.text}>
+    <Alert ref={ref} tabIndex={-1} color="red" title={headline ?? words.text}>
       <Stack gap="xs">
+        {headline !== undefined && <Text size="sm">{words.text}</Text>}
         <Text size="sm">{words.nextStep}</Text>
+        {warning !== undefined && <Text size="sm">{warning}</Text>}
         {items.length > 0 && (
           <List size="sm">
             {items.map((item, index) => (
@@ -148,12 +191,12 @@ export function ProblemMessage({
           </Text>
         )}
         {action === 'reload' && onReload !== undefined && (
-          <Button variant="light" color="red" onClick={onReload} w="fit-content">
+          <Button variant="outline" color="red" onClick={onReload} w="fit-content">
             {tCommon('reload')}
           </Button>
         )}
         {action === 'retry' && onRetry !== undefined && (
-          <Button variant="light" color="red" onClick={onRetry} w="fit-content">
+          <Button variant="outline" color="red" onClick={onRetry} w="fit-content">
             {tCommon('tryAgain')}
           </Button>
         )}

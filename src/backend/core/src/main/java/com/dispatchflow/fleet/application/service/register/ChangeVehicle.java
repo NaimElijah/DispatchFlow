@@ -2,61 +2,70 @@ package com.dispatchflow.fleet.application.service.register;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
-import com.dispatchflow.fleet.application.port.out.FleetRegisterRepository;
-import com.dispatchflow.fleet.domain.register.VehicleDetails;
+import com.dispatchflow.audit.application.api.AuditedRecord;
+import com.dispatchflow.audit.application.api.Refusals;
 import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.VehicleId;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
-import org.springframework.transaction.annotation.Transactional;
+import java.util.List;
 
 /**
- * A dispatcher changes an active vehicle's details, which later plans use (FR-05, FR-306). Names
- * and plates stay unique among active vehicles (BR-48). Like every changing call it writes its
- * audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * A dispatcher changes an active vehicle's details, which later plans use (FR-05, FR-56, FR-306).
+ * Names and plates stay unique among active vehicles (BR-48).
  *
- * <p>To Be Implemented.
+ * <p>{@link ChangeVehicleChange} holds the transaction, which changes the vehicle, saves the register
+ * and writes the audit record of its success (ADR-129). A refused change rolls the change back, and
+ * the use case then records the refusal in a transaction of its own, through {@link Refusals},
+ * naming the vehicle (NFR-23, ADR-110, ADR-149, ADR-150).
+ *
+ * <p>The details go in as plain values, a {@link ProposedVehicle}, and become the domain's inside the
+ * recorded attempt, so a value the domain refuses leaves an audit record (ADR-160).
  */
-@Transactional
-public class ChangeVehicle {
+public final class ChangeVehicle {
 
-    private final FleetRegisterRepository registers;
-    private final Clock clock;
+    private final ChangeVehicleChange change;
     private final AuditLog auditLog;
+    private final Clock clock;
 
     /**
      * Creates the use case.
      *
-     * @param registers where the fleet register is kept
-     * @param clock the time
-     * @param auditLog where the audit record is written
+     * @param change the change's transaction
+     * @param auditLog the audit trail, which a refused change is recorded in
+     * @param clock the time a refused change is recorded at
      */
-    public ChangeVehicle(FleetRegisterRepository registers, Clock clock, AuditLog auditLog) {
-        this.registers = registers;
-        this.clock = clock;
+    public ChangeVehicle(ChangeVehicleChange change, AuditLog auditLog, Clock clock) {
+        this.change = change;
         this.auditLog = auditLog;
+        this.clock = clock;
     }
 
     /**
      * Changes the vehicle.
      *
-     * <p>To Be Implemented.
-     *
-     * @param actor the signed-in user acting
+     * @param actor the dispatcher
      * @param vehicle the vehicle
-     * @param details its new name, plate, capacity and depots
-     * @param expected the version of the register the caller last read (BR-76)
-     * @throws RuleViolation with Fleet's {@code UnknownVehicle} when the register has no such
-     *     vehicle; {@code VehicleNotActive} when it is retired; {@code UnknownDepot} when either
-     *     depot is not active (BR-40); {@code DuplicateVehicleName} or {@code DuplicatePlate} when
-     *     another active vehicle has the name or the plate (BR-48)
-     * @throws NotFound when no register is stored yet
-     * @throws StaleVersion when the register is no longer at {@code expected}, or changed before
-     *     the save (BR-76)
+     * @param proposed its new name, plate, capacities and depots, as the request gave them
+     * @param expected the register's version the caller last read (BR-76)
+     * @return the register's version once saved, for the answer's {@code ETag}
+     * @throws NotFound when no register is stored yet, once its refused record is stored
+     * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
+     *     ProposedVehicle#details} says; then with Fleet's {@code UnknownVehicle} when the register
+     *     has no such vehicle, {@code VehicleNotActive} when it is retired, {@code UnknownDepot} when
+     *     either depot is not active (BR-40), or {@code DuplicateVehicleName} or {@code
+     *     DuplicatePlate} when another active vehicle has the name or the plate (BR-48)
+     * @throws StaleVersion when the register is no longer at {@code expected}, or changed before the
+     *     save (BR-76)
      */
-    public void change(Actor actor, VehicleId vehicle, VehicleDetails details, Version expected) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public Version change(Actor actor, VehicleId vehicle, ProposedVehicle proposed, Version expected) {
+        return Refusals.recordedBy(
+                auditLog,
+                actor.call(),
+                clock.now(),
+                List.of(AuditedRecord.of(vehicle)),
+                () -> change.apply(actor, vehicle, proposed.details(), expected));
     }
 }

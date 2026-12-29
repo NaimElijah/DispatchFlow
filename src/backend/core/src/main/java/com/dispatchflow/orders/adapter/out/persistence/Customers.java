@@ -3,6 +3,7 @@ package com.dispatchflow.orders.adapter.out.persistence;
 import com.dispatchflow.orders.domain.Customer;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +40,16 @@ interface Customers extends Repository<Customer, UUID> {
     @EntityGraph(attributePaths = "addressFlags")
     @Query("select c from Customer c where c.normalizedAddress = :normalizedAddress and c.state = ACTIVE")
     List<Customer> activeAt(String normalizedAddress);
+
+    /**
+     * The active customers whose stored normalized address is one of those given, with their flags.
+     *
+     * @param normalizedAddresses the normalized addresses' texts
+     * @return the customers, in no order
+     */
+    @EntityGraph(attributePaths = "addressFlags")
+    @Query("select c from Customer c where c.normalizedAddress in :normalizedAddresses and c.state = ACTIVE")
+    List<Customer> activeAtAny(Collection<String> normalizedAddresses);
 
     /**
      * The latest delivery date of any of a customer's orders, cancelled ones included.

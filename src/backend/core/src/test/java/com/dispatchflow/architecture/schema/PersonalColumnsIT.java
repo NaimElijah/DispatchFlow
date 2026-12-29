@@ -52,7 +52,9 @@ class PersonalColumnsIT {
             "liveops.alert.delivery_date",
             "reporting.baseline.outcome",
             "messaging.counted_answer.answer_id",
-            "messaging.counted_answer.day");
+            "messaging.counted_answer.day",
+            "orders.geocode_tries.day",
+            "orders.geocode_tries.tried");
 
     /**
      * Every column of every relation in the module schemas that holds rows, as {@code

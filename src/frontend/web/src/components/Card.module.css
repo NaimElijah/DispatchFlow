@@ -1,0 +1,31 @@
+.card {
+  padding: 0.875rem 1rem;
+  background-color: var(--app-color-card);
+  border: 1px solid var(--app-color-line);
+  border-radius: var(--mantine-radius-default);
+}
+
+.card[data-tone='good'] {
+  background-color: var(--app-color-good-tint);
+  border-color: var(--app-color-good-line);
+}
+
+.card[data-tone='warning'] {
+  background-color: var(--app-color-warning-tint);
+  border-color: var(--app-color-warning-line);
+}
+
+.card[data-tone='refused'] {
+  background-color: var(--app-color-refused-tint);
+  border-color: var(--app-color-refused-line);
+}
+
+.card[data-outlined] {
+  border-color: var(--card-outline-colour);
+  box-shadow: 0 0 0 1px var(--card-outline-colour);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--app-color-brand);
+  outline-offset: 2px;
+}

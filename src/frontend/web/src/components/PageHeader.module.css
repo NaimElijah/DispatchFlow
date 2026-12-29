@@ -1,0 +1,28 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.path {
+  margin: 0;
+  color: var(--app-color-text-secondary);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.heading,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--mantine-h1-font-size);
+  font-weight: 700;
+  line-height: 1.35;
+}

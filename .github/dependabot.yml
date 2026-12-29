@@ -109,6 +109,26 @@ updates:
       - dependency-name: react-native
       - dependency-name: react-native-web
 
+  # Playwright and what checks its tests, outside the pnpm workspace. Each Playwright release brings
+  # its own Chromium, which `just e2e-setup` then downloads.
+  - package-ecosystem: npm
+    directory: /tests/e2e
+    target-branch: dev
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    # Held with the web app's, for the reasons its entry gives.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
   - package-ecosystem: docker
     directories:
       - /src/backend/core

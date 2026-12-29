@@ -1,6 +1,6 @@
 # ADR-097: The shared kernel also holds the building blocks every module's domain uses
 
-- **Status:** Accepted; extended by ADR-106, ADR-111, ADR-128 and ADR-181; amended by ADR-126
+- **Status:** Accepted; extended by ADR-106, ADR-111, ADR-128, ADR-181 and ADR-215; amended by ADR-126
 - **Date:** 2026-11-14
 
 ## Context

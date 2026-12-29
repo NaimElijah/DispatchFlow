@@ -40,7 +40,8 @@ class AccessConvertersTest {
                 Arguments.of(new AccountGenerationConverter(), -1L, "AccountGeneration"),
                 Arguments.of(new SessionGenerationConverter(), -1L, "SessionGeneration"),
                 Arguments.of(new CompanyNameConverter(), " ", "CompanyName"),
-                Arguments.of(new DefaultServiceTimeConverter(), 0L, "DefaultServiceTime"));
+                Arguments.of(new DefaultServiceTimeConverter(), 0L, "DefaultServiceTime"),
+                Arguments.of(new DefaultServiceTimeConverter(), 86_401L, "DefaultServiceTime"));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"}) // Each row pairs a converter with its own types.
