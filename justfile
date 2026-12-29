@@ -274,13 +274,13 @@ mobile-run:
 # --- tests/e2e: the browser tests, Playwright, npm ---
 
 # Install Playwright and the Chromium its version names, which is downloaded again only when that
-# version moves. On Linux, which only CI runs, Chromium also needs the system's libraries, which
-# --with-deps installs as root.
-[doc("Install the browser tests' dependencies and their Chromium")]
+# version moves. It is the headless one alone, which is all the tests run. On Linux, which only CI
+# runs, Chromium also needs the system's libraries, which --with-deps installs as root.
+[doc("Install the browser tests' dependencies and their headless Chromium")]
 [working-directory('tests/e2e')]
 e2e-setup:
     npm ci
-    npx --no-install playwright install {{ if os() == "linux" { "--with-deps" } else { "" } }} chromium
+    npx --no-install playwright install {{ if os() == "linux" { "--with-deps" } else { "" } }} --only-shell chromium
 
 # Format check, strict type check, then the web app's production build in Chromium: the map under
 # the Content Security Policy (#187, ADR-232). It runs the `map` project by name, since #259's demo

@@ -24,7 +24,7 @@ Run `just` recipes from the repository root, and `npx` from this folder through 
 
 | Command                                                                | What it does                                                         |
 | ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `just e2e-setup`                                                       | Playwright, and the Chromium its version names                       |
+| `just e2e-setup`                                                       | Playwright, and the headless Chromium its version names              |
 | `just e2e-check`                                                       | Prettier and `tsc`, then the web app's build, then the `map` project |
 | `mise exec -- npx playwright test --project=map -g <name>`             | One test, on the last build                                          |
 | `mise exec -- npx playwright show-trace test-results/<test>/trace.zip` | What a failed test saw                                               |

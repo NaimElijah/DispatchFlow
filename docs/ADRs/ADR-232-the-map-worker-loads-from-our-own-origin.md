@@ -56,8 +56,9 @@ Decided on 2026-11-23, and shown to work on 2026-12-29. This amends [ADR-069]'s 
 - **Easy:** an upgrade of MapLibre, Mantine or Vite that breaks the policy fails a pull request.
 - **Hard:** the policy is written in two places, `vite.config.ts` and the test. The test compares them.
   Caddy's configuration will be a third before the pilot, and nothing compares that one yet.
-- **Cost:** Playwright and its Chromium, about 750 MB on each laptop, downloaded by `just setup`, and one
-  more CI job on every pull request.
+- **Cost:** Playwright and its headless Chromium, about 290 MB on each laptop, downloaded by `just setup`,
+  and one more CI job on every pull request. Only the headless browser is installed, so a test can't be
+  watched as it runs.
 - **Risk:** a script that an attacker manages to store on our own origin could run as a worker. The
   policy's `default-src 'self'` already lets such a file run as a script, so this gives it nothing new.
 - **Risk:** the test covers the planning screen with no plan. A screen that needs another directive is
