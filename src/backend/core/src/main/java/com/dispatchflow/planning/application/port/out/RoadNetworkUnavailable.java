@@ -6,8 +6,8 @@ import java.util.Objects;
  * The road network, OSRM, couldn't be reached or refused the call (FR-65, TS §6.4). It is not a
  * domain refusal: a solve job's worker fails the job as <em>road network unavailable</em>, an
  * evaluation's caller asks {@code FeasibilityChecker.unavailableFor} instead, and a query lets it
- * fail the call, which the web adapter answers as 503 with {@link #CODE}. Its message and its cause never hold a point (NFR-19): the adapter wraps the I/O
- * error without the HTTP client's message, which holds the URL's coordinates.
+ * fail the call, which the web adapter answers as 503 with {@link #CODE}. Its message never holds a
+ * point (NFR-19), and it has no cause: the adapter logs the failure's types and frames alone.
  */
 public final class RoadNetworkUnavailable extends RuntimeException {
 

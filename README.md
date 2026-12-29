@@ -396,7 +396,7 @@ process's memory on the host ([ADR-226](docs/ADRs/ADR-226-a-service-that-crashes
 `infra/deploy/compose.dev.yaml` does. With a jar that `./mvnw package` builds, load each file in
 a subshell, for example `(set -a; . ./migrate.env; java -jar target/core-<version>.jar migrate)`,
 rather than typing a password into an `export`. Until the adapters its stand-ins hold the place of
-are built (#193, #221 and #191), the core starts only under the `dev` or
+are built (#193 and #191), the core starts only under the `dev` or
 `test` profile, and refuses to start under any other
 ([ADR-140](docs/ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 10): put
 `SPRING_PROFILES_ACTIVE=dev` and a `DISPATCHFLOW_STANDIN_ACCOUNT` in `core.env`, as
@@ -414,9 +414,9 @@ export them, or pass the file to Docker with `docker run --env-file .env`.
 | `DISPATCHFLOW_SOLVE_MOVEDSTOPCOST` | What moving a planned stop costs a re-optimization, with its unit (BR-115) | `5m` | No |
 | `DISPATCHFLOW_SOLVE_BREAKSRESERVED` | Whether routes reserve time for drivers' breaks (FR-81) | `false` | No |
 | `DISPATCHFLOW_OPTIMIZER_BASEURL` | Where the optimizer answers, an `http` or `https` URL with a host; the core refuses to start without it | none | Yes |
-| `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085) and a solve's travel times, an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: every call carries customers' points (NFR-209) | none | Yes |
+| `DISPATCHFLOW_OSRM_BASEURL` | Where our own OSRM answers, which the core asks how far a geocoded point is from a road (ADR-085), a solve's travel times and a route's line, an `http` or `https` URL with a host; the core refuses to start without it. Never a public OSRM: every call carries customers' points (NFR-209) | none | Yes |
 | `DISPATCHFLOW_OPTIMIZER_GRACE` | How long past a solve's limit the core waits for the optimizer's answer, with its unit; a bare number or a negative value is refused | `30s` | No |
-| `DISPATCHFLOW_OSRM_TIMEOUT` | How long the core waits for OSRM's whole answer of travel times, with its unit (the road snap waits a fixed 5 seconds); a bare number, zero or a negative value is refused | `10s` | No |
+| `DISPATCHFLOW_OSRM_TIMEOUT` | How long the core waits for OSRM's whole answer to a solve's travel times or a route's line, with its unit (the road snap waits a fixed 5 seconds); a bare number, zero or a negative value is refused | `10s` | No |
 | `DISPATCHFLOW_GEOCODER_MODE` | `fake` asks the fake Esri, `real` asks Esri on a team member's card, with no cap; the `test` profile refuses `real` | `fake` | No |
 | `DISPATCHFLOW_ESRI_FAKEBASEURL` | The fake Esri's geocode service, an `http` or `https` URL ending in `/arcgis/rest/services/World/GeocodeServer`; `fake` mode refuses to start without it | none | In `fake` mode |
 | `DISPATCHFLOW_ESRI_API_KEY` | Esri's key, a secret: only in a git-ignored `.env` | none | In `real` mode |

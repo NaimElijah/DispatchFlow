@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  A road map written by hand for OsrmTravelTimesIT (#178), near Be'er Sheva. The roads are invented,
-  so this is no OpenStreetMap data. Every street is residential, which OSRM's car profile drives at
-  25 km/h, so each pair of points has its own distance and time, and the test's numbers can be read
-  off this file. Corners are numbered as the test names them.
+  A road map written by hand for the OSRM tests that TestRoadsOsrm serves it to (#178, #221), near
+  Be'er Sheva. The roads are invented, so this is no OpenStreetMap data. Every street is residential,
+  which OSRM's car profile drives at 25 km/h, so each pair of points has its own distance and time,
+  and the tests' numbers and lines can be read off this file. Corners are numbered as the test names them.
 -->
 <osm version="0.6" generator="hand">
   <node id="1" version="1" lat="31.2500" lon="34.7900"/>
