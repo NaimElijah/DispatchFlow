@@ -11,6 +11,7 @@ import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.ImportPreviewView;
 import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
+import com.dispatchflow.orders.application.port.out.OrderFilter;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
@@ -54,12 +55,18 @@ import org.springframework.stereotype.Component;
  * rebuilds it with on load. So far it finds customers for the search (FR-134), lists them page by
  * page (FR-56), reads the flagged customers (FR-63, #219) and the geocoding backlog (NFR-135, #396),
  * reads a date's orders with their customers' locations and flags, for a solve and for the order list (FR-15, FR-76, FR-320,
- * BR-22, #211), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
+ * BR-22, #211), finds a page of every order (FR-421, #533), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
  * FR-414, #213); the rest is still to build, so every other read throws {@code To Be Implemented.}
  * as its signature does.
  */
 @Component
 class JpaOrdersViews implements OrdersViews {
+
+    /** The first date a {@code DeliveryDate} holds, read when the filter has no first date. */
+    private static final LocalDate EARLIEST = LocalDate.of(1, 1, 1);
+
+    /** The last date a {@code DeliveryDate} holds, read when the filter has no last date. */
+    private static final LocalDate LATEST = LocalDate.of(9999, 12, 31);
 
     private final CustomerSummaries customers;
     private final OrderCustomerFlagRows dateOrders;
@@ -290,6 +297,43 @@ class JpaOrdersViews implements OrdersViews {
     @Override
     public List<OrderRow> ordersOn(DeliveryDate date) {
         return byOrder(dateOrders.listedOn(date), OrderCustomerFlagRow::id).stream()
+                .map(JpaOrdersViews::rowOf)
+                .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Two queries read it: the first the page's order IDs, the second those orders joined to
+     * their customers, a row for each of a customer's flags, in the same order. A limit on the
+     * second would count a customer's flags as orders. A missing date reads as the first or the
+     * last one a delivery date holds, so the query binds no null.
+     *
+     * <p>No index serves it: about three years of full days, some 230,000 orders, read in 140 ms
+     * for the first page, and up to 490 ms for a text over every date, under NFR-59's 500 ms
+     * (ADR-237).
+     */
+    @Override
+    public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+        // A text of only non-ASCII whitespace (U+3000, say) passes the contract's \S pattern but
+        // strips to empty, which would otherwise match every order.
+        String text = filter.text().map(String::strip).orElse("");
+        if (filter.text().isPresent() && text.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = dateOrders.pageOfIds(
+                escapeLike(text),
+                NormalizedAddress.searchTextOf(text),
+                PhoneNumber.searchDigitsOf(text),
+                filter.from().map(DeliveryDate::value).orElse(EARLIEST),
+                filter.to().map(DeliveryDate::value).orElse(LATEST),
+                filter.onlyAddressToCheck(),
+                offset,
+                limit);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return byOrder(dateOrders.listedAmong(ids), OrderCustomerFlagRow::id).stream()
                 .map(JpaOrdersViews::rowOf)
                 .toList();
     }

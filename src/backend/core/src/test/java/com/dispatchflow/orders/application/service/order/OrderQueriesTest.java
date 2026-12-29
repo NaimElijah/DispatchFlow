@@ -9,7 +9,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.dispatchflow.TestActors;
 import com.dispatchflow.orders.application.port.out.DateOrdersView;
+import com.dispatchflow.orders.application.port.out.OrderFilter;
 import com.dispatchflow.orders.application.port.out.OrderLine;
+import com.dispatchflow.orders.application.port.out.OrderList;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.spi.OrderPlacement;
 import com.dispatchflow.orders.application.spi.OrderPlacementFact;
@@ -47,7 +49,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * {@link OrderQueries#ofDate} over a fake {@code OrdersViews} and fakes of Planning's {@link
+ * {@link OrderQueries#ofDate} and {@link OrderQueries#search} over a fake {@code OrdersViews} and fakes of Planning's {@link
  * OrderPlacement} and Live Operations' {@link StopProgress} (FR-76, BR-33, DL §9.6): it reads each
  * of the three once for the date, keeps the view's rows in the view's order, and derives each
  * order's status from them, for each kind of placement and stop fact, on the first attempt and a
@@ -58,6 +60,10 @@ class OrderQueriesTest {
 
     private static final LocalDate DAY = LocalDate.of(2035, 5, 7);
     private static final DeliveryDate DATE = DeliveryDate.of(DAY);
+
+    /** A search that narrows nothing. */
+    private static final OrderQueries.Search NO_SEARCH =
+            new OrderQueries.Search(Optional.empty(), Optional.empty(), Optional.empty(), false);
 
     @Test
     void GivenTheViewsAnswerTwoOrders_WhenOfDateIsAsked_ThenBothComeBackWithTheirRows() {
@@ -226,6 +232,83 @@ class OrderQueriesTest {
         assertThat(views.asked()).isEmpty();
         assertThat(placements.asked()).isEmpty();
         assertThat(progress.asked()).isEmpty();
+    }
+
+    // --- a page of every order (FR-421)
+
+    @Test
+    void GivenMoreOrdersThanTheLimit_WhenSearched_ThenThePageIsCutAndMoreIsSet() {
+        List<OrderRow> three = List.of(
+                row(1, false, Optional.empty(), Set.of()),
+                row(2, false, Optional.empty(), Set.of()),
+                row(3, false, Optional.empty(), Set.of()));
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), three);
+
+        OrderList page = queries(views).search(TestActors.dispatcher(), NO_SEARCH, 0, 2);
+
+        assertThat(page.orders()).containsExactly(three.get(0), three.get(1));
+        assertThat(page.more()).isTrue();
+    }
+
+    @Test
+    void GivenAsManyOrdersAsTheLimit_WhenSearched_ThenTheWholePageComesBackAndMoreIsNotSet() {
+        List<OrderRow> two =
+                List.of(row(1, false, Optional.empty(), Set.of()), row(2, true, Optional.empty(), Set.of()));
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), two);
+
+        OrderList page = queries(views).search(TestActors.dispatcher(), NO_SEARCH, 0, 2);
+
+        assertThat(page.orders()).containsExactlyElementsOf(two);
+        assertThat(page.more()).isFalse();
+    }
+
+    @Test
+    void GivenATextBothDatesAndTheAddressFilter_WhenSearched_ThenTheViewIsAskedWithEachAsADeliveryDate() {
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of());
+
+        queries(views)
+                .search(
+                        TestActors.dispatcher(),
+                        new OrderQueries.Search(
+                                Optional.of("כהן"), Optional.of(DAY), Optional.of(DAY.plusDays(6)), true),
+                        0,
+                        50);
+
+        assertThat(views.searched())
+                .containsExactly(new OrderFilter(
+                        Optional.of("כהן"), Optional.of(DATE), Optional.of(DeliveryDate.of(DAY.plusDays(6))), true));
+    }
+
+    @ParameterizedTest(name = "the {0} date")
+    @MethodSource("searchesWithAYearPast9999")
+    void GivenAYearOutsideOneTo9999_WhenSearched_ThenTheDateIsRefusedBeforeAnyRead(
+            String which, OrderQueries.Search search) {
+        FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of());
+
+        assertThatThrownBy(() -> queries(views).search(TestActors.dispatcher(), search, 0, 50))
+                .isInstanceOfSatisfying(
+                        RuleViolation.class,
+                        refused -> assertThat(refused.error()).isInstanceOf(SharedKernelError.DateOutOfRange.class));
+        assertThat(views.searched()).isEmpty();
+    }
+
+    static Stream<Arguments> searchesWithAYearPast9999() {
+        Optional<LocalDate> past9999 = Optional.of(LocalDate.of(10_000, 1, 1));
+        return Stream.of(
+                Arguments.of("first", new OrderQueries.Search(Optional.empty(), past9999, Optional.empty(), false)),
+                Arguments.of("last", new OrderQueries.Search(Optional.empty(), Optional.empty(), past9999, false)));
+    }
+
+    @Test
+    void GivenASearchWithAText_WhenPrinted_ThenTheTextIsHidden() {
+        OrderQueries.Search search =
+                new OrderQueries.Search(Optional.of("052-555-1234"), Optional.empty(), Optional.empty(), false);
+
+        assertThat(search.toString()).doesNotContain("052").isEqualTo("Search[redacted]");
+    }
+
+    private static OrderQueries queries(FixedOrdersViews views) {
+        return new OrderQueries(views, new Placements(List.of()), new Progress(List.of()));
     }
 
     private static OrderRow row(int n, Attempt attempt, boolean cancelled) {

@@ -62,8 +62,9 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * The order operations of the generated {@code OrdersOrdersApi}, placing an order (FR-09) and
- * listing a date's orders (FR-76, #211), as the stand-in Dispatcher against PostgreSQL: the
+ * The order operations of the generated {@code OrdersOrdersApi}, placing an order (FR-09),
+ * listing a date's orders (FR-76, #211) and finding a page of every order (FR-421, #533), as the
+ * stand-in Dispatcher against PostgreSQL: the
  * contract's validation, the statuses and headers, what the call stores or reads, and the audit
  * record of each placing's outcome.
  *
@@ -568,6 +569,115 @@ class OrderControllerIT {
                 .extractingPath("$.errors[0].parameter")
                 .convertTo(Map.class)
                 .isEqualTo(Map.of("name", "date", "in", "query"));
+    }
+
+    // --- a page of every order (FR-421, #533)
+
+    @Test
+    void GivenAnOrder_WhenSearchOrdersIsCalled_ThenItAnswersItWithoutItsCoordinates() {
+        int n = 60;
+        CustomerId customer = aCustomer(n, false);
+        change(customer, located -> located.placeLocation(GeoPoint.of(32.08, 34.78), CustomerBuilder.AREA));
+        String order = read(
+                postOrder("{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(n) + "\","
+                        + "\"window\":{\"start\":\"13:00\",\"end\":\"15:30\"},\"weight\":3.25,\"volume\":7,"
+                        + "\"priority\":1,\"reference\":\"SHOP-6001\"}"),
+                "$.orderId");
+
+        MvcTestResult found = searchOrders("{\"text\":\"shop-600\",\"fromDate\":\"" + dateOf(n) + "\",\"toDate\":\""
+                + dateOf(n) + "\",\"offset\":0,\"limit\":50}");
+
+        assertThat(found).hasStatus(HttpStatus.OK);
+        assertThat(found).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+        assertThat(found).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(found).bodyJson().extractingPath("$.more").isEqualTo(false);
+        // Exactly these fields: the list draws no map, so the customer's point stays in the core.
+        assertThat(found).bodyJson().extractingPath("$.orders").asArray().hasSize(1);
+        assertThat(found)
+                .bodyJson()
+                .extractingPath("$.orders[0]")
+                .convertTo(Map.class)
+                .isEqualTo(Map.ofEntries(
+                        Map.entry("orderId", order),
+                        Map.entry("date", dateOf(n).toString()),
+                        Map.entry("customerId", customer.value().toString()),
+                        Map.entry("customerName", "Buyer " + n),
+                        Map.entry("address", "רגר " + n + ", באר שבע"),
+                        Map.entry("reference", "SHOP-6001"),
+                        Map.entry("window", Map.of("start", "13:00", "end", "15:30")),
+                        Map.entry("weight", 3.25),
+                        Map.entry("volume", 7),
+                        Map.entry("priority", 1),
+                        Map.entry("cancelled", false),
+                        Map.entry("hasLocation", true),
+                        Map.entry("flags", List.of())));
+    }
+
+    @Test
+    void GivenTwoOrdersOnADate_WhenSearchOrdersIsCalledWithALimitOf1_ThenEachPageHoldsOneAndOnlyTheFirstSaysMore() {
+        int n = 61;
+        CustomerId customer = aCustomer(n, false);
+        String early = read(
+                postOrder("{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(n) + "\","
+                        + "\"window\":{\"start\":\"08:00\",\"end\":\"09:00\"},\"weight\":1,\"volume\":1}"),
+                "$.orderId");
+        String late = read(postOrder(bareBody(customer.value().toString(), dateOf(n))), "$.orderId");
+        String onTheDate = "\"fromDate\":\"" + dateOf(n) + "\",\"toDate\":\"" + dateOf(n) + "\"";
+
+        MvcTestResult first = searchOrders("{" + onTheDate + ",\"offset\":0,\"limit\":1}");
+        MvcTestResult second = searchOrders("{" + onTheDate + ",\"offset\":1,\"limit\":1}");
+
+        assertThat(first)
+                .bodyJson()
+                .extractingPath("$.orders[*].orderId")
+                .asArray()
+                .containsExactly(early);
+        assertThat(first).bodyJson().extractingPath("$.more").isEqualTo(true);
+        assertThat(second)
+                .bodyJson()
+                .extractingPath("$.orders[*].orderId")
+                .asArray()
+                .containsExactly(late);
+        assertThat(second).bodyJson().extractingPath("$.more").isEqualTo(false);
+    }
+
+    @Test
+    void GivenALimitAbove50_WhenSearchOrdersIsCalled_Then400AndNoAuditRecord() {
+        MvcTestResult result = searchOrders("{\"text\":\"QXUNAUDITED\",\"offset\":0,\"limit\":51}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.code")).isEqualTo("INVALID_REQUEST");
+        assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/limit");
+        assertThat(recordedOutcomesOfCall(read(result, "$.traceId"))).isEmpty();
+    }
+
+    @Test
+    void GivenAYearPast9999_WhenSearchOrdersIsCalled_Then422DateOutOfRange() {
+        MvcTestResult result = searchOrders("{\"toDate\":\"+10000-01-01\",\"offset\":0,\"limit\":50}");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.code")).isEqualTo("DATE_OUT_OF_RANGE");
+        // It only reads, so even its refusal leaves no audit record (@ReadsOnly, NFR-23).
+        assertThat(recordedOutcomesOfCall(read(result, "$.traceId"))).isEmpty();
+    }
+
+    private MvcTestResult searchOrders(String body) {
+        return mvc.post()
+                .uri("/api/v1/orders/search")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    /** The outcome and error code of each audit record of the call, keyed by its trace ID. */
+    private List<String> recordedOutcomesOfCall(String traceId) {
+        return owner.sql("SELECT outcome || ' ' || coalesce(error_code, '') FROM audit.audit_record WHERE trace_id = ?")
+                .param(traceId)
+                .query(String.class)
+                .list();
     }
 
     private MvcTestResult getOrders(String encodedDate) {

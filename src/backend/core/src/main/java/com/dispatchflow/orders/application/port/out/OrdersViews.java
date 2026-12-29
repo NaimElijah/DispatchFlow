@@ -141,6 +141,20 @@ public interface OrdersViews {
     List<OrderRow> ordersOn(DeliveryDate date);
 
     /**
+     * One page of every order, of every delivery date, cancelled ones and those of a retired or an
+     * anonymized customer included, narrowed by a filter, with each customer's location and flags,
+     * without their statuses (FR-421, FR-259). An anonymized customer's order has no name, address
+     * or location (BR-98).
+     *
+     * @param filter what narrows the list; {@link OrderFilter#NONE} for every order
+     * @param offset how many orders, in the list's order, come before the page, 0 or more
+     * @param limit the most orders to answer, 1 or more
+     * @return the page's orders, each once, ordered by delivery date, the latest first, then by the
+     *     window's start, its end and the order's ID; none past the last order
+     */
+    List<OrderRow> orders(OrderFilter filter, int offset, int limit);
+
+    /**
      * Everything one order holds, without its status, which the query derives (DL §9.6).
      *
      * <p>To Be Implemented.
