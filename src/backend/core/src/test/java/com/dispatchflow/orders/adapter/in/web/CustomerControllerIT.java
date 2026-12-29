@@ -696,6 +696,129 @@ class CustomerControllerIT {
         assertThat(readList(found, "$.customers[*].customerId")).containsExactly(id);
     }
 
+    @Test
+    void GivenAnActiveCustomerWithThePhone_WhenChecked_ThenItIsAnswered() {
+        CustomerId stored = aDuplicateCandidate(931, "QXDUP Phone", "+972527659131", "רחוב QXDUP 31, דימונה", false);
+
+        // The phone is typed in its national form, so only its E.164 form can match it.
+        MvcTestResult result = findLikelyDuplicates("052-765-9131", "רחוב QXDUP 99, ערד");
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
+        assertThat(readList(result, "$.duplicates[*].customer.customerId"))
+                .containsExactly(stored.value().toString());
+        assertThat(read(result, "$.duplicates[0].customer.name")).isEqualTo("QXDUP Phone");
+        assertThat(readBoolean(result, "$.duplicates[0].samePhone")).isTrue();
+        assertThat(readBoolean(result, "$.duplicates[0].sameAddress")).isFalse();
+    }
+
+    @Test
+    void GivenAnActiveCustomerAtTheAddress_WhenChecked_ThenItIsAnswered() {
+        CustomerId stored = aDuplicateCandidate(932, "QXDUP Address", "+972527659132", "רח' QXDUP 32, דימונה", false);
+
+        // The abbreviation and the punctuation differ, but the normalized addresses are equal (FR-398).
+        MvcTestResult result = findLikelyDuplicates("052-765-9932", "רחוב  QXDUP 32 / דימונה");
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(readList(result, "$.duplicates[*].customer.customerId"))
+                .containsExactly(stored.value().toString());
+        assertThat(readBoolean(result, "$.duplicates[0].samePhone")).isFalse();
+        assertThat(readBoolean(result, "$.duplicates[0].sameAddress")).isTrue();
+    }
+
+    @Test
+    void GivenTwoCustomersSharingOneEach_WhenChecked_ThenBothComeByName() {
+        CustomerId byAddress = aDuplicateCandidate(933, "QXDUP Bet", "+972527659133", "רחוב QXDUP 33, דימונה", false);
+        CustomerId byPhone = aDuplicateCandidate(934, "QXDUP Alef", "+972527659134", "רחוב QXDUP 34, דימונה", false);
+
+        MvcTestResult result = findLikelyDuplicates("+972527659134", "רחוב QXDUP 33, דימונה");
+
+        assertThat(readList(result, "$.duplicates[*].customer.customerId"))
+                .containsExactly(byPhone.value().toString(), byAddress.value().toString());
+    }
+
+    @Test
+    void GivenOnlyARetiredCustomerWithThePhone_WhenChecked_ThenNoneIsAnswered() {
+        aDuplicateCandidate(935, "QXDUP Retired", "+972527659135", "רחוב QXDUP 35, דימונה", true);
+
+        MvcTestResult result = findLikelyDuplicates("052-765-9135", "רחוב QXDUP 35, דימונה");
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(readList(result, "$.duplicates[*]")).isEmpty();
+    }
+
+    @Test
+    void GivenNoMatch_WhenChecked_ThenTheListIsEmpty() {
+        MvcTestResult result = findLikelyDuplicates("052-765-9136", "רחוב QXDUP 36, דימונה");
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(readList(result, "$.duplicates[*]")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "phone | not-a-phone | רחוב QXDUP 37, דימונה | INVALID_PHONE_NUMBER",
+                "address | 052-765-9137 | ' , ' | BLANK_ADDRESS"
+            })
+    void GivenAValueTheSaveWouldRefuse_WhenChecked_Then422OnItsFieldAndNoAuditRecord(
+            String field, String phone, String address, String code) {
+        MvcTestResult result = findLikelyDuplicates(phone, address);
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(read(result, "$.code")).isEqualTo(code);
+        assertThat(read(result, "$.params.field")).isEqualTo(field);
+        // It only reads, so even its refusal leaves no audit record (@ReadsOnly, NFR-23).
+        assertThat(recordedOutcomes(traceIdOf(result))).isEmpty();
+    }
+
+    @Test
+    void GivenAPropertyTheContractLacks_WhenChecked_Then400() {
+        MvcTestResult result =
+                postLikelyDuplicates("{\"phone\":\"052-765-9138\",\"address\":\"רחוב QXDUP 38\",\"name\":\"QXDUP\"}");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    private MvcTestResult findLikelyDuplicates(String phone, String address) {
+        return postLikelyDuplicates("{\"phone\":\"" + phone + "\",\"address\":\"" + address + "\"}");
+    }
+
+    private MvcTestResult postLikelyDuplicates(String body) {
+        return mvc.post()
+                .uri("/api/v1/customers/likely-duplicates")
+                .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body)
+                .exchange();
+    }
+
+    /**
+     * Stores customer {@code n} with its own name, phone and address, retired a minute after it was
+     * created if asked, so no other test's customer shares its phone or address.
+     */
+    private CustomerId aDuplicateCandidate(int n, String name, String phone, String address, boolean retired) {
+        Customer customer = Customer.register(
+                CustomerId.of(new UUID(KEY_PREFIX, n)),
+                ContactName.of(name),
+                PhoneNumber.ofStored(phone),
+                Address.of(address),
+                Optional.empty(),
+                DEFAULTS,
+                CREATED);
+        transactions.inTransaction(() -> customers.add(customer));
+        if (retired) {
+            transactions.inTransaction(() -> {
+                Customer stored = customers.get(customer.id()).orElseThrow();
+                stored.retire(InUse.NONE, CREATED.plusSeconds(60));
+                customers.save(stored);
+            });
+        }
+        return customer.id();
+    }
+
     private MvcTestResult postCustomer(String body) {
         return mvc.post()
                 .uri("/api/v1/customers")

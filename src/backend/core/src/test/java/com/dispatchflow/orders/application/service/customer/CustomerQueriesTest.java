@@ -1,6 +1,8 @@
 package com.dispatchflow.orders.application.service.customer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.dispatchflow.TestActors;
 import com.dispatchflow.access.application.api.Actor;
@@ -18,6 +20,7 @@ import com.dispatchflow.orders.application.port.out.OrderDetail;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.application.port.out.customer.CustomerList;
+import com.dispatchflow.orders.application.port.out.customer.LikelyDuplicate;
 import com.dispatchflow.orders.domain.Address;
 import com.dispatchflow.orders.domain.AddressFlag;
 import com.dispatchflow.orders.domain.ContactName;
@@ -31,6 +34,7 @@ import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.Version;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.FixedClock;
@@ -44,6 +48,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The customer screens' reads over fake {@link OrdersViews}. {@link CustomerQueries#search} asks for
@@ -90,6 +96,49 @@ class CustomerQueriesTest {
 
         assertThat(found.customers()).isEmpty();
         assertThat(found.more()).isFalse();
+    }
+
+    @Test
+    void GivenAnInvalidPhone_WhenChecked_ThenItIsRefusedOnThePhone() {
+        CustomerQueries queries = new CustomerQueries(new FixedCustomerViews(List.of(), Map.of()), clock);
+
+        RuleViolation refusal = catchThrowableOfType(
+                RuleViolation.class,
+                () -> queries.likelyDuplicates(dispatcher, "12", ADDRESS.text(), Optional.empty()));
+
+        assertThat(refusal.error().code()).isEqualTo("INVALID_PHONE_NUMBER");
+        assertThat(refusal.field()).contains("phone");
+    }
+
+    @Test
+    void GivenABlankAddress_WhenChecked_ThenItIsRefusedOnTheAddress() {
+        CustomerQueries queries = new CustomerQueries(new FixedCustomerViews(List.of(), Map.of()), clock);
+
+        RuleViolation refusal = catchThrowableOfType(
+                RuleViolation.class,
+                () -> queries.likelyDuplicates(dispatcher, "052-345-6780", " , ", Optional.empty()));
+
+        assertThat(refusal.error().code()).isEqualTo("BLANK_ADDRESS");
+        assertThat(refusal.field()).contains("address");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "the phone only, typed in another form | +972 52-345-6780 | הרצל 1, באר שבע | true | false",
+                "the address only, punctuated otherwise | 03-111-2222 | הנביאים  10 / ירושלים | false | true",
+                "both | 0523456780 | הנביאים 10, ירושלים | true | true"
+            })
+    void GivenAMatch_WhenChecked_ThenItSaysWhichOfTheTwoItShares(
+            String shared, String phone, String address, boolean samePhone, boolean sameAddress) {
+        CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(1)), clock);
+
+        List<LikelyDuplicate> found = queries.likelyDuplicates(dispatcher, phone, address, Optional.empty());
+
+        assertThat(found)
+                .extracting(LikelyDuplicate::samePhone, LikelyDuplicate::sameAddress)
+                .containsExactly(tuple(samePhone, sameAddress));
     }
 
     @Test
@@ -184,7 +233,7 @@ class CustomerQueriesTest {
         @Override
         public List<CustomerSummary> likelyDuplicatesOf(
                 PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
-            throw new UnsupportedOperationException();
+            return all;
         }
 
         @Override

@@ -182,6 +182,64 @@ paths:
           $ref: '#/components/responses/TryAgainLater'
         default:
           $ref: '#/components/responses/UnexpectedProblem'
+  /customers/likely-duplicates:
+    post:
+      operationId: findLikelyDuplicateCustomers
+      summary: Find the customers a new one likely duplicates
+      description: >-
+        The active customers with the same phone, or the same normalized address (FR-398), as a
+        customer about to be saved, ordered by name, never cut: what the dispatcher is warned about
+        before saving it (FR-212). A retired customer is none, since it takes no new order (BR-43).
+        The warning never refuses the save. It changes nothing, so it leaves no audit record
+        (NFR-23). It is a `POST` because the phone and the address are personal data, and logs keep
+        URLs, so no URL holds them (NFR-19, ADR-223).
+      tags:
+        - orders-customers
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FindLikelyDuplicateCustomersRequest'
+      responses:
+        '200':
+          description: The likely duplicates, possibly none, ordered by name.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LikelyDuplicateCustomers'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: |-
+            The phone or the address is one saving the customer would refuse, on its field (ADR-215):
+
+            | Code | Rule | `params` |
+            |---|---|---|
+            | `BLANK_ADDRESS` | The address holds no letter or digit (FR-08). | `field` |
+            | `TEXT_TOO_LONG` | The address is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The address holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
   /customers/flagged:
     get:
       operationId: listFlaggedCustomers
@@ -2639,6 +2697,47 @@ components:
         more:
           type: boolean
           description: True when more customers matched than `limit`, so the list was cut.
+    FindLikelyDuplicateCustomersRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - phone
+        - address
+      description: >-
+        The phone and the address of a customer about to be saved, as the form holds them (FR-212).
+        Both are checked by the domain, not the contract, as when the customer is registered, so a
+        bad phone or address answers 422, not 400 (ADR-106, FR-377).
+      properties:
+        phone:
+          type: string
+        address:
+          type: string
+    LikelyDuplicateCustomers:
+      type: object
+      required:
+        - duplicates
+      description: The customers a customer about to be saved likely duplicates, ordered by name (FR-212).
+      properties:
+        duplicates:
+          type: array
+          items:
+            $ref: '#/components/schemas/LikelyDuplicate'
+    LikelyDuplicate:
+      type: object
+      required:
+        - customer
+        - samePhone
+        - sameAddress
+      description: One likely duplicate, and which of the two it shares; at least one is true (FR-212).
+      properties:
+        customer:
+          $ref: '#/components/schemas/CustomerSummary'
+        samePhone:
+          type: boolean
+          description: True when it has the same phone.
+        sameAddress:
+          type: boolean
+          description: True when it has the same normalized address (FR-398).
     CustomerSummary:
       type: object
       required:
@@ -2647,7 +2746,7 @@ components:
         - phone
         - address
         - retired
-      description: One customer in a search result (FR-134, FR-259).
+      description: One customer in a search result or a likely duplicate (FR-134, FR-212, FR-259).
       properties:
         customerId:
           $ref: '#/components/schemas/CustomerId'

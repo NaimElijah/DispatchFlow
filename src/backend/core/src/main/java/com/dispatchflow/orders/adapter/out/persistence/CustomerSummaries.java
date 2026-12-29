@@ -60,6 +60,32 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
             @Param("limit") int limit);
 
     /**
+     * The active customers with the phone or the normalized address, ordered by name then ID
+     * (FR-212, FR-398). A retired customer takes no new order (BR-43), so it is no duplicate, and an
+     * anonymized one has neither to match.
+     *
+     * @param phone the phone in its E.164 form, as {@code phone} stores it
+     * @param normalizedAddress the address in its normalized form, as {@code normalized_address}
+     *     stores it
+     * @return one {@link StoredCustomerSummary} per matching customer, ordered by name then ID
+     */
+    @Query(value = """
+                    SELECT c.id AS id,
+                           c.name AS name,
+                           c.phone AS phone,
+                           c.address AS address,
+                           c.state AS state,
+                           c.state_since AS "stateSince",
+                           c.created_at AS "createdAt"
+                    FROM orders.customer c
+                    WHERE c.state = 'ACTIVE'
+                      AND (c.phone = :phone OR c.normalized_address = :normalizedAddress)
+                    ORDER BY c.name, c.id
+                    """, nativeQuery = true)
+    List<StoredCustomerSummary> likelyDuplicates(
+            @Param("phone") String phone, @Param("normalizedAddress") String normalizedAddress);
+
+    /**
      * One row for each flag of each active customer, without loading a customer: a customer with no
      * flag has no row (FR-63, FR-217).
      *

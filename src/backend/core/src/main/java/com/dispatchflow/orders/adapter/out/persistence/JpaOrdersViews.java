@@ -213,14 +213,19 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     /**
-     * To Be Implemented.
+     * {@inheritDoc}
      *
-     * @throws UnsupportedOperationException always, until its ticket builds it
+     * <p>The query matches on the stored E.164 phone and normalized address, and the customer being
+     * changed is left out here rather than in SQL: the matches are a handful, and a null UUID bound
+     * to a native query has no type Postgres can compare.
      */
     @Override
     public List<CustomerSummary> likelyDuplicatesOf(
             PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+        return customers.likelyDuplicates(phone.e164(), address.text()).stream()
+                .map(StoredCustomerSummary::toSummary)
+                .filter(summary -> except.filter(summary.customer()::equals).isEmpty())
+                .toList();
     }
 
     /**

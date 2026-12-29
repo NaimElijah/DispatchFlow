@@ -1,5 +1,7 @@
 package com.dispatchflow.orders.application.service.customer;
 
+import static com.dispatchflow.shared.RuleViolation.inField;
+
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.orders.application.port.out.CustomerSummary;
 import com.dispatchflow.orders.application.port.out.CustomerView;
@@ -7,9 +9,12 @@ import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.application.port.out.customer.CustomerList;
 import com.dispatchflow.orders.application.port.out.customer.FlaggedAddresses;
+import com.dispatchflow.orders.application.port.out.customer.LikelyDuplicate;
 import com.dispatchflow.orders.domain.Address;
+import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.RuleViolation;
 import com.dispatchflow.shared.application.Clock;
 import com.dispatchflow.shared.application.NotFound;
 import java.util.List;
@@ -84,16 +89,33 @@ public class CustomerQueries {
      * matching address, which the dispatcher is warned about before saving (FR-212). The warning
      * never refuses the save.
      *
-     * <p>To Be Implemented.
+     * <p>The phone and the address come as typed and are built as saving builds them, so one the
+     * save would refuse is refused here the same way, on its field (ADR-160, ADR-215). A read
+     * leaves no audit record, so the refusal records none either (NFR-23).
      *
      * @param actor the dispatcher
-     * @param phone the phone being saved
-     * @param address the address being saved, matched by its normalized text (FR-398)
+     * @param phone the phone being saved, as typed
+     * @param address the address being saved, as typed, matched by its normalized text (FR-398)
      * @param except the customer being changed, which is not its own duplicate; empty for a new one
-     * @return the likely duplicates, possibly none, never cut, so {@code more} is {@code false}
+     * @return the likely duplicates, possibly none, never cut, ordered by name, each with which of
+     *     the two it shares
+     * @throws RuleViolation with {@code InvalidPhoneNumber}, {@code BlankAddress} or a kernel text
+     *     error, naming its field
      */
-    public CustomerList likelyDuplicates(Actor actor, PhoneNumber phone, Address address, Optional<CustomerId> except) {
-        throw new UnsupportedOperationException("To Be Implemented.");
+    public List<LikelyDuplicate> likelyDuplicates(
+            Actor actor, String phone, String address, Optional<CustomerId> except) {
+        PhoneNumber saved = inField("phone", () -> PhoneNumber.parse(phone));
+        NormalizedAddress at = NormalizedAddress.of(inField("address", () -> Address.of(address)));
+        return views.likelyDuplicatesOf(saved, at, except).stream()
+                .map(found -> {
+                    boolean samePhone = found.phone().equals(saved);
+                    // The view matched the phone or the address, so a customer without the phone
+                    // has the address, even should the normalization have changed since it was stored.
+                    boolean sameAddress =
+                            !samePhone || NormalizedAddress.of(found.address()).equals(at);
+                    return new LikelyDuplicate(found, samePhone, sameAddress);
+                })
+                .toList();
     }
 
     /**
