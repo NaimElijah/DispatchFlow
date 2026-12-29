@@ -290,7 +290,7 @@ e2e-setup:
 e2e-check: web-gen
     npm run format:check
     npm run typecheck
-    pnpm --dir ../../src/frontend --filter dispatchflow-web run build
+    pnpm --dir ../../src/frontend/web run build
     npm run test:map
 
 [working-directory('tests/e2e')]
