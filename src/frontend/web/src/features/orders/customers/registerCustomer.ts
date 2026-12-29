@@ -2,6 +2,7 @@ import type { components } from '@dispatchflow/api-client'
 import { useMutation } from '@tanstack/react-query'
 import { answerOf, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
+import { RequestError } from '../../../lib/problems.ts'
 
 type Schemas = components['schemas']
 
@@ -10,6 +11,17 @@ export type RegisterCustomerBody = Schemas['RegisterCustomerRequest']
 
 /** What the core answers once a customer is registered: its ID, with its `ETag`. */
 export type RegisteredCustomer = Answer<Schemas['RegisteredCustomer']>
+
+/**
+ * Whether a registration that failed so may have stored the customer all the same: the core failed,
+ * or its answer never came (ADR-222).
+ */
+export function mayBeRegistered(error: Error): boolean {
+  return (
+    error instanceof RequestError &&
+    (error.failure.kind === 'unexpected' || error.failure.kind === 'network')
+  )
+}
 
 /**
  * Registers a customer (FR-08, FR-59): `mutateAsync(body)` sends it to `registerCustomer`. The

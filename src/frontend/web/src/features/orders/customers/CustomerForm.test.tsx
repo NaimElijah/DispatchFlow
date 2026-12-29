@@ -1,6 +1,6 @@
 import type { Problem } from '@dispatchflow/api-client'
 import { resources } from '@dispatchflow/i18n'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { onlineManager } from '@tanstack/react-query'
 import { userEvent } from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
@@ -12,6 +12,8 @@ import { renderApp } from '../../../test/renderApp.tsx'
 import { renderComponent } from '../../../test/renderComponent.tsx'
 import { server } from '../../../test/server.ts'
 import { CustomerForm } from './CustomerForm.tsx'
+import type { LikelyDuplicate } from './likelyDuplicates.ts'
+import stylesheet from './LikelyDuplicatesWarning.module.css?inline'
 
 const CUSTOMERS_PATH = '/api/v1/customers'
 
@@ -661,6 +663,522 @@ describe('the customer form', () => {
 
     expect(codes).toContain('INVALID_PHONE_NUMBER')
     for (const code of [...codes, 'SERVICE_TIME_NEEDS_WINDOW']) {
+      expect(isProblemCode(code), code).toBe(true)
+      if (isProblemCode(code)) {
+        for (const language of ['en', 'he'] as const) {
+          const { text, nextStep } = resources[language].problems.codes[code]
+          expect(text, `${language} ${code}`).not.toBe('')
+          expect(nextStep, `${language} ${code}`).not.toBe('')
+        }
+      }
+    }
+  })
+})
+
+const CHECK_PATH = '/api/v1/customers/likely-duplicates'
+
+/** An active customer with the phone the form fills in, at another address. */
+const SAME_PHONE: LikelyDuplicate = {
+  customer: {
+    customerId: '0190a5e2-0000-7000-8000-000000000002',
+    name: 'משה כהן',
+    phone: '+972500012345',
+    address: 'Herzl 7, Be’er Sheva',
+    retired: false,
+  },
+  samePhone: true,
+  sameAddress: false,
+}
+
+/** Records each duplicate check the core receives, and answers each with these answers in turn. */
+function answeringChecks(...answers: (() => Response | Promise<Response>)[]): Request[] {
+  const requests: Request[] = []
+  server.use(
+    http.post(CHECK_PATH, ({ request }) => {
+      requests.push(request.clone())
+      const answer = answers[Math.min(requests.length, answers.length) - 1] ?? none
+      return answer()
+    }),
+  )
+  return requests
+}
+
+/** The core's answer to a check, finding these customers. */
+function finding(...duplicates: LikelyDuplicate[]): () => Response {
+  return () => HttpResponse.json({ duplicates })
+}
+
+const none = finding()
+
+/** An answer the core gives only once the test releases it. */
+function heldBack(answer: () => Response) {
+  let release = () => undefined as void
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return {
+    answer: async () => {
+      await released
+      return answer()
+    },
+    release: () => release(),
+  }
+}
+
+const WARNING = 'This customer may already exist'
+
+const saveAnyway = async (user: User) =>
+  user.click(await screen.findByRole('button', { name: 'Save anyway' }))
+
+/** Types another phone in place of the one the form holds. */
+async function correctThePhone(user: User) {
+  const phone = screen.getByRole('textbox', { name: 'Phone' })
+  await user.clear(phone)
+  await user.type(phone, '0500012399')
+}
+
+/** The warning's rows, each as its cells' text. */
+async function warnedRows(caption = 'Customers it may duplicate'): Promise<string[][]> {
+  const table = await screen.findByRole('table', { name: caption })
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent ?? ''),
+    )
+}
+
+/** An active customer at the address the form fills in, with another phone. */
+const SAME_ADDRESS: LikelyDuplicate = {
+  customer: {
+    customerId: '0190a5e2-0000-7000-8000-000000000003',
+    name: 'רות לוי',
+    phone: '+972500054321',
+    address: 'Herzl 5, Be’er Sheva',
+    retired: false,
+  },
+  samePhone: false,
+  sameAddress: true,
+}
+
+/** Fills in the form and saves it, so that it warns of these customers; a later check finds none. */
+async function warnedOf(user: User, ...duplicates: LikelyDuplicate[]) {
+  const checks = answeringChecks(finding(...duplicates), none)
+  const { queryClient } = renderComponent(<CustomerForm />)
+  await fillInWhatIsRequired(user)
+  await save(user)
+  await screen.findByRole('region', { name: WARNING })
+  return { checks, queryClient }
+}
+
+describe('the likely-duplicate warning', () => {
+  test('GivenNoLikelyDuplicate_WhenSaved_ThenTheCustomerIsRegisteredAtOnce', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(none)
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(1)
+    // The phone and the address travel in the body, never in the address bar (ADR-223).
+    expect(new URL(checks[0].url).search).toBe('')
+    expect(await checks[0].json()).toEqual({ phone: '0500012345', address: 'Herzl 5, Be’er Sheva' })
+    expect(registrations).toHaveLength(1)
+  })
+
+  test('GivenACustomerWithTheSamePhone_WhenSaved_ThenTheWarningListsItAndNothingIsRegistered', async () => {
+    const user = userEvent.setup()
+    answeringChecks(finding(SAME_PHONE))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    const warning = await screen.findByRole('region', { name: 'This customer may already exist' })
+    expect(await warnedRows()).toEqual([
+      ['משה כהן', '050-001-2345', 'Herzl 7, Be’er Sheva', 'Same phone'],
+    ])
+    // A keyboard or screen-reader user meets the warning first, and hears what to do about it.
+    await waitFor(() => expect(document.activeElement).toBe(warning))
+    expect(
+      screen.getByRole('region', {
+        description:
+          'Another customer has the same phone or address. If it is the same customer, do not save it again: use the existing one. If it is a new customer, press Save anyway.',
+      }),
+    ).toBe(warning)
+    expect(screen.getByRole('button', { name: 'Save anyway' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Save customer' })).toBeNull()
+    expect(registrations).toHaveLength(0)
+    expect(screen.queryByText('The customer is saved.')).toBeNull()
+  })
+
+  test('GivenTheWarning_WhenSaveAnywayIsPressed_ThenTheCustomerIsRegistered', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(finding(SAME_PHONE))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Save anyway' }))
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    // Save anyway saves as typed, without checking again.
+    expect(checks).toHaveLength(1)
+    expect(registrations).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'This customer may already exist' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save customer' })).toBeDefined()
+  })
+
+  test('GivenTheWarning_WhenTheSecondClickOfADoubleClickLandsOnSaveAnyway_ThenOnlyASeparatePressSaves', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(finding(SAME_PHONE))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    const button = await screen.findByRole('button', { name: 'Save anyway' })
+
+    // The browser counts the clicks of a double click in `detail`.
+    fireEvent.click(button, { detail: 2 })
+
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
+    expect(registrations).toHaveLength(0)
+    expect(screen.getByRole('region', { name: WARNING })).toBeDefined()
+    await saveAnyway(user)
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(1)
+    expect(registrations).toHaveLength(1)
+  })
+
+  test('GivenTheWarning_WhenThePhoneChanges_ThenTheWarningGoesAndSaveChecksAgain', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(finding(SAME_PHONE), none)
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    await screen.findByRole('region', { name: 'This customer may already exist' })
+
+    const phone = screen.getByRole('textbox', { name: 'Phone' })
+    await user.clear(phone)
+    await user.type(phone, '0500012399')
+
+    expect(screen.queryByRole('region', { name: 'This customer may already exist' })).toBeNull()
+    await save(user)
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(2)
+    expect(await checks[1].json()).toEqual({ phone: '0500012399', address: 'Herzl 5, Be’er Sheva' })
+    expect(registrations).toHaveLength(1)
+  })
+
+  test.each([
+    { field: 'Phone', value: '0500012399' },
+    { field: 'Address', value: 'Herzl 9, Be’er Sheva' },
+  ])(
+    'GivenTheWarning_WhenThe($field)ChangesAndSaveAnywayIsPressedAtOnce_ThenItChecksAgain',
+    async ({ field, value }) => {
+      const user = userEvent.setup()
+      const checks = answeringChecks(finding(SAME_PHONE))
+      const registrations = answeringRegistrations(registered)
+      renderComponent(<CustomerForm />)
+      await fillInWhatIsRequired(user)
+      await save(user)
+      const button = await screen.findByRole('button', { name: 'Save anyway' })
+
+      // With nothing between the two, as when a busy browser catches up with the keys: the warning
+      // has not left the screen yet.
+      fireEvent.change(screen.getByRole('textbox', { name: field }), { target: { value } })
+      fireEvent.click(button)
+
+      await waitFor(() => expect(checks).toHaveLength(2))
+      expect(await screen.findByRole('button', { name: 'Save anyway' })).toBeDefined()
+      expect(registrations).toHaveLength(0)
+    },
+  )
+
+  test('GivenTheCheckFails_WhenSaved_ThenNothingIsRegisteredAndTheFailureShows', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(problem(500, 'UNEXPECTED_ERROR'), none)
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    const summary = await screen.findByRole('alert')
+    expect(registrations).toHaveLength(0)
+    // The check stored nothing, so its failure says nothing of a customer that may be stored,
+    // and offers to try again.
+    expect(within(summary).queryByText(/may already be saved/)).toBeNull()
+    await user.click(within(summary).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(2)
+    expect(registrations).toHaveLength(1)
+  })
+
+  test('GivenASaveThatFailed_WhenTheNextSaveFindsADuplicate_ThenOnlyTheWarningShows', async () => {
+    const user = userEvent.setup()
+    const held = heldBack(finding(SAME_PHONE))
+    const checks = answeringChecks(none, held.answer)
+    answeringRegistrations(problem(500, 'UNEXPECTED_ERROR'))
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    await screen.findByText(/may already be saved/)
+
+    await save(user)
+
+    await waitFor(() => expect(checks).toHaveLength(2))
+    expect(screen.queryByRole('alert')).toBeNull()
+    held.release()
+    expect(await screen.findByRole('region', { name: WARNING })).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('GivenARefusedPhoneCorrectedAndACheckThatFailed_WhenTriedAgain_ThenTheOldRefusalStaysAway', async () => {
+    const user = userEvent.setup()
+    const held = heldBack(finding(SAME_PHONE))
+    const checks = answeringChecks(none, problem(503, 'TRY_AGAIN_LATER'), held.answer)
+    answeringRegistrations(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    await screen.findByText(/not a valid phone number/)
+    await correctThePhone(user)
+    await save(user)
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(checks).toHaveLength(3))
+    expect(screen.queryByText(/not a valid phone number/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    held.release()
+    expect(await screen.findByRole('region', { name: WARNING })).toBeDefined()
+    expect(screen.queryByText(/not a valid phone number/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('GivenNeitherTheSaveNorTheNextCheckAnswered_WhenThePhoneIsTyped_ThenTheFocusStaysInIt', async () => {
+    const user = userEvent.setup()
+    answeringChecks(none, () => HttpResponse.error())
+    answeringRegistrations(() => HttpResponse.error())
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    await screen.findByText(/may already be saved/)
+    await save(user)
+    await screen.findByRole('button', { name: 'Try again' })
+
+    await correctThePhone(user)
+
+    const phone = screen.getByRole('textbox', { name: 'Phone' })
+    expect(document.activeElement).toBe(phone)
+    expect(phone).toHaveProperty('value', '0500012399')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test.each([
+    { failure: 'the core failed', answer: problem(500, 'UNEXPECTED_ERROR') },
+    { failure: 'no answer came', answer: () => HttpResponse.error() },
+  ])(
+    'GivenASaveAnywayThatMayHaveStoredTheCustomer($failure)_WhenSavedAgain_ThenItChecksAgain',
+    async ({ answer }) => {
+      const user = userEvent.setup()
+      const checks = answeringChecks(finding(SAME_PHONE))
+      const registrations = answeringRegistrations(answer)
+      renderComponent(<CustomerForm />)
+      await fillInWhatIsRequired(user)
+      await save(user)
+      await saveAnyway(user)
+      await screen.findByText(/may already be saved/)
+
+      await save(user)
+
+      expect(await screen.findByRole('region', { name: WARNING })).toBeDefined()
+      expect(checks).toHaveLength(2)
+      expect(registrations).toHaveLength(1)
+    },
+  )
+
+  test.each([
+    { refusal: 'refused', answer: problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }) },
+    { refusal: 'busy', answer: problem(503, 'TRY_AGAIN_LATER') },
+  ])(
+    'GivenASaveAnywayThatStoredNothing($refusal)_WhenSavedAnywayAgain_ThenItRegistersWithoutAnotherCheck',
+    async ({ answer }) => {
+      const user = userEvent.setup()
+      const checks = answeringChecks(finding(SAME_PHONE))
+      const registrations = answeringRegistrations(answer, registered)
+      renderComponent(<CustomerForm />)
+      await fillInWhatIsRequired(user)
+      await save(user)
+      await saveAnyway(user)
+      await screen.findByRole('alert')
+
+      await saveAnyway(user)
+
+      expect(await screen.findByText('The customer is saved.')).toBeDefined()
+      expect(checks).toHaveLength(1)
+      expect(registrations).toHaveLength(2)
+    },
+  )
+
+  test.each([
+    { outcome: 'finds no one', answer: none },
+    { outcome: 'finds a duplicate', answer: finding(SAME_PHONE) },
+    { outcome: 'fails', answer: problem(500, 'UNEXPECTED_ERROR') },
+  ])(
+    'GivenTheFormLeftDuringTheCheck_WhenTheCheck($outcome)_ThenNothingIsRegisteredAndANoticeSaysSo',
+    async ({ answer }) => {
+      const user = userEvent.setup()
+      const held = heldBack(answer)
+      const checks = answeringChecks(held.answer)
+      const registrations = answeringRegistrations(problem(500, 'UNEXPECTED_ERROR'))
+      const { queryClient } = renderApp({ path: '/customers/new' })
+      await screen.findByRole('textbox', { name: 'Customer name' })
+      await fillInWhatIsRequired(user)
+      await save(user)
+      await waitFor(() => expect(checks).toHaveLength(1))
+      await user.click(screen.getByRole('link', { name: 'All customers' }))
+      await screen.findByRole('heading', { level: 1, name: 'All customers' })
+
+      held.release()
+
+      expect(
+        await screen.findByText(
+          'The new customer was not saved, because the page was left before the save finished. Enter the details again.',
+        ),
+      ).toBeDefined()
+      // The phone and the address are personal data, which leave the memory with the form.
+      await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
+      expect(registrations).toHaveLength(0)
+    },
+  )
+
+  test('GivenManyLikelyDuplicates_WhenLaidOut_ThenTheListScrollsAndTheButtonBelowHasItsRoom', () => {
+    // jsdom lays nothing out, so the stylesheet itself says it: the browser scrolls to the warning
+    // as it takes the focus, and only this room brings Save anyway, under it, into sight as well.
+    const rules = stylesheet.replaceAll(/\/\*.*?\*\//gs, '')
+    const room =
+      /warning[\w-]*\s*>\s*section\s*\{[^}]*scroll-margin-block-end\s*:\s*([\d.]+)rem/.exec(rules)
+    const listHeight = /list[\w-]*\s*\{[^}]*max-block-size\s*:\s*([\d.]+)rem/.exec(rules)
+    // The button and the gap above it take 3.25rem.
+    expect(Number(room?.[1])).toBeGreaterThan(3.25)
+    expect(Number(listHeight?.[1])).toBeLessThanOrEqual(16)
+  })
+
+  test('GivenTheWarning_WhenTheAddressChanges_ThenTheWarningGoesAndSaveChecksAgain', async () => {
+    const user = userEvent.setup()
+    const registrations = answeringRegistrations(registered)
+    const { checks } = await warnedOf(user, SAME_PHONE)
+
+    await user.type(screen.getByRole('textbox', { name: 'Address' }), ' 2')
+
+    expect(screen.queryByRole('region', { name: WARNING })).toBeNull()
+    await save(user)
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(await checks[1].json()).toEqual({
+      phone: '0500012345',
+      address: 'Herzl 5, Be’er Sheva 2',
+    })
+    expect(registrations).toHaveLength(1)
+  })
+
+  test('GivenTwoLikelyDuplicates_WhenSaved_ThenTheWarningListsBothAndWhatEachShares', async () => {
+    const user = userEvent.setup()
+    await warnedOf(user, SAME_PHONE, SAME_ADDRESS)
+
+    expect(await warnedRows()).toEqual([
+      ['משה כהן', '050-001-2345', 'Herzl 7, Be’er Sheva', 'Same phone'],
+      ['רות לוי', '050-005-4321', 'Herzl 5, Be’er Sheva', 'Same address'],
+    ])
+    // Hebrew and Latin mix in these, so each is isolated (NFR-136).
+    const table = within(screen.getByRole('table'))
+    for (const text of ['משה כהן', '050-001-2345', 'Herzl 7, Be’er Sheva']) {
+      expect(table.getByText(text).tagName, text).toBe('BDI')
+    }
+  })
+
+  test('GivenSaveAnywayWasRefused_WhenTheNameIsCorrected_ThenTheWarningStaysAndNothingIsCheckedAgain', async () => {
+    const user = userEvent.setup()
+    const registrations = answeringRegistrations(
+      problem(422, 'BLANK_CONTACT_NAME', { field: 'name' }),
+      registered,
+    )
+    const { checks } = await warnedOf(user, SAME_PHONE)
+    await user.click(screen.getByRole('button', { name: 'Save anyway' }))
+    const name = await screen.findByRole('textbox', {
+      name: 'Customer name',
+      description: containing('A name is needed.'),
+    })
+    expect(screen.getByRole('region', { name: WARNING })).toBeDefined()
+
+    await user.type(name, 'x')
+    await user.click(screen.getByRole('button', { name: 'Save anyway' }))
+
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(1)
+    expect(registrations).toHaveLength(2)
+  })
+
+  test('GivenTheWarning_WhenThePhoneChanges_ThenTheCustomersFoundAreNoLongerInMemory', async () => {
+    const user = userEvent.setup()
+    const { queryClient } = await warnedOf(user, SAME_PHONE)
+
+    await user.type(screen.getByRole('textbox', { name: 'Phone' }), '9')
+
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
+  })
+
+  test('GivenTheCheckRefusesThePhone_WhenSaved_ThenThePhoneFieldShowsItsText', async () => {
+    const user = userEvent.setup()
+    answeringChecks(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+
+    await save(user)
+
+    expect(
+      await screen.findByRole('textbox', {
+        name: 'Phone',
+        description:
+          'This is not a valid phone number. Enter the full number with its area code, such as 050-001-2345.',
+      }),
+    ).toBeDefined()
+    expect(registrations).toHaveLength(0)
+  })
+
+  test('GivenTheWarningInHebrew_WhenItShows_ThenItIsInHebrewAndRightToLeft', async () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+    const user = userEvent.setup()
+    answeringChecks(finding({ ...SAME_PHONE, sameAddress: true }))
+    answeringRegistrations(registered)
+    renderApp({ path: '/customers/new' })
+    await user.type(await screen.findByRole('textbox', { name: 'שם הלקוח' }), 'דנה לוי')
+    await user.type(screen.getByRole('textbox', { name: 'טלפון' }), '0500012345')
+    await user.type(screen.getByRole('textbox', { name: 'כתובת' }), 'הרצל 7, באר שבע')
+
+    await user.click(screen.getByRole('button', { name: 'שמירת הלקוח' }))
+
+    expect(await screen.findByRole('region', { name: 'ייתכן שהלקוח כבר קיים' })).toBeDefined()
+    expect((await warnedRows('לקוחות קיימים דומים'))[0][3]).toBe('אותו טלפון ואותה כתובת')
+    expect(screen.getByRole('button', { name: 'שמירה בכל זאת' })).toBeDefined()
+    expect(document.documentElement.dir).toBe('rtl')
+  })
+
+  test('GivenEveryCodeTheCheckRefusesWith_WhenLookedUp_ThenEachHasTextAndANextStepInBothLanguages', () => {
+    const codes = codesInOperationTable('findLikelyDuplicateCustomers', '422')
+
+    expect(codes).toContain('INVALID_PHONE_NUMBER')
+    for (const code of codes) {
       expect(isProblemCode(code), code).toBe(true)
       if (isProblemCode(code)) {
         for (const language of ['en', 'he'] as const) {
