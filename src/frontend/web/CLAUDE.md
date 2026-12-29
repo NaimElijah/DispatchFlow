@@ -75,6 +75,8 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
 - A lint test at a path no file has lints through `src/test/lint/lintAs.ts`: typed ESLint can't read it.
 - Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`, and its hook as `useMapStub.ts`:
   add a stand-in there for each export you import. Never call `setRTLTextPlugin` (ADR-189).
+- What only a real browser shows, such as the map drawn under the policy, is tested in `/tests/e2e`.
+  A changed policy changes there too: `just e2e-check` compares the two (ADR-232).
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.
 
 ## Commands
@@ -87,7 +89,7 @@ so the pinned Node and pnpm run.
 | `just web-check`                                     | The client's types, then ESLint, Prettier check, Vitest, `tsc -b` and `vite build` |
 | `just web-format`                                    | Prettier                                                                           |
 | `just web-run`                                       | Vite dev server, which sends no Content Security Policy                            |
-| `pnpm run build && pnpm run preview`                 | The production build under ADR-069's policy, on `:4173`; no map worker until #187  |
+| `pnpm run build && pnpm run preview`                 | The production build under ADR-069's policy as ADR-232 amends it, on `:4173`       |
 | `mise exec -- pnpm exec vitest run src/App.test.tsx` | One test file                                                                      |
 
 `web-check` and `web-format` run each script in this app and in every shared package that has it.

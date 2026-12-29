@@ -231,7 +231,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-068](ADR-068-every-web-handler-is-authorized-by-role-from-the-contract.md) | Every web handler is authorized by role, from the `x-capability` of its contract operation | Accepted; extended by ADR-140; amended by ADR-104 and ADR-120 |
 | [ADR-104](ADR-104-the-company-profile-holds-customer-defaults-and-capabilities-follow-the-role-matrix.md) | The company profile holds a new customer's defaults, and capabilities follow the role matrix | Accepted; extended by ADR-121; amended by ADR-116 |
 | [ADR-116](ADR-116-only-an-admin-changes-their-own-email.md) | Only an Admin changes their own email | Accepted |
-| [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143 |
+| [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143; amended by ADR-232 |
+| [ADR-232](ADR-232-the-map-worker-loads-from-our-own-origin.md) | The map's worker loads from our own origin, so the policy's `worker-src` is `'self'` | Accepted |
 | [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted; extended by ADR-223 |
 | [ADR-223](ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No client API URL holds personal data, so the customer search is a `POST` that only reads | Accepted; extended by ADR-225 |
 | [ADR-225](ADR-225-the-core-asks-osrm-by-post-so-no-address-holds-a-customers-coordinates.md) | The core asks OSRM by `POST`, so no address holds a customer's coordinates | Accepted |
@@ -901,5 +902,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > zstd, so no library is added, and finds it again by a SHA-256 of its locations' exact values. The list
 > of locations stays a `jsonb` column of the adapter table, which ADR-127's rule on JSON columns,
 > written of the aggregates, doesn't cover. It amends ADR-052 and ADR-127 (BR-37).
+>
+> ADR-232, on 2026-12-29, changes the Content Security Policy's `worker-src` from `blob:` to `'self'`.
+> MapLibre starts its worker from a file on our own origin, which `blob:` refused, so the production
+> build drew no map. A Playwright test in `tests/e2e` now draws it under the policy, in `just check` and
+> in CI. It amends ADR-069 (NFR-55, NFR-209).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

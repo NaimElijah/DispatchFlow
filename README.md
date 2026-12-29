@@ -480,7 +480,8 @@ only a merge commit brings every author's commits there unchanged
 | `just <component>-run` | Start it (core, optimizer, web, mobile) |
 
 The components are `core`, `optimizer`, `research`, `web` and `mobile`. `just` lists every
-recipe; `just check` and `just format` run them all. The `web` recipes run from the pnpm
+recipe; `just check` and `just format` run them all. `just e2e-setup`, `just e2e-check` and
+`just e2e-format` do the same for the browser tests in `tests/e2e`. The `web` recipes run from the pnpm
 workspace in `src/frontend`, so they also set up and check the shared packages. `just infra-check`
 and `just infra-format` cover the development stack in `infra/deploy`, which `just dev`,
 `just dev-down` and `just db-reset` run, whose map files `just data` builds, and whose empty database
@@ -522,6 +523,7 @@ comments. The rules apply to people and to coding assistants alike.
 | Research | Its environment, with the optimizer and PyVRP installed, the order generator, and `just seed`'s day and command, against an in-memory core | `just research-check` |
 | Web app | Components in jsdom (Vitest + Testing Library), with MSW failing any request no handler answers; the shared packages' lint, format and tests | `just web-check` |
 | Phone app | Components (Jest + React Native Testing Library) | `just mobile-check` |
+| Browser | The web app's production build in Chromium (Playwright): the map draws under the Content Security Policy, loads nothing from another origin, and shows its credits ([ADR-232](docs/ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)) | `just e2e-check` |
 | Contracts | Both OpenAPI documents lint clean | `just contracts-check` |
 | Dependencies | Known vulnerabilities in every lockfile and the pom | `just audit` |
 | Secrets | Gitleaks over the checked-out branch's whole history, with `.gitleaks.toml`'s accepted findings | `just secrets` |
@@ -534,8 +536,8 @@ to any branch
 ([ADR-206](docs/ADRs/ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md)).
 Any red job fails its check. `toolchain.yml` also runs `just setup` and
 the checks that need no Docker on Windows and macOS, and commits through the git hooks there,
-whenever a toolchain file or a hook's tool or settings change. Browser end-to-end tests (`tests/e2e`)
-and load tests (`tests/load`) have folders but no tests yet. There is no coverage threshold.
+whenever a toolchain file or a hook's tool or settings change. The end-to-end flows on the whole stack
+(`tests/e2e`) and the load tests (`tests/load`) are not written yet. There is no coverage threshold.
 
 ## Project structure
 

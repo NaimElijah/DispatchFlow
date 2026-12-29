@@ -80,7 +80,7 @@ default:
     @{{ just_executable() }} --list
 
 # Install the git hooks and every component's dependencies. Run `mise install` first.
-setup: hooks-setup core-setup optimizer-setup research-setup web-setup mobile-setup
+setup: hooks-setup core-setup optimizer-setup research-setup web-setup mobile-setup e2e-setup
 
 # Install the git hooks lefthook.yml runs: the staged files' format and lint, and the secret scan,
 # before each commit, and commitlint on its message.
@@ -107,10 +107,10 @@ commit-message-check file:
 
 # Run every check that CI runs, but the pull request title's, which has no title to check here.
 # Needs Docker, for the core's integration tests, the audit and the development stack.
-check: core-check optimizer-check research-check web-check mobile-check contracts-check audit infra-check secrets
+check: core-check optimizer-check research-check web-check mobile-check e2e-check contracts-check audit infra-check secrets
 
 # Reformat every component's code.
-format: core-format optimizer-format research-format web-format mobile-format infra-format
+format: core-format optimizer-format research-format web-format mobile-format e2e-format infra-format
 
 # Regenerate the code built from the contracts, which is never committed: the core's interfaces and
 # models and its optimizer client, which every core build generates too, the apps' client types, which
@@ -270,6 +270,32 @@ mobile-format:
 [working-directory('src/frontend/mobile')]
 mobile-run:
     npm start
+
+# --- tests/e2e: the browser tests, Playwright, npm ---
+
+# Install Playwright and the Chromium its version names, which is downloaded again only when that
+# version moves. On Linux, which only CI runs, Chromium also needs the system's libraries, which
+# --with-deps installs as root.
+[doc("Install the browser tests' dependencies and their Chromium")]
+[working-directory('tests/e2e')]
+e2e-setup:
+    npm ci
+    npx --no-install playwright install {{ if os() == "linux" { "--with-deps" } else { "" } }} chromium
+
+# Format check, strict type check, then the web app's production build in Chromium: the map under
+# the Content Security Policy (#187, ADR-232). It runs the `map` project by name, since #259's demo
+# needs a running stack. Needs no Docker, no `just data` and no network.
+[doc("Check the browser tests, then run the map's on the web app's production build")]
+[working-directory('tests/e2e')]
+e2e-check: web-gen
+    npm run format:check
+    npm run typecheck
+    pnpm --dir ../../src/frontend --filter dispatchflow-web run build
+    npm run test:map
+
+[working-directory('tests/e2e')]
+e2e-format:
+    npm run format
 
 # --- contracts and dependencies ---
 

@@ -21,6 +21,7 @@ Take each recipe whose row names one of those files. A folder names every file b
 | `research-check` | `src/research/`, `src/backend/optimizer/`, `infra/osrm/`, `infra/deploy/wiremock/mappings/demo-day/`, `src/backend/core/src/test/resources/import/demo-day.csv`, `src/backend/core/src/main/resources/seeded-accounts.properties` |
 | `web-check` | `src/frontend/` outside `src/frontend/mobile/`, `contracts/client-api/`, `.editorconfig` |
 | `mobile-check` | `src/frontend/mobile/`, `src/frontend/.prettierrc.json`, `.editorconfig` |
+| `e2e-check` | `tests/e2e/`; `src/frontend/` outside `src/frontend/mobile/`; `contracts/client-api/` |
 | `contracts-check` | `contracts/` |
 | `infra-check` | `infra/`; a `Dockerfile`, `Dockerfile.dev` or `.dockerignore`; `src/backend/core/pom.xml`, the core's `application.properties`, `TestcontainersConfiguration.java` and `OsrmTravelTimesIT.java`; `src/frontend/package.json` and `src/frontend/web/vite.config.ts`; the optimizer's `pyproject.toml` and `uv.lock`; `mise.toml`; the `justfile` |
 | `audit` | a `pom.xml`, `pyproject.toml`, `uv.lock`, `package.json`, `pnpm-lock.yaml`, `package-lock.json` or `osv-scanner.toml` |

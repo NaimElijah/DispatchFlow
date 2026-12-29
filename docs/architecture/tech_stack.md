@@ -836,7 +836,7 @@ pydantic-settings row was read on 1 December 2026, from PyPI.
 | MapLibre GL JS, react-map-gl | 6.23.1, released 21 December 2026, BSD-3-Clause; 8.1.3, released 2 September 2026, MIT | Read from npm on 26 December 2026. Both publish with provenance |
 | pmtiles, `@protomaps/basemaps` | 4.5.0, released 10 August 2026; 5.7.2, released 10 March 2026; both BSD-3-Clause | Read from npm on 14 December 2026. Each has a single maintainer and publishes without provenance, so the exact pins and pnpm's one-day release age stand in. The basemaps version pairs with the tiles' build and the fonts and sprite commit that `justfile` pins |
 | `@maplibre/maplibre-gl-style-spec` | 27.7.0, released 22 December 2026; ISC | Read from npm on 26 December 2026. Types for `@dispatchflow/map-style`'s style, and its expression evaluator and validator in that package's tests; publishes with provenance |
-| Playwright | 1.65.x | |
+| Playwright (`@playwright/test`) | 1.65.2, released 1 December 2026; Apache-2.0 | Read from npm on 29 December 2026. A development dependency of `tests/e2e` alone, pinned exactly: each version runs the one Chromium it names, 159 for this one ([ADR-232](../ADRs/ADR-232-the-map-worker-loads-from-our-own-origin.md)) |
 | Expo SDK | 58 (React Native 0.88) | |
 | @maplibre/maplibre-react-native | 11.5.x | Requires Expo 54 or later |
 | Ubuntu Server | 26.04 LTS | |
