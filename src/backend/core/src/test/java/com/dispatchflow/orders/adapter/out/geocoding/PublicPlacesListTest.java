@@ -2,29 +2,18 @@ package com.dispatchflow.orders.adapter.out.geocoding;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.dispatchflow.orders.adapter.out.geocoding.PublicPlaces.Row;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeQuery;
-import com.dispatchflow.orders.domain.Address;
-import com.dispatchflow.orders.domain.NormalizedAddress;
 import com.dispatchflow.orders.domain.ServiceArea;
-import com.dispatchflow.shared.GeoPoint;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.lang.Character.UnicodeScript;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.apache.commons.csv.CSVFormat;
-import org.apache.commons.csv.CSVParser;
-import org.apache.commons.csv.CSVRecord;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -40,8 +29,6 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class PublicPlacesListTest {
 
-    private static final String LIST = "/orders/geocoding/beer-sheva-public-places.csv";
-
     /** The road data's boundary, as reached from src/backend/core, where the tests run. */
     private static final Path BOUNDARY = Path.of("../../../infra/osrm/beer-sheva.geojson");
 
@@ -55,9 +42,6 @@ class PublicPlacesListTest {
     /** The municipality's datasets the locations come from, never a geocoder's map. */
     private static final Set<String> SOURCES = Set.of("addresses-br7", "health-br7", "synagogues-br7");
 
-    /** What a second or third row of a place adds to its ID, as in {@code BS-002-3}. */
-    private static final Pattern ROW_SUFFIX = Pattern.compile("(?<=-\\d{3})-\\d$");
-
     private static final Pattern NUMBER_WITH_A_LETTER = Pattern.compile("\\d\\p{IsHebrew}");
 
     private static final Pattern STREET_ABBREVIATION = Pattern.compile("^(רח|שד)['׳]");
@@ -66,53 +50,9 @@ class PublicPlacesListTest {
 
     private static List<Row> rows;
 
-    /** A place, as its source names it: one place written in two ways is two rows. */
-    private record Place(String source, String sourceRef) {}
-
-    private record Row(String id, String address, String script, GeoPoint location, Place place) {
-
-        static Row of(CSVRecord record) {
-            return new Row(
-                    record.get("id"),
-                    record.get("address"),
-                    record.get("script"),
-                    GeoPoint.of(
-                            Double.parseDouble(record.get("latitude")), Double.parseDouble(record.get("longitude"))),
-                    new Place(record.get("source"), record.get("source_ref")));
-        }
-
-        NormalizedAddress normalized() {
-            return NormalizedAddress.of(Address.of(address));
-        }
-
-        /** The ID its place's rows share, such as {@code BS-002}. */
-        String placeId() {
-            return ROW_SUFFIX.matcher(id).replaceFirst("");
-        }
-
-        /** The house number its location is of, as this row's script writes it, or none for a place's own point. */
-        Optional<String> houseNumber() {
-            String[] streetAndNumber = place.sourceRef().split("/");
-            if (streetAndNumber.length < 2) {
-                return Optional.empty();
-            }
-            String number = streetAndNumber[1];
-            return Optional.of(script.equals("latin") ? number.replace('א', 'A').replace('ב', 'B') : number);
-        }
-    }
-
     @BeforeAll
-    static void readTheList() throws IOException {
-        CSVFormat format = CSVFormat.DEFAULT
-                .builder()
-                .setHeader()
-                .setSkipHeaderRecord(true)
-                .get();
-        try (InputStream file = Objects.requireNonNull(PublicPlacesListTest.class.getResourceAsStream(LIST), LIST);
-                Reader text = new InputStreamReader(file, StandardCharsets.UTF_8);
-                CSVParser parser = format.parse(text)) {
-            rows = parser.stream().map(Row::of).toList();
-        }
+    static void readTheList() {
+        rows = PublicPlaces.read();
     }
 
     @Test
