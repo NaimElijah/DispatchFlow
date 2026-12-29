@@ -57,10 +57,12 @@ export const orders = {
     save: 'Save customer',
     saveAnyway: 'Save anyway',
     saved: 'The customer is saved.',
+    notSavedAfterLeaving:
+      'The new customer was not saved, because the page was left before the save finished. Enter the details again.',
     duplicates: {
       title: 'This customer may already exist',
       explanation:
-        'Another customer has the same phone or address. Check it is not the same one before you save.',
+        'Another customer has the same phone or address. If it is the same customer, do not save it again: use the existing one. If it is a new customer, press Save anyway.',
       caption: 'Customers it may duplicate',
       name: 'Customer',
       phone: 'Phone',
@@ -69,8 +71,6 @@ export const orders = {
       samePhone: 'Same phone',
       sameAddress: 'Same address',
       sameBoth: 'Same phone and address',
-      nextStep:
-        'To save a new customer all the same, press Save anyway. Changing the phone or the address checks again.',
     },
   },
   orderForm: {
