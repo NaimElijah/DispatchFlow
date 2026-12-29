@@ -1,0 +1,13 @@
+/* A phone, which would break at its dashes when a long name or address takes the room. */
+.oneLine {
+  white-space: nowrap;
+}
+
+/*
+ * A name or an address wraps past this width, even inside a word, so one long one leaves the other
+ * columns whole and the status in sight at 1366 px.
+ */
+.longText {
+  max-inline-size: 28rem;
+  overflow-wrap: break-word;
+}

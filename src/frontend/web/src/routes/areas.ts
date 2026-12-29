@@ -46,6 +46,7 @@ export const areas: readonly Area[] = [
     path: '/customers',
     label: 'customers',
     pages: [
+      { to: '/customers/all', label: 'allCustomers' },
       { to: '/customers/flagged', label: 'flagged' },
       { to: '/customers/new', label: 'newCustomer' },
     ],

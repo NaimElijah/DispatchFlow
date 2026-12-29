@@ -19,6 +19,7 @@ export const shell = {
     newOrder: 'New order',
     import: 'Import',
     customers: 'Customers',
+    allCustomers: 'All customers',
     flagged: 'Flagged addresses',
     newCustomer: 'New customer',
     fleet: 'Fleet',

@@ -13,7 +13,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The columns a customer search reads for one customer, before they are rebuilt into a {@link
+ * The columns a customer search or list reads for one customer, before they are rebuilt into a {@link
  * CustomerSummary} (ADR-178 decision 2): the ID, the name, phone and address as stored text, the
  * state's kind, the time it began and the time the customer was created. The read adapter's native
  * query builds one per matching row, and {@link #toSummary()} rebuilds the domain values through
@@ -22,10 +22,10 @@ import org.jspecify.annotations.Nullable;
  * redacted.
  *
  * @param id the customer's ID
- * @param name its name as stored, null only in a damaged row (a search reads no anonymized customer)
+ * @param name its name as stored, null only in a damaged row (neither reads an anonymized customer)
  * @param phone its contact phone as stored, in E.164 form, null only in a damaged row
  * @param address its address as stored, null only in a damaged row
- * @param state the stored {@code state} column, {@code ACTIVE} or {@code RETIRED} (a search never
+ * @param state the stored {@code state} column, {@code ACTIVE} or {@code RETIRED} (neither
  *     reads an anonymized customer)
  * @param stateSince the stored {@code state_since}: null for an active customer, the time it retired
  *     for a retired one

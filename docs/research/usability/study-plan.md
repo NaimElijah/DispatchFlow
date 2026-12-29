@@ -54,8 +54,9 @@ Every Alpha screen appears in a task. The routes are the ones each screen's tick
 example" means the ticket leaves the path to its builder. The menu on `dev` today is a top bar with
 *Plan*, *Orders*, *Customers* and *Fleet*, and a row under it that lists an area's pages when it has
 several (`src/frontend/web/src/routes/areas.ts`, [ADR-216]). *Orders* opens on *New order*, with
-*Import* in its row, *Customers* on the flagged addresses, with *New customer* in its row, and *Fleet*
-on the depots, with *Vehicles*, *Drivers* and *Roster* in its row.
+*Import* in its row, *Customers* on *All customers*, with *Flagged addresses* and *New customer* in its
+row, and *Fleet* on the depots, with *Vehicles*, *Drivers* and *Roster* in its row. *All customers* has
+no task of its own: a participant passes through it in task 2.
 
 - **Seven tickets ask for a menu entry.** #203, #207, #212, #217, #218, #219 and #226 ask that their
   screen be reachable from the shell's menu, and that their pull request name the path (decided on
@@ -70,7 +71,8 @@ on the depots, with *Vehicles*, *Drivers* and *Roster* in its row.
 | Driver form | [#218][I-218] | `/fleet/drivers` | *Fleet*, then *Drivers* | 1 |
 | A date's roster | [#226][I-226] | `/fleet/roster/$date` | *Fleet*, then *Roster* | 1 |
 | Customer form | [#203][I-203] | `/customers/new` | *Customers*, then *New customer* | 2 |
-| Flagged addresses | [#219][I-219] | `/customers/flagged` | *Customers* | 2 |
+| All customers | [#534][I-534] | `/customers/all` | *Customers* | Passed through in 2 |
+| Flagged addresses | [#219][I-219] | `/customers/flagged` | *Customers*, then *Flagged addresses* | 2 |
 | Place a location by dragging | [#220][I-220] | `/customers/$customerId/location` | #219's *Place location* link | 2 |
 | Place a location without dragging | [#227][I-227] | The same screen as #220 | #219's *Place location* link | 2 |
 | Import: upload and the rejected rows | [#224][I-224] | For example `/orders/import` | *Orders*, then *Import* | 3 |
@@ -498,3 +500,4 @@ Decided on 2026-12-10.
 [I-240]: https://github.com/NaimElijah/DispatchFlow/issues/240
 [I-241]: https://github.com/NaimElijah/DispatchFlow/issues/241
 [I-242]: https://github.com/NaimElijah/DispatchFlow/issues/242
+[I-534]: https://github.com/NaimElijah/DispatchFlow/issues/534

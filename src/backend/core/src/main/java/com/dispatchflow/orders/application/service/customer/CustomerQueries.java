@@ -19,10 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The customer screens' reads (FR-56, FR-63, FR-134, FR-149, FR-212, FR-216, FR-259): finding a
- * customer, one customer's page, the warning about a likely duplicate, and the flagged addresses
- * checked before a solve, with the geocoding lookups still waiting (NFR-135). Every read is the
- * dispatcher's, authorized by role from its operation (ADR-068); no driver scope applies (BR-02),
- * so no check depends on the data.
+ * customer, listing them all a page at a time, one customer's page, the warning about a likely
+ * duplicate, and the flagged addresses checked before a solve, with the geocoding lookups still
+ * waiting (NFR-135). Every read is the dispatcher's, authorized by role from its operation
+ * (ADR-068); no driver scope applies (BR-02), so no check depends on the data.
  *
  * <p>To Be Implemented.
  */
@@ -31,6 +31,9 @@ public class CustomerQueries {
 
     /** The most customers one search answers, so a short text can't read the whole table. */
     public static final int MAX_SEARCH_RESULTS = 50;
+
+    /** The most customers one page of the list holds, as the contract caps it. */
+    public static final int MAX_LIST_PAGE = 50;
 
     private final OrdersViews views;
     private final Clock clock;
@@ -63,6 +66,24 @@ public class CustomerQueries {
         List<CustomerSummary> found = views.customersMatching(text, limit + 1);
         boolean more = found.size() > limit;
         return new CustomerList(more ? found.subList(0, limit) : found, more);
+    }
+
+    /**
+     * One page of every customer, so a dispatcher can see them all (FR-56).
+     *
+     * @param actor the dispatcher
+     * @param offset how many customers, by name then ID, come before the page, 0 or more; the web
+     *     adapter refuses a negative one, or one past the contract's cap, at the boundary
+     * @param limit the most customers on the page, from 1 to {@value #MAX_LIST_PAGE}; the web adapter
+     *     refuses any other value at the boundary
+     * @return the page's customers, retired ones included and anonymized ones never, ordered by name
+     *     then ID, with {@code more} set when more follow: the use case asks {@code
+     *     OrdersViews.customers} for one more than {@code limit}, and an extra one found sets it
+     */
+    public CustomerList list(Actor actor, int offset, int limit) {
+        List<CustomerSummary> page = views.customers(offset, limit + 1);
+        boolean more = page.size() > limit;
+        return new CustomerList(more ? page.subList(0, limit) : page, more);
     }
 
     /**

@@ -60,6 +60,31 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
             @Param("limit") int limit);
 
     /**
+     * One page of the customers, retired ones included and anonymized ones never, ordered by name
+     * then ID (FR-56). The ID breaks a tie between two names, so the pages neither skip nor repeat a
+     * customer while none is added, renamed or anonymized (ADR-235).
+     *
+     * @param offset how many customers, in that order, come before the page
+     * @param limit the most rows to read, which the use case sets to one more than it answers
+     * @return one {@link StoredCustomerSummary} per customer on the page, in that order
+     */
+    @Query(value = """
+                    SELECT c.id AS id,
+                           c.name AS name,
+                           c.phone AS phone,
+                           c.address AS address,
+                           c.state AS state,
+                           c.state_since AS "stateSince",
+                           c.created_at AS "createdAt"
+                    FROM orders.customer c
+                    WHERE c.state <> 'ANONYMIZED'
+                    ORDER BY c.name, c.id
+                    OFFSET :offset
+                    LIMIT :limit
+                    """, nativeQuery = true)
+    List<StoredCustomerSummary> page(@Param("offset") int offset, @Param("limit") int limit);
+
+    /**
      * One row for each flag of each active customer, without loading a customer: a customer with no
      * flag has no row (FR-63, FR-217).
      *

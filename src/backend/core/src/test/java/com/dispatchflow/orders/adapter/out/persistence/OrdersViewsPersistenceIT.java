@@ -192,11 +192,22 @@ class OrdersViewsPersistenceIT {
     void GivenAStoredStateOlderThanItsCreation_WhenSearched_ThenStoredStateInvalid() {
         CustomerId retired = seed(7, ContactName.of("QXDAMAGED הדרום"), PhoneNumber.parse("03-333-3333"));
         change(retired, customer -> customer.retire(InUse.NONE, RETIRED_AT));
-        owner.sql("UPDATE orders.customer SET state_since = ? WHERE id = ?")
-                .params(CREATED.minusSeconds(1).atOffset(ZoneOffset.UTC), retired.value())
-                .update();
+        stateSince(retired, CREATED.minusSeconds(1));
 
-        assertThatThrownBy(() -> views.customersMatching("QXDAMAGED", 50)).isInstanceOf(StoredStateInvalid.class);
+        try {
+            assertThatThrownBy(() -> views.customersMatching("QXDAMAGED", 50)).isInstanceOf(StoredStateInvalid.class);
+        } finally {
+            // Every IT shares this database: a damaged row left behind fails any read of every
+            // customer, such as the list of them all (#534).
+            stateSince(retired, RETIRED_AT);
+        }
+    }
+
+    /** Sets customer {@code id}'s state time as the owner, past every check of the domain. */
+    private void stateSince(CustomerId id, Instant since) {
+        owner.sql("UPDATE orders.customer SET state_since = ? WHERE id = ?")
+                .params(since.atOffset(ZoneOffset.UTC), id.value())
+                .update();
     }
 
     @Test
@@ -238,6 +249,20 @@ class OrdersViewsPersistenceIT {
         // empty-text guard keeps it from listing every customer (M21). Holds in the shared database.
         assertThat(views.customersMatching("-", 50))
                 .allSatisfy(summary -> assertThat(summary.name().text()).contains("-"));
+    }
+
+    @Test
+    void GivenTwoCustomersWithOneName_WhenListedFromAnOffset_ThenTheLowerIdComesFirstAndTheOffsetSkipsIt() {
+        CustomerId second = seed(16, ContactName.of("QXLISTED"), PhoneNumber.parse("03-111-1116"));
+        CustomerId first = seed(15, ContactName.of("QXLISTED"), PhoneNumber.parse("03-111-1115"));
+
+        // Every IT shares the database, so the two stand somewhere among its other customers.
+        List<CustomerId> all = ids(views.customers(0, 100_000));
+        int at = all.indexOf(first);
+
+        assertThat(all).containsSubsequence(first, second);
+        assertThat(ids(views.customers(at, 2))).containsExactly(first, second);
+        assertThat(ids(views.customers(at + 1, 1))).containsExactly(second);
     }
 
     private CustomerId seed(int n, ContactName name, PhoneNumber phone) {

@@ -303,7 +303,7 @@ describe('the flagged addresses', () => {
     expect(router.state.location.pathname).toBe(`/customers/${DOUBTFUL.customerId}/location`)
   })
 
-  test('GivenTheShell_WhenChoosingCustomersInTheMenu_ThenTheListOpens', async () => {
+  test('GivenTheShell_WhenChoosingFlaggedAddressesUnderCustomers_ThenTheListOpens', async () => {
     answering([DOUBTFUL])
     renderApp({ path: '/orders/import' })
 
@@ -311,6 +311,13 @@ describe('the flagged addresses', () => {
       within(await screen.findByRole('navigation', { name: 'Main' })).getByRole('link', {
         name: 'Customers',
       }),
+    )
+    // Customers opens the list of every customer (#534); the flagged list is the area's next page.
+    await userEvent.click(
+      within(await screen.findByRole('navigation', { name: 'Pages of Customers' })).getByRole(
+        'link',
+        { name: 'Flagged addresses' },
+      ),
     )
 
     expect(await shownNames()).toEqual(['Dana Levi'])
