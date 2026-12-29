@@ -69,10 +69,10 @@ It absorbs only the binary representation error of a decimal value. A demand of 
 300.00000000000006 g and rounds up to 300, not 301; a capacity of 1.001 kg is 1000.9999999999999 g
 and rounds down to 1,001, not 1,000. It is a thousandth of `LIMIT_TOLERANCE`, which is in kilograms
 and litres, so fewer than a thousand demands, with the capacity rounded up too, never add up to a
-load the validator refuses; a route has at most NFR-05's 200. Grams per kilogram and millilitres per
-litre are both 1,000, so one slack serves both. A capacity gets no more than this: the validator's
-tolerance added before flooring could lift it to the next whole gram, and the search would then pack
-a load the validator refuses as BR-05.
+load the validator refuses; a route of the product has at most NFR-05's 200. Grams per kilogram and
+millilitres per litre are both 1,000, so one slack serves both. A capacity gets no more than this:
+the validator's tolerance added before flooring could lift it to the next whole gram, and the search
+would then pack a load the validator refuses as BR-05.
 """
 
 MILLISECONDS_PER_SECOND: Final = 1_000

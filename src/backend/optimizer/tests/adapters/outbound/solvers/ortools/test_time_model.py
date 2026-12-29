@@ -243,12 +243,12 @@ def test_given_a_departure_allowance_that_makes_a_vehicle_late_when_solved_then_
     assert_accepted(problem, result.solution)
 
 
-def test_given_a_window_closing_at_the_very_second_of_the_arrival_when_solved_then_served() -> None:
-    # The planted days below close every window `LATE_SLACK` late, so they can't see one that the
-    # model closes a second early.
+def test_given_a_window_of_only_the_second_of_the_arrival_when_solved_then_served() -> None:
+    # The planted days below leave each window open for at least `LATE_SLACK`, so they can't see one
+    # that the model opens a second late or closes a second early.
     day = DayBuilder()
     day.vehicle()
-    order = day.order(100, window=(0, 100))
+    order = day.order(100, window=(100, 100))
     problem = day.build()
 
     result = search(problem)

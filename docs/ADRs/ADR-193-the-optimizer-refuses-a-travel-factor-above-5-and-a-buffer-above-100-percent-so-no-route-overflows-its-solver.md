@@ -34,7 +34,8 @@ Decided on 11 December 2026.
    unreachable:
    - a base duration is at most 2,147,483,647 seconds, the domain's `MATRIX_ENTRY_MAX`;
    - so a leg's travel is at most 2,147,483,647 × 5 × 2 = 21,474,836,470 seconds;
-   - int64 holds more than 400 million such legs, and a date holds at most 200 orders ([NFR-05]).
+   - int64 holds more than 400 million such legs, and a date of the product holds at most 200 orders
+     ([NFR-05]).
 
 This bounds travel only. A service time need only be finite, and one too large for the solver ends
 the solve as `SOLVER_FAILED`.
@@ -46,7 +47,7 @@ the solve as `SOLVER_FAILED`.
   - A typo such as 13 for 1.3 is refused where the value is built, not found later in a strange plan.
 - **Hard:** two ADRs record BR-138, one per side. Each links the other, and the requirements row
   links both.
-- **Cost:** two constants and one check in `travel_time.py`.
+- **Cost:** two constants and two checks in `travel_time.py`.
 - **Risk:** the limits are estimates. A real factor above 5 would be refused until BR-138 changes, in
   the core, the contract and the optimizer.
 
@@ -55,8 +56,8 @@ the solve as `SOLVER_FAILED`.
 - **A guard in the OR-Tools adapter that refuses a route whose sum could pass int64.** Rejected: with
   the limits it can never run, and it would let the typo through. It would also protect one solver
   only, where the domain's limits protect each.
-- **No upper limit.** Rejected: the search above never returned, and only the worker's backstop would
-  end it ([ADR-199]). Tests and studies call the solver without one.
+- **No upper limit.** Rejected: the search above was still running after 30 seconds, and only the
+  worker's backstop would end it ([ADR-199]). Tests and studies call the solver without one.
 
 ## Revisit when
 
