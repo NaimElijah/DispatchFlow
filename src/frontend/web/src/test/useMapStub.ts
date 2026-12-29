@@ -152,6 +152,11 @@ export function isListenedToOnLayer(type: string, layer: string): boolean {
   return [...listeners].some((entry) => entry.type === type && entry.layer === layer)
 }
 
+/** Whether anything listens for an event on the map as a whole. */
+export function isListenedToOnMap(type: string): boolean {
+  return [...listeners].some((entry) => entry.type === type && entry.layer === undefined)
+}
+
 /** Sends an event on one layer, such as a click on its features, to whoever listens on it. */
 export function fireOnLayer(type: string, layer: string, event: MapEvent): void {
   for (const entry of listeners) {
