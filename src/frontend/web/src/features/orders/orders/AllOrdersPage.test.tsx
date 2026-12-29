@@ -1,9 +1,19 @@
+import { focusManager } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw/http'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
-import { renderApp } from '../../../test/renderApp.tsx'
+import {
+  chooseFile,
+  cleanRow,
+  csvFile,
+  outcomeOf,
+  previewOf,
+  startDecisionCore,
+  startImportCore,
+} from '../../../test/importCore.ts'
+import { renderApp, TEST_NOW } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
 import { ORDER_PAGE_SIZE, type ListedOrder } from './listOrders.ts'
 
@@ -14,7 +24,7 @@ interface SentSearch {
   readonly text?: string
   readonly fromDate?: string
   readonly toDate?: string
-  readonly onlyAddressToCheck: boolean
+  readonly onlyAddressToCheck?: boolean
   readonly offset: number
   readonly limit: number
 }
@@ -100,6 +110,19 @@ function unexpectedError(): Response {
   )
 }
 
+/** Leaves the browser tab and comes back to it, which reads the list again. */
+function returnToTheTab(): void {
+  onTestFinished(() => focusManager.setFocused(undefined))
+  act(() => {
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+  })
+}
+
+/** Whether `later` comes after `earlier` in the page. */
+const isAfter = (later: HTMLElement, earlier: HTMLElement) =>
+  (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+
 const searchBox = () => screen.getByRole('textbox', { name: /Find an order/ })
 
 const showMore = () => screen.getByRole('button', { name: 'Show more' })
@@ -182,7 +205,7 @@ describe('all orders', () => {
       'Litres',
     ])
     // Written out: the contract takes at most 50 orders a page, and no filter narrows the first.
-    expect(sent).toEqual([{ onlyAddressToCheck: false, offset: 0, limit: 50 }])
+    expect(sent).toEqual([{ offset: 0, limit: 50 }])
     // Each keeps its own reading order inside a right-to-left page (NFR-136).
     for (const value of ['Dana Levi', 'Herzl 1, Be’er Sheva', 'PO-1001']) {
       expect(screen.getByText(value).tagName, value).toBe('BDI')
@@ -190,6 +213,33 @@ describe('all orders', () => {
     // The whole list is no search, so nothing says how many were found.
     expect(screen.queryByText(/Orders found/)).toBeNull()
     expect(screen.getByText('All orders are listed: 2')).toBeDefined()
+  })
+
+  test('GivenTheFirstRead_WhenItIsAwaited_ThenItSaysLoadingAndShowsNoTable', async () => {
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.post(SEARCH_PATH, async () => {
+        await released
+        return HttpResponse.json({ orders: [DANA], more: false })
+      }),
+    )
+
+    renderApp({ path: '/orders/all' })
+
+    expect(await screen.findByText('Loading the orders…')).toBeDefined()
+    expect(screen.queryByRole('table')).toBeNull()
+    release()
+    expect(await shownNames()).toEqual(['Dana Levi'])
+  })
+
+  test('GivenExactlyOneFullPage_WhenListed_ThenAllAreListedAndShowMoreIsNotOffered', async () => {
+    listing(orders(ORDER_PAGE_SIZE))
+
+    renderApp({ path: '/orders/all' })
+
+    expect(await screen.findByText('All orders are listed: 50')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
   })
 
   test('GivenThreePages_WhenShowMoreIsPressedTwice_ThenEveryOrderIsListedOnce', async () => {
@@ -225,10 +275,23 @@ describe('all orders', () => {
     expect(await shownNames()).toEqual(['משה כהן'])
     // One search, after the last key, with the text stripped; never in the address (ADR-223).
     expect(sent.filter(({ text }) => text !== undefined)).toEqual([
-      { text: 'משה', onlyAddressToCheck: false, offset: 0, limit: 50 },
+      { text: 'משה', offset: 0, limit: 50 },
     ])
     expect(router.state.location.href).toBe('/orders/all')
     expect(screen.getByText('All matching orders are listed: 1')).toBeDefined()
+  })
+
+  test('GivenALongTextWithATab_WhenPasted_ThenTheSearchSendsWhatTheContractTakes', async () => {
+    const user = userEvent.setup()
+    const sent = listing([DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+
+    await user.click(searchBox())
+    await user.paste(`Dana\tLevi${'x'.repeat(250)}`)
+
+    expect(await screen.findByText('Orders found: 1')).toBeDefined()
+    expect(sent.at(-1)?.text).toBe(`Dana Levi${'x'.repeat(191)}`)
   })
 
   test('GivenTomorrowIsPressed_WhenTheListIsRead_ThenBothDatesAreTomorrowInIsrael', async () => {
@@ -244,7 +307,6 @@ describe('all orders', () => {
     expect(sent.at(-1)).toEqual({
       fromDate: '2026-11-27',
       toDate: '2026-11-27',
-      onlyAddressToCheck: false,
       offset: 0,
       limit: 50,
     })
@@ -276,6 +338,49 @@ describe('all orders', () => {
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('false')
   })
 
+  test('GivenAFromDate_WhenAnEarlierToIsChosen_ThenFromMovesToTheSameDay', async () => {
+    const user = userEvent.setup()
+    const sent = listing([DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+
+    await user.click(screen.getByRole('button', { name: 'To delivery date' }))
+    await user.click(await screen.findByLabelText('20 November 2026'))
+
+    expect(screen.getByRole('button', { name: 'From delivery date' }).textContent).toBe(
+      '20/11/2026',
+    )
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({ fromDate: '2026-11-20', toDate: '2026-11-20' }),
+    )
+  })
+
+  test('GivenThePageStaysOpenPastMidnightInIsrael_WhenTodayIsPressed_ThenTheNewDayIsListed', async () => {
+    const user = userEvent.setup()
+    const sent = listing([DANA])
+    // 23:50 on the 25th in Israel, then 00:30 on the 26th there, still the 25th by UTC.
+    const now = new Date('2026-11-25T21:50:00Z')
+    renderApp({ path: '/orders/all', now })
+    await shownRows()
+    const today = screen.getByRole('button', { name: 'Today' })
+    await user.click(today)
+    await screen.findByText('Orders found: 1')
+    expect(sent.at(-1)).toMatchObject({ fromDate: '2026-11-25', toDate: '2026-11-25' })
+    expect(today.getAttribute('aria-pressed')).toBe('true')
+
+    now.setTime(Date.parse('2026-11-25T22:30:00Z'))
+    await user.click(today)
+
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({ fromDate: '2026-11-26', toDate: '2026-11-26' }),
+    )
+    expect(screen.getByRole('button', { name: 'From delivery date' }).textContent).toBe(
+      '26/11/2026',
+    )
+    expect(today.getAttribute('aria-pressed')).toBe('true')
+  })
+
   test('GivenAFromDate_WhenItsClearButtonIsPressed_ThenTheDateGoesAndItsButtonHasTheFocus', async () => {
     const user = userEvent.setup()
     const sent = listing([DANA])
@@ -291,11 +396,70 @@ describe('all orders', () => {
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({
         toDate: '2026-11-25',
-        onlyAddressToCheck: false,
         offset: 0,
         limit: 50,
       }),
     )
+  })
+
+  test('GivenAToDate_WhenItsClearButtonIsPressed_ThenOnlyItGoesAndItsButtonHasTheFocus', async () => {
+    const user = userEvent.setup()
+    const sent = listing([DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+
+    await user.click(screen.getByRole('button', { name: 'Clear the to date' }))
+
+    const to = screen.getByRole('button', { name: 'To delivery date' })
+    expect(to.textContent).toBe('Any date')
+    expect(document.activeElement).toBe(to)
+    await waitFor(() =>
+      expect(sent.at(-1)).toEqual({
+        fromDate: '2026-11-25',
+        offset: 0,
+        limit: 50,
+      }),
+    )
+  })
+
+  test('GivenNoDate_WhenEachCalendarOpens_ThenItShowsIsraelsMonth', async () => {
+    const user = userEvent.setup()
+    const sent = listing([DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+
+    await user.click(screen.getByRole('button', { name: 'From delivery date' }))
+    await user.click(await screen.findByLabelText('10 November 2026'))
+
+    expect(await screen.findByText('Orders found: 1')).toBeDefined()
+    expect(sent.at(-1)).toEqual({
+      fromDate: '2026-11-10',
+      offset: 0,
+      limit: 50,
+    })
+    expect(screen.getByRole('button', { name: 'To delivery date' }).textContent).toBe('Any date')
+    await user.click(screen.getByRole('button', { name: 'To delivery date' }))
+    const toCalendar = await screen.findByRole('dialog', { name: 'To delivery date' })
+    await user.click(within(toCalendar).getByLabelText('12 November 2026'))
+    // Neither date moved the other: they stand in order.
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({ fromDate: '2026-11-10', toDate: '2026-11-12' }),
+    )
+  })
+
+  test('GivenTheAddressFilter_WhenTicked_ThenTheSearchAsksForOnlyThoseOrders', async () => {
+    const user = userEvent.setup()
+    const sent = listing([DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+
+    await user.click(screen.getByRole('checkbox', { name: /address to check/ }))
+
+    expect(await screen.findByText('Orders found: 1')).toBeDefined()
+    expect(sent.at(-1)).toEqual({ onlyAddressToCheck: true, offset: 0, limit: 50 })
+    // One filter alone is enough to be cleared.
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeDefined()
   })
 
   test('GivenFilters_WhenCleared_ThenEveryOrderIsListedAndTheSearchBoxHasTheFocus', async () => {
@@ -323,8 +487,24 @@ describe('all orders', () => {
       'checked',
       false,
     )
-    expect(sent.at(-1)).toEqual({ onlyAddressToCheck: false, offset: 0, limit: 50 })
+    expect(sent.at(-1)).toEqual({ offset: 0, limit: 50 })
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+  })
+
+  test('GivenATextAndADate_WhenCleared_ThenOneReadIsSentWithNeither', async () => {
+    const user = userEvent.setup()
+    const sent = findingWhenTyped([DANA, MOSHE], [DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    await user.type(searchBox(), 'Dana')
+    await screen.findByText('Orders found: 1')
+    sent.length = 0
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+
+    expect(await screen.findByText('All orders are listed: 2')).toBeDefined()
+    expect(sent).toEqual([{ offset: 0, limit: 50 }])
   })
 
   test('GivenAFilterChanges_WhenTheAnswerIsAwaited_ThenTheOldRowsStay', async () => {
@@ -385,6 +565,16 @@ describe('all orders', () => {
     )
   })
 
+  test('GivenAFlaggedCustomerWithALocation_WhenShown_ThenTheLinkShowsAndNoLocationDoesNot', async () => {
+    listing([order(7, '2026-11-26', { customerName: 'Rina Azulay', flags: ['PARTIAL_MATCH'] })])
+
+    renderApp({ path: '/orders/all' })
+
+    const row = await rowOf('Rina Azulay')
+    expect(within(row).getByRole('link', { name: 'Place location' })).toBeDefined()
+    expect(within(row).queryByText('No location yet')).toBeNull()
+  })
+
   test('GivenNoLocationAndNoFlag_WhenShown_ThenThereIsNoLink', async () => {
     const waiting = order(4, '2026-11-26', { customerName: 'Waiting customer', hasLocation: false })
     const anonymized = order(5, '2026-11-26', {
@@ -424,8 +614,7 @@ describe('all orders', () => {
 
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
     // It shows where the page was asked for, after the rows, which stay.
-    const table = screen.getByRole('table', { name: 'Orders' })
-    expect(table.compareDocumentPosition(tryAgain) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(isAfter(tryAgain, screen.getByRole('table', { name: 'Orders' }))).toBe(true)
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(await shownRows()).toHaveLength(ORDER_PAGE_SIZE)
 
@@ -456,6 +645,94 @@ describe('all orders', () => {
     expect(document.activeElement).not.toBe(document.body)
   })
 
+  test('GivenAChangedFiltersReadFails_WhenTryAgainIsPressed_ThenItsOrdersAreListed', async () => {
+    const user = userEvent.setup()
+    listing([DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    const sent = listing([MOSHE])
+    server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
+
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+
+    const failure = await screen.findByRole('alert')
+    // The old rows are no answer to the filters that failed, and the filters stay usable.
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(searchBox()).toHaveProperty('disabled', false)
+
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }))
+
+    expect(await shownNames()).toEqual(['משה כהן'])
+    expect(sent.map(({ fromDate }) => fromDate)).toEqual(['2026-11-25'])
+  })
+
+  test('GivenAListOnScreen_WhenItsReadOnReturnToTheTabFails_ThenItSaysSoAndTheRowsStay', async () => {
+    const user = userEvent.setup()
+    listing([DANA])
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
+
+    returnToTheTab()
+
+    const tryAgain = await screen.findByRole('button', { name: 'Try again' })
+    expect(isAfter(screen.getByRole('table', { name: 'Orders' }), tryAgain)).toBe(true)
+    expect(await shownNames()).toEqual(['Dana Levi'])
+
+    listing([DANA, MOSHE])
+    await user.click(tryAgain)
+
+    expect(await screen.findByText('All orders are listed: 2')).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  test('GivenALaterPageFailed_WhenTheListIsReadAgain_ThenNoFailureShowsAboveTheTable', async () => {
+    const user = userEvent.setup()
+    const all = orders(ORDER_PAGE_SIZE + 1)
+    listing(all)
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
+    await user.click(showMore())
+    await screen.findByRole('alert')
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.post(SEARCH_PATH, async () => {
+        await released
+        return HttpResponse.json({ orders: all.slice(0, ORDER_PAGE_SIZE), more: true })
+      }),
+    )
+
+    returnToTheTab()
+
+    // The later page's failure is not taken for the whole list's while that is read again.
+    expect(await screen.findByText('Updating the list…')).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+    release()
+    await waitFor(() => expect(screen.queryByText('Updating the list…')).toBeNull())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  test('GivenALaterPageHadFailed_WhenTheReadOnReturnToTheTabFailsToo_ThenOneMessageSaysSoAboveTheRows', async () => {
+    const user = userEvent.setup()
+    listing(orders(ORDER_PAGE_SIZE + 1))
+    renderApp({ path: '/orders/all' })
+    await shownRows()
+    server.use(http.post(SEARCH_PATH, unexpectedError))
+    await user.click(showMore())
+    const table = screen.getByRole('table', { name: 'Orders' })
+    expect(isAfter(await screen.findByRole('alert'), table)).toBe(true)
+
+    returnToTheTab()
+
+    // The failure of the whole list takes the place of the later page's.
+    await waitFor(() => expect(isAfter(table, screen.getByRole('alert'))).toBe(true))
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(await shownRows()).toHaveLength(ORDER_PAGE_SIZE)
+  })
+
   test('GivenNoOrder_WhenThePageOpens_ThenItSaysThereAreNoneYet', async () => {
     listing([])
 
@@ -484,6 +761,51 @@ describe('all orders', () => {
 
     expect(await screen.findByText('All orders are listed: 2')).toBeDefined()
     expect(await shownNames()).toEqual(['Dana Levi', 'משה כהן'])
+  })
+
+  test('GivenAnImportWasJustConfirmed_WhenAllOrdersIsFollowed_ThenItsOrderIsInTheList', async () => {
+    // The preview's hour is counted on the browser's clock, so that stands at the app's own now.
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
+    onTestFinished(() => void vi.useRealTimers())
+    vi.setSystemTime(TEST_NOW)
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
+    listing([MOSHE])
+    startImportCore({ preview: previewOf([cleanRow(2)]) })
+    startDecisionCore({
+      confirm: () => {
+        // The core lists the file's order from its confirmation on.
+        listing([DANA, MOSHE])
+        return HttpResponse.json(outcomeOf({ orders: 1 }))
+      },
+    })
+    renderApp({ path: '/orders/all' })
+    expect(await shownNames()).toEqual(['משה כהן'])
+    const follow = (name: string) =>
+      user.click(
+        within(screen.getByRole('navigation', { name: 'Pages of Orders' })).getByRole('link', {
+          name,
+        }),
+      )
+    await follow('Import')
+    await screen.findByRole('heading', { level: 1, name: 'Import orders' })
+    await chooseFile(user, await csvFile())
+    await user.click(screen.getByRole('button', { name: 'Upload and check' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm import' }))
+    await screen.findByRole('heading', { level: 2, name: /imported/ })
+
+    await follow('All orders')
+
+    expect(await screen.findByText('All orders are listed: 2')).toBeDefined()
+    expect(await shownNames()).toEqual(['Dana Levi', 'משה כהן'])
+  })
+
+  test('GivenHebrew_WhenAWindowIsShown_ThenItReadsLeftToRight', async () => {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
+    listing([DANA])
+
+    renderApp({ path: '/orders/all' })
+
+    expect((await screen.findByText('08:00–10:30')).getAttribute('dir')).toBe('ltr')
   })
 
   test('GivenHebrew_WhenThePageRenders_ThenItIsRightToLeft', async () => {

@@ -17,6 +17,20 @@
   min-block-size: 1.5rem;
 }
 
+/* As high as *Clear filters*, and one line, so the table stays put as the first filter goes on. */
+.checkboxRow {
+  min-block-size: 2.25rem;
+}
+
+.status {
+  min-block-size: 1lh;
+}
+
+/* It keeps the focus after Try again, but has nothing to point at while it says nothing. */
+.status:empty {
+  outline: none;
+}
+
 /* A window or a date, which would break at its dash or slashes when a long address takes the room. */
 .oneLine {
   white-space: nowrap;

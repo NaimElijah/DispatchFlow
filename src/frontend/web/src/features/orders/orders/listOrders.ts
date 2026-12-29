@@ -25,14 +25,6 @@ export interface OrderFilters {
   readonly onlyAddressToCheck: boolean
 }
 
-/** Filters that narrow nothing, which the page opens with. */
-export const NO_FILTERS: OrderFilters = {
-  text: '',
-  fromDate: '',
-  toDate: '',
-  onlyAddressToCheck: false,
-}
-
 /** Whether any filter narrows the list. */
 export function isFiltered({ text, fromDate, toDate, onlyAddressToCheck }: OrderFilters): boolean {
   return text !== '' || fromDate !== '' || toDate !== '' || onlyAddressToCheck
@@ -68,7 +60,7 @@ export function useOrderPages(filters: OrderFilters) {
               ...(filters.text === '' ? {} : { text: filters.text }),
               ...(filters.fromDate === '' ? {} : { fromDate: filters.fromDate }),
               ...(filters.toDate === '' ? {} : { toDate: filters.toDate }),
-              onlyAddressToCheck: filters.onlyAddressToCheck,
+              ...(filters.onlyAddressToCheck ? { onlyAddressToCheck: true } : {}),
               offset: pageParam,
               limit: ORDER_PAGE_SIZE,
             },

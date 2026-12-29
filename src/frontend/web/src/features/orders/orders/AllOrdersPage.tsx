@@ -1,6 +1,6 @@
 import { formatLocalDate, formatNumber, formatTimeRange } from '@dispatchflow/formatters'
 import { Button, Checkbox, Group, List, Stack, Text, TextInput } from '@mantine/core'
-import { useDebouncedValue } from '@mantine/hooks'
+import { useDebouncedCallback } from '@mantine/hooks'
 import { useRouteContext } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { useMemo, useRef, useState } from 'react'
@@ -42,7 +42,8 @@ function AddressState({
   readonly order: ListedOrder
   readonly t: TFunction<'orders'>
 }) {
-  if (order.customerName === undefined) {
+  const hasNothingToSay = order.hasLocation && order.flags.length === 0
+  if (order.customerName === undefined || hasNothingToSay) {
     return null
   }
   return (
@@ -164,29 +165,25 @@ interface DateRange {
  *
  * The filters live in the page alone, never in its address: the text is personal data, and dates
  * restored without it would show another list than the one left (ADR-076). Today and tomorrow are
- * Israel's, from the router's clock. The orders stay in TanStack Query's memory only while the page
- * shows them (NFR-230).
+ * Israel's, from the router's clock, read anew each time, since the page may stay open past midnight.
+ * The orders stay in TanStack Query's memory only while the page shows them (NFR-230).
  */
 export function AllOrdersPage() {
   const { t } = useTranslation('orders')
   const { t: tShell } = useTranslation('shell')
   const language = useLanguage()
   const { now } = useRouteContext({ from: '__root__' })
-  const [days] = useState(() => ({
-    today: todayInIsrael(now()),
-    tomorrow: tomorrowInIsrael(now()),
-  }))
   const title = t('orderList.title')
   usePageTitle(title)
 
   const [typed, setTyped] = useState('')
-  const text = searchTextOf(typed)
-  const [debounced] = useDebouncedValue(text, SEARCH_DELAY_MS)
+  const [searched, setSearched] = useState('')
+  const searchSoon = useDebouncedCallback(setSearched, SEARCH_DELAY_MS)
   const [{ fromDate, toDate }, setRange] = useState<DateRange>({ fromDate: '', toDate: '' })
   const [onlyAddressToCheck, setOnlyAddressToCheck] = useState(false)
   const filters: OrderFilters = useMemo(
-    () => ({ text: debounced, fromDate, toDate, onlyAddressToCheck }),
-    [debounced, fromDate, toDate, onlyAddressToCheck],
+    () => ({ text: searched, fromDate, toDate, onlyAddressToCheck }),
+    [searched, fromDate, toDate, onlyAddressToCheck],
   )
   const pages = useOrderPages(filters)
   const columns = useMemo(() => columnsFor(t, language), [t, language])
@@ -209,9 +206,19 @@ export function AllOrdersPage() {
         date !== '' && range.fromDate !== '' && date < range.fromDate ? date : range.fromDate,
       toDate: date,
     }))
+  // The month an empty date's calendar opens on, which would otherwise be the computer's own.
+  const today = todayInIsrael(now())
   const isOneDay = (day: string) => fromDate === day && toDate === day
-  const isAnyFilterOn = isFiltered({ text, fromDate, toDate, onlyAddressToCheck })
+  const isAnyFilterOn = isFiltered({
+    text: searchTextOf(typed),
+    fromDate,
+    toDate,
+    onlyAddressToCheck,
+  })
   const clearFilters = () => {
+    // The text goes with the other filters, not after its delay, so one read answers them all.
+    searchSoon.cancel()
+    setSearched('')
     setTyped('')
     setRange({ fromDate: '', toDate: '' })
     setOnlyAddressToCheck(false)
@@ -221,14 +228,19 @@ export function AllOrdersPage() {
   const rows = pages.data
   const isUpdating = pages.isPlaceholderData
   const isReadFiltered = isFiltered(filters)
-  // A failure with no list to show: the first read, or the read of changed filters. A later page's
-  // failure shows at the list's end instead, and stays there while the list is read again.
-  const isListFailed = rows === undefined && pages.error instanceof RequestError
+  // The whole list's failure: its first read, changed filters' read, or a read made again, as on
+  // return to the browser tab, whose rows stay. A later page's shows at the list's end instead. It
+  // waits for the read to end, since the error of the one before, a later page's too, stands till then.
+  const listFailure =
+    !pages.isFetching && !pages.isFetchNextPageError && pages.error instanceof RequestError
+      ? pages.error.failure
+      : undefined
+  const isReadAgainAfterFailure = pages.isFetching && pages.isRefetchError
   const statusText = (() => {
     if (rows === undefined) {
       return pages.isPending && pages.error === null ? t('orderList.loading') : ''
     }
-    if (isUpdating) {
+    if (isUpdating || isReadAgainAfterFailure) {
       return t('orderList.updating')
     }
     if (!isReadFiltered) {
@@ -236,6 +248,21 @@ export function AllOrdersPage() {
     }
     return t(pages.hasNextPage ? 'orderList.foundMore' : 'orderList.found', { count: rows.length })
   })()
+
+  // Kept between two keys of a search, which would otherwise draw every row again.
+  const table = useMemo(
+    () =>
+      rows !== undefined && (
+        <DataTable
+          caption={t('orderList.caption')}
+          columns={columns}
+          rows={rows}
+          getRowId={(order) => order.orderId}
+          emptyText={t(isReadFiltered ? 'orderList.none' : 'orderList.empty')}
+        />
+      ),
+    [rows, columns, isReadFiltered, t],
+  )
 
   return (
     <Stack>
@@ -252,7 +279,10 @@ export function AllOrdersPage() {
               label={t('orderList.search')}
               description={t('orderList.searchHint')}
               value={typed}
-              onChange={(event) => setTyped(event.currentTarget.value)}
+              onChange={(event) => {
+                setTyped(event.currentTarget.value)
+                searchSoon(searchTextOf(event.currentTarget.value))
+              }}
               autoComplete="off"
               spellCheck={false}
             />
@@ -262,6 +292,7 @@ export function AllOrdersPage() {
               placeholder={t('orderList.anyDate')}
               value={fromDate}
               onChange={chooseFrom}
+              defaultDate={today}
               clearable
               clearButtonProps={{
                 'aria-label': t('orderList.clearFrom'),
@@ -278,6 +309,7 @@ export function AllOrdersPage() {
               placeholder={t('orderList.anyDate')}
               value={toDate}
               onChange={chooseTo}
+              defaultDate={today}
               clearable
               clearButtonProps={{
                 'aria-label': t('orderList.clearTo'),
@@ -290,21 +322,27 @@ export function AllOrdersPage() {
             />
             <Group gap="xs">
               {[
-                { day: days.today, label: t('orderList.today') },
-                { day: days.tomorrow, label: t('orderList.tomorrow') },
-              ].map(({ day, label }) => (
-                <Button
-                  key={day}
-                  variant={isOneDay(day) ? 'filled' : 'default'}
-                  aria-pressed={isOneDay(day)}
-                  onClick={() => setRange({ fromDate: day, toDate: day })}
-                >
-                  {label}
-                </Button>
-              ))}
+                { dayAt: todayInIsrael, label: t('orderList.today') },
+                { dayAt: tomorrowInIsrael, label: t('orderList.tomorrow') },
+              ].map(({ dayAt, label }) => {
+                const isPressed = isOneDay(dayAt(now()))
+                return (
+                  <Button
+                    key={label}
+                    variant={isPressed ? 'filled' : 'default'}
+                    aria-pressed={isPressed}
+                    onClick={() => {
+                      const day = dayAt(now())
+                      setRange({ fromDate: day, toDate: day })
+                    }}
+                  >
+                    {label}
+                  </Button>
+                )
+              })}
             </Group>
           </div>
-          <Group justify="space-between">
+          <Group justify="space-between" className={classes.checkboxRow}>
             <Checkbox
               label={t('orderList.toCheckOnly')}
               checked={onlyAddressToCheck}
@@ -316,10 +354,10 @@ export function AllOrdersPage() {
               </Button>
             )}
           </Group>
-          {isListFailed && pages.error instanceof RequestError && (
+          {listFailure !== undefined && (
             <ProblemMessage
               operation="read"
-              failure={pages.error.failure}
+              failure={listFailure}
               onRetry={() => {
                 // The message goes once the list is read, so the focus moves to the line that stays.
                 status.current?.focus()
@@ -327,18 +365,10 @@ export function AllOrdersPage() {
               }}
             />
           )}
-          <Text ref={status} tabIndex={-1} role="status" size="sm">
+          <Text ref={status} tabIndex={-1} role="status" size="sm" className={classes.status}>
             {statusText}
           </Text>
-          {rows !== undefined && (
-            <DataTable
-              caption={t('orderList.caption')}
-              columns={columns}
-              rows={rows}
-              getRowId={(order) => order.orderId}
-              emptyText={t(isReadFiltered ? 'orderList.none' : 'orderList.empty')}
-            />
-          )}
+          {table}
           {rows !== undefined && rows.length > 0 && !isUpdating && (
             <PagedListEnd
               pages={pages}
