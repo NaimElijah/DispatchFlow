@@ -1,10 +1,13 @@
 package com.dispatchflow.planning.adapter.out.osrm;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
-import static com.github.tomakehurst.wiremock.client.WireMock.get;
-import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,9 +22,18 @@ import com.dispatchflow.shared.GeoPoint;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +42,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
@@ -43,17 +56,22 @@ class OsrmTravelTimesTest {
     private static final GeoPoint NORTH = GeoPoint.of(31.262, 34.7915);
     private static final List<GeoPoint> TWO = List.of(DEPOT, NORTH);
 
-    /** Pieces of the two points as a URL writes them, which no message and no log line may hold. */
+    /** Pieces of the two points and the call, which no message and no log line may hold. */
     private static final List<String> PLACES = List.of("31.252", "31.262", "34.7915", "/table/");
 
-    private static final String TWO_POINTS_CALL =
-            "/table/v1/driving/34.7915,31.252;34.7915,31.262?annotations=duration,distance&skip_waypoints=true";
+    /** The table's address, which holds no point (ADR-225). */
+    private static final String TABLE_PATH = "/table/v1/driving";
+
+    /** The two points, longitude first, and the options, in OSRM's own names. */
+    private static final String TWO_POINTS_BODY = """
+            {"coordinates":[[34.7915,31.252],[34.7915,31.262]],
+             "annotations":["duration","distance"],"skip_waypoints":true}""";
 
     private static final String TABLE = """
             {"code":"Ok","durations":[[0,60.4],[71,0]],"distances":[[0,500],[612.5,0]]}""";
 
     /** Spaces, which JSON allows after a value, so only its length is wrong. */
-    private static final String PAST_THE_LIMIT = " ".repeat(OsrmTravelTimes.MOST_BYTES + 1);
+    private static final String PAST_THE_LIMIT = " ".repeat(OsrmClient.MOST_BYTES + 1);
 
     /** Long enough for an answer on loopback, with none of the failure tests waiting for it. */
     private static final String PATIENT = "10s";
@@ -71,13 +89,16 @@ class OsrmTravelTimesTest {
     /** A piece every 300 ms, so the status comes at 300 ms and the whole body at 3 seconds. */
     private static final int BODY_MILLIS = 3_000;
 
+    /** More than a request of two points takes, its headers included. */
+    private static final int MOST_REQUEST_BYTES = 8_192;
+
     @RegisterExtension
     static final WireMockExtension osrm = WireMockExtension.newInstance()
             .options(wireMockConfig().dynamicPort().bindAddress("127.0.0.1"))
             .build();
 
     @RegisterExtension
-    final CapturedLogs logs = CapturedLogs.of(OsrmTravelTimes.class);
+    final CapturedLogs logs = CapturedLogs.of(OsrmClient.class);
 
     @AfterEach
     void clearTheInterrupt() {
@@ -86,9 +107,9 @@ class OsrmTravelTimesTest {
     }
 
     private static OsrmTravelTimes adapter(String baseUrl, String timeout) {
-        return new OsrmTravelTimes(new OsrmConnection(new MockEnvironment()
+        return new OsrmTravelTimes(new OsrmClient(new OsrmConnection(new MockEnvironment()
                 .withProperty(OsrmConnection.BASE_URL, baseUrl)
-                .withProperty(OsrmConnection.TIMEOUT, timeout)));
+                .withProperty(OsrmConnection.TIMEOUT, timeout))));
     }
 
     private static OsrmTravelTimes adapter(String timeout) {
@@ -96,10 +117,9 @@ class OsrmTravelTimesTest {
     }
 
     private static void answer(ResponseDefinitionBuilder response) {
-        osrm.stubFor(get(anyUrl()).willReturn(response));
+        osrm.stubFor(post(anyUrl()).willReturn(response));
     }
 
-    /** The failure is the port's error for the reason, logged once at WARN, and names no point. */
     /** A failure that passes by itself: one WARN line, with no status and no code from OSRM. */
     private void assertUnavailable(Throwable thrown, String reason) {
         assertUnavailable(thrown, reason, Level.WARN, null, null);
@@ -119,7 +139,7 @@ class OsrmTravelTimesTest {
         assertThat(logs.events()).hasSize(1);
         assertThat(logs.at(level)).singleElement().satisfies(event -> {
             Map<String, Object> fields = CapturedLogs.keyValues(event);
-            assertThat(fields).containsEntry("reason", reason);
+            assertThat(fields).containsEntry("reason", reason).containsEntry("osrmService", "table");
             if (status == null) {
                 assertThat(fields).doesNotContainKey("status");
             } else {
@@ -139,7 +159,7 @@ class OsrmTravelTimesTest {
     }
 
     @Test
-    void GivenTwoPoints_WhenBetween_ThenOneCallWithLongitudeFirstAndTheMatrix() {
+    void GivenTwoPoints_WhenBetween_ThenOnePostWithThePointsInItsBodyAndNoneInItsAddress() {
         answer(okJson(TABLE));
 
         TravelMatrix matrix = adapter(PATIENT).between(TWO);
@@ -147,19 +167,32 @@ class OsrmTravelTimesTest {
         assertThat(matrix.locations()).containsExactly(DEPOT, NORTH);
         assertThat(matrix.seconds()).containsExactly(0, 61, 71, 0);
         assertThat(matrix.metres()).containsExactly(0, 500, 613, 0);
-        osrm.verify(1, getRequestedFor(urlEqualTo(TWO_POINTS_CALL)));
-        osrm.verify(1, getRequestedFor(anyUrl()).withoutHeader("Upgrade").withoutHeader("Accept-Encoding"));
+        osrm.verify(
+                1,
+                postRequestedFor(urlEqualTo(TABLE_PATH))
+                        .withHeader("Content-Type", containing("application/json"))
+                        .withRequestBody(equalToJson(TWO_POINTS_BODY)));
+        osrm.verify(1, anyRequestedFor(anyUrl()).withoutHeader("Upgrade").withoutHeader("Accept-Encoding"));
         assertThat(logs.events()).isEmpty();
     }
 
     @Test
-    void GivenACoordinateNearZero_WhenBetween_ThenItIsSentInPlainDigits() {
+    void GivenABaseUrlWithAnEscapedPath_WhenBetween_ThenItIsAskedAsWritten() {
+        answer(okJson(TABLE));
+
+        adapter("http://127.0.0.1:" + osrm.getPort() + "/a%20road", PATIENT).between(TWO);
+
+        osrm.verify(1, postRequestedFor(urlEqualTo("/a%20road" + TABLE_PATH)));
+    }
+
+    @Test
+    void GivenACoordinateNearZero_WhenBetween_ThenItIsSentAsItsValue() {
         answer(okJson(TABLE));
 
         adapter(PATIENT).between(List.of(GeoPoint.of(0.000012, -0.000023), NORTH));
 
-        osrm.verify(getRequestedFor(urlEqualTo("/table/v1/driving/-0.000023,0.000012;34.7915,31.262"
-                + "?annotations=duration,distance&skip_waypoints=true")));
+        osrm.verify(postRequestedFor(urlEqualTo(TABLE_PATH))
+                .withRequestBody(equalToJson("{\"coordinates\":[[-0.000023,0.000012],[34.7915,31.262]]}", true, true)));
     }
 
     @Test
@@ -167,7 +200,7 @@ class OsrmTravelTimesTest {
         TravelMatrix matrix = adapter(PATIENT).between(List.of(DEPOT));
 
         assertThat(matrix).isEqualTo(new TravelMatrix(List.of(DEPOT), List.of(0), List.of(0)));
-        osrm.verify(0, getRequestedFor(anyUrl()));
+        osrm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     @Test
@@ -175,7 +208,7 @@ class OsrmTravelTimesTest {
         TravelMatrix matrix = adapter(PATIENT).between(List.of());
 
         assertThat(matrix).isEqualTo(new TravelMatrix(List.of(), List.of(), List.of()));
-        osrm.verify(0, getRequestedFor(anyUrl()));
+        osrm.verify(0, anyRequestedFor(anyUrl()));
     }
 
     static Stream<Arguments> answersWithNoTable() {
@@ -199,7 +232,7 @@ class OsrmTravelTimesTest {
                         "NoTable"),
                 Arguments.argumentSet(
                         "a code that is no code",
-                        okJson("{\"code\":\"34.7915,31.252\"}"),
+                        okJson("{\"code\":\"near 34.7915,31.252\"}"),
                         "OSRM answered 200",
                         Level.ERROR,
                         200,
@@ -214,6 +247,13 @@ class OsrmTravelTimesTest {
                         "OSRM answered 502",
                         Level.WARN,
                         502,
+                        null),
+                Arguments.argumentSet(
+                        "500, the first of a server's own failures",
+                        aResponse().withStatus(500),
+                        "OSRM answered 500",
+                        Level.WARN,
+                        500,
                         null),
                 Arguments.argumentSet(
                         "503 with no body", aResponse().withStatus(503), "OSRM answered 503", Level.WARN, 503, null),
@@ -276,7 +316,7 @@ class OsrmTravelTimesTest {
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
         assertUnavailable(thrown, reason, level, status, osrmCode);
-        osrm.verify(1, getRequestedFor(anyUrl()));
+        osrm.verify(1, postRequestedFor(anyUrl()));
     }
 
     @Test
@@ -285,7 +325,51 @@ class OsrmTravelTimesTest {
         Throwable thrown =
                 catchThrowable(() -> adapter("http://127.0.0.1:1", PATIENT).between(TWO));
 
-        assertUnavailable(thrown, OsrmTravelTimes.UNREACHABLE);
+        assertUnavailable(thrown, OsrmClient.UNREACHABLE);
+        assertThat(CapturedLogs.textsOf(logs.events().getFirst()))
+                .as("the failure's own type, for whoever reads the line")
+                .anyMatch(text -> text.contains(ConnectException.class.getSimpleName()));
+    }
+
+    @Test
+    void GivenALengthThatIsNoNumber_WhenBetween_ThenRoadNetworkUnavailable() throws Exception {
+        Throwable thrown = betweenAgainstABareServer("HTTP/1.1 200 OK\r\nContent-Length: 34.7915\r\n\r\n");
+
+        assertUnavailable(thrown, OsrmTable.UNREADABLE, Level.ERROR, null, null);
+    }
+
+    @Test
+    void GivenAnAnswerThatNeverEnds_WhenBetween_ThenItIsGivenUpAtTheLimitAndNotAtTheTimeout() throws Exception {
+        Throwable thrown = betweenAgainstABareServer(
+                "HTTP/1.1 200 OK\r\nContent-Length: " + Integer.MAX_VALUE + "\r\n\r\n" + PAST_THE_LIMIT);
+
+        assertUnavailable(thrown, OsrmTable.UNREADABLE, Level.ERROR, 200, null);
+    }
+
+    /**
+     * Asks a bare server on loopback, for an answer WireMock won't give: it takes the request, sends the
+     * text, and keeps the connection open until the call is over.
+     *
+     * @return what the call threw
+     */
+    private static Throwable betweenAgainstABareServer(String answer) throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            CountDownLatch over = new CountDownLatch(1);
+            Thread serving = Thread.ofVirtual().start(() -> {
+                try (Socket client = server.accept()) {
+                    client.getInputStream().read(new byte[MOST_REQUEST_BYTES]);
+                    client.getOutputStream().write(answer.getBytes(StandardCharsets.US_ASCII));
+                    over.await();
+                } catch (IOException | InterruptedException theCallIsOver) {
+                    // The client hung up, which is what an answer past the limit makes it do.
+                }
+            });
+            Throwable thrown = catchThrowable(() -> adapter("http://127.0.0.1:" + server.getLocalPort(), PATIENT)
+                    .between(TWO));
+            over.countDown();
+            serving.join();
+            return thrown;
+        }
     }
 
     static Stream<Arguments> brokenConnections() {
@@ -301,7 +385,7 @@ class OsrmTravelTimesTest {
 
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
-        assertUnavailable(thrown, OsrmTravelTimes.CONNECTION_LOST);
+        assertUnavailable(thrown, OsrmClient.CONNECTION_LOST);
     }
 
     @Test
@@ -310,7 +394,7 @@ class OsrmTravelTimesTest {
 
         Throwable thrown = catchThrowable(() -> adapter(SHORT_TIMEOUT).between(TWO));
 
-        assertUnavailable(thrown, OsrmTravelTimes.PAST_THE_TIMEOUT);
+        assertUnavailable(thrown, OsrmClient.PAST_THE_TIMEOUT);
     }
 
     @Test
@@ -319,7 +403,7 @@ class OsrmTravelTimesTest {
 
         Throwable thrown = catchThrowable(() -> adapter(MID_BODY_TIMEOUT).between(TWO));
 
-        assertUnavailable(thrown, OsrmTravelTimes.PAST_THE_TIMEOUT);
+        assertUnavailable(thrown, OsrmClient.PAST_THE_TIMEOUT);
         // Cut short before the status, the client throws an HttpTimeoutException instead.
         assertThat(CapturedLogs.textsOf(logs.events().getFirst()))
                 .noneMatch(text -> text.contains(HttpTimeoutException.class.getSimpleName()));
@@ -341,6 +425,50 @@ class OsrmTravelTimesTest {
         assertThat(logs.events())
                 .as("the lines logged for the core's own shutdown")
                 .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {200, 503})
+    void GivenAnInterruptWhileTheBodyIsRead_WhenBetween_ThenItLeavesAndTheThreadStaysInterrupted(int status)
+            throws Exception {
+        answer(aResponse().withStatus(status).withBody(TABLE).withChunkedDribbleDelay(BODY_PIECES, BODY_MILLIS));
+        OsrmTravelTimes adapter = adapter(PATIENT);
+        Thread worker = Thread.currentThread();
+        AtomicBoolean readTheBody = new AtomicBoolean();
+
+        Thread shutdown = Thread.ofVirtual().start(() -> readTheBody.set(interruptOnceItReadsTheBody(worker)));
+        Throwable thrown = catchThrowable(() -> adapter.between(TWO));
+        boolean stillInterrupted = Thread.interrupted();
+        shutdown.join();
+
+        assertThat(readTheBody)
+                .as("the interrupt came while the call waited for more of the body")
+                .isTrue();
+        assertThat(thrown).isInstanceOf(IllegalStateException.class).hasNoCause();
+        assertThat(stillInterrupted).as("the thread is still interrupted").isTrue();
+        assertThat(logs.events())
+                .as("the lines logged for the core's own shutdown")
+                .isEmpty();
+    }
+
+    /**
+     * Interrupts a thread once it waits inside {@code readNBytes}, so for more of the answer's body. It
+     * polls the thread's stack for a bounded time.
+     *
+     * @return whether it interrupted the thread, or gave up waiting
+     */
+    private static boolean interruptOnceItReadsTheBody(Thread worker) {
+        long deadline = System.nanoTime() + Duration.ofMillis(BODY_MILLIS).toNanos();
+        while (System.nanoTime() < deadline) {
+            boolean readsTheBody = Stream.of(worker.getStackTrace())
+                    .anyMatch(frame -> frame.getMethodName().equals("readNBytes"));
+            if (readsTheBody && worker.getState() == Thread.State.WAITING) {
+                worker.interrupt();
+                return true;
+            }
+            Thread.onSpinWait();
+        }
+        return false;
     }
 
     @Test

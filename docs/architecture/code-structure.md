@@ -375,8 +375,8 @@ src/backend/core/
                                    controller
     SchedulingConfigurationTest.java     the executor, its MDC copy and the scheduling property
     TransactionalBeanTest.java           a final transactional bean fails the context
-    IntegrationTest.java                 the annotation every *IT uses but OsrmTravelTimesIT, which
-                                         starts a real OSRM alone, and one that needs a real
+    IntegrationTest.java                 the annotation every *IT uses but the OSRM ITs, which
+                                         start a real OSRM alone, and one that needs a real
                                          Tomcat: the whole app as app and PostgreSQL, under the
                                          test profile, on SettableClock
     SettableClockReset.java              puts SettableClock back at its start before each test
@@ -439,8 +439,9 @@ src/backend/core/
                                    and FakeEsriStubsTest read (#179)
     osrm/                          test-roads.osm, a road map written by hand, whose one-way
                                    street and street joined to nothing OsrmTravelTimesIT's
-                                   answers are read from; invented roads, so no OpenStreetMap
-                                   data (#178)
+                                   and OsrmRouteShapesIT's answers are read from, served by
+                                   TestRoadsOsrm; invented roads, so no OpenStreetMap data
+                                   (#178, #221)
     postgres-test-initdb/          isolation-default.sql, which makes the test database default
                                    to REPEATABLE READ, so the login's READ COMMITTED is what
                                    holds (ADR-162)
@@ -518,7 +519,7 @@ adapters are the kernel's: `in/web`'s problem factory, `in/schedule`'s `EventPub
 the solve lanes' worker, `in/listen`'s `ApplySolveResultListener` and `RecordSolveFailureListener`,
 which hear a solve job's end, with their `ListenerRetry`, `out/config`'s `BoundSolveConfiguration`, `out/optimizer`'s
 `OptimizerRouteOptimizer`, the optimizer client's adapter, with `OptimizerConnection`, its bound
-address and grace (#198), `out/osrm`'s `OsrmTravelTimes`, with its connection settings, `out/persistence/matrix`'s `JpaStoredMatrices`, which keeps each plan's matrix (ADR-231), and the stand-in `out/osrm`'s `RouteShapesStandIn` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
+address and grace (#198), `out/osrm`'s `OsrmTravelTimes` and `OsrmRouteShapes`, with their shared `OsrmClient`, its connection settings and the `polyline6` decoder, and `out/persistence/matrix`'s `JpaStoredMatrices`, which keeps each plan's matrix (ADR-231) ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md)), Access's: `in/job`'s
 `SeedAccountsAtStartup`, which stores the seeded accounts at startup under exactly `dev` or `test`,
 and Orders': `in/web`'s `CustomerController` and `OrderController`, `in/job`'s
 `GeocodeCustomersSchedule`, which runs the geocoding job every 10 seconds, `in/schedule`'s
