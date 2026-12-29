@@ -836,6 +836,27 @@ describe('the likely-duplicate warning', () => {
     expect(screen.getByRole('button', { name: 'Save customer' })).toBeDefined()
   })
 
+  test('GivenTheWarning_WhenTheSecondClickOfADoubleClickLandsOnSaveAnyway_ThenOnlyASeparatePressSaves', async () => {
+    const user = userEvent.setup()
+    const checks = answeringChecks(finding(SAME_PHONE))
+    const registrations = answeringRegistrations(registered)
+    renderComponent(<CustomerForm />)
+    await fillInWhatIsRequired(user)
+    await save(user)
+    const button = await screen.findByRole('button', { name: 'Save anyway' })
+
+    // The browser counts the clicks of a double click in `detail`.
+    fireEvent.click(button, { detail: 2 })
+
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
+    expect(registrations).toHaveLength(0)
+    expect(screen.getByRole('region', { name: WARNING })).toBeDefined()
+    await saveAnyway(user)
+    expect(await screen.findByText('The customer is saved.')).toBeDefined()
+    expect(checks).toHaveLength(1)
+    expect(registrations).toHaveLength(1)
+  })
+
   test('GivenTheWarning_WhenThePhoneChanges_ThenTheWarningGoesAndSaveChecksAgain', async () => {
     const user = userEvent.setup()
     const checks = answeringChecks(finding(SAME_PHONE), none)

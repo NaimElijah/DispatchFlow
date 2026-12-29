@@ -18,7 +18,8 @@ export interface SaveButtonProps {
 /**
  * Submits the `SchemaForm` it sits in. While the save is on its way it shows a spinner and says it
  * is busy, and stays focusable: a disabled button would drop a keyboard user's focus to the page.
- * The form ignores a second press meanwhile, and its fields are read-only.
+ * The form ignores a second press meanwhile, and its fields are read-only. The second click of a
+ * double click never submits, even once the first one's save has ended.
  */
 export function SaveButton({ children, isMainAction = true, label }: SaveButtonProps) {
   const { t } = useTranslation('common')
@@ -32,6 +33,13 @@ export function SaveButton({ children, isMainAction = true, label }: SaveButtonP
       w="fit-content"
       variant={isMainAction ? 'filled' : 'default'}
       aria-busy={pending}
+      onClick={(event) => {
+        // The first click may already have changed what this button does, and scrolled it back under
+        // the pointer: Save customer turns into Save anyway. A key's press has a `detail` of 0.
+        if (event.detail > 1) {
+          event.preventDefault()
+        }
+      }}
       leftSection={
         pending ? <Loader size="xs" color={isMainAction ? 'white' : 'brand'} /> : undefined
       }
