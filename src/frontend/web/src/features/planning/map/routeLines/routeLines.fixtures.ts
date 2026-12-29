@@ -2,7 +2,7 @@ import type { RouteLine, RouteStop } from './routeLinesSource.ts'
 
 /**
  * Sample routes in Be'er Sheva, with no customer data: straight lines between invented points near the
- * city centre, for the tests and for looking at the layer before #228 feeds it.
+ * city centre, for the layer's own tests.
  */
 
 /** The delivery date the samples are planned for. */
