@@ -155,10 +155,10 @@ Hibernate batch-fetches the collections a load reads, 200 roots at a time
 account, so it checks the one invariant those columns can break, that an active account holds an
 address, and refuses a damaged row with the load check's `StoredStateInvalid`. Each
 module's `*PersistenceIT` tests its adapters against PostgreSQL. No aggregate keeps a `restore`
-factory or a snapshot record. Three adapter methods still throw: `SolveJobRepository`'s two blanking
-methods (`UnsupportedOperationException("To Be Implemented.")`, because nothing stores a job's input yet)
-and `AuditRecords.purgeExpired`, which waits for the nightly retention run that calls the purge
-function. `src/test` also holds two
+factory or a snapshot record. Four adapter methods still throw: `SolveJobRepository`'s two blanking
+methods (`UnsupportedOperationException("To Be Implemented.")`, because nothing stores a job's input yet),
+`JpaStoredMatrices.dropLocationsDatedBefore`, and `AuditRecords.purgeExpired`; the last two wait for the
+nightly retention run that calls them. `src/test` also holds two
 entities that have tables, `Ledger` and its child `LedgerEntry`, and three test-only migrations in
 `src/test/resources/db/fixture/`: `V0_1`, which creates their tables, `V0_2`, which grants `app`
 what the version helper's tests run, and `V0_3`, which names a ledger's status in a CHECK, a

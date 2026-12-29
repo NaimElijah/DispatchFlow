@@ -579,7 +579,9 @@ Each of the eight modules has an
   `StoredOptOut` and `StoredBaselineOutcome`;
 - for Planning only, a `plan/` subpackage that holds `Plan`'s adapter (`JpaPlanRepository`,
   `Plans`) and the `@Immutable` entity a plan's revisions are appended as, `StoredPlanRevision`,
-  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`. `JpaPlanningViews`, the module's read
+  with its embeddables `StoredRevisionRoute` and `StoredRevisionStop`, and a `matrix/` subpackage
+  that holds the stored matrices' adapter, `JpaStoredMatrices`, with its entity `StoredMatrix` and its
+  repository `StoredMatrixRows`. `JpaPlanningViews`, the module's read
   side, is in the parent package, because it reads plans and solve jobs, and so are Planning's converters, which serve it
   too ([ADR-125](../ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md)).
 

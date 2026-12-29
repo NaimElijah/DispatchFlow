@@ -149,8 +149,9 @@ and a baseline holds none ([ADR-109][ADR-109]). Planning's other tables hold non
 solve jobs' inputs are to hold customers' coordinates, and a re-optimization's inputs vehicles'
 positions, until 90 days after the plan's date and 7 days after receipt ([ADR-121][ADR-121]
 decision 8); their columns join these tables when a migration adds them. A stored matrix's numbers
-and its list's hash stay by the same decision, but they are not anonymous: with the plan's depots or its
-other points known, either can give a customer's point back ([ADR-231][ADR-231]). So erasing one customer
+and its list's hash stay by the same decision, but they are not anonymous: with some of the plan's points known, such as its
+depots, the numbers can give a customer's point back, and with all its other points known, so can the
+hash ([ADR-231][ADR-231]). So erasing one customer
 has to clear the list, the hash and the numbers of every matrix that held their point, those from before
 an address change included.
 
