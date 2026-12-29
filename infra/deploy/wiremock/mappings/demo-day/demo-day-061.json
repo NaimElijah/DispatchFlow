@@ -1,0 +1,38 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
+    "formParameters": {
+      "SingleLine": {
+        "equalTo": "בית יד לבנים באר שבע"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "spatialReference": {
+        "wkid": 4326,
+        "latestWkid": 4326
+      },
+      "candidates": [
+        {
+          "address": "בית יד לבנים, באר שבע",
+          "location": {
+            "x": 34.7921,
+            "y": 31.2489
+          },
+          "score": 95,
+          "attributes": {
+            "Score": 95,
+            "Addr_type": "StreetName"
+          }
+        }
+      ]
+    }
+  }
+}

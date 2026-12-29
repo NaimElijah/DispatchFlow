@@ -13,14 +13,20 @@ from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX, Address, r
 from dispatchflow_research.generator.csv_file import DATE_FORMAT, ENCODING, TABLE_A1_COLUMNS
 from dispatchflow_research.generator.day import PHONE_RANGE
 from dispatchflow_research.generator.demo_day import (
+    BAD_ORDER,
+    BAD_PRIORITY,
     DEMO_ORDERS,
     DEMO_VEHICLES,
     DEPOT_NAME,
     DRIVER_ACCOUNTS,
+    FIX_FILE,
     FLEET_FILE,
+    HEAVY_ORDER,
     LOCATIONS_FILE,
     ORDERS_FILE,
     STUB_PREFIX,
+    TYPED_IN,
+    TYPED_ORDER,
     generate_demo_day,
     main,
     read_entries,
@@ -44,6 +50,7 @@ LATE_EVENING_UTC = datetime(2026, 12, 23, 23, 30, tzinfo=UTC)
 HOUSES = 70
 DOUBTFUL = "בית יד לבנים, באר שבע"
 DOUBTFUL_AT = "31.2489,34.7921"
+DOUBTFUL_PLACE = "31.2499,34.79866"
 DEMO_PHONE = re.compile(r"050-00\d{5}")
 
 
@@ -112,8 +119,9 @@ def test_given_the_demo_parameters_when_generated_then_60_orders_5_vehicles_and_
 
 def test_given_the_demo_parameters_when_generated_then_the_load_needs_all_5_vehicles() -> None:
     day = generate_demo_day(addresses_in_be_er_sheva(DEMO_ORDERS + 10), DEMO_DATE).day
-    weight = sum((order.weight_kg for order in day.orders), Decimal(0))
-    volume = sum((order.volume_l for order in day.orders), Decimal(0))
+    carried = [order for order in day.orders if order.reference != HEAVY_ORDER]
+    weight = sum((order.weight_kg for order in carried), TYPED_ORDER.weight_kg)
+    volume = sum((order.volume_l for order in carried), TYPED_ORDER.volume_l)
     vehicle = day.vehicles[0]
 
     assert 4 * vehicle.capacity_kg < weight <= 5 * vehicle.capacity_kg
@@ -171,10 +179,17 @@ def test_given_an_extract_when_the_day_is_generated_then_its_three_files_hold_th
             "kg": str(order.weight_kg),
             "litres": str(order.volume_l),
             "min": str(order.service_minutes),
-            "pri": "" if blank else str(order.priority),
+            "pri": str(BAD_PRIORITY)
+            if order.reference == BAD_ORDER
+            else ("" if blank else str(order.priority)),
             "door": "no",
         }
     assert sum(row["pri"] == "" for row in rows) == len(expected.blank_priorities) > 0
+    assert rows_of(day_folder / FIX_FILE) == [
+        {**row, "pri": str(order.priority)}
+        for row, order in zip(rows, expected.day.orders, strict=True)
+        if order.reference == BAD_ORDER
+    ]
 
     fleet = fleet_of(day_folder)
     depot = expected.day.depot
@@ -234,7 +249,7 @@ def test_given_a_door_detail_as_the_doubtful_address_when_generating_then_nothin
         run(
             "--generate", "--extract", str(extract), "--day", str(day_folder),
             "--mappings", str(mappings), "--doubtful", "הרימון 1, דירה 3, באר שבע",
-            "--doubtful-at", DOUBTFUL_AT,
+            "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
         )  # fmt: skip
 
     assert "door detail" in capsys.readouterr().err
@@ -285,7 +300,10 @@ def test_given_the_committed_csv_when_read_then_every_window_priority_weight_and
         assert start < end
         for opens, closes in bounds:
             assert time.fromisoformat(opens) <= start and end <= time.fromisoformat(closes)
-        assert row["pri"] == "" or 1 <= int(row["pri"]) <= 5
+        if row["ref"] == BAD_ORDER:
+            assert row["pri"] == str(BAD_PRIORITY)
+        else:
+            assert row["pri"] == "" or 1 <= int(row["pri"]) <= 5
         for quantity in (Decimal(row["kg"]), Decimal(row["litres"])):
             assert quantity > 0
             assert quantity == quantity.quantize(Decimal("0.01"))
@@ -344,10 +362,12 @@ def test_given_the_committed_fleet_when_read_then_its_vehicles_differ_and_use_it
 
 
 def test_given_the_committed_fleet_when_read_then_its_load_needs_all_5_vehicles() -> None:
-    vehicles = committed_fleet()["vehicles"]
-    rows = committed_rows()
-    weight = sum(Decimal(row["kg"]) for row in rows)
-    volume = sum(Decimal(row["litres"]) for row in rows)
+    fleet = committed_fleet()
+    vehicles = fleet["vehicles"]
+    rows = [row for row in committed_rows() if row["ref"] != HEAVY_ORDER]
+    typed = fleet[TYPED_IN]["order"]
+    weight = sum((Decimal(row["kg"]) for row in rows), Decimal(typed["weightKg"]))
+    volume = sum((Decimal(row["litres"]) for row in rows), Decimal(typed["volumeLitres"]))
     capacity_kg = {vehicle["capacityKg"] for vehicle in vehicles}
     capacity_l = {vehicle["capacityLitres"] for vehicle in vehicles}
 
@@ -521,14 +541,21 @@ def test_given_generate_without_an_extract_when_run_then_refused_naming_it(
     assert "--generate needs --extract" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("arguments", [["--doubtful", DOUBTFUL], ["--doubtful-at", DOUBTFUL_AT]])
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE],
+        ["--doubtful", DOUBTFUL, "--doubtful-place", DOUBTFUL_PLACE],
+        ["--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT],
+    ],
+)
 def test_given_half_of_the_doubtful_pick_when_run_then_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], arguments: list[str]
 ) -> None:
     with pytest.raises(SystemExit):
         run("--day", str(COMMITTED), "--out", str(tmp_path / "day"), *arguments)
 
-    assert "--doubtful and --doubtful-at go together" in capsys.readouterr().err
+    assert "--doubtful, --doubtful-at and --doubtful-place go together" in capsys.readouterr().err
     assert not (tmp_path / "day").exists()
 
 
@@ -539,7 +566,7 @@ def test_given_a_doubtful_point_that_is_malformed_or_outside_when_run_then_refus
     with pytest.raises(SystemExit):
         run(
             "--day", str(COMMITTED), "--out", str(tmp_path / "day"),
-            "--doubtful", DOUBTFUL, "--doubtful-at", point,
+            "--doubtful", DOUBTFUL, "--doubtful-at", point, "--doubtful-place", DOUBTFUL_PLACE,
         )  # fmt: skip
 
     assert not (tmp_path / "day").exists()
@@ -552,7 +579,7 @@ def test_given_a_doubtful_address_outside_the_csv_when_run_then_it_alone_is_part
 
     run(
         "--day", str(COMMITTED), "--out", str(out), "--mappings", str(mappings),
-        "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT,
+        "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
     )  # fmt: skip
 
     kinds = stub_kinds(mappings)
@@ -574,7 +601,7 @@ def test_given_a_day_with_a_doubtful_pick_when_re_dated_again_without_one_then_i
     picked, again, mappings = tmp_path / "picked", tmp_path / "again", tmp_path / "m"
     run(
         "--day", str(COMMITTED), "--out", str(picked), "--mappings", str(mappings),
-        "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT,
+        "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
     )  # fmt: skip
 
     run(
@@ -592,12 +619,12 @@ def test_given_a_new_doubtful_pick_when_run_then_it_replaces_the_old_one(tmp_pat
     other = "מרכז הנגב, באר שבע"
     run(
         "--day", str(COMMITTED), "--out", str(picked), "--mappings", str(mappings),
-        "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT,
+        "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
     )  # fmt: skip
 
     run(
         "--day", str(picked), "--out", str(again), "--mappings", str(mappings),
-        "--doubtful", other, "--doubtful-at", DOUBTFUL_AT,
+        "--doubtful", other, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
     )  # fmt: skip
 
     assert [place.address for place in read_places(again) if place.doubtful] == [other]
@@ -613,7 +640,49 @@ def test_given_a_doubtful_address_that_is_a_csv_row_when_run_then_refused(
         run(
             "--day", str(COMMITTED), "--out", str(tmp_path / "day"),
             "--mappings", str(tmp_path / "m"), "--doubtful", row, "--doubtful-at", DOUBTFUL_AT,
+            "--doubtful-place", DOUBTFUL_PLACE,
         )  # fmt: skip
 
     assert "sent as one text" in capsys.readouterr().err
     assert not (tmp_path / "m").exists()
+
+
+def test_given_a_doubtful_pick_when_run_then_the_typed_in_customer_stands_at_its_place(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "day"
+
+    run(
+        "--day", str(COMMITTED), "--out", str(out), "--mappings", str(tmp_path / "m"),
+        "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
+    )  # fmt: skip
+
+    customer = fleet_of(out)[TYPED_IN]["customer"]
+    assert customer["address"] == DOUBTFUL
+    assert customer["location"] == {"latitude": 31.2499, "longitude": 34.79866}
+    assert customer["phone"] not in {row["phone"] for row in rows_of(out / ORDERS_FILE)}
+
+
+def test_given_a_doubtful_place_at_its_esri_point_when_run_then_refused_as_nothing_to_drag(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        run(
+            "--day", str(COMMITTED), "--out", str(tmp_path / "day"),
+            "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_AT,
+        )  # fmt: skip
+
+    assert "nothing to drag" in capsys.readouterr().err
+    assert not (tmp_path / "day").exists()
+
+
+def test_given_the_committed_day_when_re_dated_then_the_fix_file_holds_the_new_date(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "day"
+
+    redate(COMMITTED, out, OTHER_DATE)
+
+    fixed = rows_of(out / FIX_FILE)
+    assert [row["ref"] for row in fixed] == [BAD_ORDER]
+    assert fixed[0]["date"] == OTHER_DATE.strftime(DATE_FORMAT)

@@ -15,7 +15,7 @@
       "name": "V01",
       "plate": "793-45-571",
       "capacityKg": 180,
-      "capacityLitres": 390,
+      "capacityLitres": 380,
       "startDepot": "מחסן באר שבע",
       "endDepot": "מחסן באר שבע"
     },
@@ -23,7 +23,7 @@
       "name": "V02",
       "plate": "508-49-553",
       "capacityKg": 180,
-      "capacityLitres": 390,
+      "capacityLitres": 380,
       "startDepot": "מחסן באר שבע",
       "endDepot": "מחסן באר שבע"
     },
@@ -31,7 +31,7 @@
       "name": "V03",
       "plate": "695-75-263",
       "capacityKg": 180,
-      "capacityLitres": 390,
+      "capacityLitres": 380,
       "startDepot": "מחסן באר שבע",
       "endDepot": "מחסן באר שבע"
     },
@@ -39,7 +39,7 @@
       "name": "V04",
       "plate": "164-44-472",
       "capacityKg": 180,
-      "capacityLitres": 390,
+      "capacityLitres": 380,
       "startDepot": "מחסן באר שבע",
       "endDepot": "מחסן באר שבע"
     },
@@ -47,7 +47,7 @@
       "name": "V05",
       "plate": "884-04-078",
       "capacityKg": 180,
-      "capacityLitres": 390,
+      "capacityLitres": 380,
       "startDepot": "מחסן באר שבע",
       "endDepot": "מחסן באר שבע"
     }
@@ -148,5 +148,27 @@
         }
       }
     ]
+  },
+  "typedIn": {
+    "customer": {
+      "name": "איתמר הראל חסן",
+      "phone": "050-0033282",
+      "address": "בית יד לבנים, באר שבע",
+      "location": {
+        "latitude": 31.2499,
+        "longitude": 34.79866
+      }
+    },
+    "order": {
+      "reference": "SYN-179-0061",
+      "window": {
+        "start": "12:00",
+        "end": "16:00"
+      },
+      "weightKg": "18.50",
+      "volumeLitres": "30.00",
+      "serviceMinutes": 6,
+      "priority": 3
+    }
   }
 }
