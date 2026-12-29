@@ -96,7 +96,8 @@ export const orders = {
   },
   customerList: {
     title: 'All customers',
-    intro: 'Every customer, by name, retired ones included. Type to find one by name, phone or address.',
+    intro:
+      'Every customer, by name, retired ones included. Type to find one by name, phone or address.',
     search: 'Find a customer',
     searchHint: 'A name, a phone or an address',
     caption: 'Customers',

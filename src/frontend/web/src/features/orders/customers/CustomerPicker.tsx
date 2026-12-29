@@ -18,7 +18,6 @@ import {
 } from './searchCustomers.ts'
 import classes from './CustomerPicker.module.css'
 
-
 /** One customer as the list shows it: name, phone and address, each isolated (NFR-136). */
 function CustomerOption({ customer }: { readonly customer: CustomerSummary }) {
   const { t } = useTranslation('orders')

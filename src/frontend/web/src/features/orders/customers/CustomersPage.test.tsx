@@ -26,7 +26,9 @@ const DANA = customer(1, 'Dana Levi')
 const MOSHE = customer(2, 'משה כהן', true)
 
 /** The list answers `all` a page at a time, as the core does, and records each page it is asked for. */
-function listing(all: readonly CustomerSummary[]): { offset: string | null; limit: string | null }[] {
+function listing(
+  all: readonly CustomerSummary[],
+): { offset: string | null; limit: string | null }[] {
   const asked: { offset: string | null; limit: string | null }[] = []
   server.use(
     http.get(LIST_PATH, ({ request }) => {
