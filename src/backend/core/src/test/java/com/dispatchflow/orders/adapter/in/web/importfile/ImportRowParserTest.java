@@ -412,8 +412,7 @@ class ImportRowParserTest {
                 .filteredOn(Priority.of(3)::equals)
                 .as("37 rows of priority 3 and 4 blank ones, which mean 3 (BR-53)")
                 .hasSize(41);
-        assertThat(parsed.stream().map(row -> row.line().date()).distinct())
-                .hasSize(1);
+        assertThat(parsed.stream().map(row -> row.line().date()).distinct()).hasSize(1);
     }
 
     @Test
