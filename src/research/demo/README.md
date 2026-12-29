@@ -54,19 +54,29 @@ write the matrix again.
 
 Every imported address must be an exact match on real Esri, so the flagged list opens with the
 typed-in customer alone (#550). The fake Esri can't show a miss: its stubs come from this day's own
-files. After a check on real Esri, give each row that missed another house, by its reference:
+files.
+
+Each real lookup is charged to a person's card, so agree on their number on the issue before every
+round (ADR-200). After a check, name every row that missed in one call, by its reference:
 
 ```sh
 mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day \
-    --replace SYN-179-0003 SYN-179-0009 --extract ../../data/osm/israel-and-palestine-<pin>.osm.pbf
+    --replace <reference>... --extract ../../data/osm/israel-and-palestine-<pin>.osm.pbf
 ```
 
-Each named row moves to the nearest free house on a street, in its town, that another row stands
-on, since the check found Esri knows those streets. Every other cell, the date and the fleet stay.
-Check only the new addresses on real Esri, without resetting the database, whose geocode cache
-keeps the rest; replace again any that still miss. Then write the matrix again, copy `orders.csv`
-over the core's test copy, commit them with the stubs, and restart `wiremock`. What Esri answered
-stays in the team (ADR-200): write down only that the check is done.
+Each named row moves to the nearest free house on a street that a row you don't name stands on,
+which may be in another town. Every other cell, the date and the fleet stay.
+
+Check only the new addresses on real Esri, by typing each in as a new customer: a second import
+refuses the references it has already taken (FR-211). Don't reset the database, whose geocode cache
+keeps the rest. If a new address misses too, run the command again with
+`--avoid "<address>" "<address>"...`, naming every house the earlier rounds replaced. The command
+keeps no record of them, and would often give the last one back. Set the geocoder back to `fake` as
+soon as the check ends.
+
+Then write the matrix again, copy `orders.csv` over the core's test copy, commit them with the
+stubs, and restart `wiremock`. What Esri answered stays in the team (ADR-200): write down only that
+the check is done.
 
 ## Solving it
 
@@ -92,11 +102,17 @@ mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day 
 
 From Geofabrik's extract of 1 December 2026 (`israel-and-palestine-261201.osm.pbf`, the root
 justfile's `geofabrik_extract`), with the seed 179. The extract changes every month, so the same
-seed may later draw other addresses: these files keep the day stable. `just seed`'s day took 20 of
-the 100 OpenStreetMap features ADR-219 allows, so this one's 62, the typed-in building among them,
-leave 18 for changes. Generate again only to tune the day (#222), then write the matrix again, copy
-`orders.csv` over the core's test copy, `src/backend/core/src/test/resources/import/demo-day.csv`,
-and commit the stubs with it.
+seed may later draw other addresses: these files keep the day stable. Some rows were then moved
+with `--replace`, which generating again undoes: after it, check every address on real Esri again.
+
+`just seed`'s day took 20 of the 100 OpenStreetMap features ADR-219 allows, and this one holds 62,
+the typed-in building among them. A house that `--replace` moved a row away from stays in git's
+history and counts too, so before you add a place, count the distinct addresses `locations.json` has
+ever held.
+
+Generate again only to tune the day (#222), then write the matrix again, copy `orders.csv` over the
+core's test copy, `src/backend/core/src/test/resources/import/demo-day.csv`, and commit the stubs
+with it.
 
 The names come from Faker and the phones from #159's range, 050-0000000 to 050-0099999: no real
 person. The addresses and their points are from OpenStreetMap, except the doubtful address's stub

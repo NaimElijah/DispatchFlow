@@ -76,8 +76,8 @@ checks they match) and commit the stubs it writes.
 
 `seed/day.json` is `just seed`'s day, in the shapes of the client API's requests. No check in CI sends
 it to a core, so after a change to it, or to a request it uses, run `just seed` against
-`just core-run`. It and the demo day hold 82 of the 100 OpenStreetMap features ADR-219 allows, so
-count before you add a place to either.
+`just core-run`. It and the demo day hold 82 of the 100 OpenStreetMap features ADR-219 allows, and
+the houses `--replace` moved rows away from count too: count before you add a place to either.
 
 Tests are named `test_given_x_when_y_then_z`. Every public module, class and function has a
 Google-style docstring, which ruff enforces; tests are exempt.
