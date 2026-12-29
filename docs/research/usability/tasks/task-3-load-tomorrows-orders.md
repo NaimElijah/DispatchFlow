@@ -49,8 +49,8 @@ When the participant says they are done, the facilitator checks that all of thes
 - tomorrow holds every order of the two files once;
 - tomorrow holds the new customer's order, with the card's values;
 - asked "Which row was left out, and why?" ([study plan §7](../study-plan.md#7-the-session)), the
-  participant names the rule the screen's reason states, in any words. For example, "the window
-  ends before it starts".
+  participant names the rule the screen's reason states, in any words. For example, "the
+  priority must be from 1 to 5".
 
 The order in which the files were uploaded doesn't matter. Only the end state does.
 
@@ -75,12 +75,10 @@ card:
 1. **Import what is missing.** Upload and confirm `orders-tomorrow.csv`, then `orders-fix.csv`, each
    unless its orders are already imported. A row already imported is refused as a duplicate and
    changes nothing.
-2. **Correct the new customer's order** to the card's values, or enter it through the order form if
-   it is missing.
-3. **Remove any order the participant added beyond the two files and the card's order,** such as the
-   card's order entered a second time, wherever the screens offer a way.
-4. **Note any order the screens can't undo or remove,** such as an order placed on the wrong
-   customer, on the observer sheet. Task 4 is scored against what its screen shows.
+2. **Enter the new customer's order** through the order form, if it is missing.
+3. **Note on the observer sheet** any order with other values than the card's, on the wrong customer,
+   or added beyond the two files and the card's order. No screen changes or removes an order, so task
+   4 is scored against what its screen shows.
 
 ## Observer sheet
 

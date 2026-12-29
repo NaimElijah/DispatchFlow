@@ -1,6 +1,6 @@
 # DispatchFlow — Roadmap
 
-**Updated:** 18 December 2026. Dates move; this file moves with them.
+**Updated:** 29 December 2026. Dates move; this file moves with them.
 
 When each part of DispatchFlow is built, and what must be done by each date. What the system must do is
 in the [requirements](requirements/requirements.md); the domain model is in the
@@ -70,8 +70,8 @@ Four people, four lanes. A lane has one owner, and the others help. The team fil
 | M1 | Optimizer for daily solves | 16 Nov–6 Dec | `Problem` with `validate` for every daily rule, `cost` and `explain_drop`; `ProblemFactory.daily`, `Solution`, `TravelTimeModel`, `PenaltyScale`, `nearest_neighbour`; `/v1/evaluate` and `/v1/baseline`. The re-optimization conventions wait for M9 | Accepts best-known Solomon solutions; rejects the crafted violation catalogue, naming each rule; a 200-stop synthetic day solves inside its limit. The demo day is solved both at the upper bound and at per-bucket times, and the result goes to ADR-048's trigger |
 | M2 | Records, CSV import and geocoding | 23 Nov–6 Dec | Fleet, Customers & Orders, per-date rosters; UTF-8 CSV import with upload and confirm, valid rows imported and rejected rows listed, address matching (ADR-086, ADR-172); Esri behind the `Geocoder` port (ADR-139, ADR-173), its cache, retries and flags, the geocoding of each new customer, placing a location by hand, and the drop of an order outside the service area | The import tests: valid rows imported and rejected rows listed, every row error listed together, address matching; Esri's terms read (#342) and its key in hand before the geocoding code is built; the accuracy test run on Esri over the 100 public addresses (#175), and its results set FR-63's rules |
 | M3 | Travel times | 23–29 Nov | The OSRM adapter, the matrix builder with deduplicated locations, unreachable points, route shapes | A 216-point matrix in under 5 s on a laptop (NFR-57); unreachable points detected; OSRM's memory measured against the 16 GB VM (ADR-078) |
-| M4 | Solve jobs and the planning workspace | 30 Nov–13 Dec | The `solve_job` queue, one worker per lane (ADR-051), the queue watchdog, event resubmission; progress over the event stream; map, timeline and table with one shared selection | A solve requested in the browser finishes without a reload; a core killed mid-solve leaves the plan *draft* or *ready* |
-| M5 | Publish, drive, report | 7–20 Dec | Publishing checks in BR-72's order, plan revisions (ADR-059); driver screens in the browser, online only, with a signature as proof; `Delivery` and `RouteRun`; live status on the dispatcher's screen; the daily summary and the baseline comparison | The demo script ([4.3](#43-demo-script)) runs end to end, under Playwright in CI and by hand. The CI minutes are decided from the real run times ([TS §22](architecture/tech_stack.md#22-open-decisions)) |
+| M4 | Solve jobs and the planning workspace | 30 Nov–13 Dec | The `solve_job` queue, one worker per lane (ADR-051), the queue watchdog, event resubmission; progress by polling until the event stream is built (ADR-202, #193); the map and each route's stop list with one shared selection. The timeline and the table are not in the Alpha (#235) | A solve requested in the browser finishes without a reload; a core killed mid-solve leaves the plan *draft* or *ready* |
+| M5 | Publish, drive, report | 7–20 Dec | Publishing checks in BR-72's order, plan revisions (ADR-059); driver screens in the browser, online only, with a signature as proof; `Delivery` and `RouteRun`; live status on the dispatcher's screen; the daily summary and the baseline comparison | The demo script ([4.3](#43-demo-script)) runs end to end, under Playwright in CI and by hand. |
 | — | Hackathon | 29 Dec | The Alpha, shown | — |
 | — | Iteration 1 | 30 Dec–5 Jan | The ADD; the usability-study plan, with its dry run on the demo day's data by 4 Jan ([study plan](research/usability/study-plan.md)) | Submitted; the dry run's findings filed on the screens' tickets |
 | — | Usability round 1 | 13–19 Jan | The study's first round, on the Alpha ([study plan](research/usability/study-plan.md), FR-48) | Its results published, and its findings filed |
@@ -115,39 +115,49 @@ team's accounts (ADR-080).
 |---|---|---|---|
 | Orders | UTF-8 CSV import, upload then confirm | Excel and Windows-1255 (M7) | The demo file is ours; the encoding rules matter with real company files |
 | Locations | A new customer, from a form or an import, is geocoded through Esri after it is saved, and a doubtful match is flagged and dragged into place (ADR-139, ADR-173); the demo CSV's rows create new customers (FR-311), each geocoded. Until a match arrives, the customer's order drops as *missing location* (BR-14) | Depot geocoding (M7); the fallback geocoder (M13, FR-419) | An Alpha depot's location is set by coordinates (#195); an address Esri misses is flagged and placed by hand (FR-218) |
-| Optimizer | Daily rules, OR-Tools, nearest neighbour | Re-optimization conventions (M9), ALNS (M11) | Nothing in the Alpha re-optimizes |
-| Planning | Solve, view, publish | Manual edits with undo (FR-145, a Should): in if M4 finishes early | The demo story doesn't need it |
-| Drivers | Browser screens, online, with a signature as proof | Photo proofs, the offline outbox, the phone app (M10) | A driver's *delivered* needs a proof (FR-367), and a signature is the cheapest one that works with a mouse |
-| Access | Seeded accounts, sign-in, roles | Sessions in full, links, rate limits, step-up (M6) | The Alpha runs on a laptop with synthetic data |
+| Optimizer | Daily rules, OR-Tools; nearest neighbour if time allows ([4.2](#42-alpha-definition)) | Re-optimization conventions (M9), ALNS (M11) | Nothing in the Alpha re-optimizes |
+| Planning | Solve and view; publish if time allows ([4.2](#42-alpha-definition)) | Manual edits with undo (FR-145, a Should): in if M4 finishes early | The demo story doesn't need it |
+| Drivers | If time allows ([4.2](#42-alpha-definition)): browser screens, online, with a signature as proof | Photo proofs, the offline outbox, the phone app (M10) | A driver's *delivered* needs a proof (FR-367), and a signature is the cheapest one that works with a mouse |
+| Access | Seeded accounts; sign-in with the three roles if time allows ([4.2](#42-alpha-definition)) | Sessions in full, links, rate limits, step-up (M6) | The Alpha runs on a laptop with synthetic data |
 | Architecture checks | `ApplicationModules.verify()`; the ArchUnit purity rules (ADR-040) | Error Prone and NullAway (January) | Those checks catch most structural mistakes from the first commit |
 | Contract checks | Code generated from both contracts (ADR-043) | Schemathesis, oasdiff (January) | Breaking changes matter once a phone app version is in someone's hands |
-| End-to-end tests | One Playwright flow: the demo script, which runs UC-06 to UC-08's main flows | Their listed failures after the Alpha; UC-10 and UC-11 at M9; UC-14 at M12 (NFR-83) | — |
+| End-to-end tests | The demo script under Playwright (#259), beside the map's browser tests (ADR-232) | Their listed failures after the Alpha; UC-10 and UC-11 at M9; UC-14 at M12 (NFR-83) | — |
 
 ### 4.2 Alpha definition
 
-The Alpha is a local, web-only DispatchFlow on synthetic data. A dispatcher imports a day's orders,
-solves the day with OR-Tools, sees routes on a map, timeline and table, and publishes. A driver, in a
-browser, sees only their own route and reports each stop, signing for each delivery. The dispatcher
-watches the reports arrive and ends with a daily summary that compares the plan with a
-nearest-neighbour baseline. Out of scope for the Alpha: Excel imports, photos, the phone app,
-re-optimization and recipient messages ([4.1](#41-whats-in-what-waits)). The mentor sets the final
-scope on 1 December.
+The Alpha is a local, web-only DispatchFlow on synthetic data. Its scope is the one ARD §5.2 commits
+to ([ARD](requirements/ARD/DispatchFlow_ARD.pdf)): a dispatcher enters the fleet and a date's roster,
+imports the day's orders, places a doubtful address, solves the day with OR-Tools, and sees the routes
+on a map with each route's stops and planned arrival times, and each dropped order with its reason.
+
+**If time allows,** in the ARD's order, and only once that scope works:
+
+1. sign-in with the three roles;
+2. publishing a plan, with each driver seeing only their own route in a browser and reporting its
+   stops, signing for each delivery;
+3. the daily summary, which compares the plan with a nearest-neighbour baseline.
+
+Out of scope for the Alpha: Excel imports, photos, the phone app, re-optimization and recipient
+messages ([4.1](#41-whats-in-what-waits)).
 
 ### 4.3 Demo script
 
-The same script runs under Playwright in CI and by hand at the hackathon and on 12 January.
+The script runs by hand on 12 January, and #259 puts it under Playwright. Its data is the demo day in
+[`src/research/demo/`](../src/research/demo/README.md). Steps 1 to 5 are the committed scope. Steps 6
+to 9, and signing in at step 1, are played only if they are built ([4.2](#42-alpha-definition)).
 
-1. Sign in as a dispatcher. Open tomorrow's date.
-2. Import a CSV of 200 synthetic orders, whose rows create new customers, each geocoded. One row has
-   an error, and the preview names it. Confirm: the other 199 orders import, and the bad row is
-   listed with its reason. Upload a one-row file holding that row fixed and confirm it: the 200th
-   order imports. Then type one more customer into the form: its address is flagged as doubtful,
-   and the dispatcher drags its pin into place.
-3. Show the roster: 12 vehicles, 12 drivers, two depots.
-4. Press *Plan routes*: OR-Tools solves the day, with a 60-second limit. The progress bar moves by
-   itself.
-5. Routes appear on the map, the timeline and the table. Select a stop in one, and it's selected in all
-   three. Open the dropped list: each drop says why (FR-144).
+1. Sign in as a dispatcher. Type the depot, the 5 vehicles and the 5 drivers into their forms, open
+   tomorrow's roster and fill it from the drivers' defaults.
+2. Import a CSV of 60 synthetic orders, whose rows create new customers, each geocoded. One row has
+   an error, and the preview names it. Confirm: the other 59 orders import, and the bad row is
+   listed with its reason. Upload a one-row file holding that row fixed and confirm it: the 60th
+   order imports.
+3. Type one more customer and its order into the forms: its address is flagged as doubtful, and the
+   dispatcher drags its location into place.
+4. Press *Plan routes*: OR-Tools solves the day, with a 60-second limit. The progress moves by itself.
+5. Five routes appear on the map. Select a stop on the map or in its route's stop list, and it's
+   selected in both, with its planned arrival time. Open the dropped list: one order is dropped for
+   capacity, and it says why (FR-144).
 6. Publish. The checks pass, and the plan becomes revision 1.
 7. In a second window, sign in as a driver. The driver sees only their own route. Mark three stops:
    delivered with a signature, delivered with a signature, failed with a reason.
@@ -155,8 +165,8 @@ The same script runs under Playwright in CI and by hand at the hackathon and on 
 9. Open the daily summary: kilometres, driver-hours and the planned on-time percentage, against the
    nearest-neighbour baseline.
 
-Step 9 is the line the room remembers ("12% fewer kilometres than the baseline"), so measure it on the
-demo day's data before the hackathon, and keep that day's seed fixed.
+Step 9 is the line the room remembers ("12% fewer kilometres than the baseline"), so if it is
+built, measure it on the demo day's data before it is shown, and keep that day's seed fixed.
 
 ---
 

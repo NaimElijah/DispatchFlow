@@ -89,9 +89,9 @@ flowchart BT
 
 Every module depends on the shared kernel. Audit depends on nothing else. Every *other* module also
 depends on Audit's `AuditLog` port, and every one of them but Access depends on Access for the acting user,
-whom the web adapter passes to each use case as an `Actor` value (account ID and roles).
+whom the web adapter passes to each use case as an `Actor` value (account ID, roles and the call's `CallContext`).
 
-Audit's `AuditLog` takes shared-kernel IDs (account, session) and never an `Actor`, so Access may depend on
+Audit's `AuditLog` takes its own `CallContext`, which holds shared-kernel IDs, and never an `Actor`, so Access may depend on
 Audit without a cycle ([ADR-040]).
 
 ### 2.2 Relationships
@@ -103,7 +103,7 @@ Audit without a cycle ([ADR-040]).
 | Access | Fleet | Customer and supplier; shared identity: a `Driver` has the ID of the driver's account | Fleet asks `Accounts.isActiveDriver` (or `Accounts.activeDriversAmong` for a list) whether an account is active and holds the Driver role; Fleet's `DriverRetired` listener calls Access's API to remove the Driver role (FR-307, [ADR-103]); Fleet's `AccountAnonymized` listener anonymizes the driver record (NFR-258, [ADR-103]) |
 | Fleet | Planning | Customer and supplier | Planning reads the roster and the fleet register through Fleet's API, translating them into its own values; calls `MoveVehicleWithRoute`; implements Fleet's `RecordUsage` |
 | Customers & Orders | Planning | Customer and supplier | Planning reads `OrdersForDate`; hears `OrderCancelled`, `OrderRescheduled` and `OrderPutBack` ([ADR-115]); implements `OrderPlacement` and `RecordUsage` |
-| Planning | Live Operations | Customer and supplier | Live Operations hears `PlanPublished` and `PlanRevised`; asks `RouteMembership` and `PublishedRoutes`; calls `ReconcileLateOutcome`; implements `ExecutionFacts`; from its own listener on `PutBackSuperseded`, calls Planning's API to take a superseded put-back's stop off the plan ([ADR-114]) |
+| Planning | Live Operations | Customer and supplier | Live Operations hears `PlanPublished`, `PlanRevised` and `RouteHandedOver`; asks `RouteMembership` and `PublishedRoutes`; calls `ReconcileLateOutcome`; implements `ExecutionFacts`; from its own listener on `PutBackSuperseded`, calls Planning's API to take a superseded put-back's stop off the plan ([ADR-114]) |
 | Customers & Orders | Live Operations | Customer and supplier | Live Operations reads the order details a report is judged by (leave at the door); implements `StopProgress` |
 | Fleet | Live Operations | Customer and supplier | Live Operations reads shifts, for the start deadline and the tracking cut-off |
 | Live Operations, Planning, Customers & Orders | Recipient Messaging | Customer and supplier | Messaging hears `RouteStarted`, `OutcomeRecorded`, `PlanRevised`, `OrderCancelled` and `OrderRescheduled`; asks `ArrivalProjections` and the recipient's phone; calls Live Operations' `RaiseAlert` |
@@ -153,7 +153,7 @@ split-off module would write it through an outbox instead.
 - **An aggregate is drawn around a consistency rule, not around a noun or a table.** It holds exactly
   what one or more invariants must see together, and nothing more. §4 names each aggregate's invariants;
   an aggregate with none would be a record (§3.2).
-- **A transaction changes one existing aggregate** and saves it with a version check (BR-76). §6 gives the
+- **A transaction changes one existing aggregate** and saves it with a version check (BR-76; §3.6 has a session's two exceptions). §6 gives the
   two exceptions: creating new aggregates of the same module, and writing technical records.
 - **Inside an aggregate, the root holds its entities and values directly**, as object references:
   `Plan` holds its `Route`s, each `Route` holds its `PlannedStop`s. Nothing outside the aggregate changes
@@ -209,7 +209,7 @@ company's own data, as a depot's location does ([ADR-181]).
 | `Capacity`, `Plate`, `ShiftHours`, `Shift`, `DepotHours`, `WeeklyShifts` | Fleet | A vehicle's weight and volume limits; a normalized plate ([ADR-103]); a shift's hours, with the end after the start; those hours placed on a date, where both must exist (FR-190, BR-111); one opening and closing time for every date (FR-129); per weekday an optional shift and no vehicle (FR-79) | `InvalidPlate`, `InvalidShift`, `InvalidDepotHours` |
 | `VehicleName`, `DepotName`, `DriverName` | Fleet | Names read as `PlainText` `NAME` ([ADR-106]) and non-blank; a driver's is personal data | `BlankVehicleName`, `BlankDepotName`, `BlankDriverName`, `TextTooLong`, `TextHasForbiddenCharacters` |
 | `PlanUses`, `ActiveState`, `RosterDefault`, `Assignability`, `RosterVehicle`, `RosterFill` | Fleet | The facts Fleet's methods judge: the plans that use a record (FR-305); Access's and the register's answer on whether a driver or vehicle is active; a driver's default for a date (FR-189); the roster's answer to a hand-over (FR-302). A roster entry's vehicle: not set, none, or a vehicle (FR-79); and what a fill filled and skipped ([ADR-103]) | — |
-| `Address`, `NormalizedAddress` | Customers & Orders | The address as typed, whose normalized form holds a letter or a digit, and the form addresses are matched by (FR-310, FR-398, Q-94 #4); its abbreviation table starts with ADR-086's three ([ADR-102]) | `BlankAddress` |
+| `Address`, `NormalizedAddress` | Customers & Orders | The address as typed, whose normalized form holds a letter or a digit, and the form addresses are matched by (FR-310, FR-398, Q-94 #4); its abbreviation table holds ADR-086's three ([ADR-102]) and six more ([ADR-137]) | `BlankAddress` |
 | `ContactName`, `DriverNote`, `AccessDetails`, `Floor`, `Apartment`, `EntranceCode`, `Recipient` | Customers & Orders | A trimmed, non-blank name (FR-59, FR-87); a note the driver sees, a customer's (FR-08) or an order's (FR-135); an order's floor, apartment and entrance code, each a trimmed, non-blank text (FR-86); an order's own recipient (FR-87) | `BlankContactName` |
 | `DailyWindow`, `OrderDefaults` | Customers & Orders | A customer's default window as times of day; the window and service time an order takes when given none, where the service time may be absent (BR-49, BR-124, [ADR-102]) | `InvalidDailyWindow` |
 | `CustomerMatch` | Customers & Orders | None, one, or several active customers for a normalized address; several can't be used (FR-310 to FR-312) | `AmbiguousAddress` |
@@ -269,10 +269,11 @@ request (§4.9).
 - **One repository per aggregate root**, as a secondary port in the module's `application` package,
   implemented with JPA in `adapter/out/persistence`, on a package-private Spring Data interface
   ([ADR-126]). Records use their append-only logs instead (§3.2).
-- **It speaks in whole aggregates**: `get(id)`, the lookups use cases need (`PlanRepository.forDate`),
+- **It speaks in whole aggregates**: `get(id)`, the lookups use cases need (`PlanRepository.uncancelledOn`),
   `add(newAggregate)` and `save(aggregate)`. Every root carries a `@Version`, and every save moves it by
   exactly 1: a first save stores 0, and a save that changed only child rows forces the increment. A save
-  fails with `STALE_VERSION` when the version moved since the load (BR-76). The use case compares the
+  fails with `STALE_VERSION` when the version moved since the load (BR-76). A session has two exceptions:
+  its contact times ([ADR-128]) and its revocation ([ADR-121], P20) are saved with no version check. The use case compares the
   `If-Match` version with the loaded one through `StaleVersion.requireCurrent`, because `@Version` guards
   only the window between the load and the commit.
 - **It has no queries for screens.** Screens and reports read read models (CQRS-lite), so a repository
@@ -353,7 +354,7 @@ Separate ArchUnit rules keep the mapping honest (relationships only inside one a
 [tech stack §2.2](../tech_stack.md#22-enforcement)).
 
 Password hashing, token signing and hashing with a secret key are adapters behind ports (`PasswordHasher`,
-`TokenSigner`, `Hmac`); the domain receives their results as values (`PasswordHash`, `PhoneHash`).
+`TokenSigner`, `PhoneHasher`); the domain receives their results as values (`PasswordHash`, `PhoneHash`).
 
 ### 3.10 A rich model
 
@@ -500,8 +501,8 @@ capacity may have changed since the preview), in row order, and returns an `Impo
 and orders of the rows that pass and a `RejectedRow` (its `RowNumber` and its `RowErrors`) for each of the
 others, which the use case saves with the batch in one transaction (§6.1). The batch then keeps no row's
 contents, only the rejected rows' numbers and reasons (`ImportBatch.rejectedRows()`, [ADR-172]). A file
-whose every row is rejected is refused instead. Rows arrive parsed from the file reader, each read whole or
-with its fields' refusals. Rows whose addresses normalize alike, and match
+whose every row is rejected is refused instead. Rows arrive parsed from the file reader, each read whole, or
+with its fields' refusals and, only to be shown, its cells' text (`CellTexts`, FR-420, [ADR-228]). Rows whose addresses normalize alike, and match
 no customer, share one new customer, made from the first of them that imports ([ADR-102], [ADR-172]). A later row that gives no recipient and names another person or phone keeps them as its order's recipient, and one whose recipient columns leave the name or phone empty fills that part from the row where it differs from the customer's ([ADR-115]).
 
 **In the Alpha:** UTF-8 CSV imports. A confirmed import's new customers are geocoded after the
@@ -515,7 +516,7 @@ drops as *missing location* (BR-14).
 | `Plan` | For one delivery date: state, routes (entities: vehicle, driver, route index from 1 to 30 as label and colour slot, lock, check state, withdrawal with its cause, the confirmed return time of FR-394, and their stops as `PlannedStop` entities, each with the window, service time and leave-at-door flag its solve took, and its planned times only when the validator timed it, BR-14, [ADR-112], [ADR-121]), dropped orders, the vehicles its solve left out with a cause each (FR-197, [ADR-112]), pins, open violations, the solve its routes came from, the undo and redo journal, the current revision number, and a pending `PlanRevision` snapshot | `open`, `requestSolve`, `requestReoptimization`, `applySolveResult`, `solveFailed`, `moveStop`, `takeOffRoute`, `placeDropped`, `pin`, `unpin`, `lockRoute`, `unlockRoute`, `undo`, `redo`, `publish`, `accept`, `handOver`, `removeStopOf`, `removePutBackOrder`, `reconcileLateOutcome`, `recordRouteCheck`, `cancel`, `complete`, `abandon`; the queries `isWaitingFor`, `locksBrokenBy`, `layout`, `afterMove`, `afterTakeOff`, `afterPlacing`, `afterPin`, `afterUnpin`, `afterUndo`, `afterRedo` and `afterHandOver` | One per date, up to 15 active routes and 200 stops, and up to 30 routes with the withdrawn ones; dispatchers and eight automatic writers (§11) |
 | `SolveJob` | Plan, lane, solver, limit, seed, phase, the time it was requested, its three deadlines, a re-optimization's basis revision, and a daily job's validated result ([ADR-101]) | `queue`, `claim`, `searchStarted`, `succeed`, `fail`, `expireIfOverdue` | One per solve; its worker, the watchdog, startup recovery and the midnight job |
 | `ReoptimizationProposal` | Plan, job, `ProposalBasis` (revision and fact time), the new routes and drops, the changes per driver, withdrawn vehicles with their causes, the objective by its seven terms, the vehicles the solve left out, the preview's late stops, vehicles without a usable position and goods hand-overs, state (*ready* or *declined*) | `decline` | One per finished re-optimization; written once |
-| `PlanningSettings` | Travel buckets and buffer (FR-321, FR-322), the default daily limit (FR-183), the fixed vehicle cost (FR-21), and the departure allowance (FR-67), which starts at 0 minutes ([ADR-101]) | `change…` | One; Admins |
+| `PlanningSettings` | Travel buckets and buffer (FR-321, FR-322), the default daily limit (FR-183), the fixed vehicle cost (FR-21), and the departure allowance (FR-67), which starts at 0 minutes ([ADR-101]); to come, the default solver of each kind of solve (FR-20, [ADR-004], [ADR-120]) | `change…` | One; Admins |
 
 `Plan` is the one large aggregate, deliberately. Its rules cover the whole date: each order is served or
 dropped exactly once (BR-07), each vehicle and driver has at most one route (BR-39), a move takes a stop
@@ -642,7 +643,7 @@ classDiagram
     SolveResult result
     claim(now)
     searchStarted(now)
-    succeed(ValidatedSolution, now)
+    succeed(ValidatedSolution, ObjectiveTerms, SolveStats, now)
     succeed(proposalId, ReoptimizationResult, now) ReoptimizationProposal
     fail(SolveFailure, now)
     expireIfOverdue(now)
@@ -726,7 +727,7 @@ classDiagram
 **What `Plan` loads.** Its current routes, drops, pins, locks, violations and journal, never past
 revisions. A change that needs a revision fills the pending `PlanRevision` snapshot, which the repository
 appends in the same transaction, as rows ([ADR-059]); history is read through Planning's queries (`RouteMembership`,
-`PlanHistory`). So a plan with thirty revisions costs the same to change as a plan with one.
+`PlanQueries.history`). So a plan with thirty revisions costs the same to change as a plan with one.
 
 **What `Plan`'s methods are given.** The facts it can't see arrive as values the use case read first:
 `PublishingChecks` (each route's roster answer, the date's uncancelled orders with their last change
@@ -895,7 +896,8 @@ The modules are split by size (`feasibility.py`, `objective.py`, `drops.py`), an
 delegate to them. They read the problem through the `ProblemView` protocol and never import `problem`;
 the parts a problem holds are in `problem_parts.py` ([ADR-113]). Every solver, edit check, publishing re-check and research score goes through them.
 
-**In the Alpha:** the daily-solve rules only. The re-optimization conventions come in M9.
+**In the Alpha:** only daily solves run. The re-optimization conventions are built in the domain, and
+the use case that runs them comes in M9.
 
 ---
 ## 5. Rules over sets of aggregates
@@ -1006,8 +1008,9 @@ An event is used only where one of these holds, and a direct call or doing nothi
    downstream (§2.3), so an event lets Live Operations, Messaging and Reporting react to a plan without
    Planning knowing about them.
 2. **Another aggregate must change after this one, reliably.** One transaction changes one aggregate. An
-   event is stored with the change and delivered again until its listener succeeds, which a call after
-   commit can't promise.
+   event is stored with the change and delivered again when its listener fails: up to 5 more
+   times before the team is alerted, and at every restart while it is incomplete (§12, [ADR-168]). A
+   call after commit can't promise that.
 3. **Several paths produce the same fact.** A job ends in its worker, in the watchdog or at startup
    recovery; one event means the plan's reaction is written once.
 
@@ -1022,7 +1025,7 @@ one may call anyway**: a direct call is simpler, unless it must be retried (reas
 | `SolveSucceeded`, `SolveFailed` | A solve job ended, with routes or with a reason | `SolveJob` | Planning → `Plan.applySolveResult` or `solveFailed`; dispatchers are told on screen | Three paths end a job (reason 3), and the plan must follow in its own transaction (reason 2) |
 | `PlanPublished` | A plan became the drivers' plan | `Plan` | Live Operations → "route ready" push to each driver (FR-152); Reporting → computes the `Baseline` (FR-39, FR-342) | Both are downstream of Planning (reason 1) |
 | `PlanRevised` | A published or completed plan has a new revision, with its cause, the routes it changed, the vehicles it withdrew with each one's cause, and the orders an accepted re-optimization added | `Plan` | Live Operations → change notice and push to each affected driver (FR-71, FR-97, FR-249); Messaging → messages for stops that joined, moved or dropped (FR-354, FR-372); Reporting → recomputes the `Baseline` if a vehicle was withdrawn or an order was added, and maps each withdrawal's cause to Reporting's own `WithdrawalCause` (FR-39, FR-267 to FR-271, [ADR-112]) | All three are downstream (reason 1) |
-| `RouteHandedOver` | A route moved to another driver | `Plan` | Planning's own listener → calls Fleet's `MoveVehicleWithRoute`, so the roster follows (FR-191) | Fleet's `DayRoster` must change reliably after the plan (reason 2) |
+| `RouteHandedOver` | A route moved to another driver | `Plan` | Planning's own listener → calls Fleet's `MoveVehicleWithRoute`, so the roster follows (FR-191); Live Operations → tells the driver that the route left them (FR-71, [ADR-120]) | Fleet's `DayRoster` must change reliably after the plan (reason 2) |
 | `PlanCancelled` | A published plan was cancelled for a day that doesn't run; it names the plan and its routes | `Plan` | Live Operations → alerts each driver with a route (FR-337) ([ADR-101]) | Downstream (reason 1) |
 | `OrderCancelled` | An order was cancelled | `Order` | Planning → `Plan.removeStopOf` (FR-207, FR-316); Messaging → the "your delivery changed" message (FR-354) | Both are downstream (reason 1) |
 | `OrderRescheduled` | An order moved to another date | `Order` | Planning → `Plan.removeStopOf` on the old date's plan (FR-315); Messaging → the "your delivery changed" message (FR-354) | Both are downstream (reason 1) |
@@ -1046,7 +1049,8 @@ one may call anyway**: a direct call is simpler, unless it must be retried (reas
 - **The events package is published language.** A field is added, never renamed or removed, so a
   listener in another module (or, later, another service) never breaks.
 - **At least once.** Spring Modulith stores each publication in the same transaction as the change and
-  delivers it after commit, again and again until its listener succeeds ([ADR-064]). So every reaction
+  delivers it after commit, then up to 5 more times, and at every restart, until its listener succeeds
+  ([ADR-064], [ADR-168]). So every reaction
   is idempotent: by nature (`applySolveResult` ignores a job it has applied) or by recording
   `(listener, event ID)` first.
 - **Raised by aggregates, not by use cases.** An event says that the aggregate's state changed, so only
@@ -1210,7 +1214,7 @@ stateDiagram-v2
   queued --> building_matrix : worker claims it
   building_matrix --> running : matrix ready, search starts
   running --> succeeded : validated result
-  running --> failed : invalid result, lock not honoured, overran, optimizer down, request refused, restart, a defect, its date passed
+  running --> failed : invalid result, lock not honoured, overran, optimizer down, request refused, search failed, no solution within the limit, restart, a defect, its date passed
   building_matrix --> failed : OSRM down, no orders, matrix took too long, restart, a defect, its date passed
   queued --> failed : queued too long, a re-optimization at startup, its date passed
   succeeded --> [*]
@@ -1328,7 +1332,7 @@ the order derives *delivered* from that attempt's `Delivery`, and no solve plans
 
 The outcome comes before *cancelled*: the other way round would show *cancelled* for an order a driver
 delivered, which hides a fact. The cancellation still shows beside the outcome. BR-33 states this
-precedence ([ADR-065]). Customers & Orders' `OrderStatuses` query reads its own orders, `OrderPlacement` and
+precedence ([ADR-065]). Customers & Orders' `OrderQueries` reads its own orders, `OrderPlacement` and
 `StopProgress` for a whole date at once, and calls `derive` per order, so a screen of 200 orders makes
 three queries, not 600. Every state change in BR-93 to BR-96 is a precondition on a command in its owner,
 so no mirrored status can drift.
@@ -1478,7 +1482,8 @@ computed when asked, never stored.
 
 ## 11. Concurrency
 
-Every aggregate root has a version, and every save checks it (BR-76, [ADR-057]). The table names the aggregates more
+Every aggregate root has a version, and every save checks it (BR-76, [ADR-057]), but for a
+session's two exceptions (§3.6). The table names the aggregates more
 than one writer may change at once.
 
 | Aggregate | Who may change it at the same moment | How a conflict ends |
@@ -1535,8 +1540,8 @@ flowchart LR
   end
   subgraph APP["application"]
     API["api: interfaces other modules call"]
-    SVC["one class per use case:<br/>outside calls first,<br/>then one transaction, one aggregate"]
-    POUT["port/out: repositories, logs,<br/>RouteOptimizer, Geocoder, SmsGateway,<br/>PushNotifier, LiveUpdates, Clock, IdGenerator"]
+    SVC["one class per use case, and a Change class for its<br/>transaction when it calls out, loops over items or can refuse:<br/>outside calls first, then one transaction, one aggregate"]
+    POUT["port/out: repositories, logs,<br/>RouteOptimizer, Geocoder, SmsGateway,<br/>PushNotifier, LiveUpdates;<br/>Clock and IdGenerator from shared.application"]
   end
   subgraph DOM["domain (plain Java)"]
     M["aggregates, entities, value objects,<br/>sealed states, named errors"]
@@ -1564,7 +1569,8 @@ flowchart LR
   ports it owns for others to implement).
 - **A module's domain splits by aggregate once a package passes 20 files and a group of 4 can move**: `<module>.domain` keeps the
   module's error and what several packages use, and each aggregate gets `<module>.domain.<aggregate>`.
-  The shared kernel and each `api`, `spi` and `events` package stay flat ([ADR-118], [ADR-125]).
+  The shared kernel and each `api`, `spi` and `events` package stay flat ([ADR-118], [ADR-125]), and
+  `planning.domain.plan` stays whole until it passes 40 files ([ADR-177]).
 - **An interface only where it earns its place.** Use cases that only the module's own adapters call are
   plain classes. A use case another module calls gets an interface in `api`, because that is the seam a
   remote client replaces if the module is split out. Secondary ports are interfaces because tests replace
@@ -1591,7 +1597,7 @@ flowchart LR
   test that takes it and one per other state that is refused. The invariant tables in §4 are the test
   list.
 - **No mocks.** Aggregates and values take facts, `now` and new IDs as parameters, so a domain test builds
-  them with plain test builders (`aPlan().on(date).withRoute(...)`) and calls methods. Fakes appear only in
+  them with plain test builders (`aPlan().solvedAs(solution).ready()`) and calls methods. Fakes appear only in
   application tests, for secondary ports.
 - **Sequences, not just single steps.** For `Plan` and `Delivery`, a test runs seeded random sequences of
   commands and checks after every step that the invariants still hold: each order served or dropped once,
@@ -1829,3 +1835,9 @@ Nothing. These ADRs record the decisions of this document:
 [ADR-150]: ../../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md
 [ADR-172]: ../../ADRs/ADR-172-an-order-import-writes-its-valid-rows-and-keeps-its-rejected-rows-numbers-and-reasons.md
 [ADR-174]: ../../ADRs/ADR-174-the-types-once-named-standing-are-named-for-what-they-answer.md
+[ADR-004]: ../../ADRs/ADR-004-pluggable-solver-port.md
+[ADR-120]: ../../ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md
+[ADR-137]: ../../ADRs/ADR-137-the-address-abbreviation-table-gains-six-entries.md
+[ADR-168]: ../../ADRs/ADR-168-every-layer-of-a-module-keeps-to-the-spi-its-arrows-name-and-the-registry-job-is-tested-as-scheduled.md
+[ADR-177]: ../../ADRs/ADR-177-the-plan-package-stays-whole-past-30-files-because-the-language-binds-its-aggregates.md
+[ADR-228]: ../../ADRs/ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md

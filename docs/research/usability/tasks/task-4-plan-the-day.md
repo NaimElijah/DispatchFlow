@@ -53,7 +53,8 @@ list it apart.
 The observer sheet records, for each one: where the participant looked first, each wrong place they
 tried, in order, and whether they found it unaided.
 
-- the planning screen, and on it the button *Plan routes* (חישוב מסלולים);
+- the planning screen, and on it the buttons *Open a plan* (פתיחת תוכנית) and then *Plan routes*
+  (חישוב מסלולים);
 - the list of dropped orders;
 - the stop list of the route that serves the card's customer.
 
@@ -87,7 +88,7 @@ plan §10](../study-plan.md#10-data-handling)).
 
 | Screen | Looked first | Wrong places, in order | Found unaided |
 |---|---|---|---|
-| Planning screen and *Plan routes* (חישוב מסלולים) | | | |
+| Planning screen, *Open a plan* (פתיחת תוכנית) and *Plan routes* (חישוב מסלולים) | | | |
 | Dropped orders | | | |
 | The customer's stop list | | | |
 

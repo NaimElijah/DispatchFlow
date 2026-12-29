@@ -23,11 +23,10 @@ joins it at M10. These two, with ADR-038 (in the tree since
 above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015 are amended.
 
 > [!NOTE]
-> Most folders below are still empty. A folder listed as a placeholder holds only a `.gitkeep`
+> Many folders below are still empty. A folder listed as a placeholder holds only a `.gitkeep`
 > file. A package that is declared, empty holds only a `package-info.java` (Java) or an `__init__.py`
-> with a docstring (Python) ([ADR-130][ADR-130]). What is real today is the skeleton, the domain
-> layer of `core` and `optimizer`, and the persistence of every `core` module: each component builds,
-> passes its own checks and runs a first test.
+> with a docstring (Python) ([ADR-130][ADR-130]). What is built today is in
+> [architecture.md](architecture.md).
 
 ## Top level
 
@@ -42,7 +41,7 @@ above: ADR-010, ADR-012 and ADR-014 are superseded; ADR-009, ADR-013 and ADR-015
 | `src/research/` | Benchmarks, simulation, the order generator and the day `just seed` loads: Python, uv. Never deployed |
 | `contracts/` | `client-api/v1` and `optimization-api/v1` (OpenAPI), and the Redocly lint setup |
 | `tests/` | Tests that span components: `e2e/`, the Playwright tests, a package of its own on npm, and `load/`, a placeholder |
-| `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
+| `infra/` | `osrm/`, `deploy/` and `terraform/`. `deploy/compose.dev.yaml` runs the development stack, and `deploy/check_dev_stack.py`, with its `ruff.toml` and its tests in `deploy/test_check_dev_stack.py`, is `just infra-check` ([ADR-151](../ADRs/ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md), [ADR-152](../ADRs/ADR-152-the-session-guard-reads-the-real-login-and-accepts-only-untranslated-messages-and-the-stack-check-checks-what-it-claims.md)). `deploy/postgres/initdb/create-roles.sql` creates the two database roles in a new PostgreSQL, and `deploy/.env.example` lists the keys Compose reads ([ADR-145](../ADRs/ADR-145-the-migrate-command-runs-flyway-as-the-owner-and-the-core-connects-as-app.md)); `deploy/tiles/Caddyfile` configures the stack's `tiles` service, and `deploy/wiremock/` holds the stubs of its fake Esri, the `wiremock` service; `osrm/beer-sheva.geojson` is a rectangle around Be'er Sheva, Omer and Lehavim (it also covers Tel Sheva, Laqiya and the edge of Rahat), shared by the tile cut and the road network's clip (both `just data`) and #209's service area: changing it means re-running `just data`, committing the new `israel_tiles_sha256` and restarting the `osrm` service; `osrm/Dockerfile` builds the osmium image that clips the road network ([ADR-185](../ADRs/ADR-185-the-alphas-road-network-comes-from-a-pinned-geofabrik-extract-clipped-by-our-own-osmium-image.md)); `deploy/backup/` and `deploy/observability/` are placeholders |
 | `data/` | The OSM extract, OSRM files, PMTiles and benchmark instances, once built. Git keeps the folder and ignores everything in it |
 | `logs/` | Local log output. Git keeps the folder and ignores everything in it |
 | `docs/` | `CLAUDE.md`, `requirements/` (with `ARD/`), `architecture/` (with `domain_layer/` and `tech_stack.md`), `ADRs/`, `roadmap.md`, `operations/` (with `data-inventory.md`), `research/usability/` (the usability study's plan, task scripts and forms' text), `presentations/`, `design/` (the web app's design: pictures of its screens and how to build one) and `brand/` (the logo files); the placeholders are `guides/he/`, `guides/en/` and `architecture/generated/` |
@@ -147,7 +146,8 @@ src/backend/core/
                                    ADR-187), HandlerOrder,
                                    FilterOrder, the core's own filters' order, ReadsOnly, the mark
                                    of a POST that changes nothing (ADR-223), and ClientApi, the
-                                   base path /api/v1 and the generated package; api/ and model/
+                                   base path /api/v1 and the generated package, and ErrorParams,
+                                   which turns an error into a problem's params; api/ and model/
                                    hold the code generated from client-api, which every build
                                    writes into target/generated-sources/openapi and never commits
                                    (ADR-160), beside a hand-written package-info each that names
@@ -176,7 +176,7 @@ src/backend/core/
                                    adapter/, with plan/ and matrix/ under out/persistence/ for
                                    Plan and the stored matrices, and
                                    PlanController, SolveJobController and
-                                   RouteController in in/web/, three of the core's eight
+                                   RouteController in in/web/, three of the core's eleven
                                    controllers of the client API
     audit/                         domain/ (flat), application/ and adapter/; it raises no event
     reporting/                     domain/ (baseline), application/ and adapter/; it raises no
@@ -238,7 +238,10 @@ src/backend/core/
                                    of each call under /api/ or answers 401, by throwing
                                    NotSignedIn, which
                                    NotSignedInHandler answers; AccessInterceptorRegistration puts
-                                   it in front of /api/**; Caller, who makes a call: its
+                                   it in front of /api/**, with
+                                   PreconditionHeadersInterceptor, which refuses a call that gives
+                                   neither or both of If-Match and If-None-Match where the operation
+                                   takes both; Caller, who makes a call: its
                                    CallContext and, when signed in, its Actor; SignedInCaller, the
                                    request's principal; SeededAccounts, the shared list as the
                                    stand-in reads it
@@ -396,6 +399,7 @@ src/backend/core/
     TestDispatchFlowApplication.java     what `just core-run` starts: the dev profile, Flyway on,
                                          Israel's zone set by its own main, a text console with
                                          the trace ID and JSON in logs/core.log (ADR-164)
+    SchemaDraftCommandTest.java          the `schema-draft` command's words and refusals
     TestActors.java                      the Actor of any seeded entry, read from the shared list
     DaysAhead.java                       the days after SettableClock's day that each
                                          @IntegrationTest placing orders takes (BR-141); a
@@ -467,26 +471,16 @@ and so are the kernel's domain types and every `api`, `spi` and `events` package
 The 20-file threshold applies to every source folder, so an application package above it splits by
 aggregate too, and an aggregate's package by a concept beneath it: Planning's `service` and
 `port/out`, Access's `service` and `port/out`, Live Operations' `service` and `port/out`, Customers
-& Orders' `service` and `port/out`, and Fleet's `service` are split. A test sits in the package of the type it tests, and a refusal
+& Orders' `service` and `port/out`, and Fleet's and Recipient Messaging's `service` are split. A test sits in the package of the type it tests, and a refusal
 test may sit anywhere under its error's package.
 
-Each module also has an `application` package, declared ahead of its milestone and, but for Audit's
-`AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
-`SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
-`CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `ImportQueries`' `preview` and `show`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `search`, and `OrdersForDateService`'s `uncancelledOn`, and Fleet's
-`FleetQueries`, `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`,
-`RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle`,
-`UnassignVehicle`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+Each module also has an `application` package, declared ahead of its milestone ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
+Which use cases are built is in [architecture.md](architecture.md#components), and each module's
+`<Module>Configuration` lists them.
 It holds whichever of `api`, `spi`, `port/out` and `service` the module has something for: `access`,
 `audit` and `liveops` have no `spi`, and `messaging` and `reporting` have neither `api` nor `spi`.
-Every body that would do work throws `UnsupportedOperationException("To Be Implemented.")`, but for
-Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `OpenPlan` and
-`RequestSolve`, each with its `Change`, `RunSolveJob` and the daily bodies of
-`SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
-its `Change`, Access's `AccountsService` and `SeedAccounts`,
-with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search, `flagged` and `geocodingBacklog`, `OrderQueries`' `ofDate` and `search`, and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`, and `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle` with their `Change`s, `RosterQueries`, and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+Every other body that would do work throws `UnsupportedOperationException("To Be Implemented.")`. The
+`Refusals` helper in Audit's `api` runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -498,7 +492,7 @@ Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
 `PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `placementsOn` and
 `statesOn` answer no entry until they are built,
 and the query services wired once the first body an adapter calls is built, whose other bodies
-still throw: Customers & Orders' `CustomerQueries`, whose `search`, `flagged` and `geocodingBacklog` are built, and
+still throw: Customers & Orders' `CustomerQueries`, all built but `show`, and
 `OrderQueries`, whose `ofDate` and `search` are built (ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
@@ -572,7 +566,7 @@ Each of the eight modules has an
   port's `GeocodingBacklog`, which holds counts alone, through
   `OrderCustomerFlagRows` into `OrderCustomerFlagRow` and `OrderFactFlagRow`, and through
   `ImportBatchRows` into `ImportBatchHead` and the domain's public stored row forms, `JpaFleetViews` through
-  `FleetRegisterRows`, and through `DriverRows` into `StoredDriverRow` and `StoredWeeklyShiftRow`);
+  `FleetRegisterRows`, through `DriverRows` into `StoredDriverRow` and `StoredWeeklyShiftRow`, and through `RosterRows`);
 - a package-private Spring Data interface for each root, named for its collection (`Customers`,
   `ImportBatches`, `AllStopMessages`), which declares only `save` and the lookups its port needs;
 - the module's converters (`…Converter`, auto-applied) and its embeddable instantiators
@@ -660,7 +654,9 @@ src/backend/optimizer/
     adapters/inbound/worker/       test_target.py and test_lanes.py, on targets.py's fake workers;
                                    targets.py also has OR-Tools with no time limit
     adapters/outbound/solvers/ortools/
-                                   test_solver.py: capacity, rounding, arcs, routes, budgets
+                                   test_solver.py: capacity, rounding, arcs, routes, budgets;
+                                   test_time_model.py: the travel times and breaks;
+                                   test_drops.py: the orders left out
     adapters/outbound/clock/       test_stopwatch.py
     application/                   test_solve.py and test_ports.py, on fakes.py's solver,
                                    clock and stopwatch
@@ -743,6 +739,7 @@ src/frontend/web/
   vite.config.ts         Vite and Vitest; ADR-069's policy, as ADR-232 amends it, on `vite
                          preview`; the /api/ proxy;
                          __APP_VERSION__, from package.json
+  public/                the favicon
   Dockerfile.dev         the dev server's image for compose.dev.yaml, built from src/frontend
   src/
     main.tsx             reads the language setting, then builds i18next, the query cache and the router
@@ -928,7 +925,7 @@ its adapter sends exactly that day, and the optimizer solves it. Neither side of
 tested against its contract yet.
 
 `just <component>-check` runs a component's tests with its format and lint checks, and
-`just check` runs every component's, plus the contract lint and the dependency audit.
+`just check` runs every component's, plus the contract lint, the dependency audit and the secret scan.
 `just gen` generates the code built from the contracts, which is never committed: the core's
 interfaces and models and its optimizer client, which every core build writes too, the optimizer's
 models, which `just optimizer-setup`, `just optimizer-check` and `just optimizer-run` write too, and
@@ -958,9 +955,11 @@ Four sets of rules are checked automatically today:
 - in `optimizer`, the import-linter contracts in `pyproject.toml`: the domain imports no framework,
   solver or standard-library module that reads a clock, draws randomness or does I/O; the validator,
   the objective and the drop reasons never import `problem`; `application` imports no FastAPI,
-  Starlette, Uvicorn, Pydantic, OR-Tools, Numba, `alns`, `concurrent`, `multiprocessing` or
-  `subprocess`; only the OR-Tools solver adapter imports OR-Tools; the layers
-  point one way; and the product never imports PyVRP. In the
+  Starlette, Uvicorn, Pydantic, `logging`, structlog, OR-Tools, Numba, `alns`, `concurrent`,
+  `multiprocessing` or `subprocess`; the solver worker and its logging import no HTTP adapter, web
+  framework or Pydantic; only the HTTP adapter imports the models generated from the contract; only
+  the OR-Tools solver adapter imports OR-Tools; no outbound adapter imports an inbound one, and no
+  solver another; the layers point one way; and the product never imports PyVRP. In the
   domain, ruff's `TID251` also bans `numpy.random`, `datetime64`, `timedelta64`, `numpy.load`,
   `fromfile`, `loadtxt` and `importlib.import_module`, and `PTH123`, `T20`, `S102` and `S307` ban
   `open()`, `print()`, `exec()` and `eval()`

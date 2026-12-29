@@ -23,7 +23,7 @@ the `ProblemView` protocol and never import `problem`; the parts a problem holds
 `problem_parts`
 ([ADR-113](../ADRs/ADR-113-route-stability-is-its-own-cost-the-rules-read-a-problem-through-a-protocol-and-untimed-outputs-are-documented.md)).
 
-Only `Solve` calls it. The `application` package is declared ahead of its milestones, and only
+Of the use cases, only `Solve` runs it so far. The `application` package is declared ahead of its milestones, and only
 partly built
 ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)):
 the `Solver` protocol and its `SearchResult`, `SolverRegistry`, `Budget` (the alias over `TimeLimit |
@@ -43,8 +43,8 @@ answers as `Failed`.
   ([ADR-051](../ADRs/ADR-051-one-solver-worker-per-lane-killed-30-seconds-past-its-limit.md),
   TS §7.2), and the stats carry the budget as the request sent it. A limit no longer than that is
   refused with `UnsupportedBudgetError`;
-- whatever the solver returns, `validate` judges it, `cost` scores it and `explain_drop` gives each
-  unserved order its reason, so the answer is `Solved`, with the excluded vehicles, `Rejected` or
+- `validate` judges whatever the solver returns. `cost` scores a solution it accepts, and
+  `explain_drop` gives each unserved order its reason, so the answer is `Solved`, with the excluded vehicles, `Rejected` or
   `Failed`;
 - `adapters/outbound/clock`'s `MonotonicStopwatch` times the search on `time.perf_counter`.
 
@@ -182,6 +182,6 @@ the hexagon and the process model). The ADRs cover:
 
 Only the domain, the OR-Tools solver, `Solve`, the registry, the stopwatch, the HTTP adapter and the
 daily lane are described as built. The other application bodies, the other
-solvers and the contract's operations arrive with their milestones.
+solvers and the operations the contract doesn't declare yet arrive with their milestones.
 [The domain layer visual guide](domain_layer/domain_layer_visual_guide.md#8-the-python-optimization-domain)
 draws the domain's modules and which imports which.
