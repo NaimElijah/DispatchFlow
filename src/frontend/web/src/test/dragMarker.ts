@@ -1,8 +1,8 @@
 import { act } from '@testing-library/react'
-import type { MarkerDragEvent } from 'react-map-gl/maplibre'
-import { shownMarkers } from './drawnMaps.ts'
+import type { MapLayerMouseEvent, MarkerDragEvent } from 'react-map-gl/maplibre'
+import { drawnMaps, shownMarkers } from './drawnMaps.ts'
 
-/** A point in WGS 84 degrees, as a dispatcher would drop a marker on it. */
+/** A point in WGS 84 degrees, as a dispatcher would drop a marker on it, or click it. */
 export interface DroppedAt {
   readonly latitude: number
   readonly longitude: number
@@ -31,4 +31,14 @@ export function dragMarkerTo({ latitude, longitude }: DroppedAt): void {
   // Only `lngLat` is read: the rest of the event is MapLibre's marker, which jsdom can't build.
   const event = { lngLat: { lng: longitude, lat: latitude } } as unknown as MarkerDragEvent
   act(() => onDragEnd?.(event))
+}
+
+/**
+ * Clicks the map drawn last at a point, as MapLibre tells of a click or a tap: its `onClick` gets the
+ * point as a `lngLat`. A drag of the map sends none.
+ */
+export function clickMapAt({ latitude, longitude }: DroppedAt): void {
+  // Only `lngLat` is read: the rest of the event is MapLibre's map, which jsdom can't draw.
+  const event = { lngLat: { lng: longitude, lat: latitude } } as unknown as MapLayerMouseEvent
+  act(() => drawnMaps.at(-1)?.onClick?.(event))
 }
