@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "אברהם אבינו 10ד באר שבע"
+        "equalTo": "שדרות יצחק רגר 121 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "אברהם אבינו 10ד, באר שבע",
+          "address": "שדרות יצחק רגר 121, באר שבע",
           "location": {
-            "x": 34.7937445,
-            "y": 31.2631193
+            "x": 34.7974936,
+            "y": 31.2637609
           },
           "score": 100,
           "attributes": {

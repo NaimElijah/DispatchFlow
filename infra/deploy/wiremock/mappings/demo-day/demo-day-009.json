@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "עליזה בגין 1 באר שבע"
+        "equalTo": "רוזמרין 18 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "עליזה בגין 1, באר שבע",
+          "address": "רוזמרין 18, באר שבע",
           "location": {
-            "x": 34.7499546,
-            "y": 31.2675885
+            "x": 34.755764,
+            "y": 31.2586376
           },
           "score": 100,
           "attributes": {

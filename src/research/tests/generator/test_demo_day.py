@@ -1,8 +1,11 @@
 import csv
 import json
+import os
 import re
 import shutil
-from dataclasses import replace
+import subprocess
+import sys
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -36,8 +39,10 @@ from dispatchflow_research.generator.demo_day import (
     read_entries,
     read_places,
     redate,
+    replace_addresses,
     write_demo_day,
 )
+from dispatchflow_research.generator.demo_day import DOUBTFUL as DOUBTFUL_KEY
 from dispatchflow_research.generator.fake_esri import normalize
 from tests.generator.extracts import tagged, write_extract
 
@@ -804,3 +809,444 @@ def test_given_the_bad_row_with_a_blank_priority_when_written_then_refused_and_n
         write_demo_day(blank, tmp_path / "day", order_entries(blank), None)
 
     assert not (tmp_path / "day").exists()
+
+
+# --replace (#550): a row whose address real Esri doesn't match exactly gets another house.
+
+NEAR_STREET = "הזית"
+
+
+@pytest.fixture
+def day_to_fix(extract: Path, tmp_path: Path) -> tuple[Path, Path]:
+    """A day drawn from `extract`, whose houses all stand on one street, and its stubs' folder."""
+    day_folder, mappings = tmp_path / "day", tmp_path / "mappings"
+    run(
+        "--generate", "--extract", str(extract), "--date", DEMO_DATE.isoformat(),
+        "--day", str(day_folder), "--mappings", str(mappings),
+    )  # fmt: skip
+    return day_folder, mappings
+
+
+def replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]:
+    """`extract`'s houses, three more on the day's street, and one nearer the row on another street.
+
+    Returns:
+        The extract, and the text of the house the row should get: the nearest of the three, since
+        a street no other row stands on may be one Esri doesn't know.
+    """
+    old = next(e for e in read_entries(tmp_path / "day") if e.get("reference") == row["ref"])
+    houses = [
+        Node(id=n, location=(34.75 + n / 1000, 31.25), tags=tagged("הרימון", str(n), "באר שבע"))
+        for n in range(1, HOUSES + 1)
+    ]
+    for n, offset in ((1, 0.004), (2, 0.0005), (3, 0.002)):
+        location = (old["longitude"] + offset, old["latitude"] + 0.0005)
+        number = str(HOUSES + n)
+        houses.append(
+            Node(id=HOUSES + n, location=location, tags=tagged("הרימון", number, "באר שבע"))
+        )
+    nearer = (old["longitude"], old["latitude"] + 0.0001)
+    houses.append(Node(id=HOUSES + 4, location=nearer, tags=tagged(NEAR_STREET, "1", "באר שבע")))
+    expected = f"הרימון {HOUSES + 2}, באר שבע"
+    return write_extract(tmp_path / "replacements.osm.pbf", nodes=houses), expected
+
+
+def test_given_a_row_to_replace_when_run_then_it_alone_gets_the_nearest_house_on_a_days_street(
+    day_to_fix: tuple[Path, Path], tmp_path: Path
+) -> None:
+    day_folder, mappings = day_to_fix
+    before = rows_of(day_folder / ORDERS_FILE)
+    fleet_before = fleet_of(day_folder)
+    row = next(r for r in before if r["ref"] not in (BAD_ORDER, HEAVY_ORDER))
+    replacements, expected = replacement_extract(tmp_path, row)
+
+    run("--replace", row["ref"], "--extract", str(replacements), "--day", str(day_folder),
+        "--mappings", str(mappings))  # fmt: skip
+
+    after = rows_of(day_folder / ORDERS_FILE)
+    assert after == [{**r, "address": expected} if r["ref"] == row["ref"] else r for r in before]
+    entry = next(e for e in read_entries(day_folder) if e.get("reference") == row["ref"])
+    assert entry["address"] == expected
+    assert fleet_of(day_folder) == fleet_before
+    assert normalize(expected) in stub_kinds(mappings)
+    assert normalize(row["address"]) not in stub_kinds(mappings)
+
+
+def test_given_the_bad_row_to_replace_when_run_then_the_fix_file_gets_the_same_house(
+    day_to_fix: tuple[Path, Path], tmp_path: Path
+) -> None:
+    day_folder, mappings = day_to_fix
+    row = next(r for r in rows_of(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)
+    replacements, expected = replacement_extract(tmp_path, row)
+
+    run("--replace", BAD_ORDER, "--extract", str(replacements), "--day", str(day_folder),
+        "--mappings", str(mappings))  # fmt: skip
+
+    assert [r["address"] for r in rows_of(day_folder / FIX_FILE)] == [expected]
+    assert (
+        next(r for r in rows_of(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)["address"]
+        == expected
+    )
+
+
+def test_given_a_reference_that_is_no_row_when_replaced_then_refused_and_nothing_written(
+    day_to_fix: tuple[Path, Path], extract: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    day_folder, mappings = day_to_fix
+    before = (day_folder / ORDERS_FILE).read_bytes()
+
+    with pytest.raises(SystemExit):
+        run("--replace", "SYN-179-9999", "--extract", str(extract), "--day", str(day_folder),
+            "--mappings", str(mappings))  # fmt: skip
+
+    assert "SYN-179-9999" in capsys.readouterr().err
+    assert (day_folder / ORDERS_FILE).read_bytes() == before
+
+
+def test_given_no_free_house_on_a_days_street_when_replaced_then_refused_naming_the_row(
+    day_to_fix: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    day_folder, mappings = day_to_fix
+    row = rows_of(day_folder / ORDERS_FILE)[0]
+    before = (day_folder / ORDERS_FILE).read_bytes()
+    elsewhere = write_extract(
+        tmp_path / "elsewhere.osm.pbf",
+        nodes=[Node(id=1, location=(34.80, 31.25), tags=tagged(NEAR_STREET, "1", "באר שבע"))],
+    )
+
+    with pytest.raises(SystemExit):
+        run("--replace", row["ref"], "--extract", str(elsewhere), "--day", str(day_folder),
+            "--mappings", str(mappings))  # fmt: skip
+
+    assert row["ref"] in capsys.readouterr().err
+    assert (day_folder / ORDERS_FILE).read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ("--generate",),
+        ("--date", "2027-03-09"),
+        ("--out", "elsewhere"),
+        ("--doubtful", DOUBTFUL),
+        ("--doubtful-at", DOUBTFUL_AT),
+        ("--doubtful-place", DOUBTFUL_PLACE),
+    ],
+)
+def test_given_replace_with_another_mode_when_run_then_refused_and_no_file_changes(
+    day_to_fix: tuple[Path, Path],
+    extract: Path,
+    extra: tuple[str, ...],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    day_folder, mappings = day_to_fix
+    row = rows_of(day_folder / ORDERS_FILE)[0]
+    before = files_of(day_folder, mappings)
+
+    with pytest.raises(SystemExit):
+        run("--replace", row["ref"], "--extract", str(extract), "--day", str(day_folder),
+            "--mappings", str(mappings), *extra)  # fmt: skip
+
+    assert "--replace goes alone" in capsys.readouterr().err
+    assert files_of(day_folder, mappings) == before
+
+
+def test_given_replace_without_an_extract_when_run_then_refused_naming_it(
+    day_to_fix: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    day_folder, _ = day_to_fix
+
+    with pytest.raises(SystemExit):
+        run("--replace", BAD_ORDER, "--day", str(day_folder))
+
+    assert "--replace needs --extract" in capsys.readouterr().err
+
+
+def row_at(
+    reference: str, address: str, longitude: float = 34.80, latitude: float = 31.25
+) -> dict[str, Any]:
+    return {
+        "reference": reference,
+        "address": address,
+        "latitude": latitude,
+        "longitude": longitude,
+    }
+
+
+ROW_THAT_MISSED = row_at("A", "הזית 1, באר שבע")
+ANOTHER_ROW = row_at("B", "הרימון 1, באר שבע")
+FARTHER_HOUSE = Address("הרימון 8, באר שבע", 34.801, 31.25)
+
+
+@pytest.mark.parametrize(
+    ("entries", "nearer_house"),
+    [
+        pytest.param(
+            [ROW_THAT_MISSED, ANOTHER_ROW],
+            Address("הרימון 9, עומר", 34.8001, 31.25),
+            id="a street of that name in another town",
+        ),
+        pytest.param(
+            [ROW_THAT_MISSED, ANOTHER_ROW],
+            Address("הזית 2, באר שבע", 34.8001, 31.25),
+            id="the street only the named row stands on",
+        ),
+        pytest.param(
+            [
+                row_at("A", "הגפן 1, באר שבע"),
+                ANOTHER_ROW,
+                {
+                    "address": "הזית 1, באר שבע",
+                    "latitude": 31.25,
+                    "longitude": 34.80,
+                    DOUBTFUL_KEY: True,
+                },
+            ],
+            Address("הזית 2, באר שבע", 34.8001, 31.25),
+            id="the street only the doubtful address stands on",
+        ),
+        pytest.param(
+            [ROW_THAT_MISSED, ANOTHER_ROW],
+            Address("הרימון 5/דירה, באר שבע", 34.8001, 31.25),
+            id="a house with a door detail",
+        ),
+        pytest.param(
+            [ROW_THAT_MISSED, ANOTHER_ROW],
+            Address("הרימון 9, באר שבע", 34.80, 31.2510),
+            id="a house nearer in degrees but farther on the ground",
+        ),
+    ],
+)
+def test_given_a_nearer_house_it_may_not_use_when_replaced_then_the_farther_one_is_given(
+    entries: list[dict[str, Any]], nearer_house: Address
+) -> None:
+    # 0.0011 degrees east is 105 m here, and 0.0010 north is 111 m.
+    right = replace(FARTHER_HOUSE, longitude=34.8011)
+
+    moved = replace_addresses(entries, ["A"], [nearer_house, right])
+
+    assert moved[0]["address"] == right.text
+
+
+def test_given_a_street_whose_known_house_has_a_letter_when_replaced_then_the_street_is_known() -> (
+    None
+):
+    entries = [ROW_THAT_MISSED, row_at("B", "הרימון 12א, באר שבע")]
+
+    moved = replace_addresses(entries, ["A"], [FARTHER_HOUSE])
+
+    assert moved[0]["address"] == FARTHER_HOUSE.text
+
+
+def test_given_two_rows_nearest_to_one_house_when_replaced_then_each_gets_its_own_in_order() -> (
+    None
+):
+    entries = [ROW_THAT_MISSED, ANOTHER_ROW, row_at("C", "הזית 3, באר שבע")]
+    next_house = Address("הרימון 9, באר שבע", 34.802, 31.25)
+
+    moved = replace_addresses(entries, ["C", "A"], [FARTHER_HOUSE, next_house])
+
+    assert moved == [
+        row_at("A", next_house.text, longitude=34.802),
+        ANOTHER_ROW,
+        row_at("C", FARTHER_HOUSE.text, longitude=34.801),
+    ]
+
+
+def test_given_a_house_an_earlier_round_missed_when_avoided_then_it_never_comes_back() -> None:
+    first_house = Address("הרימון 3, באר שבע", 34.80, 31.25)
+    last_house = Address("הרימון 9, באר שבע", 34.804, 31.25)
+    houses = [first_house, FARTHER_HOUSE, last_house]
+    first_round = replace_addresses([row_at("A", first_house.text), ANOTHER_ROW], ["A"], houses)
+    assert first_round[0]["address"] == FARTHER_HOUSE.text
+
+    second_round = replace_addresses(first_round, ["A"], houses, [first_house.text])
+
+    assert second_round[0]["address"] == last_house.text
+
+
+def test_given_an_avoided_address_the_extract_lacks_when_replaced_then_refused_naming_it() -> None:
+    # A slip that names no house would otherwise avoid nothing, and the one that missed come back.
+    with pytest.raises(ValueError, match="הרימון 88, באר שבע is no address of the extract"):
+        replace_addresses(
+            [ROW_THAT_MISSED, ANOTHER_ROW], ["A"], [FARTHER_HOUSE], ["הרימון 88, באר שבע"]
+        )
+
+
+def files_of(*folders: Path) -> dict[str, bytes]:
+    return {
+        f"{folder.name}/{path.name}": path.read_bytes()
+        for folder in folders
+        for path in sorted(folder.iterdir())
+    }
+
+
+@dataclass(frozen=True)
+class CommittedCopy:
+    """The committed day and its stubs, copied, and an extract with a free house by two rows."""
+
+    day: Path
+    mappings: Path
+    extract: Path
+    houses: dict[str, Address]
+    """By reference: the house each of the two rows should get."""
+
+    def replace_rows(self, *arguments: str) -> None:
+        run("--extract", str(self.extract), "--day", str(self.day),
+            "--mappings", str(self.mappings), "--replace", *arguments)  # fmt: skip
+
+
+@pytest.fixture
+def committed_copy(tmp_path: Path) -> CommittedCopy:
+    day, mappings = tmp_path / "day", tmp_path / "mappings"
+    shutil.copytree(COMMITTED, day)
+    shutil.copytree(COMMITTED_MAPPINGS, mappings)
+    entries = {entry.get("reference"): entry for entry in read_entries(day)}
+    street, town = "לימונית", "עומר"
+    houses, nodes = {}, []
+    for number, reference in enumerate(("SYN-179-0001", BAD_ORDER), 901):
+        longitude = round(entries[reference]["longitude"] + 0.0002, 7)
+        latitude = round(entries[reference]["latitude"] + 0.0003, 7)
+        houses[reference] = Address(f"{street} {number}, {town}", longitude, latitude)
+        nodes.append(
+            Node(id=number, location=(longitude, latitude), tags=tagged(street, str(number), town))
+        )
+    return CommittedCopy(
+        day, mappings, write_extract(tmp_path / "two.osm.pbf", nodes=nodes), houses
+    )
+
+
+def test_given_two_rows_of_the_committed_day_when_replaced_then_only_their_address_and_point_change(
+    committed_copy: CommittedCopy,
+) -> None:
+    day, mappings, houses = committed_copy.day, committed_copy.mappings, committed_copy.houses
+    before, entries = files_of(day, mappings), read_entries(day)
+
+    committed_copy.replace_rows(*houses)
+
+    after = files_of(day, mappings)
+    expected_entries = []
+    texts = {name: before[f"day/{name}"] for name in (ORDERS_FILE, FIX_FILE)}
+    for entry in entries:
+        house = houses.get(entry.get("reference", ""))
+        if house is None:
+            expected_entries.append(entry)
+            continue
+        moved = {"address": house.text, "latitude": house.latitude, "longitude": house.longitude}
+        expected_entries.append({**entry, **moved})
+        for name, text in texts.items():
+            texts[name] = text.replace(entry["address"].encode(), house.text.encode())
+    assert read_entries(day) == expected_entries
+    assert {name: after[f"day/{name}"] for name in texts} == texts
+    assert before.keys() == after.keys()
+    assert {name for name in before if before[name] != after[name]} == {
+        f"day/{ORDERS_FILE}",
+        f"day/{FIX_FILE}",
+        f"day/{LOCATIONS_FILE}",
+        *(f"mappings/{STUB_PREFIX}-{reference[-3:]}.json" for reference in houses),
+    }
+    for reference, house in houses.items():
+        stub = json.loads(after[f"mappings/{STUB_PREFIX}-{reference[-3:]}.json"])
+        point = stub["response"]["jsonBody"]["candidates"][0]["location"]
+        assert point == {"x": house.longitude, "y": house.latitude}
+
+
+def test_given_an_address_to_avoid_when_run_then_the_row_gets_the_other_house(
+    committed_copy: CommittedCopy,
+) -> None:
+    first, second = committed_copy.houses.values()
+
+    committed_copy.replace_rows("SYN-179-0001", "--avoid", first.text)
+
+    assert rows_of(committed_copy.day / ORDERS_FILE)[0]["address"] == second.text
+
+
+@pytest.mark.parametrize(
+    ("references", "named"),
+    [
+        pytest.param(("SYN-179-0001", "SYN-179-9999"), "SYN-179-9999", id="an unknown second row"),
+        pytest.param(("SYN-179-0001", "SYN-179-0001"), "named twice", id="one row twice"),
+    ],
+)
+def test_given_a_good_reference_and_a_bad_one_when_replaced_then_refused_and_no_file_changes(
+    committed_copy: CommittedCopy,
+    references: tuple[str, ...],
+    named: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    before = files_of(committed_copy.day, committed_copy.mappings)
+
+    with pytest.raises(SystemExit):
+        committed_copy.replace_rows(*references)
+
+    assert named in capsys.readouterr().err
+    assert files_of(committed_copy.day, committed_copy.mappings) == before
+
+
+def test_given_a_day_without_its_fix_file_when_replaced_then_no_other_file_changes(
+    committed_copy: CommittedCopy,
+) -> None:
+    (committed_copy.day / FIX_FILE).unlink()
+    before = files_of(committed_copy.day, committed_copy.mappings)
+
+    with pytest.raises(FileNotFoundError):
+        committed_copy.replace_rows("SYN-179-0001")
+
+    assert files_of(committed_copy.day, committed_copy.mappings) == before
+
+
+def test_given_replace_in_another_folder_without_mappings_when_run_then_refused_naming_them(
+    committed_copy: CommittedCopy,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The default stubs are the committed day's. From here their path stays inside tmp_path.
+    working_folder = tmp_path / "src" / "research"
+    working_folder.mkdir(parents=True)
+    monkeypatch.chdir(working_folder)
+    before = files_of(committed_copy.day)
+
+    with pytest.raises(SystemExit):
+        run("--replace", "SYN-179-0001", "--extract", str(committed_copy.extract),
+            "--day", str(committed_copy.day))  # fmt: skip
+
+    assert "needs --mappings" in capsys.readouterr().err
+    assert files_of(committed_copy.day) == before
+
+
+def test_given_the_command_as_the_readme_gives_it_when_run_then_the_committed_day_and_stubs_move(
+    committed_copy: CommittedCopy, tmp_path: Path
+) -> None:
+    # The README's call names neither --day nor --mappings, so both defaults have to be right. It
+    # runs as a process whose output is cp1252, as a redirected one is on Windows.
+    working_folder = tmp_path / "src" / "research"
+    shutil.copytree(committed_copy.day, working_folder / "demo")
+    stubs = tmp_path / "infra/deploy/wiremock/mappings/demo-day"
+    shutil.copytree(committed_copy.mappings, stubs)
+    old, new = committed_rows()[0]["address"], committed_copy.houses["SYN-179-0001"].text
+    command = [sys.executable, "-m", "dispatchflow_research.generator.demo_day"]
+
+    finished = subprocess.run(
+        [*command, "--replace", "SYN-179-0001", "--extract", str(committed_copy.extract)],
+        cwd=working_folder,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+        capture_output=True,
+        check=False,
+    )
+
+    assert finished.returncode == 0, finished.stderr.decode(errors="replace")
+    assert rows_of(working_folder / "demo" / ORDERS_FILE)[0]["address"] == new
+    assert normalize(new) in stub_kinds(stubs)
+    assert f"SYN-179-0001: {old} -> {new}" in finished.stdout.decode().splitlines()
+
+
+def test_given_an_address_to_avoid_without_replace_when_run_then_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(SystemExit):
+        run("--avoid", "הרימון 8, באר שבע")
+
+    assert "--avoid goes only with --replace" in capsys.readouterr().err

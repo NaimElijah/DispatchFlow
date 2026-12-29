@@ -21,7 +21,7 @@ from `src/research`, with OSRM on the Be'er Sheva extract::
     uv run --locked python -m dispatchflow_research.generator.demo_solve matrix [--osrm URL]
     uv run --locked python -m dispatchflow_research.generator.demo_solve solve [--runs N]
 
-`solve` runs the day under FR-19's 45-second limit with seeds 1 to N and prints each run's routes
+`solve` runs the day under FR-19's 60-second limit with seeds 1 to N and prints each run's routes
 and drops, or why it found no plan, for tuning; #222's ten checks through the product come after.
 It reads neither the day's date, taking it for one with no clock change, nor the `door` column,
 which the demo day leaves at `no`. OR-Tools doesn't read the seed, so the clock alone makes the runs
@@ -63,7 +63,7 @@ from dispatchflow_research.generator.demo_day import (
 )
 
 SOLVER: Final = "ortools"
-DAILY_LIMIT_SECONDS: Final = 45.0
+DAILY_LIMIT_SECONDS: Final = 60.0
 """FR-19's daily limit, the one the demo's solves run under."""
 DAY_SECONDS: Final = 86_400.0
 """The demo's date has no clock change (ADR-088)."""

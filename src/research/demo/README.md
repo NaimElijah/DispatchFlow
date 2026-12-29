@@ -50,6 +50,35 @@ That re-dates the committed day in place for its own date, so `locations.json` h
 partial, and `fleet.json`'s typed-in customer moves to the place. Commit them with the stubs, then
 write the matrix again.
 
+## An address Esri doesn't match
+
+Every imported address must be an exact match on real Esri, so the flagged list opens with the
+typed-in customer alone (#550). The fake Esri can't show a miss: its stubs come from this day's own
+files.
+
+Each real lookup is charged to a person's card, so agree on their number on the issue before every
+round (ADR-200). After a check, name every row that missed in one call, by its reference:
+
+```sh
+mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day \
+    --replace <reference>... --extract ../../data/osm/israel-and-palestine-<pin>.osm.pbf
+```
+
+Each named row moves to the nearest free house on a street that a row you don't name stands on,
+which may be in another town. Every other cell, the date and the fleet stay.
+
+Check only the new addresses on real Esri, by typing each in as a new customer: a second import
+refuses the references it has already taken (FR-211). Don't reset the database, whose geocode cache
+keeps the rest. If a new address misses too, run the command again with
+`--avoid "<address>" "<address>"...`, naming every house the earlier rounds replaced, or it would
+often give the last one back. The command prints each row's old and new address and keeps no record
+of them, so note them down after every round. Set the geocoder back to `fake` as soon as the check
+ends.
+
+Then write the matrix again, copy `orders.csv` over the core's test copy, commit them with the
+stubs, and restart `wiremock`. What Esri answered stays in the team (ADR-200): write down only that
+the check is done.
+
 ## Solving it
 
 `matrix.json` comes from an OSRM on the pinned Be'er Sheva extract: `just dev`'s, at the address it
@@ -61,7 +90,7 @@ mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solv
 mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solve solve --runs 10
 ```
 
-The first writes the matrix, the second solves the day with seeds 1 to 10 under the 45-second
+The first writes the matrix, the second solves the day with seeds 1 to 10 under the 60-second
 limit, with the core's default settings, and prints each run's routes and drops, or why it failed. A
 matrix whose points no longer match the day is refused.
 
@@ -74,11 +103,17 @@ mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day 
 
 From Geofabrik's extract of 1 December 2026 (`israel-and-palestine-261201.osm.pbf`, the root
 justfile's `geofabrik_extract`), with the seed 179. The extract changes every month, so the same
-seed may later draw other addresses: these files keep the day stable. `just seed`'s day took 20 of
-the 100 OpenStreetMap features ADR-219 allows, so this one's 62, the typed-in building among them,
-leave 18 for changes. Generate again only to tune the day (#222), then write the matrix again, copy
-`orders.csv` over the core's test copy, `src/backend/core/src/test/resources/import/demo-day.csv`,
-and commit the stubs with it.
+seed may later draw other addresses: these files keep the day stable. Generating again undoes
+every `--replace`: after it, check every address on real Esri again.
+
+`just seed`'s day took 20 of the 100 OpenStreetMap features ADR-219 allows, and this one holds 62,
+the typed-in building among them. A house that `--replace` moved a row away from stays in git's
+history and counts too. So before you add a place, count the distinct addresses `locations.json` has
+ever held, and add the depot and `just seed`'s 20.
+
+Generate again only to tune the day (#222), then write the matrix again, copy `orders.csv` over the
+core's test copy, `src/backend/core/src/test/resources/import/demo-day.csv`, and commit the stubs
+with it.
 
 The names come from Faker and the phones from #159's range, 050-0000000 to 050-0099999: no real
 person. The addresses and their points are from OpenStreetMap, except the doubtful address's stub

@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "עורבני 6 מיתר"
+        "equalTo": "לימונית 2 עומר"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "עורבני 6, מיתר",
+          "address": "לימונית 2, עומר",
           "location": {
-            "x": 34.8988112,
-            "y": 31.3360023
+            "x": 34.8591025,
+            "y": 31.274679
           },
           "score": 100,
           "attributes": {

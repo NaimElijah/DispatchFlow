@@ -66,8 +66,8 @@ the pinned Python and uv run.
 | `mise exec -- uv run --locked pytest tests/test_x.py::test_name` | One test |
 | `just seed [YYYY-MM-DD]` | Loads `seed/day.json` into the empty database of the core at `DISPATCHFLOW_CORE_URL`, `http://127.0.0.1:8080` by default |
 | `mise exec -- uv run --locked python -m dispatchflow_research.generator --help` | A synthetic day's orders as CSV; write it under the root `data/`, which git ignores. Pass the full `israel-and-palestine-<pin>.osm.pbf`, never the `beer-sheva.osm.pbf` clip: the clip cuts town boundaries, and houses there are dropped silently |
-| `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day [--date YYYY-MM-DD]` | Re-dates the committed demo day in `demo/` into `data/demo/`, tomorrow in Israel by default, and rewrites the fake Esri's `demo-day/` stubs. `--generate --extract` draws a new day, for tuning only |
-| `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solve matrix`, or `solve` | Writes the demo day's `matrix.json` from OSRM's `table`, or solves the day with seeds 1 to 10 at 45 s each |
+| `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_day [--date YYYY-MM-DD]` | Re-dates the committed demo day in `demo/` into `data/demo/`, tomorrow in Israel by default, and rewrites the fake Esri's `demo-day/` stubs. `--generate --extract` draws a new day, for tuning only, and `--replace <ref>... --extract` moves a row Esri misses to another house |
+| `mise exec -- uv run --locked python -m dispatchflow_research.generator.demo_solve matrix`, or `solve` | Writes the demo day's `matrix.json` from OSRM's `table`, or solves the day with seeds 1 to 10 at 60 s each |
 
 The demo day in `demo/` is committed: change it only through the `demo_day` command, and its
 `matrix.json` through `demo_solve matrix`, which a moved point needs again. Then copy its
@@ -76,8 +76,8 @@ checks they match) and commit the stubs it writes.
 
 `seed/day.json` is `just seed`'s day, in the shapes of the client API's requests. No check in CI sends
 it to a core, so after a change to it, or to a request it uses, run `just seed` against
-`just core-run`. It and the demo day hold 82 of the 100 OpenStreetMap features ADR-219 allows, so
-count before you add a place to either.
+`just core-run`. It and the demo day hold 82 of the 100 OpenStreetMap features ADR-219 allows, and
+the houses `--replace` moved rows away from count too: count before you add a place to either.
 
 Tests are named `test_given_x_when_y_then_z`. Every public module, class and function has a
 Google-style docstring, which ruff enforces; tests are exempt.

@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "אילת 15 באר שבע"
+        "equalTo": "החלוץ 128 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "אילת 15, באר שבע",
+          "address": "החלוץ 128, באר שבע",
           "location": {
-            "x": 34.7960241,
-            "y": 31.2432841
+            "x": 34.7921886,
+            "y": 31.2419049
           },
           "score": 100,
           "attributes": {

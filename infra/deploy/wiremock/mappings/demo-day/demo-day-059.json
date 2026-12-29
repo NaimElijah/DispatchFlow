@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "נחל חבר 41 באר שבע"
+        "equalTo": "המעפילים 4 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "נחל חבר 41, באר שבע",
+          "address": "המעפילים 4, באר שבע",
           "location": {
-            "x": 34.819195,
-            "y": 31.2350131
+            "x": 34.8074671,
+            "y": 31.2484923
           },
           "score": 100,
           "attributes": {

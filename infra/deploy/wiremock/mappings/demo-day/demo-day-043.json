@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "נחל ערוגות 9 באר שבע"
+        "equalTo": "המעפילים 2 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "נחל ערוגות 9, באר שבע",
+          "address": "המעפילים 2, באר שבע",
           "location": {
-            "x": 34.8267543,
-            "y": 31.2321839
+            "x": 34.8073429,
+            "y": 31.2482207
           },
           "score": 100,
           "attributes": {

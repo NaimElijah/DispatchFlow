@@ -5,7 +5,7 @@
     "urlPath": "/arcgis/rest/services/World/GeocodeServer/findAddressCandidates",
     "formParameters": {
       "SingleLine": {
-        "equalTo": "אברהם אבינו 17 באר שבע"
+        "equalTo": "שמעון בר גיורא 27 באר שבע"
       }
     }
   },
@@ -21,10 +21,10 @@
       },
       "candidates": [
         {
-          "address": "אברהם אבינו 17, באר שבע",
+          "address": "שמעון בר גיורא 27, באר שבע",
           "location": {
-            "x": 34.7933583,
-            "y": 31.2632009
+            "x": 34.7928345,
+            "y": 31.2612765
           },
           "score": 100,
           "attributes": {
