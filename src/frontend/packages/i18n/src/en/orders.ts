@@ -111,6 +111,9 @@ export const orders = {
     addCustomer: 'Add a new customer (opens in a new tab)',
     retired: 'Retired: gets no new orders',
   },
+  pagedList: {
+    showMore: 'Show more',
+  },
   customerList: {
     title: 'All customers',
     intro: 'Every customer, by name, retired ones included.',
@@ -125,7 +128,6 @@ export const orders = {
     cut: 'Only the first {{count}} matches are shown. Type more to narrow the list.',
     listedSoFar: 'Customers listed so far: {{count}}',
     allListed: 'All customers are listed: {{count}}',
-    showMore: 'Show more',
     columns: {
       name: 'Customer',
       phone: 'Phone',

@@ -72,6 +72,9 @@ export const orders: Strings<typeof english> = {
     addCustomer: 'הוספת לקוח חדש (נפתח בכרטיסייה חדשה)',
     retired: 'הלקוח הוצא משימוש: לא מקבל הזמנות חדשות',
   },
+  pagedList: {
+    showMore: 'הצגת עוד',
+  },
   customerList: {
     title: 'כל הלקוחות',
     intro: 'כל הלקוחות לפי שם, כולל מי שהוצא משימוש.',
@@ -86,7 +89,6 @@ export const orders: Strings<typeof english> = {
     cut: 'מוצגות רק {{count}} ההתאמות הראשונות. כדי לצמצם את הרשימה, יש להקליד עוד.',
     listedSoFar: 'לקוחות ברשימה עד כה: {{count}}',
     allListed: 'כל הלקוחות ברשימה: {{count}}',
-    showMore: 'הצגת עוד',
     columns: {
       name: 'לקוח',
       phone: 'טלפון',
