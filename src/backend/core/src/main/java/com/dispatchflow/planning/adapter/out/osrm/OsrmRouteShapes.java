@@ -4,6 +4,7 @@ import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
 import com.dispatchflow.planning.application.port.out.plan.RouteShape;
 import com.dispatchflow.planning.application.port.out.plan.RouteShapes;
 import com.dispatchflow.shared.GeoPoint;
+import com.dispatchflow.shared.PersonalData;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -27,13 +28,27 @@ final class OsrmRouteShapes implements RouteShapes {
     /** The fewest points a line runs through: {@code RouteQueries.shape} answers fewer itself. */
     static final int FEWEST_WAYPOINTS = 2;
 
+    /** The fewest points a map can draw as a line. OSRM repeats the point of two equal waypoints. */
+    private static final int FEWEST_POINTS = 2;
+
     /**
      * The whole line, at six decimal places, with no turn-by-turn steps, and no waypoints: OSRM would
-     * send back each place and its street's name.
+     * send back each place and its street's name. It may turn back at a stop, as the travel times'
+     * table counts each leg: a line that may not runs further than the plan's own distance.
      */
     static final OsrmClient.Call<Answer> ROUTE = new OsrmClient.Call<>(
             "route",
-            Map.of("overview", "full", "geometries", "polyline6", "steps", false, "skip_waypoints", true),
+            Map.of(
+                    "overview",
+                    "full",
+                    "geometries",
+                    "polyline6",
+                    "steps",
+                    false,
+                    "skip_waypoints",
+                    true,
+                    "continue_straight",
+                    false),
             Answer.class,
             UNREADABLE);
 
@@ -60,18 +75,29 @@ final class OsrmRouteShapes implements RouteShapes {
             throw new IllegalArgumentException(
                     "a route's line needs at least " + FEWEST_WAYPOINTS + " waypoints, but got " + waypoints.size());
         }
-        Answer answer = osrm.ask(ROUTE, waypoints);
-        String geometry = answer.routes() == null || answer.routes().isEmpty()
-                ? null
-                : answer.routes().getFirst().geometry();
+        String geometry = geometryOf(osrm.ask(ROUTE, waypoints));
         if (geometry == null) {
             throw OsrmClient.unreadable(ROUTE, UNREADABLE, null);
         }
+        List<GeoPoint> line;
         try {
-            return new RouteShape(PolylineDecoder.decode(geometry));
+            line = PolylineDecoder.decode(geometry);
         } catch (IllegalArgumentException unreadable) {
             throw OsrmClient.unreadable(ROUTE, UNREADABLE, unreadable);
         }
+        if (line.size() < FEWEST_POINTS) {
+            throw OsrmClient.unreadable(ROUTE, UNREADABLE, null);
+        }
+        return new RouteShape(line);
+    }
+
+    /** The best route's line as OSRM wrote it, or none when the answer holds no such route. */
+    private static @Nullable String geometryOf(Answer answer) {
+        if (answer.routes() == null || answer.routes().isEmpty()) {
+            return null;
+        }
+        Route best = answer.routes().getFirst();
+        return best == null ? null : best.geometry();
     }
 
     /**
@@ -80,12 +106,23 @@ final class OsrmRouteShapes implements RouteShapes {
      * @param code {@code Ok}, or why there is no route, such as {@code NoRoute}
      * @param routes the routes it found, the best first; absent from a refusal
      */
-    record Answer(@Nullable String code, @Nullable List<Route> routes) implements OsrmClient.Answer {}
+    record Answer(@Nullable String code, @Nullable List<@Nullable Route> routes) implements OsrmClient.Answer {}
 
     /**
-     * One route of the answer.
+     * One route of the answer. Its line passes through customers' places, so it prints redacted.
      *
      * @param geometry its line, as {@code polyline6}
      */
-    record Route(@Nullable String geometry) {}
+    record Route(@Nullable String geometry) implements PersonalData {
+
+        /**
+         * A form that hides the line.
+         *
+         * @return {@code Route[redacted]}
+         */
+        @Override
+        public String toString() {
+            return "Route[redacted]";
+        }
+    }
 }

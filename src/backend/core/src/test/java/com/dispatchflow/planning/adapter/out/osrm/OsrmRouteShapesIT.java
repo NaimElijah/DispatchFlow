@@ -68,6 +68,13 @@ class OsrmRouteShapesIT {
     }
 
     @Test
+    void GivenAStopTheVehicleTurnsBackAt_WhenAlong_ThenTheLineTurnsBackThereAsTheTravelTimesCountIt() {
+        // Forbidden to turn at 3, OSRM would drive on to 4 and back before it returns.
+        assertThat(drawn(List.of(CORNER_1, CORNER_3, CORNER_1)))
+                .containsExactly(CORNER_1, CORNER_2, CORNER_3, CORNER_2, CORNER_1);
+    }
+
+    @Test
     void GivenACornerOnAStreetJoinedToNothing_WhenAlong_ThenRoadNetworkUnavailableWithTheCodeOnly() {
         Throwable thrown = catchThrowable(() -> adapter().along(List.of(CORNER_1, CORNER_5)));
 

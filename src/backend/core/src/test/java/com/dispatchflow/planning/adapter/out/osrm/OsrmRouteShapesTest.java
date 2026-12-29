@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.LoggerContext;
 import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable;
 import com.dispatchflow.planning.application.port.out.plan.RouteShape;
@@ -30,7 +31,11 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.logging.logback.StructuredLogEncoder;
+import org.springframework.core.env.Environment;
 import org.springframework.mock.env.MockEnvironment;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Planning's route-shape adapter against a stub OSRM on loopback (#221): the call it makes, the line
@@ -53,7 +58,8 @@ class OsrmRouteShapesTest {
     /** The three points, longitude first, and the options, in OSRM's own names. */
     private static final String THREE_POINTS_BODY = """
             {"coordinates":[[34.79,31.25],[34.8,31.25],[34.8,31.262]],
-             "overview":"full","geometries":"polyline6","steps":false,"skip_waypoints":true}""";
+             "overview":"full","geometries":"polyline6","steps":false,"skip_waypoints":true,
+             "continue_straight":false}""";
 
     /** The three points' line, as {@link PolylineDecoderTest} decodes it. */
     private static final String LINE = "_djrz@_fljaA?_pR_mV?";
@@ -93,7 +99,7 @@ class OsrmRouteShapesTest {
         assertThat(logs.events()).hasSize(1);
         assertThat(logs.at(level)).singleElement().satisfies(event -> {
             Map<String, Object> fields = CapturedLogs.keyValues(event);
-            assertThat(fields).containsEntry("reason", reason).containsEntry("service", "route");
+            assertThat(fields).containsEntry("reason", reason).containsEntry("osrmService", "route");
             if (status == null) {
                 assertThat(fields).doesNotContainKey("status");
             } else {
@@ -175,7 +181,11 @@ class OsrmRouteShapesTest {
         return Stream.of(
                 Arguments.argumentSet("no route", "{\"code\":\"Ok\",\"routes\":[]}", "Ok"),
                 Arguments.argumentSet("no routes at all", "{\"code\":\"Ok\"}", "Ok"),
+                Arguments.argumentSet("a route that is null", "{\"code\":\"Ok\",\"routes\":[null]}", "Ok"),
                 Arguments.argumentSet("a route with no line", "{\"code\":\"Ok\",\"routes\":[{}]}", "Ok"),
+                Arguments.argumentSet("a line of no point", "{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"\"}]}", "Ok"),
+                Arguments.argumentSet(
+                        "a line of one point", "{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@_fljaA\"}]}", "Ok"),
                 Arguments.argumentSet(
                         "a line that is no polyline",
                         "{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@ 34.79\"}]}",
@@ -196,6 +206,46 @@ class OsrmRouteShapesTest {
         Throwable thrown = catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
 
         assertUnavailable(thrown, OsrmRouteShapes.UNREADABLE, Level.ERROR, 200, osrmCode);
+    }
+
+    @Test
+    void GivenALineThatIsNoPolyline_WhenAlong_ThenTheLogHoldsTheFailuresOwnType() {
+        answer(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@\"}]}"));
+
+        catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
+
+        assertThat(CapturedLogs.textsOf(logs.events().getFirst()))
+                .anyMatch(text -> text.contains(IllegalArgumentException.class.getSimpleName()));
+    }
+
+    @Test
+    void GivenARefusal_WhenItsLineIsWrittenAsJson_ThenItNamesTheServiceTheStatusAndTheCode() {
+        answer(aResponse().withStatus(400).withBody("{\"code\":\"NoRoute\"}"));
+        catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
+
+        // Through Spring Boot's own encoder, which loses a whole line when one of its fields has a name the
+        // line already uses, as every line of a named application does "service".
+        LoggerContext context = new LoggerContext();
+        context.putObject(
+                Environment.class.getName(),
+                new MockEnvironment().withProperty("spring.application.name", "dispatchflow-core"));
+        StructuredLogEncoder encoder = new StructuredLogEncoder();
+        encoder.setContext(context);
+        encoder.setFormat("ecs");
+        encoder.start();
+        JsonNode line =
+                JsonMapper.shared().readTree(encoder.encode(logs.events().getFirst()));
+
+        assertThat(line.path("osrmService").asString()).isEqualTo("route");
+        assertThat(line.path("status").asInt()).isEqualTo(400);
+        assertThat(line.path("osrmCode").asString()).isEqualTo("NoRoute");
+    }
+
+    @Test
+    void GivenARouteOfTheAnswer_WhenPrinted_ThenItHidesItsLine() {
+        OsrmRouteShapes.Answer answer = new OsrmRouteShapes.Answer("Ok", List.of(new OsrmRouteShapes.Route(LINE)));
+
+        assertThat(answer).asString().doesNotContain(LINE);
     }
 
     @Test

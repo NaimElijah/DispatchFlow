@@ -5,6 +5,7 @@ import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.adapter.in.web.ValueFreeException;
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpTimeoutException;
 import java.util.LinkedHashMap;
@@ -84,7 +85,12 @@ final class OsrmClient {
     private static final Pattern CODE = Pattern.compile("[A-Za-z]{1,40}");
 
     private static final String REASON = "reason";
-    private static final String SERVICE = "service";
+
+    /**
+     * The field for the service asked. Never {@code service}: every JSON line has a member of that name
+     * already, and the encoder drops a whole line that would hold a second one (ADR-164).
+     */
+    private static final String SERVICE = "osrmService";
 
     /** What follows a service's name in its address: the API's version and the car profile. */
     private static final String PROFILE = "/v1/driving";
@@ -130,14 +136,15 @@ final class OsrmClient {
         long askedAt = System.nanoTime();
         try {
             return client.post()
-                    .uri(connection.baseUrl() + "/" + call.service() + PROFILE)
+                    .uri(URI.create(connection.baseUrl() + "/" + call.service() + PROFILE))
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(MAPPER.writeValueAsBytes(bodyOf(call, points)))
                     .exchange((request, response) -> answerOf(call, response));
         } catch (Refused refused) {
             throw logged(call, refused);
-        } catch (RestClientException failed) {
+        } catch (RestClientException | NumberFormatException failed) {
+            // The JDK's client throws the latter, unwrapped, for a Content-Length that is no number.
             if (Thread.currentThread().isInterrupted()) {
                 throw new IllegalStateException("the call to OSRM was interrupted");
             }

@@ -1492,10 +1492,10 @@ def data_image_pin_problems(configuration: Configuration, justfile_text: str) ->
 
 
 def osrm_test_image_problems(justfile_text: str, osrm_test_text: str) -> list[str]:
-    """The OSRM image the core's adapter test starts, when it is not the justfile's osrm_image.
+    """The OSRM image the core's adapter tests start, when it is not the justfile's osrm_image.
 
-    The test prepares and serves its hand-written map with the image that prepared the stack's road
-    network, so a bump of one copy fails until the test follows, digest pins included (ADR-047).
+    The tests prepare and serve their hand-written map with the image that prepared the stack's road
+    network, so a bump of one copy fails until they follow, digest pins included (ADR-047).
 
     Args:
         justfile_text: the root justfile, which pins osrm_image.

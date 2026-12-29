@@ -39,9 +39,10 @@ class PolylineDecoderTest {
             strings = {
                 "_izlhA~rlgdF_{geC~ywl@_kwzCn`{n", // cut inside the last value
                 "A", // a latitude with no longitude
-                "_izlhA ~rlgdF", // a character below the alphabet's
+                "_izlhA ~rlgdF", // a character far below the alphabet's
+                ">??", // the character just below it, with a whole point's values after it
                 "\u007f?", // a character above it
-                "__________?", // a value longer than any degree needs
+                "______??", // a value longer than any degree needs, with its longitude after it
                 "_keqlD?" // latitude 91
             })
     void GivenATextThatIsNoPolyline_WhenDecoded_ThenRefusedNamingNoneOfIt(String text) {
