@@ -474,7 +474,7 @@ Each module also has an `application` package, declared ahead of its milestone a
 `AuditLogService` and `Refusals`, Planning's `OpenPlan`, `RequestSolve`, `RunSolveJob`,
 `SolveRequestAssembler`'s daily request, `ApplySolveResult` and `RecordSolveFailure`, Access's
 `CompanyService`, and Orders'
-`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `ImportQueries`' `preview` and `show`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's
+`PlaceCustomerLocation`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `ImportQueries`' `preview` and `show`, `RegisterCustomer`, `PlaceOrder`, `CustomerQueries`, `OrderQueries`' `ofDate` and `search`, and `OrdersForDateService`'s `uncancelledOn`, and Fleet's
 `FleetQueries`, `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`,
 `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle`,
 `UnassignVehicle`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, not built ([ADR-119](../ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md)).
@@ -486,7 +486,7 @@ Audit's `AuditLogService`, which appends through `AuditRecords`, Planning's `Ope
 `SolveRequestAssembler` and their `Change`s, `ApplySolveResult` and `RecordSolveFailure`, each with
 its `Change`, Access's `AccountsService` and `SeedAccounts`,
 with its `Change`, and `CompanyService`, and Customers & Orders' `PlaceCustomerLocation`, with its
-`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search, `flagged` and `geocodingBacklog`, `OrderQueries`' `ofDate` and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`, and `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle` with their `Change`s, `RosterQueries`, and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
+`Change`, `ServiceAreaCheckService`, `PreviewOrderImport`, `ConfirmOrderImport`, `DiscardOrderImport`, `ExpireImportPreviews`, `RegisterCustomer` and `PlaceOrder`, each with its `Change`, `ImportQueries`' `preview` and `show`, `CustomerQueries`' search, `flagged` and `geocodingBacklog`, `OrderQueries`' `ofDate` and `search`, and `OrdersForDateService`'s `uncancelledOn`, and Fleet's `FleetQueries`, and `AddDepot`, `ChangeDepot`, `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle` with their `Change`s, `RosterQueries`, and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, which are the wired use cases, and the `Refusals` helper in Audit's `api`, which runs a use case's own checks and `Change` and records the
 domain or application refusal that leaves them ([ADR-150](../ADRs/ADR-150-one-audit-helper-records-the-refusals-a-use-case-sees-and-the-contracts-handler-records-a-changing-call-it-refuses.md)). A use case
 is wired in its module's package-private `<Module>Configuration`, at the module's root, by joining
 its `@Import` list in the pull request that builds its body ([ADR-140][ADR-140]), but for the classes
@@ -499,7 +499,7 @@ Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
 `statesOn` answer no entry until they are built,
 and the query services wired once the first body an adapter calls is built, whose other bodies
 still throw: Customers & Orders' `CustomerQueries`, whose `search`, `flagged` and `geocodingBacklog` are built, and
-`OrderQueries`, whose `ofDate` is built (ADR-203);
+`OrderQueries`, whose `ofDate` and `search` are built (ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that

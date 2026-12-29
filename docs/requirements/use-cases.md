@@ -1543,6 +1543,7 @@ the column says so.
 | FR-76 | Should | See every order of a date with its state | No |
 | FR-104 | Should | The history of accepted re-optimizations | No |
 | FR-259 | Should | Find an order by customer name or phone | No |
+| FR-421 | Should | See every order of every date in one list, and search and narrow it | No |
 | FR-117 | Could | A live tracking page for a customer | No |
 | FR-160 | Could | Replay a past day on the map | No |
 

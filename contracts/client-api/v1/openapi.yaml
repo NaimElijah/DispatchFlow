@@ -63,7 +63,7 @@ tags:
   - name: orders-orders
     description: >-
       The company's orders (Customers & Orders): place an order for a customer on a delivery date,
-      and list a date's orders.
+      list a date's orders, and find orders of every date, a page at a time.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): list a date's plans, open one, read one, and request its
@@ -576,9 +576,10 @@ paths:
         date, the latest first, then by the window's start, its end and the order's ID (FR-421,
         FR-259). The filters combine: an order is answered only when it matches each one sent.
         `more` is true when more orders follow the page, which the next `offset` reads. An order
-        placed or cancelled between two calls moves those after it, so a page may repeat or skip
-        one: an app drops an `orderId` it already holds, and reads from 0 again for an exact list
-        (ADR-235). It answers no status and no location: the list draws no map. It changes nothing,
+        placed between two calls moves those after it, and so does one that stops or starts matching
+        the filters, as when its customer's location is placed, so a page may repeat or skip one: an
+        app drops an `orderId` it already holds, and reads from 0 again for an exact list (ADR-235).
+        It answers no status and no location: the list draws no map. It changes nothing,
         so it leaves no audit record (NFR-23). It is a `POST` because the text may be a name, a
         phone or an address, and logs keep URLs, so no URL holds personal data (NFR-19, ADR-223).
       tags:
@@ -3188,10 +3189,10 @@ components:
           description: The last delivery date listed, included.
         onlyAddressToCheck:
           type: boolean
-          default: false
           description: >-
             When true, only the orders whose customer is active and has an address flag other than
-            `CREATED_BY_IMPORT`: the customers the flagged addresses screen lists (FR-63).
+            `CREATED_BY_IMPORT`: the customers the flagged addresses screen opens with, not all that
+            `listFlaggedCustomers` answers (FR-63). Left out, it is false.
         offset:
           type: integer
           minimum: 0
