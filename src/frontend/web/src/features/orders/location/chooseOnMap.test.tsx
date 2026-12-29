@@ -1,8 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { loadMapLibre, type MapLibreModule } from '../../../components/map/loadMapLibre.ts'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { clickMapAt, draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
+import { shownMarkers } from '../../../test/drawnMaps.ts'
 import {
   answering,
   answeringPlacings,
@@ -20,6 +22,9 @@ import { renderApp } from '../../../test/renderApp.tsx'
 import { centreMapAt } from '../../../test/useMapStub.ts'
 import type { FlaggedCustomer } from '../flagged/flaggedQueries.ts'
 
+// The real one, unless a test holds the map back.
+vi.mock(import('../../../components/map/loadMapLibre.ts'), { spy: true })
+
 /** Another point inside the service area, a street away from the entrance. */
 const NEXT_STREET = { latitude: 31.2452, longitude: 34.7939 }
 
@@ -35,6 +40,15 @@ async function open(customer: FlaggedCustomer) {
 
 function button(name: string): HTMLElement {
   return screen.getByRole('button', { name })
+}
+
+/** The customer's marker as it is on the map now, which can't be dragged while a save runs. */
+function customerMarker() {
+  const marker = [...shownMarkers.values()].find(({ onDragEnd }) => onDragEnd !== undefined)
+  if (marker === undefined) {
+    throw new Error('The customer has no marker on the map.')
+  }
+  return marker
 }
 
 /** How to use the mode, which describes its button even while it doesn't show. */
@@ -62,6 +76,16 @@ describe('choosing a location on the map', () => {
     // As after a drag, the marker of the old location shows where it moved from.
     expect(screen.getByRole('img', { name: 'Location before the move' })).toBeDefined()
     expect(button('Save location')).toHaveProperty('disabled', false)
+  })
+
+  test('GivenAMovedLocation_WhenTheOldMarkerShows_ThenAClickPassesThroughItToTheMap', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+
+    dragMarkerTo(ENTRANCE)
+
+    const old = [...shownMarkers.values()].find(({ onDragEnd }) => onDragEnd === undefined)
+    expect(old).toMatchObject({ ...ROUGH_POINT, style: { pointerEvents: 'none' } })
   })
 
   test('GivenChooseModeOff_WhenTheMapIsClicked_ThenTheCandidateStays', async () => {
@@ -120,6 +144,39 @@ describe('choosing a location on the map', () => {
     expect(screen.getByText(/^Drag the location/)).toBeDefined()
   })
 
+  test('GivenTheModeOff_WhenAScreenReaderReachesTheToggle_ThenTheHintDescribesIt', async () => {
+    answering([ROUGH])
+    await open(ROUGH)
+
+    expect(
+      screen.getByRole('button', {
+        name: 'Choose on the map',
+        pressed: false,
+        description: /^Click the place on the map\./,
+      }),
+    ).toBeDefined()
+  })
+
+  test('GivenTheMapStillLoading_WhenTheModeTurnsOn_ThenTheCentreButtonWaitsForTheMap', async () => {
+    let arrive: (mapLibre: MapLibreModule) => void = () => undefined
+    vi.mocked(loadMapLibre).mockReturnValueOnce(
+      new Promise((resolve) => {
+        arrive = resolve
+      }),
+    )
+    answering([ROUGH])
+    renderApp({ path: locationPath(ROUGH) })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose on the map' }))
+
+    expect(button("Use the map's centre")).toHaveProperty('disabled', true)
+    // The stand-in reads nothing of the module, only that it came.
+    arrive({} as MapLibreModule)
+    await waitFor(() => {
+      expect(button("Use the map's centre")).toHaveProperty('disabled', false)
+    })
+  })
+
   test('GivenAChosenCandidate_WhenSaving_ThenTheSameRequestAsDraggingIsSent', async () => {
     answering([ROUGH])
     const sent = answeringPlacings(() => problem(503, 'TRY_AGAIN_LATER'), stored('"2"'))
@@ -176,6 +233,42 @@ describe('choosing a location on the map', () => {
     expect(sent.map(({ body }) => body)).toEqual([ENTRANCE])
   })
 
+  test('GivenADragUnderWay_WhenASaveStartsBeforeTheDrop_ThenThePointBeingSavedStays', async () => {
+    answering([ROUGH], [])
+    const held = heldBack(stored('"2"'))
+    const sent = answeringPlacings(held.answer)
+    await open(ROUGH)
+    dragMarkerTo(ENTRANCE)
+    await userEvent.click(button('Save location'))
+    await waitFor(() => {
+      expect(sent).toHaveLength(1)
+    })
+
+    // MapLibre ends a drag that was under way even once the marker can't be dragged.
+    dragMarkerTo(NEXT_STREET, customerMarker())
+
+    expect(customerMarker()).toMatchObject(ENTRANCE)
+    held.letGo()
+    expect(await screen.findByText('The location is saved.')).toBeDefined()
+  })
+
+  test('GivenAFinalRefusal_WhenTheMapIsClicked_ThenTheRefusalAndThePointStay', async () => {
+    answering([ROUGH])
+    answeringPlacings(() => problem(422, 'CUSTOMER_RETIRED', { customer: ROUGH.customerId }))
+    await open(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(ENTRANCE)
+    await userEvent.click(button('Save location'))
+    await screen.findByText(/^This customer has been retired/)
+
+    clickMapAt(NEXT_STREET)
+
+    expect(screen.getByText(/^This customer has been retired/)).toBeDefined()
+    expect(customerMarker()).toMatchObject({ ...ENTRANCE, draggable: false })
+    expect(button('Save location')).toHaveProperty('disabled', true)
+    expect(button("Use the map's centre")).toHaveProperty('disabled', true)
+  })
+
   test('GivenChooseModeOn_WhenAnotherCustomerOpens_ThenItsModeIsOff', async () => {
     answering([ROUGH, NO_MATCH])
     await open(ROUGH)
@@ -188,6 +281,20 @@ describe('choosing a location on the map', () => {
 
     expect(button('Choose on the map')).toHaveProperty('ariaPressed', 'false')
     expect(button('Save location')).toHaveProperty('disabled', true)
+  })
+
+  test('GivenChooseModeOn_WhenTheCustomerOpensAgainAfterAnother_ThenItsModeIsOff', async () => {
+    answering([ROUGH, NO_MATCH])
+    await open(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+
+    const cards = screen.getByRole('list', { name: 'Flagged customers' })
+    await userEvent.click(within(cards).getByRole('link', { name: 'Avi Cohen' }))
+    await screen.findByRole('img', { name: 'Location of Avi Cohen' })
+    await userEvent.click(within(cards).getByRole('link', { name: 'Dana Levi' }))
+    await screen.findByRole('img', { name: 'Location of Dana Levi' })
+
+    expect(button('Choose on the map')).toHaveProperty('ariaPressed', 'false')
   })
 
   test('GivenTheCandidateMoves_WhenItMoves_ThenTheLiveRegionAnnouncesIt', async () => {

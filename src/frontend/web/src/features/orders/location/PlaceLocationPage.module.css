@@ -12,10 +12,12 @@
     'cards map'
     'boxStart map'
     'boxEnd map';
-  grid-template-rows: minmax(10rem, 1fr) auto auto;
+  /* The cards give up their room first, so a refusal in the box leaves Save in the window. */
+  grid-template-rows: minmax(0, 1fr) auto auto;
   grid-template-columns: 24rem minmax(0, 1fr);
   column-gap: var(--mantine-spacing-md);
-  min-block-size: 0;
+  /* In a window too low for the box and a card, as at 200% zoom, the page scrolls instead. */
+  min-block-size: 27rem;
 }
 
 /*
@@ -85,9 +87,10 @@
   list-style: none;
 }
 
-/* The card a link stretches over. */
+/* The card a link stretches over. The margin keeps its outline in sight when it is scrolled to. */
 .card {
   position: relative;
+  scroll-margin-block: 0.25rem;
 }
 
 .name {

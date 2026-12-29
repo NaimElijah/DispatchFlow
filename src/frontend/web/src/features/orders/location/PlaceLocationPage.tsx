@@ -76,7 +76,12 @@ export function PlaceLocationPage() {
   const [draft, setDraft] = useState<Draft>()
   // The customer the mode is on for, so another one's opens with it off.
   const [choosingFor, setChoosingFor] = useState<string>()
-  const map = useRef<MapRef>(null)
+  if (choosingFor !== undefined && choosingFor !== customerId) {
+    // Off for good, also when this customer is opened again.
+    setChoosingFor(undefined)
+  }
+  // State, not a ref, so the centre button waits for the map to load.
+  const [map, setMap] = useState<MapRef | null>(null)
   // Said and read again even when the answer comes once the dispatcher has left: it is stored.
   const save = usePlaceLocation(() => {
     notifySaved({ text: t('placeLocation.saved') })
@@ -180,8 +185,15 @@ export function PlaceLocationPage() {
   // Until the customer is read again after a 412, a save would send the version just refused.
   const isRereading = ownDraft?.isStale === true && flagged.isFetching
   const isChoosing = choosingFor === customerId
-  /** Makes a point the candidate, whichever way the dispatcher gave it. */
+  const canMove = !save.isPending && !final
+  /**
+   * Makes a point the candidate, whichever way the dispatcher gave it: not while the point it would
+   * replace is being saved, when a drag begun before may still end, nor once no save can succeed.
+   */
   const moveCandidate = (point: Placement) => {
+    if (!canMove) {
+      return
+    }
     // A refusal was for the point it replaces.
     save.reset()
     const moves = (ownDraft?.moves ?? 0) + 1
@@ -213,8 +225,11 @@ export function PlaceLocationPage() {
             />
           </h2>
           {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
-          {/* One text at a time, or the box would leave the cards no room on a laptop's screen. */}
-          {!isChoosing && <Text size="sm">{t('placeLocation.instructions')}</Text>}
+          {/* One text at a time, and none beside a refusal, or the box would leave the cards no room on
+              a laptop's screen. */}
+          {!isChoosing && failure === undefined && (
+            <Text size="sm">{t('placeLocation.instructions')}</Text>
+          )}
           {ownDraft?.isStale === true && (
             <Text size="sm" role="status">
               {t('placeLocation.changed')}
@@ -233,6 +248,7 @@ export function PlaceLocationPage() {
           {final && <BackToList />}
           <ChooseOnMapToggle
             isOn={isChoosing}
+            isHintShown={isChoosing && failure === undefined}
             onChange={(isOn) => setChoosingFor(isOn ? customerId : undefined)}
           />
         </Stack>
@@ -240,11 +256,10 @@ export function PlaceLocationPage() {
       boxEnd={
         <Stack gap="sm" align="flex-start">
           <UseMapCentreButton
-            isDisabled={!isChoosing || save.isPending}
+            isDisabled={!isChoosing || !canMove || map === null}
             onUse={() => {
-              // No map yet while MapLibre loads, and so no middle to take.
-              if (map.current !== null) {
-                moveCandidate(placementOf(map.current.getCenter()))
+              if (map !== null) {
+                moveCandidate(placementOf(map.getCenter()))
               }
             }}
           />
@@ -265,7 +280,7 @@ export function PlaceLocationPage() {
                         if (error instanceof RequestError && error.failure.kind === 'stale') {
                           // The page reads the customer again by itself and says so in its
                           // own words: the core's asks for a reload the page has done. The
-                          // version the point was dropped on is gone: the next save sends the
+                          // version the point was chosen at is gone: the next save sends the
                           // one read now.
                           save.reset()
                           setDraft({ ...ownDraft, etag: undefined, isStale: true })
@@ -297,13 +312,15 @@ export function PlaceLocationPage() {
         <BaseMap
           // Each customer's map opens afresh, at its own location.
           key={customerId}
-          ref={map}
+          ref={setMap}
           onClick={({ lngLat }) => {
-            // Not while the point it would replace is being saved.
-            if (isChoosing && !save.isPending) {
+            if (isChoosing) {
               moveCandidate(placementOf(lngLat))
             }
           }}
+          // A double click places the location, as a click does, and leaves the map as it is.
+          doubleClickZoom={!isChoosing}
+          cursor={isChoosing ? 'crosshair' : undefined}
           initialView={{
             latitude: centre.latitude,
             longitude: centre.longitude,
@@ -320,7 +337,7 @@ export function PlaceLocationPage() {
             name={customer.name}
             at={candidate ?? { latitude: centre.latitude, longitude: centre.longitude }}
             onDropped={moveCandidate}
-            isDraggable={!save.isPending}
+            isDraggable={canMove}
           />
           {isChoosing && <MapCentreCrosshair />}
         </BaseMap>
@@ -378,7 +395,7 @@ function Layout({
 /**
  * The flagged customers as cards, the chosen one outlined; each opens that customer's location,
  * except while a save runs, when none does: its refusal would otherwise show on a customer the
- * dispatcher had left.
+ * dispatcher had left. The chosen one is scrolled into sight, since only its card gives the address.
  */
 function CustomerCards({
   customers,
@@ -390,12 +407,20 @@ function CustomerCards({
   isLocked: boolean
 }) {
   const { t } = useTranslation('orders')
+  const chosenCard = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    chosenCard.current?.scrollIntoView({ block: 'nearest' })
+  }, [chosen])
   return (
     <ul aria-label={t('placeLocation.cards')} className={classes.cards}>
       {customers.map((customer) => {
         const isChosen = customer.customerId === chosen
         return (
-          <li key={customer.customerId} className={classes.card}>
+          <li
+            key={customer.customerId}
+            ref={isChosen ? chosenCard : undefined}
+            className={classes.card}
+          >
             <Card outlineColour={isChosen ? 'var(--app-color-warning)' : undefined}>
               <Stack gap={4}>
                 <Group gap="sm">
@@ -409,7 +434,7 @@ function CustomerCards({
                       to="/customers/$customerId/location"
                       params={{ customerId: customer.customerId }}
                       aria-current={isChosen ? 'page' : undefined}
-                      // The page stays where it was scrolled, beside the card just chosen.
+                      // In a window so low that the page scrolls, it stays where it was.
                       resetScroll={false}
                       className={`${classes.name} ${classes.cardLink}`}
                     >

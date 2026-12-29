@@ -55,7 +55,13 @@ export function LocationMarker({ name, at, onDropped, isDraggable }: LocationMar
 export function OldLocationMarker({ at }: { readonly at: Placement }) {
   const { t } = useTranslation('orders')
   return (
-    <Marker latitude={at.latitude} longitude={at.longitude} anchor="bottom">
+    <Marker
+      latitude={at.latitude}
+      longitude={at.longitude}
+      anchor="bottom"
+      // A click on it is meant for the map under it.
+      style={{ pointerEvents: 'none' }}
+    >
       <div
         role="img"
         aria-label={t('placeLocation.oldMarker')}

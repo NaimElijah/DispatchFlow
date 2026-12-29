@@ -35,8 +35,10 @@ import { loadMapLibre } from './loadMapLibre.ts'
  *   GeoJSON layer, never as one marker each, to hold 30 frames a second (NFR-109).
  * @param initialView where the map opens, central Be'er Sheva when left out. Read only when the
  *   map is first mounted: to open somewhere else, mount a new map with a new `key`.
- * @param onClick called when the map is clicked or tapped, a marker on it included; never at the end of
- *   a drag, of the map or of a marker.
+ * @param onClick called when the map itself is clicked or tapped, never a marker on it, nor at the end
+ *   of a drag, of the map or of a marker.
+ * @param doubleClickZoom whether a double click zooms in, as it does when left out
+ * @param cursor the pointer over the map, as CSS names it; MapLibre's hand when left out
  * @param ref the map itself, for what lies outside it, such as a button that reads its middle; `null`
  *   until MapLibre has loaded. What lies on the map takes it from `useMap`.
  */
@@ -44,11 +46,15 @@ export function BaseMap({
   children,
   initialView = CENTRAL_BEER_SHEVA_VIEW,
   onClick,
+  doubleClickZoom,
+  cursor,
   ref,
 }: {
   children?: ReactNode
   initialView?: MapView
   onClick?: (event: MapLayerMouseEvent) => void
+  doubleClickZoom?: boolean
+  cursor?: string
   ref?: Ref<MapRef>
 }) {
   const language = useLanguage()
@@ -91,7 +97,15 @@ export function BaseMap({
         mapStyle={style}
         initialViewState={view}
         onMoveEnd={({ viewState }) => setView(viewState)}
-        onClick={onClick}
+        onClick={(event) => {
+          // MapLibre also tells of a click on a marker, and of one on the canvas's container, which the
+          // browser sends when a marker is dragged away and put back.
+          if (event.originalEvent.target === event.target.getCanvas()) {
+            onClick?.(event)
+          }
+        }}
+        doubleClickZoom={doubleClickZoom}
+        cursor={cursor}
         locale={locale}
         attributionControl={false}
       >

@@ -11,22 +11,23 @@ import classes from './ChooseOnMapControls.module.css'
 
 /**
  * Turns the mode on and off in which a click on the map places the location: a mode, so that a click
- * while looking around the map moves nothing. How to use it shows only while it is on, above the
- * button, where it takes the place of the page's text on dragging; it describes the button to a screen
- * reader at any time.
+ * while looking around the map moves nothing. How to use it shows above the button when the page says
+ * so, in the place of its text on dragging; it describes the button to a screen reader at any time.
  */
 export function ChooseOnMapToggle({
   isOn,
+  isHintShown,
   onChange,
 }: {
   readonly isOn: boolean
+  readonly isHintShown: boolean
   readonly onChange: (isOn: boolean) => void
 }) {
   const { t } = useTranslation('orders')
   const hintId = useId()
   return (
     <>
-      <Text id={hintId} size="sm" hidden={!isOn}>
+      <Text id={hintId} size="sm" hidden={!isHintShown}>
         {t('placeLocation.chooseHint')}
       </Text>
       <Button
