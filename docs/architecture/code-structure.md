@@ -173,7 +173,8 @@ src/backend/core/
                                    and geocoding/ under out/persistence/
     planning/                      domain/ (plan, solution, drop, basis, revision,
                                    reconciliation, settings), events/, application/ and
-                                   adapter/, with plan/ under out/persistence/ for Plan, and
+                                   adapter/, with plan/ and matrix/ under out/persistence/ for
+                                   Plan and the stored matrices, and
                                    PlanController, SolveJobController and
                                    RouteController in in/web/, three of the core's eight
                                    controllers of the client API
@@ -271,7 +272,9 @@ src/backend/core/
                                    an order joined its date (BR-71); V21 adds
                                    orders.geocode_request and orders.geocode_tries, the geocoding
                                    outbox and its daily count (ADR-204); V22 lets an audit record
-                                   name a date's roster (ADR-220)
+                                   name a date's roster (ADR-220); V23 adds
+                                   orders.import_row.cell_texts (ADR-228); V24 adds
+                                   planning.plan_matrix (ADR-231)
   src/test/java/com/dispatchflow/
     shared/                        the kernel's tests, and DomainAssertions, the refusal helper
                                    every module's domain tests use; AsSaved, which does to an
@@ -342,7 +345,8 @@ src/backend/core/
                                    adapter/out/osrm/, and the cache's and the outbox's tests under
                                    adapter/out/persistence/geocoding/
     planning/                      the same as access/; the Plan's is in
-                                   adapter/out/persistence/plan/, and its read side's
+                                   adapter/out/persistence/plan/, the stored matrices' in
+                                   adapter/out/persistence/matrix/, and its read side's
                                    PlanningViewsPersistenceIT in adapter/out/persistence/;
                                    adapter/in/web/ holds PlanControllerIT, PlanReadsIT and
                                    the mappers' tests, adapter/in/job/ the solve worker's tests,

@@ -24,10 +24,20 @@ straight-line distances with random noise gave 44% and 56%.
 | Seconds | 184,900 bytes | 76,699 bytes, 41% | 4.0 ms |
 | Metres | 184,900 bytes | 101,958 bytes, 55% | 2.9 ms |
 
-Level 9 saved under 5% more and took 18 ms for each part.
+Level 9 saved under 5% more and took 18 ms for each part. The times are of one laptop, and only their
+order matters.
 
-[ADR-127] decision 7 says the import rows' errors "are the only JSON columns". It was written of the
-aggregates' tables, and the table [ADR-052] asks for has a `jsonb` list.
+Two other ways were measured on a second table of 215 random points, in bytes:
+
+| Part | Deflate, level 6 | zstd, level 3 | zstd, level 9 | Raw, left to PostgreSQL 18.7 |
+|---|---|---|---|---|
+| Seconds | 74,361 | 79,485 | 70,468 | 98,363 |
+| Metres | 103,057 | 104,077 | 99,456 | 184,900, not compressed |
+
+zstd at level 3 took under two thirds of Deflate's time. PostgreSQL leaves a deflated value as it is.
+
+[ADR-127] decision 7, which [ADR-228] amended, names the import rows' JSON columns as the only ones. It
+was written of the aggregates' tables, and the table [ADR-052] asks for has a `jsonb` list.
 
 ## Decision
 
@@ -47,19 +57,28 @@ Decided on 28 December 2026.
 
 ## Consequences
 
-- **Easy:** no new dependency, and no row in the tech stack. A row is about 175 kB, not 370 kB.
-- **Easy:** a hash needs only the points the caller holds, so a match still works after retention.
-- **Hard:** zstd would be smaller and faster. At 4 ms a part and about 175 kB a plan, neither matters
-  at one company's 15 vehicles.
+- **Easy:** no new dependency, and no row in the tech stack. A row is about 180 kB, not 370 kB.
+- **Easy:** the hash finds a match, and spares a rewrite, without reading the stored list.
+- **Hard:** zstd would be faster, at about the same size. At a few milliseconds a part, that doesn't
+  matter at one company's 15 vehicles.
 - **Cost:** a deflate on each successful solve, and an inflate on each read of a stored matrix.
 - **Risk:** a point read back with other bits, such as `-0.0` for `0.0`, hashes apart, and the solve
   asks OSRM again. That costs one call, never a wrong matrix.
+- **Risk:** the locations alone find a matrix, so a plan solved again over the same ones reuses its
+  times however old the road data behind them is. [ADR-052] accepted that for up to 60 days
+  ([NFR-129]), but nothing enforces the 60 days, and an order may be dated a year ahead ([BR-141]).
+- **Risk:** the hash and the numbers are not anonymous. With the plan's depots or its other points known,
+  either can give a customer's point back. [ADR-121] decision 8 keeps both after 90 days, which has to be
+  looked at again before retention is built, and before real data arrives.
+- **Risk:** stored numbers that can't be read are logged as an error and count as no match, so each
+  solve of that plan asks OSRM until its row is deleted by the database's owner.
 
 ## Alternatives considered
 
-- **zstd, through `zstd-jni`.** Smaller and faster, but a new dependency with native code for each
-  platform, adopted only through the tech stack, for a gain the plans' size doesn't need.
-- **No compression.** Simpler, at twice the size: about 370 kB a plan.
+- **zstd, through `zstd-jni`.** Faster, at about the same size, but a new dependency with native code for
+  each platform, adopted only through the tech stack, for milliseconds a solve doesn't notice.
+- **Raw values, as `bytea` or `int4[]`, left to PostgreSQL's own compression.** No codec in the core, but
+  about 283 kB a plan and not 177 kB, because it doesn't shrink the metres.
 - **A hash over the points as text,** such as `31.252,34.7915`. It depends on how a number is printed,
   and the bits don't.
 - **Store the list in rows of their own,** one per location, to keep decision 7's rule as written. It
@@ -69,7 +88,7 @@ Decided on 28 December 2026.
 
 - a stored matrix's size or its time to compress matters: the plans grow past [ADR-060]'s limits, or a
   read of a stored matrix shows in a profile; or
-- the JDK gains a zstd codec; or
+- the monthly refresh of the road data is built ([NFR-129]), which leaves stored matrices behind it; or
 - a second adapter table wants a JSON column.
 
 [ADR-052]: ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md
@@ -77,5 +96,8 @@ Decided on 28 December 2026.
 [ADR-121]: ADR-121-the-application-skeletons-review-settles-its-seams-conflicts-retention-and-scoring-inputs.md
 [ADR-127]: ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md
 [ADR-204]: ADR-204-an-adapter-table-is-mapped-by-an-entity-with-a-natural-key-and-no-version.md
+[ADR-228]: ADR-228-an-unreadable-import-row-keeps-its-cells-text-to-show-and-for-nothing-else.md
+[BR-141]: ../requirements/requirements.md#orders-records-and-history
+[NFR-129]: ../requirements/requirements.md#nfr-129
 [TS-1]: ../architecture/tech_stack.md#1-what-decides-close-calls
 [ISSUE-191]: https://github.com/NaimElijah/DispatchFlow/issues/191

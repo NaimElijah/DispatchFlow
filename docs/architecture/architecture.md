@@ -118,8 +118,10 @@ without a replay count, `V19` adds `orders.geocode_cache`, the geocoder's cache
 ([ADR-173](../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md)),
 `V20` adds `orders.customer_order.placed_at`, the time an order joined its date (BR-71), `V21`
 adds `orders.geocode_request` and `orders.geocode_tries`, the geocoding outbox and its count of tries
-per Israel day (FR-64, NFR-135, ADR-204), and `V22` lets an audit record name a date's roster
-([ADR-220](../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md)).
+per Israel day (FR-64, NFR-135, ADR-204), `V22` lets an audit record name a date's roster
+([ADR-220](../ADRs/ADR-220-a-roster-changes-audit-record-names-the-roster.md)), `V23` adds
+`orders.import_row.cell_texts`, an unreadable row's cells, and `V24` adds `planning.plan_matrix`, each
+plan's stored matrix.
 The 20 aggregate roots are JPA entities: their domain classes carry the mapping, and only Hibernate rebuilds an aggregate, its
 `@PostLoad` check refusing a damaged row
 ([ADR-126](../ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md),
@@ -264,7 +266,8 @@ rounded up to whole seconds and metres, at the address `DISPATCHFLOW_OSRM_BASEUR
 failure fails the solve as *road network unavailable*, its one log line naming no place (NFR-19),
 but for the core shutting down mid-call, whose interrupt fails it as *interrupted* (BR-74).
 Planning's `JpaStoredMatrices` keeps each plan's matrix in `planning.plan_matrix`, deflated and found
-again by a SHA-256 of its locations, so a second solve over the same locations asks OSRM nothing
+again by a SHA-256 of its locations, so once a solve of a plan succeeded, its next one over the same
+locations asks OSRM for no matrix
 ([ADR-231](../ADRs/ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md)).
 Each module's root package holds only its `package-info` and a package-private
 `<Module>Configuration`, whose `@Import` list holds only what is built: `AuditConfiguration`'s names

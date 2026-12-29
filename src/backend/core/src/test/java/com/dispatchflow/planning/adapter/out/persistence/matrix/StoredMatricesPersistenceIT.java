@@ -1,7 +1,10 @@
 package com.dispatchflow.planning.adapter.out.persistence.matrix;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import com.dispatchflow.CapturedLogs;
 import com.dispatchflow.IntegrationTest;
 import com.dispatchflow.Transactions;
 import com.dispatchflow.planning.application.port.out.StoredMatrices;
@@ -13,13 +16,18 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.PlanId;
+import com.dispatchflow.shared.StoredStateInvalid;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -49,6 +57,9 @@ class StoredMatricesPersistenceIT {
             List.of(DEPOT, NORTH, EAST),
             List.of(0, 207, 267, 220, 0, 392, 256, 380, 0),
             List.of(0, 1_545, 2_444, 1_787, 0, 3_851, 2_578, 3_889, 0));
+
+    @RegisterExtension
+    final CapturedLogs logs = CapturedLogs.of(JpaStoredMatrices.class);
 
     @Autowired
     private StoredMatrices matrices;
@@ -136,6 +147,67 @@ class StoredMatricesPersistenceIT {
 
         assertThat(matrices.of(plan)).contains(cut);
         assertThat(matrices.matching(plan, cut.locations())).contains(cut);
+    }
+
+    @Test
+    void GivenADroppedList_WhenRead_ThenOfIsEmptyAndMatchingStillGivesTheMatrix() {
+        PlanId plan = storedPlan(8);
+        transactions.inTransaction(() -> matrices.store(plan, job(8), THREE));
+
+        // As retention will leave it (ADR-121 decision 8).
+        change(plan, "locations = NULL");
+
+        assertThat(matrices.of(plan)).isEmpty();
+        assertThat(matrices.matching(plan, THREE.locations())).contains(THREE);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            quoteCharacter = '"',
+            value = {"9, seconds = 'not deflate'", "10, metres = substring(metres FOR 5)"})
+    void GivenDamagedNumbers_WhenMatching_ThenNoMatchAndAnErrorNamesThePlan(int n, String damage) {
+        PlanId plan = storedPlan(n);
+        transactions.inTransaction(() -> matrices.store(plan, job(n), THREE));
+        change(plan, damage);
+
+        assertThat(matrices.matching(plan, THREE.locations())).isEmpty();
+
+        assertThat(logs.at(Level.ERROR))
+                .singleElement()
+                .satisfies(line -> assertThat(CapturedLogs.keyValues(line)).containsEntry("plan", plan.value()));
+        assertThatThrownBy(() -> matrices.of(plan)).isInstanceOf(StoredStateInvalid.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            quoteCharacter = '"',
+            value = {
+                "11, locations_hash = 'short', plan_matrix_hash_is_sha256",
+                "12, locations = '{}', plan_matrix_locations_are_a_list",
+                "13, metres = '', plan_matrix_parts_are_not_empty"
+            })
+    void GivenARowNoMatrixHas_WhenWritten_ThenTheTableRefusesIt(int n, String assignment, String constraint) {
+        PlanId plan = storedPlan(n);
+        transactions.inTransaction(() -> matrices.store(plan, job(n), THREE));
+
+        assertThatThrownBy(() -> change(plan, assignment))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining(constraint);
+    }
+
+    @Test
+    void GivenAPlanThatDoesNotExist_WhenStored_ThenRefused() {
+        PlanId unknown = PlanId.of(new UUID(KEY_PREFIX, 999));
+
+        assertThatThrownBy(() -> transactions.inTransaction(() -> matrices.store(unknown, job(999), THREE)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** Damages or empties a plan's row by hand, as nothing in the application does. */
+    private void change(PlanId plan, String assignment) {
+        jdbc.sql("UPDATE planning.plan_matrix SET " + assignment + " WHERE plan_id = :plan")
+                .param("plan", plan.value())
+                .update();
     }
 
     /**

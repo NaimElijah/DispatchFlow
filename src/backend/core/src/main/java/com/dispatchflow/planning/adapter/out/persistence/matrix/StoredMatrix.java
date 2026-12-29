@@ -14,9 +14,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * One row of {@code planning.plan_matrix}: the travel matrix a plan's latest successful solve was
  * built with (ADR-052, ADR-231). It is an adapter table, not an aggregate (ADR-204): no events, no
- * load check of its own, and no version. Hibernate only reads it, so it is {@link Immutable}: {@link
- * StoredMatrixRows#upsert} writes it in one statement, and {@link JpaStoredMatrices} decodes and
- * checks what it reads.
+ * load check of its own, and no version, since a lost store costs one call to OSRM at most.
+ * Hibernate only reads it, so it is {@link Immutable}: {@link StoredMatrixRows#upsert} writes it in
+ * one statement, and {@link JpaStoredMatrices} decodes and checks what it reads.
  *
  * <p>The list of locations holds customers' points, personal data (NFR-19), so its column carries
  * {@link PersonalColumn} and the data inventory lists it (ADR-181). The hash and the numbers stay

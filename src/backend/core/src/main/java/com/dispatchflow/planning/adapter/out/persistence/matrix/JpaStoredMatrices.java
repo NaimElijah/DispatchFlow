@@ -6,21 +6,28 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.JobId;
 import com.dispatchflow.shared.PlanId;
+import com.dispatchflow.shared.StoredStateInvalid;
 import java.security.MessageDigest;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
  * Keeps each plan's travel matrix in {@code planning.plan_matrix}, one row per plan (BR-37, ADR-052,
  * ADR-231). A store is one native upsert in the caller's transaction, which leaves a row over the
  * same list as it is; a read loads the row and decodes it. {@link #matching} compares the hash of
- * the caller's list with the stored one, so it answers after retention drops the stored list
- * (ADR-121 decision 8), and gives the rows the caller's locations.
+ * the caller's list with the stored one, so it needs no stored list, which retention drops (ADR-121
+ * decision 8), and gives the rows the caller's locations. Stored numbers it can't read are an ERROR in
+ * the log and no match: the road network can give them again, and a damaged row must not end every
+ * later solve of its plan.
  */
 @Component
 class JpaStoredMatrices implements StoredMatrices {
+
+    private static final Logger log = LoggerFactory.getLogger(JpaStoredMatrices.class);
 
     private final StoredMatrixRows rows;
 
@@ -57,7 +64,21 @@ class JpaStoredMatrices implements StoredMatrices {
         byte[] wanted = MatrixCodec.hash(locations);
         return rows.findById(plan.value())
                 .filter(row -> MessageDigest.isEqual(row.locationsHash(), wanted))
-                .map(row -> matrixOf(row, locations));
+                .flatMap(row -> readableMatrixOf(plan, row, locations));
+    }
+
+    private static Optional<TravelMatrix> readableMatrixOf(PlanId plan, StoredMatrix row, List<GeoPoint> locations) {
+        try {
+            return Optional.of(matrixOf(row, locations));
+        } catch (StoredStateInvalid damaged) {
+            // Its subject and detail are value-free by contract, so the line may carry them.
+            log.atError()
+                    .addKeyValue("plan", plan.value())
+                    .addKeyValue("subject", damaged.subject())
+                    .addKeyValue("detail", damaged.detail())
+                    .log("A stored travel matrix could not be read, so the road network is asked again");
+            return Optional.empty();
+        }
     }
 
     /**

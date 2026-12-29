@@ -27,7 +27,8 @@ public interface StoredMatrices {
      * a re-optimization's when the stored one lacked a location and the request was built over a
      * new one. It replaces the plan's earlier matrix, which the job's own stored input still
      * records (DL §9.7). A matrix over the same list as the stored one, by the list's hash, leaves
-     * it as it is.
+     * it as it is. It writes at once everything the caller's transaction holds unwritten, so the job
+     * is saved first (ADR-128).
      *
      * @param plan the plan
      * @param job the solve job that built it
@@ -53,8 +54,8 @@ public interface StoredMatrices {
      * @param plan the plan
      * @param locations the locations a new request needs, each once, in the order its matrix
      *     follows
-     * @return the matrix over {@code locations}, or empty when the plan was never solved or its
-     *     stored matrix is over another list
+     * @return the matrix over {@code locations}, or empty when the plan was never solved, its stored
+     *     matrix is over another list, or its stored numbers are damaged, which is logged
      */
     Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations);
 

@@ -146,11 +146,21 @@ final class MatrixCodec {
                     || !pair.get(1).isNumber()) {
                 throw new StoredStateInvalid(TravelMatrix.class, NOT_WELL_FORMED);
             }
-            locations.add(StoredStateInvalid.whileRestoring(
-                    TravelMatrix.class,
-                    () -> GeoPoint.of(pair.get(0).doubleValue(), pair.get(1).doubleValue())));
+            double latitude = degrees(pair.get(0));
+            double longitude = degrees(pair.get(1));
+            locations.add(
+                    StoredStateInvalid.whileRestoring(TravelMatrix.class, () -> GeoPoint.of(latitude, longitude)));
         }
         return locations;
+    }
+
+    private static double degrees(JsonNode number) {
+        try {
+            return number.doubleValue();
+        } catch (JacksonException beyondADouble) {
+            // Its message quotes the stored number too.
+            throw new StoredStateInvalid(TravelMatrix.class, NOT_WELL_FORMED);
+        }
     }
 
     private static JsonNode parse(String stored) {

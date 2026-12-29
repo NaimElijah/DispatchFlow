@@ -9,7 +9,7 @@ versioned, loaded and saved, and how the stored state is tested is in [ADR-126][
 file does not restate them. Where this file and a migration differ, the migration wins.
 
 Every module has tables: `access`, `audit`, `fleet`, `liveops`, `messaging`, `orders`, `planning`
-and `reporting`, 76 in all. A ninth schema, `events`, holds the one table that belongs to no module,
+and `reporting`, 77 in all. A ninth schema, `events`, holds the one table that belongs to no module,
 Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 
 ## Conventions
@@ -20,8 +20,8 @@ Spring Modulith's event publication registry ([ADR-166][ADR-166]).
 named after its package. Each module then adds its tables in one migration of its own
 ([ADR-127][ADR-127], decision 9), `V14` and `V19` later add one more each to `orders`, `V20`
 adds a column to its orders, `V21` adds two more to `orders`, `V15`, `V17` and `V18` change
-`planning`'s solve job, `V16` seeds `access`'s company profile, and `V22` lets an audit record name a
-roster:
+`planning`'s solve job, `V16` seeds `access`'s company profile, `V22` lets an audit record name a
+roster, `V23` adds a column to `orders`' import rows, and `V24` adds one table to `planning`:
 
 | Version | File | Module |
 |---|---|---|
@@ -172,7 +172,8 @@ Every table is one of five kinds, and its kind decides its key.
   ([ADR-127][ADR-127], decision 7). An unreadable row's `field_errors` column and a confirmed
   import's `import_rejected_row.errors` use the same converter. The only other JSON in the schemas
   is an unreadable row's `cell_texts`, its cells' text by column, which is personal data and only
-  shown ([ADR-228][ADR-228]). Every other value is relational. Because `import_rejected_row` is never
+  shown ([ADR-228][ADR-228]), and a stored matrix's `plan_matrix.locations`, personal data too
+  ([ADR-231][ADR-231]). Every other value is relational. Because `import_rejected_row` is never
   deleted, renaming or moving an error record an import can raise, its enclosing interface or one of
   its components, kernel records included, needs a migration that rewrites
   `import_rejected_row.errors` too, for as long as the table exists ([ADR-172][ADR-172]). Renaming an
@@ -852,8 +853,8 @@ erDiagram
   little-endian `int32` values, row-major, with -1 for no route. `plan_matrix_hash_is_sha256` keeps
   the hash at 32 bytes, and `plan_matrix_locations_are_a_list` the locations a JSON array. The
   locations are personal data; retention is to empty them 90 days after the plan's date and keep
-  the hash and the numbers, so a caller's list still finds the matrix ([ADR-121][ADR-121] decision
-  8). `dropLocationsDatedBefore`, which would do that, throws until retention is built.
+  the hash and the numbers ([ADR-121][ADR-121] decision 8). `plan_matrix_parts_are_not_empty` refuses
+  an empty part, which no matrix has. `dropLocationsDatedBefore`, which would do that, throws until retention is built.
 - **Lookups.** `plan_by_date` and `solve_job_by_plan` serve the midnight job,
   `planned_stop_order_once`'s index, which leads with `plan_id`, the plan's load of its stops, and
   `route_not_yet_checked` the re-check job (FR-395). `V15` dropped `planned_stop_by_plan`, which
@@ -961,7 +962,7 @@ load shares a transaction with, which runs as `app` ([ADR-145][ADR-145], decisio
 | `liveops` | `DeliveryPersistenceIT`, `RouteRunPersistenceIT`, `AlertPersistenceIT`, `PositionLogPersistenceIT` |
 | `messaging` | `StopMessagesPersistenceIT`, `RatingRequestPersistenceIT`, `MessagingSettingsPersistenceIT`, `ReplyLogPersistenceIT`, `OptOutListPersistenceIT` |
 | `orders` | `CustomerPersistenceIT`, `OrderPersistenceIT`, `ImportBatchPersistenceIT` |
-| `planning` | `SolveJobPersistenceIT`, `ProposalPersistenceIT`, `PlanningSettingsPersistenceIT`, `PlanPersistenceIT` (in `plan/`) |
+| `planning` | `SolveJobPersistenceIT`, `ProposalPersistenceIT`, `PlanningSettingsPersistenceIT`, `PlanPersistenceIT` (in `plan/`), `StoredMatricesPersistenceIT` (in `matrix/`) |
 | `reporting` | `BaselinePersistenceIT` |
 | `shared` (the kernel's adapter) | `VersionedSaveIT` (the save helper, the kernel's values and instantiators), `ListPositionsIT` (every list table refuses a negative position, [ADR-128][ADR-128], decision 4) |
 | `events` | `EventPublicationRegistryIT` (a publication commits and rolls back with a JPA change, the table comes from `V13` and matches Modulith's bundled schema, and an event type outside the core is refused), `EventPublicationRetriesIT` (the kernel job's resubmissions, their limit, a full batch of capped publications starving none, and the purge, in `shared/adapter/in/schedule`) |

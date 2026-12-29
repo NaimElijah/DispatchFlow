@@ -257,7 +257,7 @@ class RunSolveJobIT {
      * does ({@code RunSolveJobChange.endDaily}).
      */
     @Test
-    void GivenTwoSolvesOverTheSameLocations_WhenRun_ThenTravelTimesIsCalledOnce() {
+    void GivenTwoSolvesOverTheSameLocations_WhenTheirRequestsAreBuilt_ThenTravelTimesIsCalledOnce() {
         rosterTwoVansOn(MATRIX_DATE);
         placeOrdersOn(MATRIX_DATE);
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), MATRIX_DATE);

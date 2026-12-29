@@ -149,7 +149,10 @@ and a baseline holds none ([ADR-109][ADR-109]). Planning's other tables hold non
 solve jobs' inputs are to hold customers' coordinates, and a re-optimization's inputs vehicles'
 positions, until 90 days after the plan's date and 7 days after receipt ([ADR-121][ADR-121]
 decision 8); their columns join these tables when a migration adds them. A stored matrix's numbers
-and its list's hash are not personal: they are figures, and a hash of points no screen shows.
+and its list's hash stay by the same decision, but they are not anonymous: with the plan's depots or its
+other points known, either can give a customer's point back ([ADR-231][ADR-231]). So erasing one customer
+has to clear the list, the hash and the numbers of every matrix that held their point, those from before
+an address change included.
 
 ## Outside services that receive company data
 
@@ -195,6 +198,7 @@ Notes on the Esri row:
 [ADR-173]: ../ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
 [ADR-181]: ../ADRs/ADR-181-each-personal-column-is-marked-and-the-inventory-lists-it.md
 [ADR-200]: ../ADRs/ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md
+[ADR-231]: ../ADRs/ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md
 [TS-13]: ../architecture/tech_stack.md#13-outside-services-and-where-data-goes
 [ISSUE-165]: https://github.com/NaimElijah/DispatchFlow/issues/165
 [ISSUE-175]: https://github.com/NaimElijah/DispatchFlow/issues/175
