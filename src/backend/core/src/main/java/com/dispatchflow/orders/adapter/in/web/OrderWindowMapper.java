@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * Writes an order's window as the contract's type, for every answer of this module that carries
- * one: a date's orders and an import's preview.
+ * one: a date's orders, the search of every order and an import's preview.
  */
 final class OrderWindowMapper {
 

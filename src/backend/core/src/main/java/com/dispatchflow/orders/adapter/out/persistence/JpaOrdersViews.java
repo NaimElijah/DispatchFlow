@@ -11,6 +11,7 @@ import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.ImportPreviewView;
 import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
+import com.dispatchflow.orders.application.port.out.OrderFilter;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocodeRequests;
@@ -29,6 +30,7 @@ import com.dispatchflow.shared.GeoPoint;
 import com.dispatchflow.shared.ImportBatchId;
 import com.dispatchflow.shared.OrderId;
 import com.dispatchflow.shared.PhoneNumber;
+import com.dispatchflow.shared.PlainText;
 import com.dispatchflow.shared.Version;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,35 +57,41 @@ import org.springframework.stereotype.Component;
  * page (FR-56), finds the ones a customer being saved likely duplicates (FR-212), reads the flagged
  * customers (FR-63, #219) and the geocoding backlog (NFR-135, #396),
  * reads a date's orders with their customers' locations and flags, for a solve and for the order list (FR-15, FR-76, FR-320,
- * BR-22, #211), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
+ * BR-22, #211), finds a page of every order (FR-421, #533), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
  * FR-414, #213); the rest is still to build, so every other read throws {@code To Be Implemented.}
  * as its signature does.
  */
 @Component
 class JpaOrdersViews implements OrdersViews {
 
+    /** The first date a {@code DeliveryDate} holds, read when the filter has no first date. */
+    private static final LocalDate EARLIEST = LocalDate.of(1, 1, 1);
+
+    /** The last date a {@code DeliveryDate} holds, read when the filter has no last date. */
+    private static final LocalDate LATEST = LocalDate.of(9999, 12, 31);
+
     private final CustomerSummaries customers;
-    private final OrderCustomerFlagRows dateOrders;
+    private final OrderCustomerFlagRows orderRows;
     private final ImportBatchRows importBatches;
 
     /**
      * Creates the adapter.
      *
      * @param customers the Spring Data interface over {@code orders.customer} for the views' reads
-     * @param dateOrders the Spring Data interface over a date's orders joined to their customers
+     * @param orderRows the Spring Data interface over the orders joined to their customers
      * @param importBatches the Spring Data interface over an import's columns and rows
      */
-    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows dateOrders, ImportBatchRows importBatches) {
+    JpaOrdersViews(CustomerSummaries customers, OrderCustomerFlagRows orderRows, ImportBatchRows importBatches) {
         this.customers = Objects.requireNonNull(customers, "customers");
-        this.dateOrders = Objects.requireNonNull(dateOrders, "dateOrders");
+        this.orderRows = Objects.requireNonNull(orderRows, "orderRows");
         this.importBatches = Objects.requireNonNull(importBatches, "importBatches");
     }
 
     @Override
     public List<CustomerSummary> customersMatching(String text, int limit) {
-        // A text of only non-ASCII whitespace (U+3000, say) passes the contract's \S pattern but
-        // strips to empty, which would otherwise ILIKE '%%' and match every customer.
-        String trimmed = text.strip();
+        // A text that renders as nothing (U+3000, say) may pass the contract's \S pattern but trims
+        // to empty, which would otherwise ILIKE '%%' and match every customer.
+        String trimmed = PlainText.searchTextOf(text);
         if (trimmed.isEmpty()) {
             return List.of();
         }
@@ -127,7 +135,7 @@ class JpaOrdersViews implements OrdersViews {
      */
     @Override
     public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        return byOrder(dateOrders.uncancelledOn(date), OrderFactFlagRow::id).stream()
+        return byOrder(orderRows.uncancelledOn(date), OrderFactFlagRow::id).stream()
                 .map(JpaOrdersViews::factOf)
                 .toList();
     }
@@ -294,7 +302,44 @@ class JpaOrdersViews implements OrdersViews {
      */
     @Override
     public List<OrderRow> ordersOn(DeliveryDate date) {
-        return byOrder(dateOrders.listedOn(date), OrderCustomerFlagRow::id).stream()
+        return byOrder(orderRows.listedOn(date), OrderCustomerFlagRow::id).stream()
+                .map(JpaOrdersViews::rowOf)
+                .toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Two queries read it: the first the page's order IDs, the second those orders joined to
+     * their customers, a row for each of a customer's flags, in the same order. A limit on the
+     * second would count a customer's flags as orders. A missing date reads as the first or the
+     * last one a delivery date holds, so the query binds no null.
+     *
+     * <p>No index serves it. With about three years of full days, some 230,000 orders, the first page
+     * took 140 ms, but a text over every date can pass NFR-59's 500 ms at the 95th percentile, so
+     * ADR-237 looks again well before that size.
+     */
+    @Override
+    public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+        // A text that renders as nothing (U+3000, say) may pass the contract's \S pattern but trims
+        // to empty, which would otherwise match every order.
+        String text = filter.text().map(PlainText::searchTextOf).orElse("");
+        if (filter.text().isPresent() && text.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = orderRows.pageOfIds(
+                escapeLike(text),
+                NormalizedAddress.searchTextOf(text),
+                PhoneNumber.searchDigitsOf(text),
+                filter.from().map(DeliveryDate::value).orElse(EARLIEST),
+                filter.to().map(DeliveryDate::value).orElse(LATEST),
+                filter.onlyAddressToCheck(),
+                offset,
+                limit);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return byOrder(orderRows.listedAmong(ids), OrderCustomerFlagRow::id).stream()
                 .map(JpaOrdersViews::rowOf)
                 .toList();
     }

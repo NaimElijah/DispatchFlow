@@ -4,8 +4,9 @@ import { menuPlaceOf } from './areas.ts'
 test('GivenAnAddress_WhenItsPlaceInTheMenuIsFound_ThenItIsItsAreaAndTheClosestPage', () => {
   for (const [address, area, page] of [
     ['/plans/2026-11-26', 'plan', '/plans'],
-    // The area's own address is no page: its item opens the new order.
+    // The area's own address is no page: its item opens the list of every order.
     ['/orders', 'orders', undefined],
+    ['/orders/all', 'orders', '/orders/all'],
     ['/orders/import', 'orders', '/orders/import'],
     ['/orders/new', 'orders', '/orders/new'],
     ['/customers/flagged', 'customers', '/customers/flagged'],

@@ -13,6 +13,7 @@ import com.dispatchflow.orders.application.api.OrderFact;
 import com.dispatchflow.orders.application.port.out.CustomerRepository;
 import com.dispatchflow.orders.application.port.out.CustomerSummary;
 import com.dispatchflow.orders.application.port.out.FlaggedCustomer;
+import com.dispatchflow.orders.application.port.out.OrderFilter;
 import com.dispatchflow.orders.application.port.out.OrderRepository;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
@@ -78,13 +79,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * DispatchFlowApplicationIT} (ADR-178 decision 8). A date's two reads (#211) join each order to its
  * customer: {@code uncancelledOn} answers each uncancelled order's fact, with the customer's point
  * and its outside-service-area flag, and {@code ordersOn} each order's row, cancelled ones included,
- * with the customer's point and flags, ordered by window.
+ * with the customer's point and flags, ordered by window. The search of every order (#533) reads a
+ * page of them, the latest date first, narrowed by a text, dates and the address filter.
  *
  * <p>The database is shared and never cleaned, so each test seeds customers of its own: a search
  * test under {@link #SEARCH_KEY_PREFIX}, searching a token only they carry, a flagged-list test
  * under {@link #FLAGGED_KEY_PREFIX} ({@code customer(n)}), reading only its own out of the list,
  * and a date test under {@link #DATED_KEY_PREFIX}, with orders on a date of its own ({@code
- * dateOf(n)}).
+ * dateOf(n)}). A search test keys its customers and orders under {@link #SEARCHED_KEY_PREFIX}, and
+ * narrows the search to dates of its own ({@code searchDay(n)}), but for the tests of a search with
+ * no filter: they place their orders in December 9998, later than any other test's, so they head
+ * the list's first page, and read only their own out of it.
  */
 @IntegrationTest
 class OrdersViewsPersistenceIT {
@@ -92,12 +97,25 @@ class OrdersViewsPersistenceIT {
     private static final long SEARCH_KEY_PREFIX = 0x0196f0a0_7669_6577L;
     private static final long FLAGGED_KEY_PREFIX = 0x0190a5e2_7669_6577L;
     private static final long DATED_KEY_PREFIX = 0x0211da7e_7669_6577L;
+    private static final long SEARCHED_KEY_PREFIX = 0x0533f11d_7669_6577L;
+    private static final LocalDate FIRST_SEARCH_DAY = LocalDate.of(2043, 1, 6);
+    /** Later than any other test's order, and a year before the last date, so it can be placed. */
+    private static final LocalDate LAST_DAY = LocalDate.of(9998, 12, 31);
+
     private static final LocalDate FIRST_DAY = LocalDate.of(2041, 3, 4);
     private static final LocalDate TODAY = FIRST_DAY.minusDays(10);
     private static final Instant PLACED_AT = Instant.parse("2041-02-20T07:30:00Z");
     private static final Instant CANCELLED_AT = PLACED_AT.plusSeconds(600);
     private static final Instant CREATED = Instant.parse("2025-01-01T08:00:00Z");
     private static final Instant RETIRED_AT = CREATED.plusSeconds(60);
+
+    /** An ideographic space, a no-break space and a right-to-left mark. */
+    private static final int[] RENDERS_AS_NOTHING = {0x3000, 0x00A0, 0x200F};
+
+    /** A filter that narrows nothing. */
+    private static final OrderFilter EVERY_ORDER =
+            new OrderFilter(Optional.empty(), Optional.empty(), Optional.empty(), false);
+
     private static final Instant RETENTION_OVER = Instant.parse("2027-06-01T08:00:00Z");
     private static final OrderDefaults DEFAULTS = new OrderDefaults(
             DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
@@ -220,8 +238,12 @@ class OrdersViewsPersistenceIT {
 
     @Test
     void GivenATextOfUnicodeSpace_WhenSearched_ThenNoCustomerIsFound() {
-        // U+3000 passes the contract's \S but strips to empty, which must not match everyone (item 19).
-        assertThat(views.customersMatching("\u3000", 50)).isEmpty();
+        // Each passes the contract's \S but trims to empty, which must not match everyone (item 19).
+        for (int nothingToSee : RENDERS_AS_NOTHING) {
+            assertThat(views.customersMatching(Character.toString(nothingToSee), 50))
+                    .as("U+%04X", nothingToSee)
+                    .isEmpty();
+        }
     }
 
     @Test
@@ -775,6 +797,421 @@ class OrdersViewsPersistenceIT {
         });
 
         assertThat(read).extracting(OrderFact::order).containsExactly(order);
+    }
+
+    // --- a page of every order (FR-421, FR-259, #533)
+
+    @Test
+    void GivenOrdersOnThreeDates_WhenSearchedWithNoFilter_ThenTheLatestDateComesFirstAndEachDateIsInWindowOrder() {
+        int c = 1;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate first = LAST_DAY.minusDays(4);
+        LocalDate second = LAST_DAY.minusDays(3);
+        OrderId onTheFirst = placedForSearch(c, 1, first, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId afternoon = placedForSearch(c, 2, LAST_DAY, LocalTime.of(14, 0), LocalTime.of(16, 0), Optional.empty());
+        OrderId onTheSecond = placedForSearch(c, 3, second, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId morning = placedForSearch(c, 4, LAST_DAY, LocalTime.of(9, 0), LocalTime.of(11, 0), Optional.empty());
+
+        assertThat(ours(search(EVERY_ORDER, 0, 50), c))
+                .extracting(OrderRow::order)
+                .containsExactly(morning, afternoon, onTheSecond, onTheFirst);
+    }
+
+    @Test
+    void GivenCustomersWithTwoFlags_WhenAPageIsRead_ThenItHoldsAsManyOrdersAsItsLimit() {
+        int c = 2;
+        added(geocodedOutsideAndPartly(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        List<OrderId> placed = List.of(
+                placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(10, 0), Optional.empty()),
+                placedForSearch(c, 2, day, LocalTime.of(10, 0), LocalTime.of(11, 0), Optional.empty()),
+                placedForSearch(c, 3, day, LocalTime.of(11, 0), LocalTime.of(12, 0), Optional.empty()));
+
+        // Each order's customer has two flags, so a limit on the joined rows would answer one order.
+        List<OrderRow> firstPage = search(onDays(day, day), 0, 2);
+        List<OrderRow> secondPage = search(onDays(day, day), 2, 2);
+
+        assertThat(firstPage).extracting(OrderRow::order).containsExactly(placed.get(0), placed.get(1));
+        assertThat(firstPage)
+                .allSatisfy(row -> assertThat(row.flags())
+                        .containsExactlyInAnyOrder(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA));
+        assertThat(secondPage).extracting(OrderRow::order).containsExactly(placed.get(2));
+    }
+
+    @Test
+    void GivenOrdersThatShareAWindow_WhenEveryPageIsRead_ThenEachOrderComesOnce() {
+        int c = 3;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        List<OrderId> placed = new ArrayList<>();
+        for (int o = 5; o >= 1; o--) {
+            placed.addFirst(placedForSearch(c, o, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty()));
+        }
+
+        List<OrderId> read = new ArrayList<>();
+        for (int offset = 0; offset < 6; offset += 2) {
+            search(onDays(day, day), offset, 2).forEach(row -> read.add(row.order()));
+        }
+
+        // One window, so the order's ID decides, and no page repeats or skips one.
+        assertThat(read).containsExactlyElementsOf(placed);
+    }
+
+    @Test
+    void GivenAFirstAndALastDate_WhenSearched_ThenBothDatesAreIncluded() {
+        int c = 4;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        List<OrderId> placed = new ArrayList<>();
+        for (int o = 0; o < 4; o++) {
+            placed.add(placedForSearch(
+                    c, o + 1, day.plusDays(o), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty()));
+        }
+
+        assertThat(search(onDays(day.plusDays(1), day.plusDays(2)), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(placed.get(2), placed.get(1));
+        assertThat(search(onDays(day.plusDays(2), day.plusDays(1)), 0, 50)).isEmpty();
+    }
+
+    @Test
+    void GivenACustomersPhoneInAnyTypedForm_WhenSearched_ThenItsOrdersAreFound() {
+        int c = 5;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        added(located(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        LocalDate day = searchDay(c);
+        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+
+        for (String typed : List.of("054-110-0005", "0541100005", "+972 54 110 0005", "00972541100005", "1100005")) {
+            assertThat(search(withText(typed, day), 0, 50))
+                    .as(typed)
+                    .extracting(OrderRow::order)
+                    .containsExactly(order);
+        }
+    }
+
+    @Test
+    void GivenAPartOfAReference_WhenSearchedInAnotherLetterCase_ThenItsOrderIsFound() {
+        int c = 7;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QXShop-7781"));
+        placedForSearch(c, 2, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("OTHER-7782"));
+
+        assertThat(search(withText("shop-778", day), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(order);
+    }
+
+    @Test
+    void GivenAnAddressWrittenInFull_WhenSearchedByAPartOfIt_ThenItsOrdersAreFound() {
+        int c = 8;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        added(located(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        LocalDate day = searchDay(c);
+        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+
+        // Matched through the normalized address, whose punctuation reads as a space (FR-398).
+        assertThat(search(withText("החיפוש 8 חיפה", day), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(order);
+    }
+
+    @Test
+    void GivenATextWithAnUnderscore_WhenSearched_ThenOnlyTheLiteralMatchIsFound() {
+        int c = 10;
+        added(located(searchedCustomer(c, "QX_UNDER " + c)));
+        added(located(searchedCustomer(c + 1, "QXAUNDER " + (c + 1))));
+        LocalDate day = searchDay(c);
+        OrderId literal = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+
+        assertThat(search(withText("QX_UNDER", day), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(literal);
+    }
+
+    @Test
+    void GivenATextOfUnicodeSpace_WhenSearched_ThenNoOrderIsFound() {
+        int c = 12;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+
+        assertThat(search(onDays(day, day), 0, 50)).hasSize(1);
+        for (int nothingToSee : RENDERS_AS_NOTHING) {
+            assertThat(search(withText(Character.toString(nothingToSee), day), 0, 50))
+                    .as("U+%04X", nothingToSee)
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void GivenACustomerFlaggedOnlyByAnImport_WhenOnlyAddressesToCheckAreAsked_ThenItsOrdersAreLeftOut() {
+        int c = 13;
+        CustomerId imported = searchedCustomerId(c);
+        added(CustomerBuilder.registeredFromImport(
+                imported, ContactName.of("QXORDSRCH " + c), searchedPhone(c), searchedAddress(c), DEFAULTS, CREATED));
+        added(notFound(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        added(notFound(searchedCustomer(c + 2, "QXORDSRCH " + (c + 2))));
+        added(located(searchedCustomer(c + 3, "QXORDSRCH " + (c + 3))));
+        LocalDate day = searchDay(c);
+        placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId toCheck = placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 2, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 3, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        change(searchedCustomerId(c + 2), customer -> customer.retire(InUse.NONE, RETIRED_AT));
+
+        // Only the active customer with a flag the dispatcher acts on: not the import's flag alone,
+        // not a retired customer, and not one with no flag.
+        assertThat(search(
+                        new OrderFilter(
+                                Optional.empty(),
+                                Optional.of(DeliveryDate.of(day)),
+                                Optional.of(DeliveryDate.of(day)),
+                                true),
+                        0,
+                        50))
+                .extracting(OrderRow::order)
+                .containsExactly(toCheck);
+    }
+
+    @Test
+    void GivenATextADateAndTheAddressFilter_WhenSearched_ThenOnlyOrdersThatMatchAllAreFound() {
+        int c = 17;
+        added(notFound(searchedCustomer(c, "QXALLTHREE " + c)));
+        added(located(searchedCustomer(c + 1, "QXALLTHREE " + (c + 1))));
+        added(notFound(searchedCustomer(c + 2, "QXORDSRCH " + (c + 2))));
+        LocalDate day = searchDay(c);
+        OrderId matchesAll = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c, 2, day.plusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 2, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+
+        assertThat(search(
+                        new OrderFilter(
+                                Optional.of("QXALLTHREE"),
+                                Optional.of(DeliveryDate.of(day)),
+                                Optional.of(DeliveryDate.of(day)),
+                                true),
+                        0,
+                        50))
+                .extracting(OrderRow::order)
+                .containsExactly(matchesAll);
+    }
+
+    @Test
+    void GivenAnAnonymizedCustomer_WhenSearchedWithNoFilter_ThenItsOrderHasNoNameAddressOrLocation() {
+        int c = 20;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        OrderId order =
+                placedForSearch(c, 1, LAST_DAY.minusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        change(searchedCustomerId(c), customer -> customer.anonymize(Optional.empty(), RETENTION_OVER));
+
+        assertThat(ours(search(EVERY_ORDER, 0, 50), c)).singleElement().satisfies(row -> {
+            assertThat(row.order()).isEqualTo(order);
+            assertThat(row.customerName()).isEmpty();
+            assertThat(row.address()).isEmpty();
+            assertThat(row.location()).isEmpty();
+            assertThat(row.flags()).isEmpty();
+        });
+    }
+
+    @Test
+    void GivenACancelledOrder_WhenSearchedWithNoFilter_ThenItIsListedAsCancelled() {
+        int c = 21;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        OrderId order = placedForSearch(
+                c, 1, LAST_DAY.minusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QX-CANCELLED"));
+        cancel(order);
+
+        assertThat(ours(search(EVERY_ORDER, 0, 50), c)).singleElement().satisfies(row -> {
+            assertThat(row.order()).isEqualTo(order);
+            assertThat(row.cancelled()).isTrue();
+            assertThat(row.customerName()).contains(ContactName.of("QXORDSRCH " + c));
+            assertThat(row.reference())
+                    .contains(ExternalReference.of("QX-CANCELLED").orElseThrow());
+            assertThat(row.location()).contains(INSIDE);
+        });
+    }
+
+    @Test
+    void GivenOrdersWhoseIdsRunAgainstTheListsOrder_WhenReadOneAPageAndAllAtOnce_ThenBothAreInTheListsOrder() {
+        int c = 22;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        LocalDate next = day.plusDays(1);
+        OrderId earlierDay = placedForSearch(c, 1, day, LocalTime.of(8, 0), LocalTime.of(9, 0), Optional.empty());
+        OrderId afternoon = placedForSearch(c, 2, next, LocalTime.of(14, 0), LocalTime.of(16, 0), Optional.empty());
+        OrderId allDay = placedForSearch(c, 3, next, LocalTime.of(9, 0), LocalTime.of(18, 0), Optional.empty());
+        OrderId morning = placedForSearch(c, 4, next, LocalTime.of(9, 0), LocalTime.of(11, 0), Optional.empty());
+
+        // One order a page shows the first query's order, which picks each page; a whole page shows the second's.
+        List<OrderId> oneAPage = new ArrayList<>();
+        for (int offset = 0; offset < 4; offset++) {
+            search(onDays(day, next), offset, 1).forEach(row -> oneAPage.add(row.order()));
+        }
+
+        assertThat(oneAPage).containsExactly(morning, allDay, afternoon, earlierDay);
+        assertThat(search(onDays(day, next), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(morning, allDay, afternoon, earlierDay);
+    }
+
+    @Test
+    void GivenATextOfPunctuationAlone_WhenSearched_ThenNoOrderWithoutItIsFound() {
+        int c = 23;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+
+        // A "-" normalizes to nothing, which would otherwise match every address.
+        assertThat(search(withText("-", day), 0, 50)).isEmpty();
+    }
+
+    @Test
+    void GivenANameAndAnAddress_WhenEachIsTypedInAnotherFormWithSpacesAround_ThenTheirOrderIsFound() {
+        int c = 24;
+        added(located(searchedCustomer(c, "QXPadded " + c)));
+        added(located(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        LocalDate day = searchDay(c);
+        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+
+        for (String typed : List.of("  qxpadded ", " שד' החיפוש " + c + ", חיפה ")) {
+            assertThat(search(withText(typed, day), 0, 50))
+                    .as(typed)
+                    .extracting(OrderRow::order)
+                    .containsExactly(order);
+        }
+    }
+
+    @Test
+    void GivenARetiredCustomer_WhenSearchedWithAndWithoutItsName_ThenItsOrderIsListed() {
+        int c = 26;
+        added(located(searchedCustomer(c, "QXRETIREE " + c)));
+        LocalDate day = searchDay(c);
+        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        change(searchedCustomerId(c), customer -> customer.retire(InUse.NONE, RETIRED_AT));
+
+        assertThat(search(onDays(day, day), 0, 50)).extracting(OrderRow::order).containsExactly(order);
+        assertThat(search(withText("QXRETIREE", day), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(order);
+    }
+
+    @Test
+    void GivenAnImportedCustomerGeocodingFoundNothingFor_WhenOnlyAddressesToCheckAreAsked_ThenItsOrderIsFound() {
+        int c = 27;
+        added(notFound(CustomerBuilder.registeredFromImport(
+                searchedCustomerId(c),
+                ContactName.of("QXORDSRCH " + c),
+                searchedPhone(c),
+                searchedAddress(c),
+                DEFAULTS,
+                CREATED)));
+        LocalDate day = searchDay(c);
+        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        DeliveryDate on = DeliveryDate.of(day);
+
+        // It keeps the import's flag beside the one to act on (FR-311), so the import's must not hide it.
+        assertThat(search(new OrderFilter(Optional.empty(), Optional.of(on), Optional.of(on), true), 0, 50))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.order()).isEqualTo(order);
+                    assertThat(row.flags())
+                            .containsExactlyInAnyOrder(AddressFlag.CREATED_BY_IMPORT, AddressFlag.NO_MATCH);
+                });
+    }
+
+    @Test
+    void GivenAReferencePastedWithInvisibleEnds_WhenSearched_ThenItsOrderIsFound() {
+        int c = 28;
+        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        LocalDate day = searchDay(c);
+        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QXPASTED-28"));
+
+        // Copied from Hebrew text, a reference often brings a direction mark or a no-break space along.
+        String pasted = Character.toString(0x200F) + "QXPASTED-28" + Character.toString(0x00A0);
+        assertThat(search(withText(pasted, day), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(order);
+    }
+
+    private List<OrderRow> search(OrderFilter filter, int offset, int limit) {
+        return transactions.inTransaction(() -> views.orders(filter, offset, limit));
+    }
+
+    /** The rows of search test {@code c}'s customer, in the page's order. */
+    private static List<OrderRow> ours(List<OrderRow> rows, int c) {
+        return rows.stream()
+                .filter(row -> row.customer().equals(searchedCustomerId(c)))
+                .toList();
+    }
+
+    private static OrderFilter onDays(LocalDate from, LocalDate to) {
+        return new OrderFilter(
+                Optional.empty(), Optional.of(DeliveryDate.of(from)), Optional.of(DeliveryDate.of(to)), false);
+    }
+
+    /** A text, narrowed to one day of the test's own. */
+    private static OrderFilter withText(String text, LocalDate day) {
+        return new OrderFilter(
+                Optional.of(text), Optional.of(DeliveryDate.of(day)), Optional.of(DeliveryDate.of(day)), false);
+    }
+
+    /** Order {@code o} of search customer {@code c}, with a window of its own on a date. */
+    private OrderId placedForSearch(
+            int c, int o, LocalDate date, LocalTime start, LocalTime end, Optional<String> reference) {
+        OrderId id = OrderId.of(new UUID(SEARCHED_KEY_PREFIX + 1, 100L * c + o));
+        DeliveryDate on = DeliveryDate.of(date);
+        OrderDetails windowed = windowed(on, start, end);
+        OrderDetails details =
+                reference.map(text -> withReference(windowed, text)).orElse(windowed);
+        transactions.inTransaction(() -> {
+            Order order = Order.place(
+                    id,
+                    searchedCustomerId(c),
+                    details,
+                    DEFAULTS,
+                    orders.capacityUnderLock(on),
+                    date.minusDays(1),
+                    PLACED_AT);
+            orders.add(order);
+            return order;
+        });
+        return id;
+    }
+
+    private static Customer searchedCustomer(int c, String name) {
+        return Customer.register(
+                searchedCustomerId(c),
+                ContactName.of(name),
+                searchedPhone(c),
+                searchedAddress(c),
+                Optional.empty(),
+                DEFAULTS,
+                CREATED);
+    }
+
+    private static CustomerId searchedCustomerId(int c) {
+        return CustomerId.of(new UUID(SEARCHED_KEY_PREFIX, c));
+    }
+
+    /** An Israeli mobile number of its own for each {@code c}, in a band no other test uses. */
+    private static PhoneNumber searchedPhone(int c) {
+        return PhoneNumber.ofStored("+97254%07d".formatted(1_100_000 + c));
+    }
+
+    private static Address searchedAddress(int c) {
+        return Address.of("שדרות החיפוש " + c + ", חיפה");
+    }
+
+    /** Search test {@code c}'s own first day, ten days apart from the next number's. */
+    private static LocalDate searchDay(int c) {
+        return FIRST_SEARCH_DAY.plusDays(10L * c);
     }
 
     private List<OrderFact> factsOn(int n) {

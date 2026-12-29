@@ -1,0 +1,51 @@
+/* The filters wrap onto a second line on a narrow window, each keeping its own width. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--mantine-spacing-sm);
+}
+
+/* The search takes the room the dates leave, but never less than a name and a phone need. */
+.search {
+  flex: 1 1 16rem;
+}
+
+/* A date's clear button, at least 24 px either way, the target size of WCAG 2.5.8. */
+.clearDate {
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+}
+
+/* As high as *Clear filters*, and one line, so the table stays put as the first filter goes on. */
+.checkboxRow {
+  min-block-size: 2.25rem;
+}
+
+.status {
+  min-block-size: 1lh;
+}
+
+/* It keeps the focus after Try again, but has nothing to point at while it says nothing. */
+.status:empty {
+  outline: none;
+}
+
+/* A window or a date, which would break at its dash or slashes when a long address takes the room. */
+.oneLine {
+  white-space: nowrap;
+}
+
+/*
+ * A name, an address or a reference wraps past this width, even inside a word, so one long one
+ * leaves the other columns whole and the figures in sight at 1366 px.
+ */
+.longText {
+  max-inline-size: 16rem;
+  overflow-wrap: break-word;
+}
+
+/* A figure, aligned to the end of its column so its digits line up. */
+.figure {
+  text-align: end;
+}

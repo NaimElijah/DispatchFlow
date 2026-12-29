@@ -12,14 +12,10 @@ import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
-import { CustomerListEnd } from './CustomerListEnd.tsx'
+import { PagedListEnd } from '../PagedListEnd.tsx'
 import { useCustomerPages } from './listCustomers.ts'
-import {
-  CUSTOMER_SEARCH_DELAY_MS,
-  searchTextOf,
-  useCustomerSearch,
-  type CustomerSummary,
-} from './searchCustomers.ts'
+import { SEARCH_DELAY_MS, searchTextOf } from '../searchText.ts'
+import { useCustomerSearch, type CustomerSummary } from './searchCustomers.ts'
 import classes from './CustomersPage.module.css'
 
 const columnHelper = createDataTableColumns<CustomerSummary>()
@@ -80,7 +76,7 @@ export function CustomersPage() {
   usePageTitle(title)
   const [typed, setTyped] = useState('')
   const text = searchTextOf(typed)
-  const [debounced] = useDebouncedValue(text, CUSTOMER_SEARCH_DELAY_MS)
+  const [debounced] = useDebouncedValue(text, SEARCH_DELAY_MS)
   // Until the user pauses, the text is not asked for yet: an earlier one's answer isn't its answer.
   const search = useCustomerSearch(debounced === text ? text : '')
   const pages = useCustomerPages()
@@ -138,7 +134,13 @@ export function CustomersPage() {
             />
           )}
           {!isSearching && pages.data !== undefined && pages.data.length > 0 && (
-            <CustomerListEnd pages={pages} listedCount={pages.data.length} />
+            <PagedListEnd
+              pages={pages}
+              countText={t(
+                pages.hasNextPage ? 'customerList.listedSoFar' : 'customerList.allListed',
+                { count: pages.data.length },
+              )}
+            />
           )}
         </Stack>
       </Card>

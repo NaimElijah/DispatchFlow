@@ -730,12 +730,19 @@ describe('the order form', () => {
 })
 
 describe('the new order page', () => {
-  test('GivenTheMenu_WhenOrdersIsFollowed_ThenTheOrderFormOpens', async () => {
+  test('GivenTheMenu_WhenOrdersThenNewOrderIsFollowed_ThenTheOrderFormOpens', async () => {
     const user = userEvent.setup()
     renderApp({ path: '/plans' })
     const menu = await screen.findByRole('navigation', { name: 'Main' })
-
+    // Orders opens the list of every order, whose row of pages leads to the form.
     await user.click(within(menu).getByRole('link', { name: 'Orders' }))
+    await screen.findByRole('heading', { level: 1, name: 'All orders' })
+
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Pages of Orders' })).getByRole('link', {
+        name: 'New order',
+      }),
+    )
 
     expect(await screen.findByRole('heading', { level: 1, name: 'New order' })).toBeDefined()
     expect(screen.getByText('Orders › New order')).toBeDefined()

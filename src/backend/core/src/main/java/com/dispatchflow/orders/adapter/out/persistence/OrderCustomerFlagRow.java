@@ -17,9 +17,9 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One flag of one order of a date, joined to its customer, with what the order list shows, as
- * {@link OrderCustomerFlagRows#listedOn} reads it without loading an order or a customer (ADR-126,
- * ADR-178, DL §3.6). An order whose customer has no flag is one row with a null flag; one whose
+ * One flag of one order, joined to its customer, with what the order lists show, as {@link
+ * OrderCustomerFlagRows#listedOn} and {@link OrderCustomerFlagRows#listedAmong} read it without
+ * loading an order or a customer (ADR-126, ADR-178, DL §3.6). An order whose customer has no flag is one row with a null flag; one whose
  * customer has three flags is three rows, which share every column but the flag. Its customer's
  * name, address and point, and the reference, are personal data, so it prints redacted.
  *

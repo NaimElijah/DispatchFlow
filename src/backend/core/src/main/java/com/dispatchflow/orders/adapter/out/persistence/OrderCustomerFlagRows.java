@@ -2,17 +2,20 @@ package com.dispatchflow.orders.adapter.out.persistence;
 
 import com.dispatchflow.orders.domain.Order;
 import com.dispatchflow.shared.DeliveryDate;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
 /**
- * The Spring Data interface behind {@link JpaOrdersViews}'s two reads of a date's orders (FR-15,
- * FR-76, BR-22). Each joins every order of the date to its customer, and to its customer's flags,
- * in one query within the {@code orders} schema, without loading an order or a customer (ADR-178,
- * DL §3.6). Each reads only what its caller uses: the solve's read takes no name, address or
- * reference.
+ * The Spring Data interface behind {@link JpaOrdersViews}'s reads of orders: a date's (FR-15,
+ * FR-76, BR-22) and a page of every order's (FR-421). Each joins the orders to their customers, and
+ * to their customers' flags, within the {@code orders} schema, without loading an order or a
+ * customer (ADR-178, DL §3.6). Each reads only what its caller uses: the solve's read takes no name,
+ * address or reference.
  */
 interface OrderCustomerFlagRows extends Repository<Order, UUID> {
 
@@ -53,4 +56,81 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
             order by o.window.start, o.window.end, o.id
             """)
     List<OrderCustomerFlagRow> listedOn(DeliveryDate date);
+
+    /**
+     * The IDs of one page of every order, narrowed by a search's filters, without reading a flag
+     * (FR-421, FR-259). The flags are read apart, by {@link #listedAmong}: joined here, a customer
+     * with two flags would take two places of the page, which would come back short.
+     *
+     * <p>A text matches the customer's name as typed, with {@code \}, {@code %} and {@code _}
+     * escaped so a wildcard in the text is a literal, its normalized address and its phone, as the
+     * customer search does (FR-398), or the order's reference as typed. The customers are matched in
+     * a subquery, once each: matching them on every order's row, or through an array of their IDs,
+     * read several times slower over 230,000 orders (ADR-237).
+     *
+     * @param textLike the search text with its {@code LIKE} wildcards escaped, for the name and the
+     *     reference; empty to match every order
+     * @param normalizedText the search text in normalized form, empty when it holds no letter or
+     *     digit, for the address
+     * @param phoneDigits the search text's country-anchored digits, empty when it holds a letter or
+     *     no digit, for the phone
+     * @param fromDate the first delivery date read, included
+     * @param toDate the last delivery date read, included
+     * @param onlyAddressToCheck whether to read only the orders whose customer is active and carries a
+     *     flag other than {@code CREATED_BY_IMPORT}
+     * @param offset how many orders, in the list's order, come before the page
+     * @param limit the most IDs to read, which the use case sets to one more than it answers
+     * @return the page's order IDs, ordered by delivery date, the latest first, then by the window's
+     *     start, its end and the order's ID
+     */
+    @Query(value = """
+                    SELECT o.id
+                    FROM orders.customer_order o
+                    WHERE o.date BETWEEN :fromDate AND :toDate
+                      AND (:textLike = ''
+                           OR o.customer IN (SELECT c.id
+                                             FROM orders.customer c
+                                             WHERE c.name ILIKE '%' || :textLike || '%' ESCAPE '\\'
+                                                OR (:normalizedText <> ''
+                                                    AND c.normalized_address ILIKE '%' || :normalizedText || '%')
+                                                OR (:phoneDigits <> ''
+                                                    AND c.phone LIKE '%' || :phoneDigits || '%'))
+                           OR o.reference ILIKE '%' || :textLike || '%' ESCAPE '\\')
+                      AND (NOT :onlyAddressToCheck
+                           OR o.customer IN (SELECT f.customer_id
+                                             FROM orders.customer_address_flag f
+                                             JOIN orders.customer c ON c.id = f.customer_id
+                                             WHERE c.state = 'ACTIVE' AND f.flag <> 'CREATED_BY_IMPORT'))
+                    ORDER BY o.date DESC, o.starts_at, o.ends_at, o.id
+                    OFFSET :offset
+                    LIMIT :limit
+                    """, nativeQuery = true)
+    List<UUID> pageOfIds(
+            @Param("textLike") String textLike,
+            @Param("normalizedText") String normalizedText,
+            @Param("phoneDigits") String phoneDigits,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            @Param("onlyAddressToCheck") boolean onlyAddressToCheck,
+            @Param("offset") int offset,
+            @Param("limit") int limit);
+
+    /**
+     * One row for each flag of each of some orders, cancelled ones included, or one row with a null
+     * flag for an order whose customer has none, with what the order list shows of it (FR-421).
+     *
+     * @param ids the orders' UUIDs, each once
+     * @return the rows, ordered as {@link #pageOfIds} orders the IDs, so each order's rows are
+     *     together; an ID that names no order has none
+     */
+    @Query("""
+            select new com.dispatchflow.orders.adapter.out.persistence.OrderCustomerFlagRow(
+                o.id, o.customer, o.attempt, case when o.state = CANCELLED then true else false end,
+                o.window, o.weight, o.volume, o.priority, o.leaveAtDoor, o.externalReference,
+                c.name, c.address, cast(c.locationKind as String), c.locationPoint, c.matchQuality, f)
+            from Order o join Customer c on c.id = o.customer left join c.addressFlags f
+            where o.id in :ids
+            order by o.date desc, o.window.start, o.window.end, o.id
+            """)
+    List<OrderCustomerFlagRow> listedAmong(@Param("ids") Collection<UUID> ids);
 }
