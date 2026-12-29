@@ -823,10 +823,11 @@ def day_to_fix(extract: Path, tmp_path: Path) -> tuple[Path, Path]:
 
 
 def replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]:
-    """An extract with `extract`'s houses and three on another street, the second nearest the row.
+    """`extract`'s houses, three more on the day's street, and one nearer the row on another street.
 
     Returns:
-        The extract, and the text of the house the row should get.
+        The extract, and the text of the house the row should get: the nearest of the three, since
+        a street no other row stands on may be one Esri doesn't know.
     """
     old = next(e for e in read_entries(tmp_path / "day") if e.get("reference") == row["ref"])
     houses = [
@@ -835,15 +836,17 @@ def replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]
     ]
     for n, offset in ((1, 0.004), (2, 0.0005), (3, 0.002)):
         location = (old["longitude"] + offset, old["latitude"] + 0.0005)
+        number = str(HOUSES + n)
         houses.append(
-            Node(id=HOUSES + n, location=location, tags=tagged(NEAR_STREET, str(n), "באר שבע"))
+            Node(id=HOUSES + n, location=location, tags=tagged("הרימון", number, "באר שבע"))
         )
-    return write_extract(
-        tmp_path / "replacements.osm.pbf", nodes=houses
-    ), f"{NEAR_STREET} 2, באר שבע"
+    nearer = (old["longitude"], old["latitude"] + 0.0001)
+    houses.append(Node(id=HOUSES + 4, location=nearer, tags=tagged(NEAR_STREET, "1", "באר שבע")))
+    expected = f"הרימון {HOUSES + 2}, באר שבע"
+    return write_extract(tmp_path / "replacements.osm.pbf", nodes=houses), expected
 
 
-def test_given_a_row_to_replace_when_run_then_it_alone_gets_the_nearest_house_on_another_street(
+def test_given_a_row_to_replace_when_run_then_it_alone_gets_the_nearest_house_on_a_days_street(
     day_to_fix: tuple[Path, Path], tmp_path: Path
 ) -> None:
     day_folder, mappings = day_to_fix
@@ -895,15 +898,19 @@ def test_given_a_reference_that_is_no_row_when_replaced_then_refused_and_nothing
     assert (day_folder / ORDERS_FILE).read_bytes() == before
 
 
-def test_given_no_house_on_another_street_when_replaced_then_refused_naming_the_row(
-    day_to_fix: tuple[Path, Path], extract: Path, capsys: pytest.CaptureFixture[str]
+def test_given_no_free_house_on_a_days_street_when_replaced_then_refused_naming_the_row(
+    day_to_fix: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     day_folder, mappings = day_to_fix
     row = rows_of(day_folder / ORDERS_FILE)[0]
     before = (day_folder / ORDERS_FILE).read_bytes()
+    elsewhere = write_extract(
+        tmp_path / "elsewhere.osm.pbf",
+        nodes=[Node(id=1, location=(34.80, 31.25), tags=tagged(NEAR_STREET, "1", "באר שבע"))],
+    )
 
     with pytest.raises(SystemExit):
-        run("--replace", row["ref"], "--extract", str(extract), "--day", str(day_folder),
+        run("--replace", row["ref"], "--extract", str(elsewhere), "--day", str(day_folder),
             "--mappings", str(mappings))  # fmt: skip
 
     assert row["ref"] in capsys.readouterr().err
