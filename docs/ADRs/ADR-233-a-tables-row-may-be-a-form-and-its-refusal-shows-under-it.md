@@ -28,8 +28,9 @@ Decided on 29 December 2026. This amends [ADR-153] decisions 5 and 9 and its lin
    that a row uses next has to as well.
 3. **A refusal of a value shows on its field, and the rest in a row of the table under the driver's,**
    as wide as the table. `DataTable`'s `aroundRow` lets the page put it there.
-4. **A row never takes the focus from another.** The message, a reload or a driver who was just added
-   gets it only while it is still in that row, or nowhere.
+4. **A row's save never takes the focus from another row.** A refusal's message, or a driver who was
+   just added, gets it only while it is still in that row, or nowhere. A Reload, which the dispatcher
+   presses in the row, moves it to the row's first field.
 5. **`ProblemMessage` takes a row's own `words` and `headline`.** `words` replace a general text that
    names a step a row doesn't have, such as loading the whole page again. A `headline` is what matters
    more than the failure, such as a driver left with no vehicle, and takes the title's place.
@@ -68,5 +69,5 @@ page needs it.
 
 [ADR-153]: ADR-153-the-web-apps-shared-form-refusal-and-table-pieces.md
 [BR-76]: ../requirements/requirements.md#plan-lifecycle-and-publishing
-[FR-54]: ../requirements/requirements.md#fleet
+[FR-54]: ../requirements/requirements.md#fleet-depots-and-shifts
 [ISSUE-226]: https://github.com/NaimElijah/DispatchFlow/issues/226

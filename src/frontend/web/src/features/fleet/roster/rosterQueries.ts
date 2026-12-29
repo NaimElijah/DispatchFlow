@@ -56,8 +56,9 @@ function useRereadRoster(date: DeliveryDate) {
 }
 
 /**
- * Keeps a date's changes in line: the next is sent once the last was answered and the roster was read
- * again, so two rows saved one after the other don't make each other stale.
+ * Keeps a date's changes in line: the next is sent once the last was stored and the roster was read
+ * again, so two rows saved one after the other don't make each other stale. After one that failed it
+ * is sent at once, and doesn't wait for the roster.
  */
 const inTurn = (date: DeliveryDate) => ({ id: `roster-${date}` })
 

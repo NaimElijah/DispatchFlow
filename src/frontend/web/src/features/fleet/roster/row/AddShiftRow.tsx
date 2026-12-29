@@ -40,8 +40,9 @@ export interface AddShiftRowProps {
 /**
  * The row that puts a driver on a date, with their shift alone: a vehicle can be given only to a
  * driver who has one (FR-54). It opens with the driver's default hours, and sends the version it
- * opened with. Its Reload takes the new version and keeps what was typed (ADR-227), unless someone
- * else added the driver meanwhile, whose own row then shows their shift.
+ * opened with, moved on by this screen's own saves. Its Reload takes the new version and keeps what
+ * was typed (ADR-227), unless someone else added the driver meanwhile, whose own row then shows their
+ * shift.
  */
 export function AddShiftRow({
   open,

@@ -129,9 +129,9 @@ export interface RosterRowProps {
  * One save sends what changed, one request after the other, each at the version the last one
  * answered. When a later one fails the row says what was stored: a vehicle that was taken off is off.
  *
- * A row nobody edited follows each read of the roster, values and version together. From its first
- * edit it keeps both, until a save or its own Reload (ADR-227), so nobody's change is overwritten
- * unseen. A driver who can't be planned (ADR-062) can only be freed of their vehicle, and a past
+ * A row that holds no edit follows each read of the roster, values and version together. While it
+ * holds one it keeps both, until a save or its own Reload (ADR-227), so nobody's change is overwritten
+ * unseen; an edit that is undone lets it follow again. A driver who can't be planned (ADR-062) can only be freed of their vehicle, and a past
  * date's row shows what is stored (BR-142).
  */
 export function RosterRow({
