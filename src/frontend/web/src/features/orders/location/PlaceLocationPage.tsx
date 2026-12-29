@@ -84,7 +84,7 @@ export function PlaceLocationPage() {
   if (flagged.isPending) {
     return (
       <Layout
-        panel={
+        cards={
           <>
             {header}
             <Text>{t('flagged.loading')}</Text>
@@ -108,7 +108,7 @@ export function PlaceLocationPage() {
   if (flagged.data === undefined) {
     return (
       <Layout
-        panel={
+        cards={
           <>
             {header}
             {failedRead}
@@ -138,7 +138,7 @@ export function PlaceLocationPage() {
   if (customer === undefined) {
     return (
       <Layout
-        panel={
+        cards={
           <>
             {header}
             {failedRead}
@@ -172,86 +172,86 @@ export function PlaceLocationPage() {
 
   return (
     <Layout
-      panel={
+      cards={
         <>
           {header}
           {failedRead}
           {cards}
-          <div className={classes.placing}>
-            <Card>
-              <Stack gap="sm">
-                <h2 className={classes.boxHeading}>
-                  <Trans
-                    t={t}
-                    i18nKey="placeLocation.heading"
-                    values={{ name: customer.name }}
-                    components={{ name: <bdi /> }}
-                  />
-                </h2>
-                {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
-                <Text size="sm">{t('placeLocation.instructions')}</Text>
-                {ownDraft?.isStale === true && (
-                  <Text size="sm" role="status">
-                    {t('placeLocation.changed')}
-                  </Text>
-                )}
-                {failure !== undefined && (
-                  <ProblemMessage
-                    operation="write"
-                    failure={failure}
-                    onReload={() => {
-                      save.reset()
-                      onReload()
-                    }}
-                  />
-                )}
-                {final && <BackToList />}
-                <Group gap="sm">
-                  <Button
-                    disabled={candidate === undefined || final}
-                    loading={save.isPending || isRereading}
-                    onClick={() => {
-                      if (candidate !== undefined) {
-                        save.mutate(
-                          {
-                            body: { customerId, point: candidate },
-                            etag: ownDraft?.etag ?? customer.etag,
-                          },
-                          {
-                            onSuccess: () => void navigate({ to: '/customers/flagged' }),
-                            onError: (error) => {
-                              if (error instanceof RequestError && error.failure.kind === 'stale') {
-                                // The page reads the customer again by itself and says so in its
-                                // own words: the core's asks for a reload the page has done. The
-                                // version the point was dropped on is gone: the next save sends the
-                                // one read now.
-                                save.reset()
-                                setDraft({ customerId, point: candidate, isStale: true })
-                                onReload()
-                              }
-                            },
-                          },
-                        )
-                      }
-                    }}
-                  >
-                    {t('placeLocation.save')}
-                  </Button>
-                  <Button
-                    variant="default"
-                    disabled={candidate === undefined || save.isPending}
-                    onClick={() => {
-                      save.reset()
-                      setDraft(undefined)
-                    }}
-                  >
-                    {t('placeLocation.cancel')}
-                  </Button>
-                </Group>
-              </Stack>
-            </Card>
-          </div>
         </>
+      }
+      boxStart={
+        <Stack gap="sm">
+          <h2 className={classes.boxHeading}>
+            <Trans
+              t={t}
+              i18nKey="placeLocation.heading"
+              values={{ name: customer.name }}
+              components={{ name: <bdi /> }}
+            />
+          </h2>
+          {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
+          <Text size="sm">{t('placeLocation.instructions')}</Text>
+          {ownDraft?.isStale === true && (
+            <Text size="sm" role="status">
+              {t('placeLocation.changed')}
+            </Text>
+          )}
+          {failure !== undefined && (
+            <ProblemMessage
+              operation="write"
+              failure={failure}
+              onReload={() => {
+                save.reset()
+                onReload()
+              }}
+            />
+          )}
+          {final && <BackToList />}
+        </Stack>
+      }
+      boxEnd={
+        <Group gap="sm">
+          <Button
+            disabled={candidate === undefined || final}
+            loading={save.isPending || isRereading}
+            onClick={() => {
+              if (candidate !== undefined) {
+                save.mutate(
+                  {
+                    body: { customerId, point: candidate },
+                    etag: ownDraft?.etag ?? customer.etag,
+                  },
+                  {
+                    onSuccess: () => void navigate({ to: '/customers/flagged' }),
+                    onError: (error) => {
+                      if (error instanceof RequestError && error.failure.kind === 'stale') {
+                        // The page reads the customer again by itself and says so in its
+                        // own words: the core's asks for a reload the page has done. The
+                        // version the point was dropped on is gone: the next save sends the
+                        // one read now.
+                        save.reset()
+                        setDraft({ customerId, point: candidate, isStale: true })
+                        onReload()
+                      }
+                    },
+                  },
+                )
+              }
+            }}
+          >
+            {t('placeLocation.save')}
+          </Button>
+          <Button
+            variant="default"
+            disabled={candidate === undefined || save.isPending}
+            onClick={() => {
+              save.reset()
+              setDraft(undefined)
+            }}
+          >
+            {t('placeLocation.cancel')}
+          </Button>
+        </Group>
       }
       map={
         <BaseMap
@@ -306,12 +306,30 @@ interface Draft {
   readonly isStale?: boolean
 }
 
-/** The panel on the start side, and the map filling the rest of the page. */
-function Layout({ panel, map }: { panel: ReactNode; map: ReactNode }) {
+/**
+ * The panel on the start side, its cards above the box that places the chosen customer, and the map
+ * filling the rest of the page. The box is in two parts, which look like one: the map comes between
+ * them for the Tab key and a screen reader, so a location is chosen on the map before it is saved.
+ */
+function Layout({
+  cards,
+  boxStart,
+  map,
+  boxEnd,
+}: {
+  cards: ReactNode
+  boxStart?: ReactNode
+  map: ReactNode
+  boxEnd?: ReactNode
+}) {
   return (
     <div className={classes.page}>
-      <div className={classes.panel}>{panel}</div>
+      <div className={classes.cardsArea}>
+        <div className={classes.cardsContent}>{cards}</div>
+      </div>
+      {boxStart !== undefined && <div className={classes.boxStart}>{boxStart}</div>}
       <div className={classes.mapArea}>{map}</div>
+      {boxEnd !== undefined && <div className={classes.boxEnd}>{boxEnd}</div>}
     </div>
   )
 }
