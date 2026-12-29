@@ -40,7 +40,7 @@ public interface PasswordHasher {
     /**
      * Checks a presented password against a decoy hash the adapter keeps, with the same hash work
      * as {@link #matches}, and never matches. Sign-in calls it for an address no account holds and
-     * for an account with no password hash, whose set-password link was never used (FR-294), so its
+     * for an account with no password hash, whose user has set no password yet (FR-294), so its
      * answer takes as long as for an account with a password, and a pending account can't be told
      * from an unknown address (NFR-145, NFR-225).
      *

@@ -9,11 +9,12 @@ import com.dispatchflow.shared.RuleViolation;
 
 /**
  * An Admin opens a user's account with one or more roles (FR-02, FR-293), and it gets a
- * set-password link at its address, its only way to a first password (FR-294). It starts in the
- * company's default language, which the use case reads from the company profile (FR-182); the
- * migration creates the one profile, so there is always one to read (#182). An address another
- * account holds is refused (BR-45). Every active Admin is emailed when it opens with the Admin role (FR-389): the
- * use case reads them through {@code UserAccountRepository.activeAdminRecipients} and sends {@code
+ * set-password link at its address (FR-294). If that expires, an Admin sends a new one (FR-424) or
+ * the user asks for a recovery link (FR-426). It starts in the company's default language, which
+ * the use case reads from the company profile (FR-182); the migration creates the one profile, so
+ * there is always one to read (#182). An address another account holds is refused (BR-45). Every
+ * active Admin is emailed when it opens with the Admin role (FR-389): the use case reads them
+ * through {@code UserAccountRepository.activeAdminRecipients} and sends {@code
  * EmailSender.sendAdminNotice}.
  *
  * <p>The operation is Admin-only in the permission matrix, so the acting session must have given

@@ -175,8 +175,14 @@ flowchart LR
   step that creates the Admin with a set-password link and leaves an audit record. (FR-292)
 - **1c.** On the same written request, that step can deactivate each Admin account the request names
   and end its sessions. It is an exception to the rule that protects the last Admins. (FR-346)
-- **3a.** The link was already used or has expired, so it no longer works. TODO: the rows do not say
-  how a person who never set a password gets a new link. (FR-294)
+- **3a.** The link has expired, so it no longer works. The Admin asks for a recovery link, as in 4b, or
+  another Admin sends a new link, as in UC-02, 2a. If the mailbox is wrong or out of
+  reach, a person the pilot agreement names asks in writing for another Admin at a different address,
+  as in 1b. The same request can name this account for deactivation, as in 1c.
+  (FR-294, FR-426, FR-424, FR-292, FR-346)
+- **3b.** The link was already used, so it no longer works. If somebody else used it, they set the
+  password, so the written request of 1b also names this account for deactivation, as in 1c. (FR-294,
+  FR-292, FR-346)
 - **4a.** Sign-in fails. DispatchFlow does not let the person in. The rows of this use case say no
   more about the failure; see Discrepancies. (FR-296)
 - **4b.** The Admin forgot the password. They ask for a recovery link by email, without help from
@@ -217,7 +223,7 @@ sequenceDiagram
 ### Rows exercised
 
 FR-01, FR-52, FR-125, FR-291, FR-393, FR-172, FR-183, FR-184, FR-185, FR-186, FR-292, FR-299,
-FR-294, FR-296, FR-386, FR-346, FR-345, FR-350, FR-375
+FR-294, FR-424, FR-296, FR-386, FR-426, FR-346, FR-345, FR-350, FR-375
 
 ## UC-02: Give people access
 
@@ -246,6 +252,9 @@ FR-294, FR-296, FR-386, FR-346, FR-345, FR-350, FR-375
 - **1a.** The user has no role. DispatchFlow refuses the account and gives the reason. An account
   that holds no role cannot sign in, recovery sends it nothing, and losing its last role ends its
   sessions. (FR-02, BR-123)
+- **2a.** The link expired before the user set a password. The Admin sends a new one, which voids the
+  older link; new links are limited per account. Or the user asks for a recovery link, as in 4a.
+  (FR-424, FR-425, FR-426)
 - **4a.** A user forgot their password. They ask for a recovery link by email, without help from the
   DispatchFlow team. Asking leaves the current password working. The link works once, expires, and
   ends every session of the user when it is used. Attempts are limited per account. (FR-52, FR-386,
@@ -304,7 +313,8 @@ sequenceDiagram
 ### Rows exercised
 
 FR-02, FR-03, FR-52, FR-53, FR-123, BR-19, FR-172, FR-173, FR-174, FR-175, FR-177, FR-178, FR-179,
-FR-180, FR-293, FR-294, FR-296, FR-386, FR-297, FR-298, FR-345, FR-389, BR-123
+FR-180, FR-293, FR-294, FR-424, FR-425, FR-296, FR-386, FR-426, FR-297, FR-298, FR-345, FR-389,
+BR-123
 
 ## UC-03: Set up the fleet
 
@@ -1657,6 +1667,7 @@ requirements.md is unchanged. Which to fix there is still to be decided.
 
 - UC-01 and UC-02: no cited row defines a failed sign-in or its attempt limit. FR-177 mentions the
   sign-in limits NFR-35 and NFR-216, and neither UC cites them.
+- UC-01: BR-45 (one user per email address) is uncited, though 3a's different address depends on it.
 - UC-02: FR-52 and FR-177 mention changing an email, but the rows that define it (FR-387, FR-388,
   FR-392, FR-411) are uncited, so no use case covers it.
 - UC-03: BR-142 (no past rosters) is uncited, though step 4 depends on it.
@@ -1674,7 +1685,3 @@ requirements.md is unchanged. Which to fix there is still to be decided.
 
 - UC-14's rows rely on Q-95 (consent for messages), Q-96 (which SMS provider) and Q-42 (legal advice
   on personal data). The flow can change when they are answered.
-
-### TODO left in this file
-
-- UC-01, 3a: how a person who never set a password gets a new link. The cited rows do not say.

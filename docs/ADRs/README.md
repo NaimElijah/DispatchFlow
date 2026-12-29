@@ -25,7 +25,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-117](ADR-117-each-outgoing-message-keeps-the-phone-it-goes-to.md) | Each outgoing message keeps the phone it goes to, and the opt-out word is read from a reply's first 500 code points | Accepted |
 | [ADR-032](ADR-032-leave-at-door-windows-are-preferences.md) | A leave-at-door order's time window is a preference, priced into the objective | Accepted; extended by ADR-048; amended by ADR-100 and ADR-188 |
 | [ADR-035](ADR-035-both-apps-serve-every-role.md) | Both apps serve Admins, Dispatchers and Drivers | Accepted; extended by ADR-076 and ADR-083; amended by ADR-037, ADR-039 and ADR-123 |
-| [ADR-036](ADR-036-one-account-per-person-signed-in-by-email.md) | Each person has one account, signed in with their email, holding one or more roles | Accepted; extended by ADR-069; amended by ADR-045 |
+| [ADR-036](ADR-036-one-account-per-person-signed-in-by-email.md) | Each person has one account, signed in with their email, holding one or more roles | Accepted; extended by ADR-069 and ADR-239; amended by ADR-045 |
 | [ADR-040](ADR-040-core-is-a-spring-modulith-monolith-with-one-module-per-context.md) | The core is a Spring Modulith monolith with one module per bounded context, checked in CI | Accepted; extended by ADR-097, ADR-118, ADR-120, ADR-130, ADR-140 and ADR-166; amended by ADR-126, ADR-166 and ADR-238 |
 | [ADR-118](ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md) | A domain package above 30 files splits into one package per aggregate, over a root that holds the module's error | Accepted; extended by ADR-166; amended by ADR-120, ADR-125 and ADR-177 |
 | [ADR-125](ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md) | A source folder above 20 files splits wherever a group of four files can move | Accepted; extended by ADR-126, ADR-129, ADR-130 and ADR-204; amended by ADR-166 and ADR-177 |
@@ -237,13 +237,14 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-068](ADR-068-every-web-handler-is-authorized-by-role-from-the-contract.md) | Every web handler is authorized by role, from the `x-capability` of its contract operation | Accepted; extended by ADR-140; amended by ADR-104 and ADR-120 |
 | [ADR-104](ADR-104-the-company-profile-holds-customer-defaults-and-capabilities-follow-the-role-matrix.md) | The company profile holds a new customer's defaults, and capabilities follow the role matrix | Accepted; extended by ADR-121; amended by ADR-116 |
 | [ADR-116](ADR-116-only-an-admin-changes-their-own-email.md) | Only an Admin changes their own email | Accepted |
+| [ADR-239](ADR-239-a-user-who-never-set-a-password-can-recover-one-and-new-links-are-limited.md) | A user who never set a password can recover one, and new set-password links are limited to 5 an hour | Accepted |
 | [ADR-069](ADR-069-sign-in-and-transport-security.md) | Sign-in uses signed access tokens, rotating refresh tokens and Argon2id, over HTTPS through Caddy | Accepted; extended by ADR-121, ADR-140 and ADR-143; amended by ADR-232 |
 | [ADR-232](ADR-232-the-map-worker-loads-from-our-own-origin.md) | The map's worker loads from our own origin, so the policy's `worker-src` is `'self'` | Accepted |
 | [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted; extended by ADR-223 |
 | [ADR-223](ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No client API URL holds personal data, so the customer search is a `POST` that only reads | Accepted; extended by ADR-225 and ADR-236; amended by ADR-235 |
 | [ADR-225](ADR-225-the-core-asks-osrm-by-post-so-no-address-holds-a-customers-coordinates.md) | The core asks OSRM by `POST`, so no address holds a customer's coordinates | Accepted |
 | [ADR-236](ADR-236-a-second-read-by-post-keeps-its-hand-written-reads-only-mark.md) | A second read by `POST` keeps its hand-written `@ReadsOnly` mark | Accepted; extended by ADR-237 |
-| [ADR-071](ADR-071-api-rate-limits-in-process-with-bucket4j.md) | API rate limits run in the core's process, with Bucket4j | Accepted; extended by ADR-121 |
+| [ADR-071](ADR-071-api-rate-limits-in-process-with-bucket4j.md) | API rate limits run in the core's process, with Bucket4j | Accepted; extended by ADR-121 and ADR-239 |
 | [ADR-075](ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md) | Retention deletes positions, proofs and messages, and anonymizes customers and drivers in place | Accepted; extended by ADR-121; amended by ADR-102, ADR-131 and ADR-181 |
 | [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120, ADR-121 and ADR-220; amended by ADR-149 |
 | [ADR-076](ADR-076-admin-and-dispatcher-data-stays-in-memory-on-devices.md) | Admin and Dispatcher data stays in memory on devices, and sign-out wipes it | Accepted |
@@ -945,5 +946,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > the January break, and Caffeine comes with sign-in. d3-scale with the timeline and the sortable table,
 > Apache POI, `@mantine/charts`, `@hebcal/core`, Bruno, `CODEOWNERS` and import-linter in `src/research`
 > come in Semester B, and Tabler Icons is dropped. It amends ADR-040 (FR-25, FR-41, FR-80, FR-107, FR-151).
+>
+> ADR-239, on 2026-12-29, lets a user who never set a password ask for a recovery link, and limits an
+> Admin's new set-password links to 5 an hour per account. It extends ADR-036 and ADR-071 (FR-424 to
+> FR-426).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

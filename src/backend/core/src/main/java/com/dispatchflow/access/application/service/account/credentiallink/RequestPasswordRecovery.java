@@ -6,9 +6,9 @@ import com.dispatchflow.access.domain.account.EmailAddress;
 import com.dispatchflow.audit.application.api.CallContext;
 
 /**
- * A user who forgot their password asks for a recovery link at their address (FR-386). The link
- * works once and for 1 hour (FR-345), and asking for it leaves the current password working. No
- * answer waits for the email to be sent (NFR-225).
+ * A user who forgot their password asks for a recovery link at their address (FR-386). A user who
+ * never set one can ask too (FR-426). The link works once and for 1 hour (FR-345), and asking for
+ * it leaves the current password working. No answer waits for the email to be sent (NFR-225).
  *
  * <p><b>Refusals answered alike</b> (NFR-145). The use case returns normally, and sends nothing,
  * for each of these, so the recovery endpoint answers every request as "sent" and no caller learns

@@ -25,7 +25,7 @@ public sealed interface LinkPurpose {
         }
     }
 
-    /** Sets a new password for a user who forgot theirs (FR-386, FR-345). */
+    /** Sets a password for a user who forgot theirs or never set one (FR-386, FR-426, FR-345). */
     record Recovery() implements LinkPurpose {
         @Override
         public LinkKind kind() {

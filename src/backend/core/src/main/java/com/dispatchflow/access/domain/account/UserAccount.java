@@ -165,8 +165,8 @@ public class UserAccount extends AggregateRoot implements PersonalData {
 
     /**
      * Opens an account an Admin creates, or the written-request server step creates (FR-02,
-     * FR-292). It has no password until its set-password link is used (FR-294). FR-02's "a user
-     * with no role is refused" covers every role an Admin gives (ADR-104).
+     * FR-292). It has no password until a set-password or recovery link is used (FR-294, FR-426).
+     * FR-02's "a user with no role is refused" covers every role an Admin gives (ADR-104).
      *
      * @param id the new account's ID
      * @param email the address it signs in with
@@ -190,7 +190,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
 
     /**
      * Opens the first Admin, by the server step run when the system is deployed (FR-01, FR-291).
-     * It holds the Admin role only, and gets its password through a set-password link.
+     * It holds the Admin role only, and gets a set-password link for its first password.
      *
      * @param id the new account's ID
      * @param email the address it signs in with
@@ -297,8 +297,8 @@ public class UserAccount extends AggregateRoot implements PersonalData {
 
     /**
      * Checks the account may sign in (BR-123, FR-53, FR-294). The password itself is checked by
-     * the hashing adapter, which has no hash to check for an account whose set-password link was
-     * never used, so that account is refused here rather than left to the adapter. The sign-in
+     * the hashing adapter, which has no hash to check for an account that has set no password
+     * yet, so that account is refused here rather than left to the adapter. The sign-in
      * endpoint answers each refusal here as it answers a wrong password, after the same hash work,
      * so no caller learns the account's state (NFR-145).
      *
