@@ -123,7 +123,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-067](ADR-067-live-arrivals-propagate-delay-along-stored-legs-when-asked.md) | Live arrival times propagate delay along the stored legs, and are computed when asked | Accepted |
 | [ADR-073](ADR-073-runtime-contract-validation.md) | A request that breaks its contract is refused by validation generated from the contract | Accepted; extended by ADR-140 and ADR-212 |
 | [ADR-212](ADR-212-a-requests-value-is-read-only-in-the-form-the-contract-gives-it.md) | A request's value is read only in the form the contract gives it | Accepted; amended by ADR-223 |
-| [ADR-235](ADR-235-a-client-api-list-is-paged-by-offset-and-says-whether-more-follow.md) | A client API list is paged by offset, and says whether more follow | Accepted |
+| [ADR-235](ADR-235-a-client-api-list-is-paged-by-offset-and-says-whether-more-follow.md) | A client API list is paged by offset, and says whether more follow | Accepted; amended by ADR-237 |
+| [ADR-237](ADR-237-the-list-of-every-order-is-one-read-by-post-paged-by-offset-with-no-new-index.md) | The list of every order is one read by `POST`, paged by offset, with no new index | Accepted |
 | [ADR-082](ADR-082-supported-phone-app-versions.md) | The server supports the current and the previous phone app version, and an older one still drains its queue | Accepted; extended by ADR-140; amended by ADR-094 |
 | [ADR-083](ADR-083-admins-and-dispatchers-get-alerts-by-stream-and-push-in-the-phone-app.md) | Admins and Dispatchers get alerts in the phone app by event stream while it is open and by push in the background | Accepted |
 | [ADR-084](ADR-084-maplibre-in-both-apps-with-self-hosted-protomaps-tiles.md) | Both apps draw maps with MapLibre, from self-hosted Protomaps tiles | Accepted; amended by ADR-158 and ADR-189 |
@@ -239,7 +240,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-070](ADR-070-security-and-accessibility-standards.md) | We self-check against OWASP ASVS 5.0 Level 1 and build to WCAG 2.2 AA, with no separate target for IS 5568 | Accepted; extended by ADR-223 |
 | [ADR-223](ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md) | No client API URL holds personal data, so the customer search is a `POST` that only reads | Accepted; extended by ADR-225 and ADR-236; amended by ADR-235 |
 | [ADR-225](ADR-225-the-core-asks-osrm-by-post-so-no-address-holds-a-customers-coordinates.md) | The core asks OSRM by `POST`, so no address holds a customer's coordinates | Accepted |
-| [ADR-236](ADR-236-a-second-read-by-post-keeps-its-hand-written-reads-only-mark.md) | A second read by `POST` keeps its hand-written `@ReadsOnly` mark | Accepted |
+| [ADR-236](ADR-236-a-second-read-by-post-keeps-its-hand-written-reads-only-mark.md) | A second read by `POST` keeps its hand-written `@ReadsOnly` mark | Accepted; extended by ADR-237 |
 | [ADR-071](ADR-071-api-rate-limits-in-process-with-bucket4j.md) | API rate limits run in the core's process, with Bucket4j | Accepted; extended by ADR-121 |
 | [ADR-075](ADR-075-retention-deletes-records-and-anonymizes-people-in-place.md) | Retention deletes positions, proofs and messages, and anonymizes customers and drivers in place | Accepted; extended by ADR-121; amended by ADR-102, ADR-131 and ADR-181 |
 | [ADR-110](ADR-110-audit-records-hold-only-ids-codes-enums-numbers-and-instants-record-refusals-and-are-kept-a-year.md) | Audit records hold only IDs, codes, enums, numbers and instants, record refusals, and are kept a year | Accepted; extended by ADR-114, ADR-120, ADR-121 and ADR-220; amended by ADR-149 |
@@ -928,5 +929,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-236, on 2026-12-29, keeps `@ReadsOnly` hand-written on the second `POST` that only reads,
 > `findLikelyDuplicateCustomers` (FR-212), and moves both marks into the contract when ADR-068's
 > `@RequiresCapability` is generated. It extends ADR-223, whose first trigger it answers (NFR-23).
+>
+> ADR-237, on 2026-12-29, lists every order, of every delivery date, through one `POST` read,
+> `searchOrders`, paged by offset with no new index, since a new system holds far fewer orders than the
+> 230,000 it was timed with. It amends ADR-235, whose paging was by query parameters, and extends ADR-236,
+> with `@ReadsOnly` still by hand on this third read by `POST` (FR-421, FR-259).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.

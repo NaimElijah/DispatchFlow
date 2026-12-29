@@ -11,6 +11,7 @@ import com.dispatchflow.orders.application.port.out.GeocodingBacklog;
 import com.dispatchflow.orders.application.port.out.ImportPreviewView;
 import com.dispatchflow.orders.application.port.out.ImportRejectedRowsView;
 import com.dispatchflow.orders.application.port.out.OrderDetail;
+import com.dispatchflow.orders.application.port.out.OrderFilter;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
 import com.dispatchflow.orders.domain.NormalizedAddress;
@@ -28,14 +29,21 @@ import java.util.Optional;
 /**
  * A fake {@link OrdersViews} that answers a date's two reads, {@link #uncancelledOn} and {@link
  * #ordersOn}, with the facts and rows it was given, for one date only, and records each date it was
- * asked. Every other read throws, since the tests that use it never make one.
+ * asked. Its {@link #orders} answers a page of the same rows, whatever the filter, and records each
+ * filter. Every other read throws, since the tests that use it never make one.
  *
  * @param date the one date it holds orders for; any other date has none
  * @param facts what {@link #uncancelledOn} answers for the date
- * @param rows what {@link #ordersOn} answers for the date
+ * @param rows what {@link #ordersOn} answers for the date, and what {@link #orders} pages through
  * @param asked every date it was asked, in order
+ * @param searched every filter {@link #orders} was asked with, in order
  */
-record FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> rows, List<DeliveryDate> asked)
+record FixedOrdersViews(
+        DeliveryDate date,
+        List<OrderFact> facts,
+        List<OrderRow> rows,
+        List<DeliveryDate> asked,
+        List<OrderFilter> searched)
         implements OrdersViews {
 
     private static final String NOT_READ = "Not read by these tests";
@@ -48,7 +56,7 @@ record FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow>
      * @param rows what {@link #ordersOn} answers for it
      */
     FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> rows) {
-        this(date, facts, rows, new ArrayList<>());
+        this(date, facts, rows, new ArrayList<>(), new ArrayList<>());
     }
 
     @Override
@@ -61,6 +69,12 @@ record FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow>
     public List<OrderRow> ordersOn(DeliveryDate asked) {
         this.asked.add(asked);
         return asked.equals(date) ? rows : List.of();
+    }
+
+    @Override
+    public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+        searched.add(filter);
+        return rows.stream().skip(offset).limit(limit).toList();
     }
 
     @Override

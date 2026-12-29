@@ -2,7 +2,9 @@ package com.dispatchflow.orders.application.service.order;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.orders.application.port.out.DateOrdersView;
+import com.dispatchflow.orders.application.port.out.OrderFilter;
 import com.dispatchflow.orders.application.port.out.OrderLine;
+import com.dispatchflow.orders.application.port.out.OrderList;
 import com.dispatchflow.orders.application.port.out.OrderRow;
 import com.dispatchflow.orders.application.port.out.OrderView;
 import com.dispatchflow.orders.application.port.out.OrdersViews;
@@ -17,16 +19,20 @@ import com.dispatchflow.orders.domain.Placement;
 import com.dispatchflow.orders.domain.StopState;
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.OrderId;
+import com.dispatchflow.shared.PersonalData;
 import com.dispatchflow.shared.application.NotFound;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The order screens' reads (FR-76, BR-33): a date's orders and one order, each with its status. The
+ * The order screens' reads (FR-76, FR-421, BR-33): a date's orders and one order, each with its
+ * status, and a page of every order, found by a search, without one. The
  * status is derived, never stored (DL §9.6): for a date, the queries read the orders, Planning's
  * {@link OrderPlacement} and Live Operations' {@link StopProgress} once each, translate the
  * answers, and call {@code OrderStatus.derive} per order, so 200 orders cost three reads; for one
@@ -41,6 +47,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrderQueries {
+
+    /** The most orders one page of the list holds, as the contract caps it. */
+    public static final int MAX_LIST_PAGE = 50;
 
     private final OrdersViews views;
     private final OrderPlacement orderPlacement;
@@ -93,6 +102,71 @@ public class OrderQueries {
                                 stopStateOf(progress.getOrDefault(row.order(), new StopProgressFact.NoFact())))))
                 .toList();
         return new DateOrdersView(deliveryDate, lines);
+    }
+
+    /**
+     * One page of every order, of every delivery date, narrowed by a search (FR-421, FR-259). It
+     * derives no status: a page of orders spans many dates, and the reads a status is derived from
+     * are not built (ADR-214), so the list leaves it out.
+     *
+     * <p>It takes the dates as the request gave them, because only the domain can refuse their year
+     * (ADR-160 decision 8), and builds both before it reads anything; a refused read leaves no audit
+     * record (ADR-120 decision 1).
+     *
+     * @param actor the dispatcher
+     * @param search what narrows the list, as the request gave it
+     * @param offset how many orders, in the list's order, come before the page, 0 or more; the web
+     *     adapter refuses a negative one, or one past the contract's cap, at the boundary
+     * @param limit the most orders on the page, from 1 to {@value #MAX_LIST_PAGE}; the web adapter
+     *     refuses any other value at the boundary
+     * @return the page's orders, cancelled ones and those of a retired or an anonymized customer
+     *     included, ordered by delivery date, the latest first, then by window and ID, with {@code
+     *     more} set when more follow: the use case asks {@code OrdersViews.orders} for one more than
+     *     {@code limit}, and an extra one found sets it
+     * @throws com.dispatchflow.shared.RuleViolation with the kernel's {@code DateOutOfRange} for a
+     *     first or a last date whose year is outside 1 to 9999
+     */
+    public OrderList search(Actor actor, Search search, int offset, int limit) {
+        OrderFilter filter = new OrderFilter(
+                search.text(),
+                search.fromDate().map(DeliveryDate::of),
+                search.toDate().map(DeliveryDate::of),
+                search.onlyAddressToCheck());
+        List<OrderRow> page = views.orders(filter, offset, limit + 1);
+        boolean more = page.size() > limit;
+        return new OrderList(more ? page.subList(0, limit) : page, more);
+    }
+
+    /**
+     * What a dispatcher narrows the list of every order by, as the request gave it (FR-421). The
+     * text may be a customer's name, phone or address, so it prints redacted.
+     *
+     * @param text what the dispatcher typed, or empty for no text
+     * @param fromDate the first delivery date listed, included, or empty for none
+     * @param toDate the last delivery date listed, included, or empty for none
+     * @param onlyAddressToCheck whether to list only the orders whose customer's address needs
+     *     checking
+     */
+    public record Search(
+            Optional<String> text, Optional<LocalDate> fromDate, Optional<LocalDate> toDate, boolean onlyAddressToCheck)
+            implements PersonalData {
+
+        /** Checks every part is present, possibly empty. */
+        public Search {
+            Objects.requireNonNull(text, "text");
+            Objects.requireNonNull(fromDate, "fromDate");
+            Objects.requireNonNull(toDate, "toDate");
+        }
+
+        /**
+         * A form that hides the text.
+         *
+         * @return {@code Search[redacted]}
+         */
+        @Override
+        public String toString() {
+            return "Search[redacted]";
+        }
     }
 
     /**

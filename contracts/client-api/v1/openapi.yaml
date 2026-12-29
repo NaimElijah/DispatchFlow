@@ -63,7 +63,7 @@ tags:
   - name: orders-orders
     description: >-
       The company's orders (Customers & Orders): place an order for a customer on a delivery date,
-      and list a date's orders.
+      list a date's orders, and find orders of every date, a page at a time.
   - name: planning-plans
     description: >-
       A delivery date's plans (Planning): list a date's plans, open one, read one, and request its
@@ -555,6 +555,64 @@ paths:
             | `NO_SERVICE_TIME` | The order sends no service time and its customer has no default one (BR-124). | none |
             | `DUPLICATE_ORDER_REFERENCE` | Another uncancelled order of the date carries the reference (FR-211). | `date` |
             | `DATE_FULL` | The date already holds 200 uncancelled orders (BR-101). | `date` and `limit` |
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          $ref: '#/components/responses/TryAgainLater'
+        default:
+          $ref: '#/components/responses/UnexpectedProblem'
+  /orders/search:
+    post:
+      operationId: searchOrders
+      summary: Find orders
+      description: >-
+        One page of every order, of every delivery date, cancelled ones and those of a retired or
+        an anonymized customer included, narrowed by what the request holds, ordered by delivery
+        date, the latest first, then by the window's start, its end and the order's ID (FR-421,
+        FR-259). The filters combine: an order is answered only when it matches each one sent.
+        `more` is true when more orders follow the page, which the next `offset` reads. An order
+        placed between two calls moves those after it, and so does one that stops or starts matching
+        the filters, as when its customer's location is placed, so a page may repeat or skip one: an
+        app drops an `orderId` it already holds, and reads from 0 again for an exact list (ADR-235).
+        It answers no status and no location: the list draws no map. It changes nothing,
+        so it leaves no audit record (NFR-23). It is a `POST` because the text may be a name, a
+        phone or an address, and logs keep URLs, so no URL holds personal data (NFR-19, ADR-223).
+      tags:
+        - orders-orders
+      x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
+      parameters:
+        - $ref: '#/components/parameters/XApp'
+        - $ref: '#/components/parameters/XAppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchOrdersRequest'
+      responses:
+        '200':
+          description: The page's orders, possibly none, with `more` set when more follow.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AccessTokenRefused'
+        '422':
+          description: >-
+            `DATE_OUT_OF_RANGE`: `fromDate` or `toDate` has a year outside 1 to 9999, such as a year
+            `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the
+            core reads too. `params` has the `date`.
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -3093,6 +3151,134 @@ components:
           description: >-
             Where its customer is, geocoded or placed by hand. Left out while the customer has no
             location, so a solve drops the order as missing location (BR-14).
+        flags:
+          type: array
+          uniqueItems: true
+          description: >-
+            Its customer's address flags, possibly none; a hand-placed location has none (FR-63,
+            FR-217).
+          items:
+            $ref: '#/components/schemas/AddressFlag'
+    SearchOrdersRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - offset
+        - limit
+      description: >-
+        What narrows the list of every order, and which page of it to answer (FR-421). A filter left
+        out narrows nothing, so a request with only `offset` and `limit` pages through every order.
+      properties:
+        text:
+          type: string
+          maxLength: 200
+          pattern: '^(?=.*\S)[^\u0000-\u001f\u007f\u0080-\u009f]+$'
+          description: >-
+            What the dispatcher typed, matched against the customer's name, its phone in any form it
+            is typed, and its normalized address, as `searchCustomers` matches them (FR-259,
+            FR-398), or against a part of the order's reference, in any letter case. It holds at
+            least one non-space character and no control character, and is capped at the address
+            length (ADR-106), so a blank text, or one holding a NUL, answers 400.
+        fromDate:
+          $ref: '#/components/schemas/DeliveryDate'
+          description: >-
+            The first delivery date listed, included. One date is the same value in `fromDate` and
+            `toDate`; a `fromDate` after the `toDate` matches no order.
+        toDate:
+          $ref: '#/components/schemas/DeliveryDate'
+          description: The last delivery date listed, included.
+        onlyAddressToCheck:
+          type: boolean
+          description: >-
+            When true, only the orders whose customer is active and has an address flag other than
+            `CREATED_BY_IMPORT`: the customers the flagged addresses screen opens with, not all that
+            `listFlaggedCustomers` answers (FR-63). Left out, it is false.
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: >-
+            How many orders, in the list's order, come before the page: 0 for the first. Past the
+            cap, the dispatcher narrows the list by its dates instead.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: The most orders on the page, 1 to 50.
+    OrderPage:
+      type: object
+      required:
+        - orders
+        - more
+      description: >-
+        One page of the orders a search found, ordered by delivery date, the latest first, then by
+        the window's start, its end and the order's ID (FR-421).
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedOrder'
+        more:
+          type: boolean
+          description: True when more orders follow this page.
+    ListedOrder:
+      type: object
+      description: >-
+        One order in the list of every order (FR-421). It holds no location, since the list draws no
+        map, and no status, which needs reads that are not built yet (ADR-214); adding it later is
+        not breaking. Its customer's name and address and its reference are personal data: a client
+        keeps them in memory only and never logs them (NFR-19, NFR-230).
+      required:
+        - orderId
+        - date
+        - customerId
+        - window
+        - weight
+        - volume
+        - priority
+        - cancelled
+        - hasLocation
+        - flags
+      properties:
+        orderId:
+          $ref: '#/components/schemas/OrderId'
+        date:
+          $ref: '#/components/schemas/DeliveryDate'
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        customerName:
+          type: string
+          description: The customer's name; left out once the customer is anonymized (BR-98).
+        address:
+          type: string
+          description: >-
+            The customer's address as it was typed; left out once the customer is anonymized
+            (BR-98).
+        reference:
+          type: string
+          description: >-
+            The order's reference in an outside system, if it has one (FR-85); left out once the
+            order is anonymized (NFR-257).
+        window:
+          $ref: '#/components/schemas/OrderWindowView'
+        weight:
+          $ref: '#/components/schemas/Kilograms'
+        volume:
+          $ref: '#/components/schemas/Litres'
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: 1, the highest, to 5 (BR-53).
+        cancelled:
+          type: boolean
+          description: Whether it is cancelled (FR-58).
+        hasLocation:
+          type: boolean
+          description: >-
+            Whether its customer has a location, geocoded or placed by hand. False while it is
+            missing, so a solve drops the order as missing location (BR-14), and once the customer is
+            anonymized.
         flags:
           type: array
           uniqueItems: true
