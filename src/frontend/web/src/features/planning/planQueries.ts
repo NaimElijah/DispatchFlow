@@ -7,6 +7,7 @@ import {
   isRefused,
   isRefusedWith,
   type Answer,
+  type ReadOptions,
 } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import { RequestError } from '../../lib/problems.ts'
@@ -51,8 +52,9 @@ const solveProgressKey = (jobId: string) => ['solveJobs', jobId] as const
  * Reads a date's plans, oldest first: at most one that isn't cancelled, after the cancelled ones
  * (BR-34).
  */
-export function usePlansOnDate(date: DeliveryDate) {
+export function usePlansOnDate(date: DeliveryDate, { enabled = true }: ReadOptions = {}) {
   return useQuery({
+    enabled,
     queryKey: plansOnDateKey(date),
     queryFn: async ({ signal }) =>
       bodyOf(answerOf(await coreClient.GET('/plans', { params: { query: { date } }, signal })))
@@ -64,9 +66,12 @@ export function usePlansOnDate(date: DeliveryDate) {
 /**
  * Reads a date's plans, and picks the one the screen is about: the date's one plan that isn't
  * cancelled (BR-34), or none.
+ *
+ * @param date the delivery date
+ * @param options `enabled: false` sends nothing, and gives what another part of the screen reads
  */
-export function usePlanOnDate(date: DeliveryDate) {
-  const plans = usePlansOnDate(date)
+export function usePlanOnDate(date: DeliveryDate, options?: ReadOptions) {
+  const plans = usePlansOnDate(date, options)
   return { plans, plan: plans.data?.find(({ status }) => status.kind !== 'CANCELLED') }
 }
 
@@ -127,9 +132,15 @@ function mayBeStored(error: Error): boolean {
  *
  * @param planId the plan's ID, or `undefined` for none, which reads nothing
  * @param endedJobId the solve job the screen knows has ended, if any
+ * @param options `enabled: false` sends nothing, and gives what another part of the screen reads
  */
-export function usePlan(planId: string | undefined, endedJobId?: string) {
+export function usePlan(
+  planId: string | undefined,
+  endedJobId?: string,
+  { enabled = true }: ReadOptions = {},
+) {
   return useQuery({
+    enabled,
     queryKey: planKey(planId ?? ''),
     queryFn:
       planId === undefined
