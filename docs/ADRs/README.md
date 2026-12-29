@@ -100,6 +100,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-187](ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md) | One virtual thread per lane polls the solve queue, and a defect fails its job at once | Accepted; extended by ADR-213; amended by ADR-198 and ADR-214 |
 | [ADR-234](ADR-234-a-solve-searches-for-60-seconds-and-the-screen-asks-for-no-limit.md) | A solve searches for 60 seconds by default, and the planning screen asks for no limit | Accepted |
 | [ADR-213](ADR-213-a-geocoding-run-claims-at-most-20-requests-and-the-scheduler-has-two-threads.md) | A geocoding run claims at most 20 requests, and the scheduler has two threads | Accepted |
+| [ADR-193](ADR-193-the-optimizer-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-so-no-route-overflows-its-solver.md) | The optimizer refuses a travel factor above 5 and a buffer above 100%, so no route overflows its solver | Accepted |
 | [ADR-198](ADR-198-the-core-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-and-a-failed-search-keeps-its-stats-without-a-replay-count.md) | The core refuses a travel factor above 5 and a buffer above 100%, and a failed search keeps its stats without a replay count | Accepted; amended by ADR-201 |
 | [ADR-052](ADR-052-each-plan-stores-the-matrix-and-values-it-was-solved-with.md) | Each plan stores the travel-time matrix and the values it was solved with | Accepted; amended by ADR-121 and ADR-231 |
 | [ADR-231](ADR-231-a-plans-matrix-is-deflated-and-found-by-a-sha-256-of-its-locations.md) | A plan's matrix is compressed with the JDK's Deflater and found by a SHA-256 of its locations | Accepted |
@@ -726,6 +727,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > and only a merge commit brings every author's own commits there, each on the date it carries. The
 > promotion runs `gh pr merge <N> --merge --admin` and never falls back to a squash. The root
 > `CLAUDE.md` may hold 12,500 characters, up from ADR-124's 12,000, to fit the rule.
+>
+> ADR-193, on 2026-12-11, records the optimizer's half of BR-138 (#371): its domain refuses a factor
+> above 5 and a buffer above 100%, as the contract does, so a route's travel can't pass OR-Tools'
+> int64 and the adapter needs no guard for it. ADR-198 has the core's half.
 >
 > ADR-194, on 2026-12-18 with #176, bounds the OR-Tools search once every order can be
 > dropped. Guided local search then never ends on a small day under a solution limit above 1, and

@@ -30,8 +30,8 @@ BREAK_RESERVE = 45 * 60.0
 FIRST_SOLUTION = SolutionLimit(1)
 SEARCH = SolutionLimit(10)
 LATE_SLACK = 1_800.0
-"""The least a planted window or shift runs past its planted time, so the first heuristic, which
-inserts one order at a time, finds a plan (ADR-184). With none, windows a second wide defeat it."""
+"""The least a planted window or shift runs past its planted time, so a short search serves every
+order. With none, the search left an order out on 6 of 400 planted days (#395)."""
 
 
 def solve(problem: Problem) -> SearchResult:
@@ -240,6 +240,20 @@ def test_given_a_departure_allowance_that_makes_a_vehicle_late_when_solved_then_
     result = solve(problem)
 
     assert routes_of(result) == {other: (order,)}
+    assert_accepted(problem, result.solution)
+
+
+def test_given_a_window_of_only_the_second_of_the_arrival_when_solved_then_served() -> None:
+    # The planted days below leave each window open for at least `LATE_SLACK`, so they can't see one
+    # that the model opens a second late or closes a second early.
+    day = DayBuilder()
+    day.vehicle()
+    order = day.order(100, window=(100, 100))
+    problem = day.build()
+
+    result = search(problem)
+
+    assert routes_of(result) == {0: (order,)}
     assert_accepted(problem, result.solution)
 
 
@@ -465,10 +479,10 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
     """A day whose orders are planted on routes, each window drawn around its planted arrival.
 
     Each vehicle's route is drawn first, and timed on the search's upper bound from its shift's
-    start. Each order's window then opens up to 3,000 s before the planted arrival and closes up to
-    3,000 s after it, and the shift ends up to 3,000 s after the planted return. The validator times
-    no leg above the upper bound, so the planted routes are feasible, and the solver must find a
-    solution that serves every order (NFR-172).
+    start. Each order's window then opens up to 3,000 s before the planted arrival and closes
+    `LATE_SLACK` to `LATE_SLACK` + 3,000 s after it, and the shift ends as long after the planted
+    return. The validator times no leg above the upper bound, so the planted routes are feasible,
+    and the solver must find a solution that serves every order (NFR-172).
     """
     travel = draw(travel_models())
     day = DayBuilder(travel=travel)

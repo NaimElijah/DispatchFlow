@@ -60,8 +60,9 @@ Decided on 2026-12-09, from #357's review, item 5.
 4. **The seed is accepted, as the port requires, and not read.**
 5. **In-process callers use days the search finishes on.** Tests and the regression gate call the
    solver under a solution limit with no deadline around it, so a limit that isn't reached never
-   returns. The studies run under time limits ([ADR-091]), which end on their own. Each uses small limits on small days the search is known to finish on. A test suite
-   that hangs is the sign that a generator draws days that are too hard.
+   returns, and each uses small limits on small days the search is known to finish on. The studies
+   run under time limits ([ADR-091]), which end on their own. A test suite that hangs is the sign
+   that a generator draws days that are too hard.
 6. **The service relies on the worker's backstop,** which covers every budget (decided on
    2026-12-07 on #156), and which #189 builds under [ADR-051], with its own ADR extending it: a
    solution or iteration limit gets the longest time limit [NFR-06] allows, 60 seconds, plus the
@@ -117,8 +118,8 @@ Decided on 2026-12-09, from #357's review, item 5.
 - **Keep the CP-SAT fallback on,** at its default threshold of 20, or seeded through
   `sat_parameters.random_seed` with one worker. Rejected: CP-SAT counts as one solution however long
   it runs, so `reached` couldn't replay a timed run, and on small overbooked days it searched for
-  seconds, 5 to over 8 on 8-order days (item 2h) and 30 and more in round 4 of #357's review,
-  before it failed.
+  seconds, 5 to over 8 on 8-order days (item 2h) and 30 and more in round 3 of #357's review
+  (item 12), before it failed.
 - **Count local-search moves with a custom search monitor.** Not tried. The Python routing API
   exposes no iteration count, and a monitor's counts would need their own replay test.
 

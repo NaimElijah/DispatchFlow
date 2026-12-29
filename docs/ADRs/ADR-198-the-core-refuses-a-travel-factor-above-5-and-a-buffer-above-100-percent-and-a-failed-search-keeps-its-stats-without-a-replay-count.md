@@ -35,7 +35,7 @@ Decided on 18 December 2026.
    refuses outside its range. The limits are named constants, `TravelFactor.HIGHEST` and
    `Buffer.HIGHEST`. This amends [ADR-101] point 35: the settings have these two upper bounds, and
    no others.
-2. **The optimizer's side of BR-138 stays with ADR-193** (#371, #395): the Python domain's limits,
+2. **The optimizer's side of BR-138 stays with [ADR-193]** (#371, #395): the Python domain's limits,
    the contract's maximums and the rejected adapter guard. That ADR no longer needs to amend
    [ADR-101].
 3. **A search that returned nothing keeps its stats without a replay count.** `SolveStats.reached`
@@ -79,3 +79,4 @@ Decided on 18 December 2026.
 [ADR-101]: ADR-101-completed-plans-take-late-outcomes-as-revisions-and-routes-keep-an-index.md
 [ADR-112]: ADR-112-a-re-optimization-keeps-every-order-and-route-a-solve-that-breaks-a-lock-fails-and-publishing-clears-locks.md
 [ADR-187]: ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md
+[ADR-193]: ADR-193-the-optimizer-refuses-a-travel-factor-above-5-and-a-buffer-above-100-percent-so-no-route-overflows-its-solver.md

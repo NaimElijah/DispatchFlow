@@ -12,11 +12,7 @@ import pytest
 from hypothesis import given, seed
 from hypothesis import strategies as st
 
-from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import (
-    GRAMS_PER_KILOGRAM,
-    MILLILITRES_PER_LITRE,
-    OrToolsSolver,
-)
+from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
 from dispatchflow_optimizer.application.ports import (
     Budget,
     IterationLimit,
@@ -31,11 +27,20 @@ from dispatchflow_optimizer.application.ports import (
 from dispatchflow_optimizer.domain.drops import Capacity, Displaced, DropReason
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.solution import Route, Solution
-from tests.domain.builders import DayBuilder, LiveDay
+from dispatchflow_optimizer.domain.travel_time import (
+    MAX_BUFFER,
+    MAX_FACTOR,
+    TravelBucket,
+    TravelTimeModel,
+)
+from tests.domain.builders import DAY, DayBuilder, LiveDay
 from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, travel_models
 
 BUDGET = SolutionLimit(100)
 SEED = 7
+# The tests state their own units, so a wrong conversion in the adapter can't pass with its own.
+GRAMS_PER_KILOGRAM = 1_000
+MILLILITRES_PER_LITRE = 1_000
 EVERY_ORDER_SERVED = SolutionLimit(10)
 """A search long enough that a small day leaves out no order that fits: the first solution may drop
 one (ADR-194 decision 3)."""
@@ -165,6 +170,8 @@ def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -
         TimeLimit(-1),
         TimeLimit(1e300),
         TimeLimit(1e306),
+        # Within the range check, but its milliseconds round to 2**63: only in_int64 refuses it.
+        TimeLimit((2**63 - 1) / 1_000),
         SolutionLimit(0),
         SolutionLimit(-1),
         SolutionLimit(2**63),
@@ -210,6 +217,28 @@ def test_given_a_drop_penalty_too_large_for_int64_when_solved_then_solver_failed
     assert failure.value.kind is SearchFailure.SOLVER_FAILED
 
 
+def test_given_the_overflow_day_at_the_largest_factors_and_buffer_when_solved_then_every_order_served() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    # #371: under an off-peak factor of 4.5e16 this day's route passed int64 and the search never
+    # returned. BR-138's limits keep the longest travel a day may hold inside it (ADR-193).
+    day = DayBuilder(
+        travel=TravelTimeModel(
+            buckets=(TravelBucket(start=0, end=DAY / 2, factor=MAX_FACTOR),),
+            off_peak_factor=MAX_FACTOR,
+            buffer=MAX_BUFFER,
+        )
+    )
+    day.vehicle()
+    orders = {day.order(100), day.order(200)}
+    problem = day.build()
+
+    solution = OrToolsSolver().solve(problem, None, EVERY_ORDER_SERVED, SEED).solution
+
+    assert_accepted(problem, solution)
+    assert served(solution) == orders
+
+
 def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
     day = DayBuilder()
     vehicle = day.vehicle()
@@ -243,6 +272,22 @@ def test_given_a_load_a_milligram_over_capacity_when_solved_then_one_order_displ
     day.vehicle(weight=0.299_999, volume=10)
     day.order(100, weight=0.1)
     day.order(200, weight=0.2)
+    problem = day.build()
+
+    solution = solved_and_accepted(problem)
+
+    assert list(reasons(problem, solution).values()) == [Displaced()]
+
+
+def test_given_a_load_a_thousandth_of_a_millilitre_over_capacity_when_solved_then_one_order_displaced() -> (  # noqa: E501 -- a Given/When/Then name past the line
+    None
+):
+    # The volume twin of the milligram test: 0.299999 l is 299.999 ml, so adding the
+    # validator's tolerance before flooring would make it 300 ml and pack 0.1 + 0.2 l.
+    day = DayBuilder()
+    day.vehicle(weight=10, volume=0.299_999)
+    day.order(100, volume=0.1)
+    day.order(200, volume=0.2)
     problem = day.build()
 
     solution = solved_and_accepted(problem)

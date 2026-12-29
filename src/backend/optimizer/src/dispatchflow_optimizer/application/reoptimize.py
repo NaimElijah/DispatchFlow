@@ -57,8 +57,8 @@ class Reoptimize:
             InvalidSolutionError: If the solver returns a solution of the wrong shape.
             UnknownSolverError: If the registry holds no solver of that name, which is a refused
                 request, not a failed search (ADR-004).
-            UnsupportedBudgetError: If the solver cannot honour the budget's kind, which is a
-                refused request too (ADR-044).
+            UnsupportedBudgetError: If the solver cannot honour the budget's kind or value, which is
+                a refused request too (ADR-044).
             NotImplementedError: To Be Implemented.
         """
         raise NotImplementedError("To Be Implemented.")

@@ -98,9 +98,8 @@ class Problem:
             may serve them again (BR-95).
         departure_allowance: Seconds from a shift's start to a daily route's earliest departure,
             for loading (FR-67). 0 in a re-optimization, which takes no allowance yet (FR-67,
-            ADR-121; see `requests.py`): its start times already hold the loading time. Kept
-            apart from the shifts, so BR-105's 6-hour threshold reads the shift as rostered
-            (ADR-121).
+            ADR-121; see `requests.py`). Kept apart from the shifts, so BR-105's 6-hour
+            threshold reads the shift as rostered (ADR-121).
         reoptimization: The re-optimization's context, or None for a daily solve.
 
     Raises:

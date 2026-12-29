@@ -23,6 +23,15 @@ ulps: 300 x 1.3 x 1.1 gives 429.00000000000006, which a plain ceil would make 43
 
 _NEUTRAL_FACTOR: Final = 1.0
 _NO_BUFFER: Final = 0.0
+MAX_FACTOR: Final = 5.0
+"""The largest travel-time factor, bucket or off-peak (BR-138). Like FR-321's 1.3, an estimate:
+beyond anything calibration should find, and it refuses a typo such as 13 for 1.3.
+
+With `MAX_BUFFER`, and a base duration of at most `MATRIX_ENTRY_MAX`, a leg's travel is at most
+21,474,836,470 s, so no route's travel sum, its arc cost, passes the solver's int64 (ADR-193). Other
+seconds have no such limit: a service time need only be finite."""
+MAX_BUFFER: Final = 1.0
+"""The largest buffer, 100% of the factored time (BR-138)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +45,7 @@ class TravelBucket:
 
     Raises:
         InvalidProblemError: If a field is no number, the bucket is empty or not finite, or the
-            factor is not positive and finite.
+            factor is not above 0 and at most `MAX_FACTOR` (BR-138).
     """
 
     start: float
@@ -52,7 +61,7 @@ class TravelBucket:
             raise InvalidProblemError(
                 f"a bucket must end after it starts, both finite: start={start}, end={end}"
             )
-        _require_positive_factor("bucket factor", factor)
+        _require_factor_within_limits("bucket factor", factor)
         object.__setattr__(self, "start", start)
         object.__setattr__(self, "end", end)
         object.__setattr__(self, "factor", factor)
@@ -83,9 +92,9 @@ class TravelTimeModel:
     Raises:
         InvalidProblemError: If the buckets are not iterable, a bucket is not a `TravelBucket`,
             buckets overlap, the off-peak factor or the buffer is no number, the off-peak factor
-            is not positive and finite, or the buffer is negative or not finite. A method that
-            times a leg raises it too when the leg's time is past a float, which only a factor of
-            about 1e308 can make.
+            is not above 0 and at most `MAX_FACTOR`, or the buffer is not from 0 to `MAX_BUFFER`
+            (BR-138). A method that times a leg raises it too when the leg's time is past a
+            float, which only a base of about 1e307 seconds can make.
     """
 
     buckets: tuple[TravelBucket, ...]
@@ -114,9 +123,10 @@ class TravelTimeModel:
                 )
         off_peak_factor = require_float("off_peak_factor", self.off_peak_factor)
         buffer = require_float("buffer", self.buffer)
-        _require_positive_factor("off_peak_factor", off_peak_factor)
-        if not (math.isfinite(buffer) and buffer >= 0):
-            raise InvalidProblemError(f"buffer must be finite and zero or more: {buffer}")
+        _require_factor_within_limits("off_peak_factor", off_peak_factor)
+        # The negation catches NaN too.
+        if not (0 <= buffer <= MAX_BUFFER):
+            raise InvalidProblemError(f"buffer must be from 0 to {MAX_BUFFER:g} (BR-138): {buffer}")
         object.__setattr__(self, "off_peak_factor", off_peak_factor)
         object.__setattr__(self, "buffer", buffer)
         object.__setattr__(self, "buckets", ordered)
@@ -217,6 +227,9 @@ def _scaled(base: float, factor: float, buffer: float) -> float:
     return float(math.ceil(scaled - CEILING_SLACK))
 
 
-def _require_positive_factor(name: str, factor: float) -> None:
-    if not (math.isfinite(factor) and factor > 0):
-        raise InvalidProblemError(f"{name} must be positive and finite: {factor}")
+def _require_factor_within_limits(name: str, factor: float) -> None:
+    # The negation catches NaN too.
+    if not (0 < factor <= MAX_FACTOR):
+        raise InvalidProblemError(
+            f"{name} must be above 0 and at most {MAX_FACTOR:g} (BR-138): {factor}"
+        )
