@@ -10,8 +10,25 @@ const TILES_FILE = new URL('./fixtures/beer-sheva.pmtiles', import.meta.url)
 /** The side of the square read from the map's middle, clear of its buttons and credits. */
 const SAMPLE_SIDE_PX = 200
 
-/** A map with no tile drawn is one flat colour; the fixture's tile gives the middle over a thousand. */
-const FEWEST_COLOURS_OF_A_DRAWN_TILE = 10
+/**
+ * The fixture's tile gives the middle over a thousand colours. A map with no tile drawn is one flat
+ * colour, to which words over it add the shades of their smoothed edges.
+ */
+const FEWEST_COLOURS_OF_A_DRAWN_TILE = 500
+
+/** The start of the path of MapLibre's worker, which the build gives a hash. */
+const WORKER_PATH = '/assets/maplibre-gl-worker-'
+
+/** Starts each line in which the worker names something its own policy refused. */
+const WORKER_VIOLATION = 'worker violation '
+
+/**
+ * Put before the worker's own code. The page's listener hears nothing of what a worker is refused, and
+ * the browser reports such a request to nobody else, so the worker says it on the console.
+ */
+const TELL_OF_VIOLATIONS = `addEventListener('securitypolicyviolation', ({ effectiveDirective, blockedURI }) =>
+  console.error('${WORKER_VIOLATION}' + JSON.stringify({ effectiveDirective, blockedURI })));
+`
 
 /** What the browser says when it refuses something under the page's policy. */
 export interface PolicyViolation {
@@ -26,6 +43,8 @@ export interface PlanningMap {
   readonly requestedUrls: readonly string[]
   /** The status of each answer to a read of the tiles file. */
   readonly tileStatuses: readonly number[]
+  /** The policy the server sent with the worker's file, which is the only one the worker obeys. */
+  readonly workerPolicies: readonly (string | undefined)[]
 }
 
 /**
@@ -42,6 +61,7 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
   const violations: PolicyViolation[] = []
   const requestedUrls: string[] = []
   const tileStatuses: number[] = []
+  const workerPolicies: (string | undefined)[] = []
 
   await page.exposeFunction('recordViolation', (violation: PolicyViolation) => {
     violations.push(violation)
@@ -53,6 +73,11 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
       }
       recordViolation({ effectiveDirective, blockedURI })
     })
+  })
+  page.on('console', (message) => {
+    if (message.text().startsWith(WORKER_VIOLATION)) {
+      violations.push(JSON.parse(message.text().slice(WORKER_VIOLATION.length)) as PolicyViolation)
+    }
   })
   page.on('request', (request) => requestedUrls.push(request.url()))
   page.on('response', (response) => {
@@ -71,6 +96,10 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
       await route.fulfill({ response, headers })
     } else if (url.protocol.startsWith('http') && url.origin !== new URL(page.url()).origin) {
       await route.abort('blockedbyclient')
+    } else if (url.pathname.startsWith(WORKER_PATH)) {
+      const response = await route.fetch()
+      workerPolicies.push(response.headers()['content-security-policy'])
+      await route.fulfill({ response, body: TELL_OF_VIOLATIONS + (await response.text()) })
     } else if (url.pathname === '/map/israel.pmtiles') {
       await answerRange(route, tiles)
     } else if (url.pathname === '/api/v1/plans') {
@@ -88,7 +117,13 @@ export async function openPlanningMap(page: Page, policy: string): Promise<Plann
     violations,
     requestedUrls,
     tileStatuses,
+    workerPolicies,
   }
+}
+
+/** Whether the map's middle shows a drawn tile. */
+export async function isMapDrawn(page: Page, { canvas }: PlanningMap): Promise<boolean> {
+  return (await coloursInTheMiddle(page, canvas)) >= FEWEST_COLOURS_OF_A_DRAWN_TILE
 }
 
 /** Waits until the map has read its tiles by range and drawn one, which takes its worker. */

@@ -1,7 +1,7 @@
 # The map's fixture
 
 `beer-sheva.pmtiles` is one map tile of central Be'er Sheva, at zoom 12, where the web app's map
-opens. The tests in this folder answer the map's reads of `/map/israel.pmtiles` from it, so they need
+opens. The tests in `map/` answer the map's reads of `/map/israel.pmtiles` from it, so they need
 neither `just data` nor the network.
 
 |           |                                                                         |

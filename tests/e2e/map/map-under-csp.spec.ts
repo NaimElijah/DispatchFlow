@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectMapDrawn, openPlanningMap } from './planningMap.ts'
+import { expectMapDrawn, isMapDrawn, openPlanningMap } from './planningMap.ts'
 
 /** The policy with one worker source: ADR-069's, with `connect-src` naming only our own origin
  * until GlitchTip's address is chosen (ADR-079). */
@@ -80,6 +80,9 @@ test('GivenAPolicyWithOnlyBlobWorkers_WhenTheMapLoads_ThenAWorkerSrcViolationIsR
   await expect
     .poll(() => map.violations.map(({ effectiveDirective }) => effectiveDirective))
     .toContain('worker-src')
+  // The control of `expectMapDrawn`: with no worker the page is up, and the map is not drawn.
+  await expect(page.getByText('Powered by Esri')).toBeVisible()
+  expect(await isMapDrawn(page, map)).toBe(false)
 })
 
 test('GivenThePreviewServer_WhenItServesThePage_ThenItSendsThePolicyTestedHere', async ({
@@ -88,4 +91,14 @@ test('GivenThePreviewServer_WhenItServesThePage_ThenItSendsThePolicyTestedHere',
   const page = await request.get('/')
 
   expect(page.headers()['content-security-policy']).toBe(POLICY)
+})
+
+test('GivenThePreviewServer_WhenTheMapStartsItsWorker_ThenTheWorkersFileCarriesThePolicyToo', async ({
+  page,
+}) => {
+  const map = await openPlanningMap(page, POLICY)
+  await expectMapDrawn(page, map)
+
+  // A worker started from a file obeys the policy of that file's response, not the page's.
+  expect(map.workerPolicies).toEqual([POLICY])
 })
