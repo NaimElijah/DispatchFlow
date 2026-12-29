@@ -70,13 +70,11 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   test that sent it fails, one sent on unmount included (`endTest` in `server.ts`, called by
   `setup.ts`). Happy paths go in `handlers.ts`; a test overrides an answer with `server.use()`,
   and nothing else calls `setupServer`. Import `http` and `HttpResponse` from `msw/http`.
-- jsdom runs no CSS transition, so an opening select's list or calendar stays out of the
-  accessibility tree in tests: query its options and days by their text or label.
+- jsdom runs no CSS transition, so query a select's options and a calendar's days by text or label.
 - A lint test at a path no file has lints through `src/test/lint/lintAs.ts`: typed ESLint can't read it.
 - Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`, and its hook as `useMapStub.ts`:
   add a stand-in there for each export you import. Never call `setRTLTextPlugin` (ADR-189).
-- What only a real browser shows, such as the map drawn under the policy, is tested in `/tests/e2e`.
-  A changed policy changes there too: `just e2e-check` compares the two (ADR-232).
+- The map under the policy is tested in Chromium, in `/tests/e2e`, which holds its own copy (ADR-232).
 - Vitest globals are off: import every Vitest API you use from `vitest`, as `App.test.tsx` does.
 
 ## Commands
