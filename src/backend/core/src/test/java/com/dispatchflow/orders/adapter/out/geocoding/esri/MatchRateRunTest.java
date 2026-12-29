@@ -19,9 +19,12 @@ import com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateTally.Miss;
 import com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateTally.Unavailable;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.matching.StringValuePattern;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +32,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -142,6 +146,38 @@ class MatchRateRunTest {
         URI committed = new EsriProperties(EsriPropertiesTest.environment(Map.of(), Map.of())).baseUrl();
 
         assertThatCode(() -> MatchRateRun.requireEsri(committed)).doesNotThrowAnyException();
+    }
+
+    /** A key pasted from a chat can carry a hidden mark. The JDK would quote the whole key in its refusal. */
+    @ParameterizedTest
+    @ValueSource(strings = {"invented-key\u200F", "invented key", "\ninvented-key", "invented-key # שלי"})
+    void GivenAKeyWithACharacterNoKeyHas_WhenChecked_ThenItIsRefusedAndNotNamed(String key) {
+        assertThatIllegalStateException()
+                .isThrownBy(() -> MatchRateRun.requireUsableKey(key))
+                .withMessageContaining("DISPATCHFLOW_ESRI_API_KEY")
+                .withMessageNotContaining("invented");
+    }
+
+    @Test
+    void GivenAKeyOfVisibleAscii_WhenChecked_ThenTheRunMayStart() {
+        assertThatCode(() -> MatchRateRun.requireUsableKey("AAPTx-invented_key.0123456789"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void GivenAReportOfAnotherDay_WhenChecked_ThenTheRunIsRefused(@TempDir Path folder) throws IOException {
+        Files.writeString(folder.resolve("esri-2026-01-02.md"), "already paid for");
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> MatchRateRun.requireNoReport(folder))
+                .withMessageContaining("already paid for");
+    }
+
+    @Test
+    void GivenNoReport_WhenChecked_ThenTheRunMayStart(@TempDir Path folder) throws IOException {
+        Files.writeString(folder.resolve("notes.md"), "no report");
+
+        assertThatCode(() -> MatchRateRun.requireNoReport(folder)).doesNotThrowAnyException();
     }
 
     private static List<Row> rows(int count) {

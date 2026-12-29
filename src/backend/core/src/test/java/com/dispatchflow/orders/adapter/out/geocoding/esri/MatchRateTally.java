@@ -14,9 +14,9 @@ import java.util.stream.Collectors;
  * Counts how well Esri placed the public places (#175). It does no I/O, and keeps no point of
  * Esri's: only an answer's quality, type, score and distances (ADR-200).
  *
- * <p>Two groups stay out of {@link #main()}, and so out of the main rate and its distances: the rows
- * with no house number, whose known location is one point of a long street, and the Arabic rows, too
- * few for a rate of their own.
+ * <p>Two groups stay out of {@link #main()}, and so out of the main rate, its distances and its
+ * counts by quality and answer type: the rows with no house number, whose known location is one point
+ * of a long street, and the Arabic rows, too few for a rate of their own.
  */
 final class MatchRateTally {
 
@@ -222,8 +222,8 @@ final class MatchRateTally {
         }
 
         /**
-         * The rows no flag would show a dispatcher although the answer is another place: {@code EXACT},
-         * and further off than two candidates may be and still be one place.
+         * The rows whose match raises no flag although the answer is another place: {@code EXACT}, and
+         * further off than two candidates may be and still be one place.
          */
         List<Measured> exactButFar() {
             return only(row -> row.match()

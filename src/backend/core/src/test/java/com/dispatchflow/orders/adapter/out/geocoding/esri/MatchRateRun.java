@@ -4,10 +4,14 @@ import com.dispatchflow.orders.adapter.out.geocoding.PublicPlaces.Row;
 import com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateTally.Measured;
 import com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateTally.Unavailable;
 import com.dispatchflow.orders.application.port.out.geocoding.GeocoderUnavailable;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /** Asks Esri for each row of the list, once and one at a time (#175). It never retries: each lookup is paid. */
 final class MatchRateRun {
@@ -17,6 +21,9 @@ final class MatchRateRun {
 
     /** How many rows in a row may go unanswered before the run stops, as they all would with a bad key. */
     private static final int MOST_FAILURES_IN_A_ROW = 5;
+
+    /** What the name of every report starts with. */
+    static final String REPORT_PREFIX = "esri-";
 
     private MatchRateRun() {}
 
@@ -31,6 +38,35 @@ final class MatchRateRun {
         if (!"https".equals(baseUrl.getScheme()) || !ESRI_HOST.equals(baseUrl.getHost())) {
             throw new IllegalStateException("The measurement calls Esri's own server alone, but "
                     + EsriProperties.BASE_URL + " (DISPATCHFLOW_ESRI_BASEURL) names another");
+        }
+    }
+
+    /**
+     * Refuses a key that can't go in a header. The JDK would refuse it too, and quote it in its message.
+     *
+     * @param key the key
+     * @throws IllegalStateException when it holds anything but visible ASCII, such as a hidden
+     *     direction mark; the message names the variable, never the key
+     */
+    static void requireUsableKey(String key) {
+        if (!key.chars().allMatch(character -> character > ' ' && character < 0x7F)) {
+            throw new IllegalStateException("DISPATCHFLOW_ESRI_API_KEY holds a character that no key has");
+        }
+    }
+
+    /**
+     * Refuses to start while a report of any date is there, since its answers are already paid for.
+     *
+     * @param folder where the reports are written
+     * @throws IllegalStateException when it holds one
+     * @throws IOException when it can't be read
+     */
+    static void requireNoReport(Path folder) throws IOException {
+        try (Stream<Path> files = Files.list(folder)) {
+            if (files.anyMatch(file -> file.getFileName().toString().startsWith(REPORT_PREFIX))) {
+                throw new IllegalStateException(
+                        folder + " holds a report that is already paid for: move it away before another run");
+            }
         }
     }
 

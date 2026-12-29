@@ -59,7 +59,7 @@ is the municipality's wording, so its licence doesn't apply here ([ADR-219]).
 
 | Case | Rows |
 |---|---|
-| One Hebrew row per place, for the rate per place | The 111 rows without a suffix |
+| One Hebrew row per place, for the rate per place | The 111 rows without a suffix. The report's rate is over 108 of them, since BS-112, BS-113 and BS-114 have no house number |
 | Latin letters | Every row whose `script` is `latin`, 37 |
 | Arabic | Every row whose `script` is `ar`, 20 |
 | Full or defective spelling: the same place spelled the other way | BS-010-2, BS-023-2, BS-028-2, BS-030-2, BS-032-2, BS-042-2, BS-060-2, BS-062-2 |
@@ -72,9 +72,10 @@ is the municipality's wording, so its licence doesn't apply here ([ADR-219]).
 
 ## What to keep in mind when reading the report
 
-- **Rows with no house number are reported apart from the distances.** Each has its clinic's point,
-  and most of its street is hundreds of metres away, so a right answer looks like a large error.
-- **Arabic rows are reported apart from the main rate:** 20 are too few for a rate of their own. Each
+- **Rows with no house number are reported apart** from the main rate, the distances and the counts by
+  quality and answer type. Each has its clinic's point, and most of its street is hundreds of metres
+  away, so a right answer looks like a large error.
+- **Arabic rows are reported apart from the same figures:** 20 are too few for a rate of their own. Each
   has the Arabic name of the person or place its street is named after, not a street sign's spelling,
   and those vary. So a miss says little about Esri. What matters is an `EXACT` answer far from the
   known location.

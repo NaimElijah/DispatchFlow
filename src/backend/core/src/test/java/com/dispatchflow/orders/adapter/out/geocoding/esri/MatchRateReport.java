@@ -83,12 +83,13 @@ final class MatchRateReport {
         rate("`he`", main.ofScript("he").rate());
         rate("`latin`", main.ofScript("latin").rate());
         rate("One Hebrew row per place", main.onePerPlace().rate());
-        add(BLANK, "Not answered, and so in no rate: " + ids(tally.unavailable()));
+        add(BLANK, "Not answered, and so in no rate: " + ids(tally.unavailable()), BLANK);
         add("Not found: " + ids(main.missed()));
     }
 
     private void qualitiesAndTypes(Group main) {
         section("Quality and answer type");
+        add("Over the same rows as the match rate.", BLANK);
         table("Quality", "Rows");
         for (MatchQuality quality : MatchQuality.values()) {
             row(quality.name(), String.valueOf(main.count(quality)));
@@ -108,6 +109,7 @@ final class MatchRateReport {
 
     private void distances(Group main) {
         section("Distance from the known location");
+        add("Over the same rows as the match rate.", BLANK);
         if (main.distances().isEmpty()) {
             add("No answer to measure.");
             return;
@@ -144,8 +146,12 @@ final class MatchRateReport {
 
     private void maxLocations(MatchRateTally tally) {
         List<Measured> twice = tally.houseTwiceAtOnePlace();
-        section("Did a house come back twice at one place?");
-        add(twice.isEmpty() ? "No row." : "Yes, which reopens `maxLocations=2` (ADR-200): " + ids(twice));
+        section("Is a house's other candidate at the same place?");
+        add(
+                twice.isEmpty()
+                        ? "No row."
+                        : "Yes, which is ADR-200's trigger to look at `maxLocations=2` again. A third candidate could"
+                                + " change only a row whose gap below is 5 points or less: " + ids(twice));
     }
 
     private void cautions() {
@@ -229,11 +235,13 @@ final class MatchRateReport {
                 : rows.stream().map(row -> row.row().id()).collect(Collectors.joining(", ", "", "."));
     }
 
+    /** Two decimals, so a score just under a threshold isn't printed as the threshold. */
     private static String points(double score) {
-        return String.format(Locale.ROOT, "%.1f", score);
+        return String.format(Locale.ROOT, "%.2f", score);
     }
 
+    /** One decimal, for the same reason. */
     private static String metres(double metres) {
-        return String.format(Locale.ROOT, "%.0f", metres);
+        return String.format(Locale.ROOT, "%.1f", metres);
     }
 }

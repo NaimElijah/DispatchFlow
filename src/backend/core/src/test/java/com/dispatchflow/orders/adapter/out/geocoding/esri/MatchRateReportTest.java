@@ -54,9 +54,22 @@ class MatchRateReportTest {
                                 candidate("StreetName", 90.5, 212)),
                         answered(hebrew("BS-902")),
                         unavailable(hebrew("BS-903"))))
-                .contains("| BS-901 | yes | EXACT | PointAddress | 100.0 | 9.5 | 200 | 12 |")
+                .contains("| BS-901 | yes | EXACT | PointAddress | 100.00 | 9.50 | 200.0 | 12.0 |")
                 .contains("| BS-902 | no | | | | | | |")
                 .contains("| BS-903 | unavailable: timeout | | | | | | |");
+    }
+
+    /** The rows are what a later tuning reads again, so a value beside a threshold keeps its side of it. */
+    @Test
+    void GivenValuesJustBesideTheThresholds_WhenWritten_ThenTheyAreNotRoundedOntoThem() {
+        assertThat(report(
+                        1,
+                        answered(
+                                hebrew("BS-901"),
+                                candidate("PointAddress", 89.96, 100.4),
+                                candidate("StreetName", 84.92, 600))))
+                .contains("| 89.96 | 5.04 |")
+                .contains("| 100.4 |");
     }
 
     /** Esri's points stay out of the report (ADR-200). */
@@ -79,14 +92,14 @@ class MatchRateReportTest {
     }
 
     @Test
-    void GivenAHouseReturnedTwiceAtOnePlace_WhenWritten_ThenItReopensMaxLocations() {
+    void GivenAHouseReturnedTwiceAtOnePlace_WhenWritten_ThenItNamesTheRowForMaxLocations() {
         assertThat(report(
                         1,
                         answered(
                                 hebrew("BS-901"),
                                 candidate("PointAddress", 100, 0),
                                 candidate("PointAddress", 98, 30))))
-                .contains("Yes, which reopens `maxLocations=2` (ADR-200): BS-901.");
+                .contains("ADR-200's trigger to look at `maxLocations=2` again", "5 points or less: BS-901.");
         assertThat(report(1, found(hebrew("BS-901"), 5))).contains("No row.");
     }
 }
