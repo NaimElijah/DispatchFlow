@@ -55,7 +55,7 @@ function columnsFor(t: TFunction<'orders'>) {
  * filter narrows the list to one flag. Above it, a line says how many geocoding lookups still wait,
  * each of which may yet flag an address (FR-64); once lookups wait at the day's limit, it is a notice
  * (NFR-135). A screen reader hears the backlog's state from a region nobody sees. Each customer's
- * *Place location* opens the screen where the dispatcher drags its location into place (#220).
+ * *Place location* opens the screen where the dispatcher puts its location into place (#220).
  */
 export function FlaggedAddressesPage() {
   const { t } = useTranslation('orders')

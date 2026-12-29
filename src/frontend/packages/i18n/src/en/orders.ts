@@ -9,9 +9,10 @@
  * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135). Only a screen reader gets its
  * `announced` texts, which hold no count, so they aren't read out again as the number changes.
  *
- * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place
- * (#220): *location*, never "pin", which in Planning fixes an order to a vehicle. In `heading`,
- * `<name>` marks the customer's name, which the screen isolates in its own `<bdi>` (NFR-136).
+ * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place, or
+ * chooses the place on the map (#220, #227): *location*, never "pin", which in Planning fixes an
+ * order to a vehicle. In `heading`, `<name>` marks the customer's name, which the screen isolates in
+ * its own `<bdi>` (NFR-136).
  *
  * `customerForm` is the form that registers a customer (#203). A customer's default window and
  * service time stand in for an order's own when the order gives none (FR-125). With no window, the
@@ -157,9 +158,14 @@ export const orders = {
     check: 'Check',
     heading: 'Place the location of <name>{{name}}</name>',
     instructions:
-      'Drag the location to the delivery entrance, then save. A location placed by hand is kept over every later geocoding answer.',
+      'Drag the location to the delivery entrance, or choose it on the map, then save. A location placed by hand is kept over every later geocoding answer.',
     missing:
-      'This address has no location yet, so the marker starts at the city centre. Drag it to the delivery entrance.',
+      'This address has no location yet, so the marker starts at the city centre. Move it to the delivery entrance.',
+    chooseOnMap: 'Choose on the map',
+    chooseHint:
+      'Click the place on the map. Or move the map with the arrow keys, zoom with + and −, and press "Use the map\'s centre".',
+    useCentre: "Use the map's centre",
+    chosen: 'Location chosen. Press Save location to keep it.',
     marker: 'Location of {{name}}',
     oldMarker: 'Location before the move',
     save: 'Save location',

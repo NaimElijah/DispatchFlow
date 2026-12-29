@@ -27,6 +27,9 @@ const imagesOnMap = new Map<string, MapImage>()
 /** What stands in for the canvas, of the map drawn last. */
 let canvas: HTMLElement | undefined
 
+/** The middle of the map drawn last, as MapLibre gives it, or `undefined` before a map opened. */
+let centre: { readonly lng: number; readonly lat: number } | undefined
+
 const listeners = new Set<{
   readonly type: string
   /** The layer it listens on, as MapLibre's `on(type, layerId, listener)`, or none for the map. */
@@ -41,8 +44,11 @@ function entryOf(type: string, layerOrListener: string | Listener, listener?: Li
     : { type, layer: undefined, listener: layerOrListener }
 }
 
-/** The one map every test's `useMap` gives: it records what it is told to show, and who listens. */
-const currentMap = {
+/**
+ * The one map every test's `useMap` and every `Map`'s `ref` gives: it records what it is told to show,
+ * and who listens.
+ */
+export const currentMap = {
   /** A layer that is on the map, or `undefined`, as MapLibre answers. */
   getLayer: (id: string) => (layersOnMap.has(id) ? { id } : undefined),
   hasImage: (id: string) => imagesOnMap.has(id),
@@ -54,6 +60,12 @@ const currentMap = {
       throw new Error('No map was drawn')
     }
     return canvas
+  },
+  getCenter: () => {
+    if (centre === undefined) {
+      throw new Error('No map was opened')
+    }
+    return centre
   },
   fitBounds: (box: MapBox, options: MapFitOptions = {}) => {
     drawnOnMaps.fits.push({ box, options })
@@ -99,15 +111,26 @@ export function imageOnMap(id: string): MapImage | undefined {
 
 /**
  * Makes an element stand in for the canvas of a new map, which has no pictures: the app can move the
- * focus to it, and the map still gives it once it is gone from the page, as MapLibre does. Unlike the
- * real one, it is no stop of the Tab key.
+ * focus to it, and the map still gives it once it is gone from the page, as MapLibre does. As the real
+ * one, it is a stop of the Tab key.
  */
 export function standInForCanvas(element: HTMLElement | null): void {
   if (element !== null) {
-    element.tabIndex = -1
+    element.tabIndex = 0
     imagesOnMap.clear()
     canvas = element
   }
+}
+
+/** Moves the map's middle to a point, as opening it there does, or panning it with the arrow keys. */
+export function centreMapAt({
+  latitude,
+  longitude,
+}: {
+  readonly latitude: number
+  readonly longitude: number
+}): void {
+  centre = { lng: longitude, lat: latitude }
 }
 
 /**
