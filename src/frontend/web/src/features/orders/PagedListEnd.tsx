@@ -2,27 +2,41 @@ import { Button, Group, Loader, Text } from '@mantine/core'
 import { useDidUpdate } from '@mantine/hooks'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
-import { RequestError } from '../../../lib/problems.ts'
-import type { useCustomerPages } from './listCustomers.ts'
+import { ProblemMessage } from '../../components/ProblemMessage.tsx'
+import { RequestError } from '../../lib/problems.ts'
 
-/** What stands under the list of customers. */
-export interface CustomerListEndProps {
+/** The fields of a paged query that its list's end reads, as `useInfiniteQuery` answers them. */
+export interface PagedQuery {
+  /** Whether more pages follow the ones read. */
+  readonly hasNextPage: boolean
+  /** Whether the next page is being read. */
+  readonly isFetchingNextPage: boolean
+  /** Whether the last read of a next page failed. */
+  readonly isFetchNextPageError: boolean
+  /** Why the last read failed, if it did. */
+  readonly error: Error | null
+  /** Reads the page after the ones read. */
+  readonly fetchNextPage: () => Promise<unknown>
+}
+
+/** What stands under a paged list. */
+export interface PagedListEndProps {
   /** The pages read so far, which this reads on from. */
-  readonly pages: ReturnType<typeof useCustomerPages>
-  /** How many customers the list shows, at least one. */
-  readonly listedCount: number
+  readonly pages: PagedQuery
+  /** How many rows the list shows, in words, already translated: it takes the focus at the end. */
+  readonly countText: string
 }
 
 /**
- * The end of the list of customers: how many it shows, and *Show more* while more follow. A page
- * that couldn't be read says so here, where the dispatcher asked for it, and is asked for again.
+ * The end of a list read a page at a time (ADR-235): how many rows it shows, and *Show more* while
+ * more follow. A page that couldn't be read says so here, where the dispatcher asked for it, and is
+ * asked for again.
  *
  * The button stays focusable while a page loads, as `SaveButton` does. After the last page it goes,
  * and the count takes the focus it would leave on nothing (WCAG 2.4.3, NFR-46), without scrolling
- * past the customers just added.
+ * past the rows just added.
  */
-export function CustomerListEnd({ pages, listedCount }: CustomerListEndProps) {
+export function PagedListEnd({ pages, countText }: PagedListEndProps) {
   const { t } = useTranslation('orders')
   const count = useRef<HTMLParagraphElement>(null)
   const showMore = useRef<HTMLButtonElement>(null)
@@ -69,13 +83,11 @@ export function CustomerListEnd({ pages, listedCount }: CustomerListEndProps) {
             leftSection={isFetchingNextPage ? <Loader size="xs" color="brand" /> : undefined}
             onClick={showNextPage}
           >
-            {t('customerList.showMore')}
+            {t('pagedList.showMore')}
           </Button>
         )}
         <Text ref={count} tabIndex={-1} role="status" size="sm">
-          {t(hasNextPage ? 'customerList.listedSoFar' : 'customerList.allListed', {
-            count: listedCount,
-          })}
+          {countText}
         </Text>
       </Group>
     </>

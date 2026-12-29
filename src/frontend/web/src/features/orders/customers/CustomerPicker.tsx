@@ -10,12 +10,8 @@ import { useSchemaFormState } from '../../../components/form/schemaFormState.ts'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { RequestError } from '../../../lib/problems.ts'
 import { readRefusal } from '../../../lib/problemText.ts'
-import {
-  CUSTOMER_SEARCH_DELAY_MS,
-  searchTextOf,
-  useCustomerSearch,
-  type CustomerSummary,
-} from './searchCustomers.ts'
+import { SEARCH_DELAY_MS, searchTextOf } from '../searchText.ts'
+import { useCustomerSearch, type CustomerSummary } from './searchCustomers.ts'
 import classes from './CustomerPicker.module.css'
 
 /** One customer as the list shows it: name, phone and address, each isolated (NFR-136). */
@@ -121,7 +117,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
 
   // Once a customer is chosen, its name stands in the box, and nothing more is searched for.
   const text = choice === undefined ? searchTextOf(typed) : ''
-  const [debounced] = useDebouncedValue(text, CUSTOMER_SEARCH_DELAY_MS)
+  const [debounced] = useDebouncedValue(text, SEARCH_DELAY_MS)
   // Until the user pauses, the text is not asked for yet: an earlier one's answer isn't its answer.
   const search = useCustomerSearch(debounced === text ? text : '')
   const listed = search.data

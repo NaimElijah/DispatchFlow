@@ -1,0 +1,37 @@
+/** One page of a list paged by offset, which says whether more follow it (ADR-235). */
+export interface OffsetPage {
+  /** Whether more rows follow this page. */
+  readonly more: boolean
+}
+
+/**
+ * The offset of the page after the ones already read, while the last says more follow. It counts
+ * every row the core has answered, a row answered twice counted twice, so the next page starts
+ * after the last one read, whatever the list did in between (ADR-235 decision 4).
+ *
+ * @param last the page read last
+ * @param pages every page read so far, the last included
+ * @param rowsOf a page's rows
+ * @returns the next page's offset, or `undefined` once no more follow
+ */
+export function nextOffset<P extends OffsetPage>(
+  last: P,
+  pages: readonly P[],
+  rowsOf: (page: P) => readonly unknown[],
+): number | undefined {
+  return last.more ? pages.reduce((read, page) => read + rowsOf(page).length, 0) : undefined
+}
+
+/**
+ * The rows of the pages read so far, each once, in the order they were first answered. A row added
+ * between two reads pushes the last one of a page onto the next page too, and two rows of one ID
+ * would confuse React's keys (ADR-235 decision 4).
+ *
+ * @param rows the pages' rows, in order
+ * @param idOf a row's ID
+ * @returns one row per ID
+ */
+export function oncePerId<R>(rows: readonly R[], idOf: (row: R) => string): readonly R[] {
+  const byId = new Map(rows.map((row) => [idOf(row), row]))
+  return [...byId.values()]
+}
