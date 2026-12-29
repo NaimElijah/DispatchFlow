@@ -438,9 +438,9 @@ src/backend/core/
                                    #183); demo-day.csv, a copy of the demo day's CSV, which they
                                    and FakeEsriStubsTest read (#179)
     orders/geocoding/              beer-sheva-public-places.csv, 111 public places with known
-                                   locations, which PublicPlacesListTest checks and #175 will
-                                   measure Esri's match rate on, and a README with their source
-                                   (#155)
+                                   locations, which PublicPlacesListTest checks and
+                                   EsriMatchRateMeasurement, run by hand alone, sends to Esri,
+                                   and a README with their source (#155, #175)
     osrm/                          test-roads.osm, a road map written by hand, whose one-way
                                    street and street joined to nothing OsrmTravelTimesIT's
                                    and OsrmRouteShapesIT's answers are read from, served by

@@ -1,9 +1,10 @@
 # Public places for the geocoding accuracy test
 
 `beer-sheva-public-places.csv` holds 111 public places in Be'er Sheva in 177 rows, each with a known
-location that doesn't come from Esri or GovMap (#155). #175 will send each row's address to Esri and
-measure how far the answer lies from that location ([ADR-085], [ADR-173]). `PublicPlacesListTest`
-checks the file.
+location that doesn't come from Esri or GovMap (#155). `PublicPlacesListTest` checks the file.
+`EsriMatchRateMeasurement` sends each row's address to Esri and measures how far the answer lies from
+that location (#175, [ADR-085], [ADR-173]). Each run is paid for and started by hand, as its own
+comment says, and its report stays with the team ([ADR-200]).
 
 One row is one lookup. A place written in several ways has a row for each, with the same `source` and
 `source_ref`, and IDs that end in `-2`, `-3` or `-4`. The list holds public places only: no home, no
@@ -69,7 +70,7 @@ is the municipality's wording, so its licence doesn't apply here ([ADR-219]).
 | No house number | BS-112, BS-113, BS-114, BS-114-2 |
 | A street that also exists in Omer or Lehavim | BS-032, BS-063, BS-066, BS-067, BS-075, BS-109, and their other rows |
 
-## What #175 has to keep in mind
+## What to keep in mind when reading the report
 
 - **Rows with no house number are reported apart from the distances.** Each has its clinic's point,
   and most of its street is hundreds of metres away, so a right answer looks like a large error.
@@ -88,4 +89,5 @@ is the municipality's wording, so its licence doesn't apply here ([ADR-219]).
 
 [ADR-085]: ../../../../../../../../docs/ADRs/ADR-085-govmap-geocodes-addresses-with-nominatim-as-the-fallback.md
 [ADR-173]: ../../../../../../../../docs/ADRs/ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md
+[ADR-200]: ../../../../../../../../docs/ADRs/ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md
 [ADR-219]: ../../../../../../../../docs/ADRs/ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md
