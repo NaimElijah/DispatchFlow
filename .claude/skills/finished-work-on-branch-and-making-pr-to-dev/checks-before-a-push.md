@@ -23,7 +23,7 @@ Take each recipe whose row names one of those files. A folder names every file b
 | `mobile-check` | `src/frontend/mobile/`, `src/frontend/.prettierrc.json`, `.editorconfig` |
 | `e2e-check` | `tests/e2e/`; `src/frontend/` outside `src/frontend/mobile/`; `contracts/client-api/`; `.editorconfig` |
 | `contracts-check` | `contracts/` |
-| `infra-check` | `infra/`; a `Dockerfile`, `Dockerfile.dev` or `.dockerignore`; `src/backend/core/pom.xml`, the core's `application.properties`, `TestcontainersConfiguration.java` and `OsrmTravelTimesIT.java`; `src/frontend/package.json` and `src/frontend/web/vite.config.ts`; the optimizer's `pyproject.toml` and `uv.lock`; `mise.toml`; the `justfile` |
+| `infra-check` | `infra/`; a `Dockerfile`, `Dockerfile.dev` or `.dockerignore`; `src/backend/core/pom.xml`, the core's `application.properties`, `TestcontainersConfiguration.java` and `TestRoadsOsrm.java`; `src/frontend/package.json` and `src/frontend/web/vite.config.ts`; the optimizer's `pyproject.toml` and `uv.lock`; `mise.toml`; the `justfile` |
 | `audit` | a `pom.xml`, `pyproject.toml`, `uv.lock`, `package.json`, `pnpm-lock.yaml`, `package-lock.json` or `osv-scanner.toml` |
 | `secrets` | every push |
 

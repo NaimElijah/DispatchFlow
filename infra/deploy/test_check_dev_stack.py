@@ -563,19 +563,19 @@ def test_given_the_justfiles_osrm_image_when_the_osrm_test_is_checked_then_none_
         (
             JUSTFILE_ON_PINS,
             OSRM_TEST_ON_PIN.replace("26.11.0", "26.10.0"),
-            "OsrmTravelTimesIT starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian but the "
+            "TestRoadsOsrm starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian but the "
             f"justfile's osrm_image is {OSRM_IMAGE}: bump both together",
         ),
         (
             JUSTFILE_ON_PINS,
-            "class OsrmTravelTimesIT {}",
-            "OsrmTravelTimesIT starts no OSRM_IMAGE but the justfile's osrm_image is "
+            "final class TestRoadsOsrm {}",
+            "TestRoadsOsrm starts no OSRM_IMAGE but the justfile's osrm_image is "
             f"{OSRM_IMAGE}: bump both together",
         ),
         (
             JUSTFILE_ON_PINS.replace("osrm_image :=", "# osrm_image :="),
             OSRM_TEST_ON_PIN,
-            f"OsrmTravelTimesIT starts {OSRM_IMAGE} but the justfile's osrm_image is "
+            f"TestRoadsOsrm starts {OSRM_IMAGE} but the justfile's osrm_image is "
             "no osrm_image: bump both together",
         ),
     ],
@@ -2169,7 +2169,7 @@ def test_given_a_stack_breaking_every_rule_when_checked_statically_then_each_rul
         "packageManager names another pnpm",
         "copies another uv than mise.toml's",
         "the tiles service runs caddy:2.11.10-alpine",
-        "OsrmTravelTimesIT starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian",
+        "TestRoadsOsrm starts ghcr.io/project-osrm/osrm-backend:26.10.0-debian",
         "osrm may log a failed request's coordinates",
         "the tiles Caddyfile lists folders with browse",
         "the stack's postgres command differs",

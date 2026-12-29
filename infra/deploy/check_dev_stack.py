@@ -38,7 +38,7 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
   images are the root justfile's caddy_image and osrm_image, which `just data` runs, as is the
-  OSRM image the core's OsrmTravelTimesIT starts (#178);
+  OSRM image the core's OSRM tests start, from TestRoadsOsrm (#178, #221);
 - the osrm service logs only errors, since OSRM's warning for a request it fails on holds every
   coordinate of a call by GET (NFR-19, ADR-224);
 - each default the core's environment gives a setting of the core's application.properties is
@@ -120,7 +120,7 @@ CORE_POM = REPOSITORY / "src/backend/core/pom.xml"
 OSRM_TEST = (
     REPOSITORY
     / "src/backend/core/src/test/java/com/dispatchflow/planning/adapter/out/osrm"
-    / "OsrmTravelTimesIT.java"
+    / "TestRoadsOsrm.java"
 )
 LOOPBACK = "127.0.0.1"
 PROJECT_PREFIX = "dispatchflow-check"
@@ -1492,14 +1492,14 @@ def data_image_pin_problems(configuration: Configuration, justfile_text: str) ->
 
 
 def osrm_test_image_problems(justfile_text: str, osrm_test_text: str) -> list[str]:
-    """The OSRM image the core's adapter test starts, when it is not the justfile's osrm_image.
+    """The OSRM image the core's adapter tests start, when it is not the justfile's osrm_image.
 
-    The test prepares and serves its hand-written map with the image that prepared the stack's road
-    network, so a bump of one copy fails until the test follows, digest pins included (ADR-047).
+    The tests prepare and serve their hand-written map with the image that prepared the stack's road
+    network, so a bump of one copy fails until they follow, digest pins included (ADR-047).
 
     Args:
         justfile_text: the root justfile, which pins osrm_image.
-        osrm_test_text: OsrmTravelTimesIT.java, which names the test's image.
+        osrm_test_text: TestRoadsOsrm.java, which names the OSRM tests' image.
 
     Returns:
         The problem when the two differ.
@@ -1511,7 +1511,7 @@ def osrm_test_image_problems(justfile_text: str, osrm_test_text: str) -> list[st
     found = tested.group("image") if tested else "no OSRM_IMAGE"
     expected = pinned.group("image") if pinned else "no osrm_image"
     return [
-        f"OsrmTravelTimesIT starts {found} but the justfile's osrm_image is {expected}: "
+        f"TestRoadsOsrm starts {found} but the justfile's osrm_image is {expected}: "
         "bump both together"
     ]
 
