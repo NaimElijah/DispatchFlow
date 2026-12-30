@@ -277,13 +277,13 @@ flowchart LR
   Live Operations, Recipient Messaging, Reporting and Audit
   ([domain design](docs/architecture/domain_layer/domain_layer_design.md#1-subdomains-and-bounded-contexts)).
   Each module's domain is built. Its application layer is declared, with bodies that throw, but
-  for Audit's audit log and its refusal helper, and Planning's use cases that open a plan, request its
-  solve and read the planning screen, which its three controllers serve
+  for those built so far: among them, Audit's audit log and its refusal helper, and the use cases behind
+  every client API operation, which Customers & Orders, Fleet and Planning serve in eleven controllers
   ([ADR-119](docs/ADRs/ADR-119-the-application-layer-is-declared-ahead-as-signatures-whose-bodies-throw.md); the conventions are in
   [ADR-120](docs/ADRs/ADR-120-the-application-layer-takes-an-actor-and-a-call-context-and-reads-through-query-ports.md)), and its built adapters store each module's aggregates in its own PostgreSQL schema
   ([data model](docs/architecture/data-model.md)), and the kernel's give the clock, new IDs,
   the error bodies, the event registry's retry job and the client of the optimizer's
-  `POST /v1/solve`, which Planning's adapter wraps; its other adapter packages are declared, empty
+  `POST /v1/solve`, which Planning's adapter wraps; the packages of unbuilt adapters are declared, empty
   ([ADR-130](docs/ADRs/ADR-130-every-folder-is-declared-ahead-empty-and-documented.md)). A folder that passes
   20 files splits wherever four of its files can move, a domain by aggregate
   ([ADR-118](docs/ADRs/ADR-118-a-domain-package-above-30-files-splits-by-aggregate.md),
