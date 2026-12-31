@@ -232,6 +232,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-028](ADR-028-driver-app-through-test-tracks-with-a-device-checklist.md) | The phone app ships through test tracks, and real phones are checked by hand | Accepted; extended by ADR-035 and ADR-081; amended by ADR-080 |
 | [ADR-047](ADR-047-images-pinned-by-digest-and-core-on-temurin-25-jre.md) | Images are pinned by digest, and the core runs on the Temurin 25 JRE | Accepted; amended by ADR-123 |
 | [ADR-078](ADR-078-hosting-on-one-aws-vm-in-tel-aviv-built-with-terraform.md) | DispatchFlow runs on one AWS VM in Tel Aviv, built with Terraform and capped at ₪550 a month | Accepted; amended by ADR-173 |
+| [ADR-240](ADR-240-the-course-version-runs-on-a-university-vm-and-aws-stays-the-design-for-a-company.md) | The course version runs on a VM the university provides, and AWS stays the design for a company | Proposed; would amend ADR-079 and ADR-080 |
 | [ADR-079](ADR-079-client-errors-and-crashes-go-to-self-hosted-glitchtip.md) | Client errors and crashes go to GlitchTip on the VM, through the Sentry SDKs | Accepted |
 | **Security and personal data** | | |
 | [ADR-068](ADR-068-every-web-handler-is-authorized-by-role-from-the-contract.md) | Every web handler is authorized by role, from the `x-capability` of its contract operation | Accepted; extended by ADR-140; amended by ADR-104 and ADR-120 |
@@ -950,5 +951,9 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-239, on 2026-12-29, lets a user who never set a password ask for a recovery link, and limits an
 > Admin's new set-password links to 5 an hour per account. It extends ADR-036 and ADR-071 (FR-424 to
 > FR-426).
+>
+> ADR-240, on 2026-12-31, is Proposed. If the university approves the VM asked for, it runs the course
+> version there, and AWS stays the design for a company. It would amend ADR-079 and ADR-080, and it lists
+> what that VM doesn't meet (NFR-28, NFR-74, NFR-128, NFR-229, NFR-251, NFR-266, NFR-273, NFR-278).
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
