@@ -35,8 +35,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Setting a driver's shift on a date (FR-54, FR-190, BR-111), against in-memory fakes and the real
- * audit log: a date with no roster is opened and stored with the shift, a refused shift stores
- * nothing and is recorded, and a version that is no longer the roster's is refused.
+ * audit log: a date with no roster is opened and stored with the shift, a shift a rule refuses
+ * stores nothing and is recorded, and a version that is no longer the roster's is refused.
  */
 class ChangeShiftTest {
 
@@ -176,7 +176,7 @@ class ChangeShiftTest {
                 .contains(Version.of(0));
     }
 
-    /** The contract answers a stale version first, so a dispatcher reloads before reading why. */
+    /** The contract answers a stale version before a past date, so the dispatcher reloads first. */
     @Test
     void GivenYesterdaysRosterAndAStaleIfMatch_WhenTheShiftIsChanged_ThenStaleVersion() {
         addActiveDriver();

@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * every changing call it writes its audit record, a refused attempt's in its own transaction
  * (NFR-23, ADR-110).
  *
- * <p>To Be Implemented. The first release leaves weekly shifts out (DL §4.2).
+ * <p>To Be Implemented. The Alpha leaves weekly shifts out (DL §4.2).
  */
 @Transactional
 public class ChangeWeeklyShifts {

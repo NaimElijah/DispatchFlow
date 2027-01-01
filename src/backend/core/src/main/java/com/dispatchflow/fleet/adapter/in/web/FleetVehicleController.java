@@ -27,16 +27,20 @@ import org.springframework.web.util.UriComponentsBuilder;
  * here. It registers a vehicle and changes its details (FR-05, FR-131, FR-198, BR-76). It maps the
  * contract's types to the use cases' and back, and decides nothing.
  *
- * <p>It builds only the IDs, which the contract fully checks. The name, the plate and the capacities,
- * which only the domain can refuse, go to the use case as plain values in a {@link ProposedVehicle}
- * (ADR-160 decision 8).
+ * <p>It builds only the IDs, which the contract fully checks. The name, the plate and the
+ * capacities go to the use case as plain values in a {@link ProposedVehicle}, because the domain
+ * can still refuse them (ADR-160 decision 8). The contract itself refuses a capacity of zero or
+ * less.
  *
- * <p>The register's version travels as {@link FleetDepotController} says: {@link #addVehicle} takes
- * an {@code If-None-Match: *} as a register never stored or the {@code If-Match} as its version, one
- * of them always sent, by {@code PreconditionHeadersInterceptor}; {@link #changeVehicle} always takes
- * the {@code If-Match}; and every answer sends the new version as its {@code ETag}. The client
- * headers {@code X-App} and {@code X-App-Version} are read into the call's context by the access
- * interceptor (ADR-082), so the parameters go unused here.
+ * <p>The register's version travels as {@link FleetDepotController} says. {@link #addVehicle} takes
+ * the {@code If-Match} as that version. When it is missing, the caller takes the register as never
+ * stored: the call then sent {@code If-None-Match: *}, because {@code
+ * PreconditionHeadersInterceptor} refuses a call that sends neither header or both. {@link
+ * #changeVehicle} always takes the {@code If-Match}. Every successful answer sends the new version
+ * as its {@code ETag}.
+ *
+ * <p>The client headers {@code X-App} and {@code X-App-Version} are read into the call's context by
+ * the access interceptor (ADR-082), so the parameters go unused here.
  */
 @RestController
 class FleetVehicleController implements FleetVehiclesApi {

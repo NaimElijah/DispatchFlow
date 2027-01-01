@@ -46,8 +46,9 @@ import org.junit.jupiter.api.Test;
 /**
  * Registering a vehicle (FR-05, FR-131, BR-36, BR-40, BR-48), against an in-memory fake of Fleet's
  * register repository and the real audit log over an in-memory store: a vehicle is saved at the
- * register's next version and recorded, and a refused add leaves no change and a record that names
- * no vehicle, since none was made.
+ * register's next version and recorded, and an add a rule refuses leaves no change and a record
+ * that names no vehicle, since none was made. An add against a stale version adds nothing either;
+ * the call wrapper records that one, not the use case.
  */
 class AddVehicleTest {
 

@@ -13,13 +13,15 @@ import com.dispatchflow.shared.application.StaleVersion;
 import java.util.List;
 
 /**
- * A dispatcher changes an active driver's name, phone and defaults (FR-06, FR-56, FR-189). A change
- * applies to dates filled later, and never to a value a roster already holds (FR-79).
+ * A dispatcher changes an active driver's name, phone and defaults (FR-06, FR-56, FR-189). A
+ * changed default applies to dates filled later, and never to a value a roster already holds
+ * (FR-79).
  *
  * <p>{@link ChangeDriverDetailsChange} holds the transaction, which changes the driver and writes
  * the audit record of its success (ADR-129). A refused change rolls it back, and the use case then
  * records the refusal, naming the driver, in a transaction of its own, through {@link Refusals}
- * (NFR-23, ADR-110, ADR-149, ADR-150).
+ * (NFR-23, ADR-110, ADR-149, ADR-150). A stale version's refusal is instead recorded by the call
+ * wrapper, and names the driver too (ADR-162).
  */
 public final class ChangeDriverDetails {
 

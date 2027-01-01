@@ -13,13 +13,13 @@ import java.util.Optional;
 
 /**
  * One driver record as the drivers screen shows it (FR-06, FR-56, FR-79, FR-132, FR-189). The
- * version is the one every change to the record sends back (BR-76). It holds the driver's name and
- * phone, so it prints redacted (NFR-19).
+ * version is the one every change a dispatcher makes to the record sends back (BR-76). It holds the
+ * driver's name and phone, so it prints redacted (NFR-19).
  *
  * @param driver the driver's account
  * @param status active, retired or anonymized (FR-56, FR-193)
- * @param contact the name and the contact phone the web app shows beside their route; empty once
- *     anonymized (FR-132)
+ * @param contact their name and contact phone; empty once anonymized. FR-132 puts the phone beside
+ *     their route
  * @param defaultShift the shift hours a date gets by default (FR-06, FR-189)
  * @param defaultVehicle the vehicle a date gets by default (FR-06, FR-189)
  * @param weeklyShifts the weekly template, possibly empty (FR-79)

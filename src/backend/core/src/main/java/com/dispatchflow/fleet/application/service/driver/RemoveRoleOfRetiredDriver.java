@@ -14,8 +14,8 @@ import com.dispatchflow.shared.application.StaleVersion;
  * passes its server step to Access, which writes the record with it (ADR-110).
  *
  * <p>It opens no transaction of its own: Access's {@code RemoveDriverRole} is a use case that
- * opens its own, and evicts the account's cached generation only after that commit (ADR-045,
- * ADR-129).
+ * opens its own. Only after that commit does that use case evict the account's cached token
+ * generation, the counter that revokes the account's tokens (ADR-045, ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -40,9 +40,8 @@ public final class RemoveRoleOfRetiredDriver {
      * @param event the retirement
      * @param call the listener's server step
      * @throws NotFound when no account has the driver's ID
-     * @throws StaleVersion when the account, through Access's call, changed between its read and
-     *     its save (BR-76); the caller's listener or job adapter retries at once, up to three times
-     *     (DL §11)
+     * @throws StaleVersion when the account changed between Access's read of it and its save
+     *     (BR-76); Fleet's listener adapter retries at once, up to three times (DL §11)
      */
     public void on(DriverRetired event, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");

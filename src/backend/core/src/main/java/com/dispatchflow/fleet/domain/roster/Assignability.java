@@ -7,8 +7,8 @@ import java.util.Objects;
 /**
  * The roster's answer to whether a driver can take a vehicle on its date, as a hand-over needs
  * (FR-302, DL §3.10): {@link DayRoster#checkAssignable} gives it and changes nothing. It stays
- * inside Fleet: Fleet's application layer maps it to the type its {@code api} publishes (DL §2.3,
- * rule 1).
+ * inside Fleet: once hand-overs are built, Fleet's application layer maps it to the type its
+ * {@code api} publishes (DL §2.3, rule 1).
  */
 public sealed interface Assignability {
 
@@ -40,7 +40,8 @@ public sealed interface Assignability {
     }
 
     /**
-     * The driver's shift, or the refusal, for a caller that stops at a refusal.
+     * Returns the driver's shift, or throws the refusal when the driver may not take the vehicle.
+     * It is for a caller that stops at a refusal.
      *
      * @return the shift of an {@link Assignable} answer
      * @throws RuleViolation with the reason of a {@link NotAssignable} answer

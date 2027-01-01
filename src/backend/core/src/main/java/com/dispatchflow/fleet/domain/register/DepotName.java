@@ -13,9 +13,10 @@ import java.util.Objects;
  * A depot's name, as dispatchers see it (FR-04, FR-56).
  *
  * <p>It is read through the kernel's text rule as a {@link TextKind#NAME} (ADR-106): Unicode NFC,
- * trimmed of whitespace, no-break spaces and format characters at both ends, at most 100 code
- * points, and without control or bidi characters. Two names are the same when their normalized
- * text is equal, which is case-sensitive.
+ * trimmed at both ends of whatever renders as nothing (spaces, format characters and the like), at
+ * most 100 code points, and with no character that {@link PlainText} refuses, such as a control
+ * character or a bidi embedding, override or isolate control. Two names are the same when their
+ * normalized text is equal, which is case-sensitive.
  *
  * @param value the normalized name
  */
@@ -36,7 +37,7 @@ public record DepotName(String value) {
     }
 
     /**
-     * Reads a name as entered or imported.
+     * Reads a name as a user typed it.
      *
      * @param text the name as typed
      * @return the normalized name

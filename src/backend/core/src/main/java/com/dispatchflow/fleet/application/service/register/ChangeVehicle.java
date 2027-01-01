@@ -19,7 +19,8 @@ import java.util.List;
  * <p>{@link ChangeVehicleChange} holds the transaction, which changes the vehicle, saves the register
  * and writes the audit record of its success (ADR-129). A refused change rolls the change back, and
  * the use case then records the refusal in a transaction of its own, through {@link Refusals},
- * naming the vehicle (NFR-23, ADR-110, ADR-149, ADR-150).
+ * naming the vehicle (NFR-23, ADR-110, ADR-149, ADR-150). A stale version's refusal is instead
+ * recorded by the call wrapper, and names no record (ADR-162).
  *
  * <p>The details go in as plain values, a {@link ProposedVehicle}, and become the domain's inside the
  * recorded attempt, so a value the domain refuses leaves an audit record (ADR-160).

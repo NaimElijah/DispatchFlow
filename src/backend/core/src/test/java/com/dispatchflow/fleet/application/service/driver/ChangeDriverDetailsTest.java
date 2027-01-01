@@ -43,7 +43,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Changing a driver's details (FR-06, FR-56, FR-189), against an in-memory fake of Fleet's driver
  * repository and the real audit log over an in-memory store: a change replaces the contact and the
- * defaults and is saved at the next version, and a refusal names the driver and leaves no change.
+ * defaults and is saved at the next version, and a rule's refusal is recorded under the driver and
+ * leaves no change.
  */
 class ChangeDriverDetailsTest {
 

@@ -4,8 +4,8 @@ import java.text.Normalizer;
 import java.util.regex.Pattern;
 
 /**
- * The form BR-48 compares vehicle names in, so two names that look alike are one name. The steps,
- * on the name's normalized text:
+ * The form BR-48 compares vehicle names in, so two names that look alike in the ways below are one
+ * name. The steps, on the name's normalized text:
  *
  * <ol>
  *   <li>every variation selector and every format character (category Cf, such as the left-to-right
@@ -26,9 +26,9 @@ import java.util.regex.Pattern;
  * ADR-102), copied rather than shared: Fleet can't import another module's domain, and the kernel
  * leaves each matching form to its module (ADR-106). A change to one copy is a change to both.
  *
- * <p>Only the comparison uses it: the {@link VehicleName} keeps the text as entered. Case still
- * counts, as it does for the name itself. Lookalike letters from other scripts and the order a
- * mixed-direction name is shown in are not folded (ADR-111).
+ * <p>Only the comparison uses it: the {@link VehicleName} keeps its text without these folds. Case
+ * still counts, as it does for the name itself. Lookalike letters from other scripts and the order
+ * a mixed-direction name is shown in are not folded (ADR-111).
  *
  * @param text the name in its matching form
  */

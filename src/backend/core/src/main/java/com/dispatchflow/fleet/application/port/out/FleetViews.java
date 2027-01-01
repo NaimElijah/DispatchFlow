@@ -10,23 +10,23 @@ import java.util.List;
 public interface FleetViews {
 
     /**
-     * The register, retired records included (FR-56, FR-193).
+     * Returns the register, retired records included (FR-56, FR-193).
      *
-     * @return every depot and vehicle, with none and no version before the register is first
-     *     stored
+     * @return every depot and vehicle; no depot, no vehicle and no version before the register is
+     *     first stored
      */
     RegisterView getFleetRegister();
 
     /**
-     * Every driver record, retired and anonymized ones included (FR-56).
+     * Returns every driver record, retired and anonymized ones included (FR-56).
      *
      * @return the drivers, in the order they were registered, as the register lists its vehicles
      */
     List<DriverView> listDrivers();
 
     /**
-     * One date's roster (FR-54, FR-79). Each line's status is the driver record's alone: {@code
-     * RETIRED}, {@code ANONYMIZED}, or {@code ACTIVE} for an active record, which {@code
+     * Returns one date's roster (FR-54, FR-79). Each line's status is the driver record's alone:
+     * {@code RETIRED}, {@code ANONYMIZED}, or {@code ACTIVE} for an active record, which {@code
      * RosterQueries} turns into {@code NOT_A_DRIVER} when Access answers that the account is not an
      * active Driver (ADR-062). The role lives in Access, so this port can't read it. A rostered
      * driver with no record reads as {@code NOT_A_DRIVER}.

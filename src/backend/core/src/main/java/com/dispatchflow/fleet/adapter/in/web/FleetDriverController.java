@@ -34,12 +34,12 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * Serves the company's drivers, the generated {@code FleetDriversApi}: its one controller
  * (ApplicationRules rule 22), so every operation of the {@code fleet-drivers} tag lands here. It
- * lists the drivers and the accounts that have no driver record yet, registers a driver and changes
- * their details (FR-06, FR-56, FR-132, FR-189, BR-76). It maps the contract's types to the use
- * cases' and back, and decides nothing.
+ * lists the drivers, and the active accounts with the Driver role that have no driver record yet,
+ * registers a driver and changes their details (FR-06, FR-56, FR-132, FR-189, BR-76). It maps the
+ * contract's types to the use cases' and back, and decides nothing.
  *
  * <p>It builds only the IDs and the times of day, which the contract fully checks. The name, the
- * phone and the shift, which only the domain can refuse, go to the use case as plain values in a
+ * phone and the shift, which the domain can still refuse, go to the use case as plain values in a
  * {@link ProposedDriver} (ADR-160 decision 8).
  *
  * <p>Each driver has a version of their own, a strong entity tag (ADR-057, ADR-157): a listed driver

@@ -17,13 +17,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The test builder of {@link Driver}: {@code aDriver()} is a saved, active driver with a default
- * shift of 08:00 to 16:00, a default vehicle and no weekly shifts.
+ * The test builder of {@link Driver}: {@code aDriver().build()} is a saved, active driver with a
+ * default shift of 08:00 to 16:00, a default vehicle and no weekly shifts.
  *
  * <p>The builder describes the state it wants; {@link #build} reaches it through the factory and
- * the commands alone (ADR-127 decision 2), then saves it, so its events are gone. A state no command
- * reaches, such as an active driver without a name, fails the build. {@link #description} is the
- * state the builder describes, for a test to compare a driver with.
+ * the commands alone (ADR-127 decision 1), then saves it, so its events are gone. A state no
+ * command reaches, such as an active driver without a name, fails the build. {@link #description}
+ * is the state the builder describes, for a test to compare a driver with.
  */
 public final class DriverBuilder {
 
@@ -47,20 +47,24 @@ public final class DriverBuilder {
 
     private DriverBuilder() {}
 
+    /** Starts a builder of an active driver with the default contact, shift and vehicle. */
     public static DriverBuilder aDriver() {
         return new DriverBuilder();
     }
 
+    /** Sets the account that keys the driver. */
     public DriverBuilder withId(AccountId id) {
         this.id = id;
         return this;
     }
 
+    /** Describes a driver retired at {@code RETIRED_AT}. */
     public DriverBuilder retired() {
         this.status = new DriverStatus.Retired(RETIRED_AT);
         return this;
     }
 
+    /** Describes a driver retired, then anonymized a year later, with no name or phone. */
     public DriverBuilder anonymized() {
         this.status = new DriverStatus.Anonymized(Optional.of(RETIRED_AT), ANONYMIZED_AT);
         this.contact = Optional.empty();
@@ -77,12 +81,14 @@ public final class DriverBuilder {
         return this;
     }
 
+    /** Sets the default shift and vehicle. */
     public DriverBuilder withDefaults(ShiftHours shift, VehicleId vehicle) {
         this.defaultShift = shift;
         this.defaultVehicle = vehicle;
         return this;
     }
 
+    /** Sets the weekly shift template. */
     public DriverBuilder withWeeklyShifts(WeeklyShifts weeklyShifts) {
         this.weeklyShifts = weeklyShifts;
         return this;
@@ -102,7 +108,8 @@ public final class DriverBuilder {
      * anonymizes them as the status says, and saves them.
      *
      * @return the driver, at {@link #LOADED} with no pending event
-     * @throws AssertionError when the commands reach another state than the builder describes
+     * @throws AssertionError when the contact doesn't fit the status, or the commands reach another
+     *     state than the builder describes
      */
     public Driver build() {
         if ((status instanceof DriverStatus.Anonymized) == contact.isPresent()) {

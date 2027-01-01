@@ -54,6 +54,9 @@ import org.jspecify.annotations.Nullable;
  * checks all its rules before it changes anything, and every change ends by checking the invariants
  * at rest.
  *
+ * <p>The listeners and the nightly job that its methods' comments name, and the read of a driver's
+ * plans through {@code RecordUsage}, don't run until driver retirement and retention are built.
+ *
  * <p>It is mapped for JPA (ADR-126): its key is the account's UUID (ADR-127 decision 5), its {@link
  * DriverStatus} a kind and the two times the states hold, its contact two nullable columns, and its
  * weekly shifts a map keyed by weekday (ADR-127 decision 4). Only Hibernate rebuilds a stored
@@ -71,8 +74,8 @@ public class Driver extends AggregateRoot implements PersonalData {
     public static final Period RETENTION = Period.ofYears(1);
 
     /**
-     * The load check's rule on a driver's contact, which the persistence adapter's drivers read checks
-     * too, since it loads no driver (ADR-178).
+     * The load check's rule on a driver's contact, in words. The persistence adapter's read for the
+     * drivers screen checks it too, because that read loads no {@code Driver} (ADR-178).
      */
     public static final String CONTACT_UNTIL_ANONYMIZED =
             "a driver has a name and phone exactly until they are anonymized";
@@ -167,8 +170,8 @@ public class Driver extends AggregateRoot implements PersonalData {
 
     /**
      * Checks the driver as Hibernate loaded them against the invariants that hold at rest (ADR-126
-     * decision 8): the name and phone are present unless the driver is anonymized, and absent once
-     * they are; and a driver is not anonymized before being retired.
+     * decision 8): a driver has a name and phone until they are anonymized and none after, and a
+     * retired driver's anonymization is not dated before their retirement.
      *
      * @throws StoredStateInvalid when the stored state breaks one of them
      */
@@ -246,8 +249,8 @@ public class Driver extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Changes an active driver's name, phone and defaults (FR-56, FR-06). A change applies to dates
-     * filled later; it never changes a value a roster already holds (FR-79).
+     * Changes an active driver's name, phone and defaults (FR-56, FR-06). A changed default applies
+     * to dates filled later; it never changes a value a roster already holds (FR-79).
      *
      * @param newContact their name and phone
      * @param newDefaultShift the shift hours a date gets by default
@@ -333,7 +336,7 @@ public class Driver extends AggregateRoot implements PersonalData {
      * Removes the driver's name and phone because Access anonymized their account, a year after it
      * was deactivated (NFR-258, ADR-103). Fleet's listener on Access's {@code AccountAnonymized}
      * event calls it, whatever the driver's state: an active driver is anonymized too, and from then
-     * on is not active. Access has checked the year, so nothing is checked here. An anonymized driver
+     * on is not active. Access has checked the year, so it isn't checked here. An anonymized driver
      * stays as they are, so a repeated delivery changes nothing.
      *
      * <p>A late, redelivered event can reach a driver a dispatcher retired after the account was
@@ -341,7 +344,7 @@ public class Driver extends AggregateRoot implements PersonalData {
      * the saved state keeps the order the load check requires.
      *
      * @param now when the account was anonymized, from the event; for a driver retired later, the
-     *     retirement is recorded instead
+     *     retirement's time is recorded instead
      */
     public void anonymizeWithAccount(Instant now) {
         Objects.requireNonNull(now, "now");
@@ -359,8 +362,8 @@ public class Driver extends AggregateRoot implements PersonalData {
      * What this driver's records give a date by default (FR-189, FR-79, ADR-103). With no weekly
      * shifts, every date gets the default shift. With weekly shifts, the date's weekday decides: a
      * day with a shift gets it, and a day without one gets no hours. The vehicle is always the
-     * default vehicle, because weekly shifts hold none, so a day off still gives it to an entry a
-     * dispatcher made by hand.
+     * default vehicle, because weekly shifts hold none, so on a day off a fill still gives it to an
+     * entry the driver already has whose vehicle is not set.
      *
      * @param date the delivery date
      * @param accountActiveState Access's answer on whether the account is active and holds the
@@ -410,9 +413,9 @@ public class Driver extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The first invariant at rest the driver breaks, if any: the name and phone are present unless
-     * the driver is anonymized, and absent once they are; and a driver is not anonymized before
-     * being retired.
+     * The first invariant at rest the driver breaks, if any: a driver has a name and phone until
+     * they are anonymized and none after, and a retired driver's anonymization is not dated before
+     * their retirement.
      */
     private Optional<String> brokenRule() {
         if ((status == StatusKind.ANONYMIZED) == (contact != null)) {

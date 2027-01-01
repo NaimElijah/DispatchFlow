@@ -5,9 +5,10 @@ import com.dispatchflow.shared.PlanId;
 import java.util.Objects;
 
 /**
- * One plan that uses a depot, a vehicle or a driver (DL §4.2). Planning answers through the {@code
- * RecordUsage} port in Fleet's {@code spi}, with that port's own published types; Fleet's
- * application layer maps the answer to these values before it calls the domain (DL §2.3, rule 1).
+ * One plan that uses a depot, a vehicle or a driver (DL §4.2). Once retirement is built, Planning
+ * answers through the {@code RecordUsage} port in Fleet's {@code spi}, with that port's own
+ * published types, and Fleet's application layer maps the answer to these values before it calls
+ * the domain (DL §2.3, rule 1).
  *
  * @param plan the plan
  * @param date the plan's delivery date

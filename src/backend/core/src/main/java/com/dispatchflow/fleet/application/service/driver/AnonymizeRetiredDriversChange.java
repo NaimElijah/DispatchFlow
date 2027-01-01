@@ -38,7 +38,7 @@ public class AnonymizeRetiredDriversChange {
     }
 
     /**
-     * The drivers whose retention may be over now: retired at least a year ago, and not yet
+     * Lists the drivers whose retention may be over now: retired at least a year ago, and not yet
      * anonymized. {@link #apply} decides each one.
      *
      * <p>To Be Implemented.

@@ -22,9 +22,9 @@ import java.util.Optional;
 /**
  * Stores a day's fleet the way a dispatcher does, through the use cases the API calls, for an
  * integration test that needs a depot, vehicles, drivers and a date's roster in Fleet's tables, such
- * as one that runs a solve (#210). Every call commits. The fleet register is one record that the
- * register's tests empty before each test, so a test that uses this empties it first too, and
- * fills its roster on a date no other test uses.
+ * as one that runs a solve. Every call commits, unless the test wraps it in a transaction of its
+ * own. The fleet register is one record that the register's tests empty before each test, so a
+ * test that uses this empties it first too, and fills its roster on a date no other test uses.
  *
  * @param addDepot the use case that adds a depot
  * @param addVehicle the use case that adds a vehicle
@@ -39,10 +39,10 @@ public record FleetDesk(
         FillDayRoster fillDayRoster,
         FleetQueries fleetQueries) {
 
-    /** Every driver's default shift, which a fill gives them (FR-189). */
+    /** When the default shift of a driver registered here starts (FR-189). */
     public static final LocalTime SHIFT_START = LocalTime.of(8, 0);
 
-    /** When every driver's default shift ends. */
+    /** When that default shift ends. */
     public static final LocalTime SHIFT_END = LocalTime.of(16, 0);
 
     /**

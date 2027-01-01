@@ -39,13 +39,16 @@ import java.util.function.Function;
 
 /**
  * The company's depots and vehicles (DL §4.2): one register, with no ID, because two of its rules
- * are about the whole set (BR-36, BR-48) and the set is small by rule. One version check replaces a
- * set-wide check and a lock (DL §16).
+ * are about the whole set (BR-36, BR-48) and BR-36 keeps the active vehicles few. One version check
+ * replaces a set-wide check and a lock (DL §16).
  *
  * <p>Records are retired, never deleted (BR-43), and a retired vehicle counts toward neither the
  * vehicle limit nor uniqueness (FR-307, BR-48). Every method checks all its rules before it changes
  * anything, so a refused call leaves the register as it was, and every change ends by checking the
  * invariants at rest. No method raises an event.
+ *
+ * <p>Once retirement is built, the plans that {@link #retireDepot} and {@link #retireVehicle} take
+ * are read through {@code RecordUsage}.
  *
  * <p>It is mapped for JPA (ADR-126). Having no ID, it is stored under the constant {@link #KEY}
  * (ADR-127 decision 5). Its depots and vehicles are child entities, each list in the order they
@@ -379,7 +382,11 @@ public class FleetRegister extends AggregateRoot {
         }
     }
 
-    /** BR-40 and BR-48 for the vehicle {@code self}, against every other active vehicle. */
+    /**
+     * Checks that both depots in {@code details} are active (BR-40) and that no active vehicle
+     * other than {@code self}, the one being added, changed or reactivated, has its name or plate
+     * (BR-48).
+     */
     private void requireActiveDepotsAndUniqueness(VehicleDetails details, VehicleId self) {
         requireActiveDepot(details.startDepot());
         requireActiveDepot(details.endDepot());
@@ -391,7 +398,7 @@ public class FleetRegister extends AggregateRoot {
         });
     }
 
-    /** BR-48 compares names by their matching form, so a lookalike is the same name. */
+    /** BR-48 compares names by their matching form, so a lookalike it folds is the same name. */
     private static VehicleNameKey toNameKey(VehicleDetails details) {
         return VehicleNameKey.of(details.name());
     }

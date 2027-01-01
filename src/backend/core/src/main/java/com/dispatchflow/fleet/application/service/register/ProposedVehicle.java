@@ -43,7 +43,8 @@ public record ProposedVehicle(
     }
 
     /**
-     * Builds the domain's details, in the order of the fields, so the first refused one answers.
+     * Builds the domain's details from these values, checking them in the order of the fields, so
+     * when several are refused, the first one's refusal is thrown.
      *
      * @return the details; whether their depots are active and their name and plate are free is the
      *     register's to check

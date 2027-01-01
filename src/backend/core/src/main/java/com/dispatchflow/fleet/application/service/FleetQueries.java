@@ -15,9 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The register and drivers screens' queries (FR-56, FR-132, FR-193): every depot, vehicle and
- * driver record, active or retired. A retired record is shown so it can be read, and is not offered
- * for new plans (FR-193). It also answers the accounts the driver form may pick from, which are
- * Access's to list and Fleet's to filter (FR-06).
+ * driver record, active or retired, and the anonymized driver records. A retired record is shown so
+ * it can be read, and is not offered for new plans (FR-193). It also returns the accounts the
+ * driver form may pick from, which are Access's to list and Fleet's to filter (FR-06).
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class FleetQueries {
@@ -37,7 +37,7 @@ public class FleetQueries {
     }
 
     /**
-     * The fleet register (FR-56, FR-193).
+     * Returns the fleet register (FR-56, FR-193).
      *
      * @param actor the signed-in user acting
      * @return every depot and vehicle, with the register's version once it is stored
@@ -47,7 +47,7 @@ public class FleetQueries {
     }
 
     /**
-     * The driver records (FR-56, FR-132, FR-193).
+     * Returns the driver records (FR-56, FR-132, FR-193).
      *
      * @param actor the signed-in user acting
      * @return every driver record, active, retired or anonymized, in the order they were registered
@@ -57,9 +57,9 @@ public class FleetQueries {
     }
 
     /**
-     * The accounts a new driver can be registered for: active, holding the Driver role, and keying no
-     * driver record in any state (FR-06). Each holds its sign-in address, so it prints redacted
-     * (NFR-19).
+     * Returns the accounts a new driver can be registered for: active, holding the Driver role, and
+     * keying no driver record in any state (FR-06). Each holds its sign-in address, so it prints
+     * redacted (NFR-19).
      *
      * @param actor the signed-in user acting
      * @return the accounts, in the order of their addresses' characters, as Access lists them; empty

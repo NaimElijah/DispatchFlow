@@ -127,7 +127,7 @@ class FleetFactsServiceTest {
         });
     }
 
-    /** Access may not know an anonymized driver's account, so it isn't asked. */
+    /** An anonymized record gives its own status: with no account set up, asking Access fails. */
     @Test
     void GivenAnAnonymizedDriverOnTheRoster_WhenTheRosteredDriverIsLookedUp_ThenTheirEntryIsGivenAsAnonymized() {
         drivers.addSaved(aDriver().withId(NOA).anonymized().build());

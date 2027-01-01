@@ -47,7 +47,7 @@ class RosterQueriesTest {
         assertThat(read.version()).contains(Version.of(3));
     }
 
-    /** Access doesn't know the retired driver's account, so asking about it would fail the read. */
+    /** The test sets up no account, so asking Access about the retired driver would fail. */
     @Test
     void GivenARetiredDriversLine_WhenTheRosterIsRead_ThenItStaysRetiredAndAccessIsNotAsked() {
         views.withRoster(roster(line(DANA, DriverStatusFact.RETIRED)));
@@ -59,7 +59,8 @@ class RosterQueriesTest {
 
     /**
      * Beside an active line, so the query can't return early: Access is asked about the active
-     * account alone, since it doesn't know the retired one's, and the unavailable vehicle stays.
+     * account alone (the test sets up none for the retired driver, so asking about both would
+     * fail), and the unavailable vehicle stays.
      */
     @Test
     void GivenARetiredLineBesideAnActiveOneAndAnUnavailableVehicle_WhenTheRosterIsRead_ThenEachKeepsItsStatus() {

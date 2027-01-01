@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Changing a depot (FR-04, FR-130, FR-197), against an in-memory fake of Fleet's register repository
  * and the real audit log over an in-memory store: a successful change is saved at the next version
- * and recorded, and a refusal names the depot and leaves no change.
+ * and recorded, and a rule's refusal is recorded under the depot and leaves no change.
  */
 class ChangeDepotTest {
 

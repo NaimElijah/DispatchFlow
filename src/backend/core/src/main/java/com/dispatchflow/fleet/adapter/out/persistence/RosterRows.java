@@ -12,9 +12,10 @@ import org.springframework.data.repository.Repository;
 
 /**
  * The read queries behind {@link JpaFleetViews#getRoster}: a date's roster version, its entries and
- * its unavailable vehicles, each read on its own and by the value's path, never by loading the
- * {@code DayRoster} (ADR-178 decision 4). An entry comes back as its stored form, whose {@code
- * toRosterEntry} rebuilds the domain's record (decision 2), so the adapter maps no column by hand.
+ * its unavailable vehicles, each read on its own, never by loading the {@code DayRoster} (ADR-178
+ * decision 4). The version and the entries are read by their paths; the unavailable vehicles are
+ * read with SQL, as bare keys. An entry comes back as its stored form, whose {@code toRosterEntry}
+ * rebuilds the domain's record (decision 2), so the adapter maps no entry column by hand.
  */
 interface RosterRows extends Repository<DayRoster, UUID> {
 
@@ -38,8 +39,8 @@ interface RosterRows extends Repository<DayRoster, UUID> {
 
     /**
      * The keys of the vehicles marked unavailable on the date, in the order they were marked. It is
-     * SQL, and answers bare keys, because Spring Data reads a JPQL query answering {@code VehicleId}
-     * as a projection onto its constructor, which the converted column has no path for.
+     * SQL and returns bare keys. In JPQL, Spring Data would take {@code VehicleId} for a projection
+     * and look for a path to fill its constructor from, and a converted column has none.
      *
      * @param date the delivery date
      * @return the vehicles' keys, or none

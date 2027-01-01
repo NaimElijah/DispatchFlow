@@ -49,8 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The driver operations of the generated {@code FleetDriversApi}, as the stand-in Dispatcher,
- * against PostgreSQL (#201): the contract's validation, the statuses, headers and {@code params},
- * and what the calls store. The accounts are the seeded Drivers.
+ * against PostgreSQL: the contract's validation, the statuses, headers and {@code params},
+ * and what the calls store. The drivers it stores are seeded Driver accounts.
  *
  * <p>The lists answer every driver and the calls commit, so each test starts by deleting the driver
  * records.

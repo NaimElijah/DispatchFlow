@@ -64,7 +64,8 @@ class JpaDriverRepository implements DriverRepository {
      * {@inheritDoc}
      *
      * <p>It reads the keys in order first, then loads those drivers with their weekly shifts in one
-     * query, so reading them costs two queries whatever the number of drivers.
+     * query, so reading them costs two queries however many drivers there are, and one when there
+     * is none.
      */
     @Override
     public List<Driver> listAll() {

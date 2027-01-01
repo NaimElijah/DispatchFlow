@@ -44,20 +44,22 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Whether each driver is active combines Access's {@link Accounts} answer, asked at each read,
  * with the driver record's {@code DriverStatus}, read through {@code Driver.status} (ADR-062,
- * ADR-103): {@link #getRosterOn} asks {@code activeDriversAmong} once for the date's drivers and
- * keeps the active ones (DL §4.2); {@link #findRosteredDriver} asks {@code activeDriversAmong} for
- * its one driver, when their record is active, and {@link #checkAssignable} will ask {@code
- * isActiveDriver}. The combined answer becomes the domain's {@code ActiveState} for {@code
- * DayRoster.checkAssignable}, and its refusal becomes an {@link AssignabilityFact.Reason}.
+ * ADR-103): {@link #getRosterOn} asks {@code activeDriversAmong} at most once, for the date's
+ * drivers whose record is active, and keeps the active ones (DL §4.2); {@link #findRosteredDriver}
+ * asks {@code activeDriversAmong} for its one driver, when their record is active.
  *
- * <p>Neither {@code FleetRegister} nor {@code DayRoster} records when an entry changed, which
- * {@link #changesSince} needs; that record is not added yet. {@link #checkAssignable} and {@link
- * #changesSince} serve hand-overs and re-optimization, which the Alpha doesn't have, so their
- * bodies are not built yet; {@link #getFleetRegister}, {@link #getRosterOn} and {@link
- * #findRosteredDriver} are (#210).
+ * <p>{@link #checkAssignable} and {@link #changesSince} serve hand-overs and re-optimization, and
+ * their bodies are not built yet. Once built, {@code checkAssignable} asks {@code isActiveDriver},
+ * gives the combined answer, as the domain's {@code ActiveState}, to {@code
+ * DayRoster.checkAssignable}, and turns its refusal into an {@link AssignabilityFact.Reason}.
+ * {@code changesSince} also needs a
+ * record of when each entry last changed, which neither {@code FleetRegister} nor {@code DayRoster}
+ * keeps.
  *
- * <p>Its reads join the caller's transaction, such as the daily solve's read-only one at REPEATABLE
- * READ, and never open one of another isolation (ADR-179).
+ * <p>Its reads join the caller's transaction and run at that transaction's isolation level, such as
+ * the daily solve's read-only one at REPEATABLE READ. The class names no level of its own, so a
+ * call made outside a transaction opens one at READ COMMITTED, the level every connection is pinned
+ * to (ADR-162 decision 6, ADR-179).
  */
 @Transactional(readOnly = true)
 public class FleetFactsService implements FleetFacts {
@@ -109,8 +111,8 @@ public class FleetFactsService implements FleetFacts {
     /**
      * {@inheritDoc}
      *
-     * <p>It reads each rostered driver's record, and asks Access once, for the drivers whose record
-     * is active, which of them are active drivers.
+     * <p>It reads each rostered driver's record, and asks Access at most once which of the drivers
+     * whose record is active are active drivers.
      */
     @Override
     public RosterFacts getRosterOn(DeliveryDate date) {
@@ -135,7 +137,8 @@ public class FleetFactsService implements FleetFacts {
      * <p>Access is asked only when the driver's record is active: a retired or anonymized record
      * gives its own status, and a driver with no record is no driver.
      *
-     * @throws NotFound when the driver's record is active and no account has its ID
+     * @throws NotFound when the driver is on the roster, their record is active and no account has
+     *     their ID
      */
     @Override
     public Optional<RosteredDriver> findRosteredDriver(DeliveryDate date, AccountId driver) {
@@ -168,7 +171,7 @@ public class FleetFactsService implements FleetFacts {
     /**
      * Each driver's status, the first that holds of {@code ANONYMIZED}, {@code RETIRED} and {@code
      * NOT_A_DRIVER}, else {@code ACTIVE} (ADR-062): a record's own state first, then Access's answer,
-     * asked once for every driver whose record is active.
+     * asked in one call about all the drivers whose record is active.
      */
     private Map<AccountId, DriverStatusFact> statusesOf(List<AccountId> asked) {
         Map<AccountId, Driver> records =
@@ -190,7 +193,10 @@ public class FleetFactsService implements FleetFacts {
         return statuses;
     }
 
-    /** The status a driver record gives alone: {@code ACTIVE} for an active one, until Access answers. */
+    /**
+     * The status a driver record gives alone: {@code ACTIVE} for an active one, until Access
+     * answers, and {@code NOT_A_DRIVER} when there is no record.
+     */
     private static DriverStatusFact recordStatusOf(Optional<Driver> record) {
         return record.map(driver -> switch (driver.status()) {
                     case DriverStatus.Active active -> DriverStatusFact.ACTIVE;

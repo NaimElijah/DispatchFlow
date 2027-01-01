@@ -18,12 +18,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 /**
- * The in-memory ports every roster use case's test builds its use case over, with the real audit log
- * over an in-memory store, so a test reads what was stored and what was recorded.
+ * The in-memory ports that the tests of the roster changes build their use cases over, with the
+ * real audit log over an in-memory store, so a test reads what was stored and what was recorded.
  */
 final class RosterFixtures {
 
-    /** Before every date the tests roster, so none is past but the ones a test counts back from it. */
+    /** Today on the fixed clock. A test reaches a past date only by counting back from it. */
     static final LocalDate TODAY = DayRosterBuilder.TODAY;
 
     static final Instant NOW = Instant.parse("2027-03-01T05:00:00.123456Z");

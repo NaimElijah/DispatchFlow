@@ -10,7 +10,7 @@ import java.util.Objects;
  * which vehicle and shift, and which vehicles are marked unavailable (FR-54, FR-07, FR-301).
  *
  * @param date the roster's date
- * @param drivers the date's active drivers, each once
+ * @param drivers the date's active drivers, each once, marked unavailable or not
  * @param unavailableVehicles the vehicles marked unavailable that date (FR-07, FR-301)
  */
 public record RosterFacts(DeliveryDate date, List<RosteredDriver> drivers, List<VehicleId> unavailableVehicles) {

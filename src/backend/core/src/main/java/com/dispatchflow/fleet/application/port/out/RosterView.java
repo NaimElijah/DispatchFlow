@@ -11,18 +11,18 @@ import java.util.Optional;
 
 /**
  * One date's roster as its screen shows it (FR-54, FR-79): each driver's shift, vehicle,
- * availability and status, and the vehicles marked unavailable. Each entry's vehicle tells a
- * value a fill may still set from one a dispatcher chose; its driver's status tells the dispatcher
- * why a driver on the roster won't be planned (ADR-062, FR-193). The version is the one every
- * roster change that takes a version sends back as {@code If-Match} (BR-76); {@code FillDayRoster}
- * sends none.
+ * availability and status, and the vehicles marked unavailable.
+ *
+ * <p>An entry's vehicle is either not set yet, which a fill may set, or set (a vehicle, or "no
+ * vehicle"), which a fill leaves alone. A line's status tells the dispatcher why a driver on the
+ * roster won't be planned (ADR-062, FR-193).
  *
  * @param date the roster's date
  * @param entries every rostered driver, each once, whatever their status
  * @param unavailableVehicles the vehicles marked unavailable that date (FR-07, FR-301)
- * @param version the version the roster was read at, for {@code If-Match} on every roster change
- *     but {@code FillDayRoster}, which takes none (BR-76); empty for a date nobody
- *     rostered, which the first change opens
+ * @param version the version the roster was read at, for {@code If-Match} on every change a
+ *     dispatcher makes to the roster but {@code FillDayRoster}, which takes none (BR-76); empty for
+ *     a date nobody rostered, which the first stored change opens
  */
 public record RosterView(
         DeliveryDate date, List<Line> entries, List<VehicleId> unavailableVehicles, Optional<Version> version) {

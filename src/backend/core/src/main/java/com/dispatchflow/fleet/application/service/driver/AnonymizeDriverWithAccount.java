@@ -15,8 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * changes nothing, and so does a redelivered event (ADR-064). It writes its audit record with the
  * server step's context, because ADR-110 audits server steps.
  *
- * <p>It follows Access's {@code AnonymizeDeactivatedAccounts}, the only raiser of the event, in
- * not being built yet.
+ * <p>Nothing raises the event yet: Access's {@code AnonymizeDeactivatedAccounts}, its only raiser,
+ * is not built either.
  *
  * <p>To Be Implemented. It comes with the whole nightly retention run (ADR-121).
  */
