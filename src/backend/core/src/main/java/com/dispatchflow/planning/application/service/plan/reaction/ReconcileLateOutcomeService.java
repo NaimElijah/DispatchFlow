@@ -10,15 +10,16 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * Planning's implementation of {@link ReconcileLateOutcome}: it finds the plan that holds or held the
  * stop, translates the fact into Planning's {@code LateFact}, and calls {@code
- * Plan.reconcileLateOutcome}, which makes a new revision when the stop moves (DL §8, BR-89, BR-130,
- * ADR-101). It doesn't retry a refused save: Live Operations' listener adapter retries the whole
- * call, so the answer is the plan's as it then is (DL §11).
+ * Plan.reconcileLateOutcome}, which makes a new revision when it changes the plan (DL §8, BR-89,
+ * BR-130, ADR-101). It doesn't retry a refused save: Live Operations' listener adapter retries the
+ * whole call, so the answer is the plan's as it then is (DL §11).
  *
  * <p>{@link ReconcileLateOutcomeServiceChange} holds the transaction, which reconciles the plan and
  * writes the audit record; after it commits, the dispatchers' open screens are told (ADR-129).
  *
- * <p>A stop moves with its old leg, and both routes stay checked, so {@code RouteView.travel} would sum
- * legs that don't join up: #457 comes with this use case.
+ * <p>A stop that moves to another route keeps its old leg, and neither route's check state changes,
+ * so {@code RouteView.travel} would sum legs that don't join up on a checked route. #457 tracks the
+ * fix, due when the first use case that can cause this is built.
  *
  * <p>To Be Implemented.
  */

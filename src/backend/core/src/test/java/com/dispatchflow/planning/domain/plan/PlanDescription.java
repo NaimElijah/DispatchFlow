@@ -31,7 +31,7 @@ import java.util.Optional;
  * @param date its delivery date
  * @param openedAt when it was opened
  * @param status its state
- * @param applied the solve its routes came from
+ * @param applied the last daily solve applied
  * @param routes its routes, in the plan's order
  * @param dropped its drops, ordered by order and attempt
  * @param excluded the vehicles its last solve or accepted re-optimization left out

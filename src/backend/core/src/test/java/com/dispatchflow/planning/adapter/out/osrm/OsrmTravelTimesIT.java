@@ -12,7 +12,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * Planning's travel times against a real OSRM, on the road map {@link TestRoadsOsrm} serves (#178, TS
+ * Planning's travel times against a real OSRM, on the road map {@link TestRoadsOsrm} serves (TS
  * §17.1), whose streets give every pair its own answer, known from the file. The failures OSRM can't
  * be made to show here, a refused connection, a timeout, a broken answer, are {@link
  * OsrmTravelTimesTest}'s, against a stub.

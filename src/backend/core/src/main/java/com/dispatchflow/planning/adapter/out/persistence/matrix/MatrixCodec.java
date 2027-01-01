@@ -20,11 +20,12 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 
 /**
- * How a stored matrix's columns are written and read (ADR-231): each part's values as little-endian
- * {@code int32}, row-major, through the JDK's Deflate at its default level; the list's SHA-256 over
- * each point's latitude and then longitude as the 8 bytes of its IEEE 754 double; and the list as a
- * JSON array of {@code [latitude, longitude]} pairs. A stored value that can't be read back is
- * {@link StoredStateInvalid}, whose detail never quotes it, since the list is personal data.
+ * How a stored matrix's columns are written and read (ADR-231): the seconds and the metres each as
+ * little-endian {@code int32}, row-major, through the JDK's Deflate at its default level; the
+ * list's SHA-256 over each point's latitude and then longitude as the 8 bytes of its IEEE 754
+ * double; and the list as a JSON array of {@code [latitude, longitude]} pairs. A stored value that
+ * can't be read back is {@link StoredStateInvalid}, whose detail never quotes it, since the list is
+ * personal data.
  */
 final class MatrixCodec {
 
@@ -61,7 +62,7 @@ final class MatrixCodec {
     }
 
     /**
-     * Deflates a part of a matrix.
+     * Deflates one of a matrix's two lists, its seconds or its metres.
      *
      * @param values its values, row-major
      * @return the deflated little-endian {@code int32} values
@@ -85,7 +86,7 @@ final class MatrixCodec {
     }
 
     /**
-     * Inflates a part of a matrix of a known size.
+     * Inflates one of a matrix's two lists, its seconds or its metres, of a known size.
      *
      * @param stored the deflated values
      * @param count how many values it must hold: the square of the number of locations

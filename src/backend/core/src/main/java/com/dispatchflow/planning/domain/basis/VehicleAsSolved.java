@@ -4,12 +4,12 @@ import com.dispatchflow.shared.VehicleId;
 import java.util.Objects;
 
 /**
- * Whether a vehicle still meets BR-20 with the driver a proposal gives it, when the proposal is
- * accepted (BR-64, ADR-055).
+ * Whether, when a proposal is accepted, a vehicle can still drive with the driver the proposal
+ * gives it (BR-20, BR-64, ADR-055).
  *
  * @param vehicle the vehicle
- * @param isAvailableWithSolvedDriver whether it is available and its driver holds the Driver role
- *     and is its driver
+ * @param isAvailableWithSolvedDriver whether the vehicle is available, and the proposal's driver is
+ *     still its driver and holds the Driver role
  */
 public record VehicleAsSolved(VehicleId vehicle, boolean isAvailableWithSolvedDriver) {
 

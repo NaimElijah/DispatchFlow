@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Every refusal of the Planning context (DL §3.8, §4.4). The fields become the response's
+ * Every refusal that Planning's domain names (DL §3.8, §4.4). The fields become the response's
  * parameters, so they hold IDs, dates, counts and Planning's own values, never text or personal
  * data. The rules no document settled, and the names they needed, are ADR-101's.
  */
@@ -32,7 +32,8 @@ public sealed interface PlanningError extends DomainError {
     record PlanAlreadyExists(DeliveryDate date, PlanId existing) implements PlanningError {}
 
     /**
-     * The plan's date is before today, so it is not solved, changed or published (BR-118).
+     * The date is before today, so nobody can open, solve, edit, re-optimize, hand over, cancel or
+     * publish a plan for it (BR-118). A late outcome can still change a completed plan (ADR-101).
      *
      * @param date the plan's date
      */
@@ -98,19 +99,23 @@ public sealed interface PlanningError extends DomainError {
     record DriverAlreadyHasRoute(AccountId driver, RouteId route) implements PlanningError {}
 
     /**
-     * An evaluation was read for another version of the plan, or doesn't describe the plan after
-     * the change (FR-23, FR-233, ADR-101).
+     * An evaluation was read for another version of the plan, or describes other routes, drivers or
+     * stops than the plan has, or would have after the edit or the hand-over (FR-23, FR-233,
+     * ADR-101).
      *
      * @param evaluated the version it was read for
      * @param current the plan's version
      */
     record StaleEvaluation(Version evaluated, Version current) implements PlanningError {}
 
-    /** An edit can't be judged, because the optimizer could not be reached (ADR-101). */
+    /**
+     * An edit can't be judged, because the optimizer, or the road network its request needs, gave
+     * no usable answer (ADR-101 point 17, ADR-121 P25).
+     */
     record ValidatorUnavailable() implements PlanningError {}
 
     /**
-     * The route is locked against edits and solves (FR-147).
+     * The route is locked against edits and daily solves (FR-147, ADR-112).
      *
      * @param route the route
      */
@@ -131,7 +136,7 @@ public sealed interface PlanningError extends DomainError {
     record RouteNotInPlan(RouteId route) implements PlanningError {}
 
     /**
-     * A position past the route's stops (ADR-101).
+     * A position the route doesn't have: below 0, or past the last one allowed (ADR-101).
      *
      * @param route the route
      * @param position the refused position, from 0
@@ -147,8 +152,8 @@ public sealed interface PlanningError extends DomainError {
     record OrderNotDropped(OrderId order, Attempt attempt) implements PlanningError {}
 
     /**
-     * The order was dropped for a missing or unreachable location, so it can't be placed until it
-     * is solved again (FR-237, ADR-101).
+     * The order was dropped for a missing or unreachable location, so it can't be placed until the
+     * plan is solved again (FR-237, ADR-101).
      *
      * @param order the order
      */
@@ -236,14 +241,15 @@ public sealed interface PlanningError extends DomainError {
     record ProposalForAnotherPlan(ProposalId proposal, PlanId plan) implements PlanningError {}
 
     /**
-     * The proposal was declined (DL §4.4).
+     * A declined proposal can't be accepted (DL §4.4).
      *
      * @param proposal the proposal
      */
     record ProposalDeclined(ProposalId proposal) implements PlanningError {}
 
     /**
-     * Something the proposal moves, drops or relies on changed since its basis (BR-25, BR-82).
+     * Since the proposal's basis, the revision and time it was computed from, the plan has had a
+     * revision, or something the proposal moves, drops or relies on has changed (BR-25, BR-82).
      *
      * @param proposal the proposal
      * @param changes every change found, each naming what changed
@@ -257,7 +263,8 @@ public sealed interface PlanningError extends DomainError {
     }
 
     /**
-     * Vehicles the proposal keeps driving no longer meet BR-20 (BR-64, BR-65).
+     * Vehicles the proposal keeps driving are no longer available, or their solved driver is no
+     * longer their driver or no longer holds the Driver role (BR-20, BR-64, BR-65).
      *
      * @param vehicles every such vehicle
      */
@@ -296,7 +303,7 @@ public sealed interface PlanningError extends DomainError {
     record NotAnActiveDriver(AccountId driver) implements PlanningError {}
 
     /**
-     * The driver is marked unavailable on the date (FR-302).
+     * The driver is not on the date's roster, or is marked unavailable on it (FR-302).
      *
      * @param driver the driver's account
      */
@@ -403,7 +410,7 @@ public sealed interface PlanningError extends DomainError {
     record ResultForAnotherLane(JobId job, Lane lane) implements PlanningError {}
 
     /**
-     * The proposal was already declined (DL §4.4).
+     * A declined proposal can't be declined again (DL §4.4).
      *
      * @param proposal the proposal
      */
@@ -416,10 +423,13 @@ public sealed interface PlanningError extends DomainError {
      */
     record SolutionRejected(int violations) implements PlanningError {}
 
-    /** A rule code that is not a requirement row's ID, such as {@code BR-03} (ADR-101). */
+    /** A rule code without the shape of a requirement row's ID, such as {@code BR-03} (ADR-101). */
     record MalformedRuleCode() implements PlanningError {}
 
-    /** A solver name that is not a lower-case name of at most 40 characters (FR-224, ADR-101). */
+    /**
+     * A solver name that is not a lower-case letter followed by at most 39 lower-case letters,
+     * digits or underscores (FR-224, ADR-101).
+     */
     record InvalidSolverName() implements PlanningError {}
 
     /**
@@ -454,7 +464,11 @@ public sealed interface PlanningError extends DomainError {
     /** A travel leg with negative seconds or metres (ADR-101). */
     record InvalidTravelLeg() implements PlanningError {}
 
-    /** A search's stats with a negative count or search time, which no search reaches (NFR-11, ADR-187). */
+    /**
+     * A search's stats with a negative count or search time, which no search reaches, or with no
+     * count to replay it by where its solution is kept or refused (NFR-11, NFR-13, ADR-187,
+     * ADR-198).
+     */
     record InvalidSolveStats() implements PlanningError {}
 
     /** Travel buckets whose hours are empty, overlap or are out of order (FR-321, FR-408). */

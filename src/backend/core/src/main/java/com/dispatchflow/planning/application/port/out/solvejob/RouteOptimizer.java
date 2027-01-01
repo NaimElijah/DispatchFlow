@@ -9,7 +9,8 @@ import java.util.List;
  * The optimization service, asked to solve a day or re-optimize a published plan (DL §2.1, TS §6.4,
  * TS §6.5, ADR-002). The optimizer adapter implements it over {@code optimization-api} v1 as an
  * anti-corruption layer, with plain synchronous HTTP and a client timeout of the limit plus 30
- * seconds (BR-32, BR-84, ADR-051). A job's worker calls it outside any transaction (DL §6.3).
+ * seconds (BR-32, BR-84, ADR-051). A job's worker calls {@link #solve} and {@link #reoptimize}
+ * outside any transaction (DL §6.3).
  *
  * <p>What the optimizer answers becomes, on the core's side:
  *
@@ -17,27 +18,30 @@ import java.util.List;
  *   <li>a validated solution: the answer's {@code Solved};
  *   <li>the validator's rejection: {@code Failed} with {@code SolveFailure.rejected} and every
  *       violation (BR-57);
- *   <li>its own failure, its solver failed or found no solution within its budget, which the
- *       optimizer sends as a closed kind, {@code SOLVER_FAILED} or {@code NO_SOLUTION_WITHIN_BUDGET}
- *       (ADR-004): {@code Failed}, with the reason of the same name (ADR-121);
- *   <li>no answer, the optimizer unreachable or past the client timeout: {@code Failed} as
- *       <em>optimizer unavailable</em> or <em>overran</em> (FR-65, BR-32);
- *   <li>a refused request, a solver the optimizer doesn't hold, a budget it can't honour or a problem
- *       it finds invalid: {@link OptimizerRefusedRequest}. It is a defect of the core's request, or a
- *       race with a redeploy that dropped a solver, since the use cases refuse a solver first:
- *       {@code RequestReoptimization} checks the name against {@link #listSolvers()}, and {@code
- *       RequestSolve} offers OR-Tools alone until the solver choice is built; the worker fails the
- *       job with it, so the plan leaves <em>solving</em>.
+ *   <li>the optimizer's own failure, which it sends as a closed kind, {@code SOLVER_FAILED} (its
+ *       solver failed) or {@code NO_SOLUTION_WITHIN_BUDGET} (ADR-004): {@code Failed} with the
+ *       {@code SolveFailureReason} of the same name (FR-65, ADR-121), and never {@code
+ *       VALIDATOR_REJECTED}, which means the validator rejected a solution;
+ *   <li>no usable answer: {@code Failed} as <em>overran</em>, when the client timeout passes or the
+ *       optimizer answers that the solve timed out, and otherwise as <em>optimizer
+ *       unavailable</em>: unreachable, any other error status that isn't a refusal, or an answer
+ *       that can't be read (FR-65, BR-32);
+ *   <li>a refused request (a solver the optimizer doesn't hold, a budget it can't honour or a
+ *       problem it finds invalid): no answer at all, but {@link OptimizerRefusedRequest}. {@code
+ *       RunSolveJob} fails the job with {@code REQUEST_REFUSED}, so the plan leaves
+ *       <em>solving</em>, and the worker logs it as a defect.
  * </ul>
  *
- * <p><b>The optimizer's own failure.</b> The adapter maps the optimizer's kind to the {@code
- * SolveFailureReason} of the same name, {@code SOLVER_FAILED} or {@code NO_SOLUTION_WITHIN_BUDGET}
- * (FR-65, ADR-121), and never to {@code VALIDATOR_REJECTED}, which means the validator rejected a
- * solution with every violation (BR-57). A refused request is not an answer: the adapter throws
- * {@link OptimizerRefusedRequest}, and {@code RunSolveJob} fails the job with {@code
- * REQUEST_REFUSED} and logs it as a defect.
+ * <p>A refused request is a defect of the core's request, or a race with a redeploy that dropped a
+ * solver, because the use cases refuse an unknown solver first: {@code RequestSolve} offers
+ * OR-Tools alone until the solver choice is built, and once re-optimizations are built, {@code
+ * RequestReoptimization} checks the name against {@link #listSolvers()}.
  *
- * <p>To Be Implemented.
+ * <p>A call that the thread's interrupt cuts short, because the core is shutting down, is no
+ * answer: the exception leaves the adapter, and the worker fails the job as <em>interrupted</em>
+ * (FR-65, BR-74).
+ *
+ * <p>Only {@link #solve} is built.
  */
 public interface RouteOptimizer {
 
@@ -45,9 +49,9 @@ public interface RouteOptimizer {
      * Solves a day (FR-15, FR-17, FR-18).
      *
      * @param request the daily solve
-     * @return the validated solution with its objective and stats, or the failure: the optimizer
-     *     unreachable, the call past its timeout, the validator's rejection (FR-65), or the
-     *     optimizer's own failure, with the reason of the same name
+     * @return the validated solution with its objective and stats, or the failure: no usable answer
+     *     from the optimizer, the validator's rejection (FR-65), or the optimizer's own failure,
+     *     with the reason of the same name
      * @throws OptimizerRefusedRequest when the optimizer refuses the request
      */
     DailyAnswer solve(SolveRequest request);
@@ -65,14 +69,14 @@ public interface RouteOptimizer {
     ReoptimizationAnswer reoptimize(ReoptimizationRequest request);
 
     /**
-     * The solvers the optimizer offers, by name, so the dispatcher chooses one (FR-20, FR-224). The
-     * Python {@code ListSolvers} answers it, from a registry that holds only FR-20's solvers, so the
-     * baseline's is never offered.
+     * Lists the solvers the optimizer offers, by name, so the dispatcher chooses one (FR-20,
+     * FR-224). The Python {@code ListSolvers} answers it, from a registry that holds only FR-20's
+     * solvers, so the baseline's is never offered.
      *
      * <p>To Be Implemented.
      *
      * @return the names, in the optimizer's order
-     * @throws OptimizerUnavailable when the optimizer can't be reached
+     * @throws OptimizerUnavailable when the optimizer gives no usable answer
      */
     List<SolverName> listSolvers();
 }

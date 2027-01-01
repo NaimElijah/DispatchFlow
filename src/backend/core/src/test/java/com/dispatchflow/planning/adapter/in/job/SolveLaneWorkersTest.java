@@ -79,8 +79,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 /**
  * {@link SolveLaneWorkers}: each step runs the lane's next job over a real {@code RunSolveJob} on
  * fakes, logs a defect with its job and no message, and asks the pause ADR-187 decides; the loop
- * stops when the workers are destroyed; and a property turns them off. No test sleeps: the steps are
- * driven one by one, and the loop's pause is the test's own.
+ * stops when the workers are destroyed; and a property turns them off. No test sleeps: a step is
+ * called directly or run by the loop, and the loop's pause is the test's own.
  */
 class SolveLaneWorkersTest {
 
@@ -344,7 +344,7 @@ class SolveLaneWorkersTest {
                         failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.INTERRUPTED));
     }
 
-    /** Live Operations' facts, which only a re-optimization asks for. */
+    /** Live Operations' facts, which a daily solve never asks for. */
     private static final class NoExecutionFacts implements ExecutionFacts {
 
         @Override

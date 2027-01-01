@@ -9,7 +9,7 @@ import java.util.Objects;
 /**
  * What changed on one route between a revision the driver saw and the current one: the stops added,
  * removed and reordered, which either app shows after a route change (FR-249, FR-97, ADR-059). The
- * driver's day itself is Live Operations' query (placement P6).
+ * driver's day itself is Live Operations' query.
  *
  * <p>To Be Implemented.
  *

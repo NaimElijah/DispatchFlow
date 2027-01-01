@@ -67,9 +67,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Reads Planning's screens from its own tables, loading no aggregate (ADR-178). Each list is one
- * query across the whole plan, never one per route. A value that takes several columns is selected as
- * the stored form its aggregate is mapped through, and that form rebuilds it, so a damaged row is
- * {@link StoredStateInvalid} here as it is when the aggregate loads.
+ * query across the whole plan, never one per route. A value that takes several columns is rebuilt
+ * as its aggregate rebuilds it, so one that can't be rebuilt is {@link StoredStateInvalid} here
+ * too. The invariants the aggregate's load check runs over the whole of it aren't checked here.
  *
  * <p>It opens no transaction. The query service that calls it runs a view's queries in one read-only
  * transaction at REPEATABLE READ, so they all see one copy of the data (ADR-178 decision 5).
@@ -108,7 +108,9 @@ class JpaPlanningViews implements PlanningViews {
         this.entityManager = Objects.requireNonNull(entityManager, "entityManager");
     }
 
-    /** A date's plans by when each was opened; a plan's ID, made in time order, breaks a tie. */
+    /**
+     * Lists a date's plans by when each was opened; a plan's ID, made in time order, breaks a tie.
+     */
     @Override
     public DatePlansView listPlansOn(DeliveryDate date) {
         List<DatePlansView.Entry> plans = entityManager

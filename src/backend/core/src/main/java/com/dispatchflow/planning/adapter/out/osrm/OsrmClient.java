@@ -41,15 +41,16 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Each failure logs one line, as {@code OsrmRoadSnap} does: WARN for what passes by itself, no
  * connection, a lost one, a timeout or a 5xx, and ERROR, since someone must act, for any other status
  * or code and an answer it can't read, such as {@code TooBig} from an OSRM started without {@code
- * --max-table-size 256}. The line carries the service, the reason, and OSRM's {@code status} and
- * {@code osrmCode} when it answered.
+ * --max-table-size 256}. The line carries the service and the reason, OSRM's {@code status} when it
+ * answered, and its {@code osrmCode} when the answer held one.
  *
- * <p>Neither the exception nor the log line quotes what OSRM was asked or answered: they hold the
- * reason, OSRM's status and code, and the failure's types and stack frames alone (NFR-19).
+ * <p>Neither the exception nor the log line quotes what OSRM was asked or answered (NFR-19). At
+ * most they hold the service's name, the reason, OSRM's status and code, and the failure's types
+ * and stack frames.
  *
  * <p>A call its thread's interrupt cuts short, the core shutting down, says nothing of the road
- * network: it leaves as an {@link IllegalStateException}, with the thread still interrupted, and the
- * worker fails the job as <em>interrupted</em> (FR-65, BR-74).
+ * network: it leaves as an {@link IllegalStateException}, with the thread still interrupted. A
+ * solve's worker then fails its job as <em>interrupted</em> (FR-65, BR-74).
  */
 @Component
 final class OsrmClient {
@@ -211,7 +212,10 @@ final class OsrmClient {
         }
     }
 
-    /** OSRM's code, or none when what stands in its place isn't written as a code, so not repeated. */
+    /**
+     * Returns OSRM's code, or {@code null} when the text in its place isn't shaped like a code, so
+     * that such a text is never logged.
+     */
     private static @Nullable String codeIfWellFormed(@Nullable String code) {
         return code != null && CODE.matcher(code).matches() ? code : null;
     }

@@ -74,13 +74,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The planning screen's four reads through the generated interfaces, as the stand-in Dispatcher,
- * against PostgreSQL (#214): a date's plans, a plan, a solve's progress and a route's line. The plans
- * are stored through the aggregate's commands, so what comes back is what a solve applied.
+ * against PostgreSQL: a date's plans, a plan, a solve's progress and a route's line. The plans are
+ * stored through the aggregate's commands, so what comes back is a state those commands reach. It
+ * also checks the order of the error handlers.
  *
- * <p>A route's line here is one with no stops, which needs no depot or order. Those are Fleet's and
- * Customers &amp; Orders', whose services aren't built yet, so {@code RouteControllerTest} draws the
- * others over fakes. The database is shared and never cleaned, so each test keys its plan on a number
- * of its own and opens it for a date of its own.
+ * <p>A route's line here is one with no stops, which needs no depot or order; {@code
+ * RouteControllerTest} draws the others over fakes. The database is shared, so a test that stores a
+ * plan keys it on a number of its own and opens it for a date of its own.
  */
 @IntegrationTest
 class PlanReadsIT {
@@ -268,7 +268,10 @@ class PlanReadsIT {
                 .noneMatch(route -> route.containsKey("distanceMetres") || route.containsKey("drivingSeconds"));
     }
 
-    /** Its last hand-over broke the new driver's shift, which the dispatcher confirmed (FR-304). */
+    /**
+     * The plan's last hand-over broke the new driver's shift, and the dispatcher confirmed it
+     * (FR-304).
+     */
     @Test
     void GivenABrokenShiftConfirmedAtAHandOver_WhenGetPlan_ThenNoRuleIsSaidToBeBroken() {
         Plan published = planKeyed(26).publishedWithFacts();
@@ -517,7 +520,7 @@ class PlanReadsIT {
                         assertThat(answer).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM));
     }
 
-    /** Asked after {@code web}'s, it would never be: the handler of the unexpected takes any exception. */
+    /** Planning's handler is asked before {@code web}'s, whose catch-all takes any exception. */
     @Test
     void GivenTheWholeApplication_WhenItsErrorHandlersAreOrdered_ThenPlanningsComesBeforeWebs() {
         assertThat(ControllerAdviceBean.findAnnotatedBeans(context))

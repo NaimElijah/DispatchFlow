@@ -5,11 +5,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
 /**
- * Registers {@link StraightLineTravelTimes} for every integration test and {@code just core-run},
- * which {@code TestcontainersConfiguration} imports. It is primary, so it wins over main code's
- * OSRM adapter, and only the OSRM adapters' own tests need a road network (#197, #178, #221). It
- * sits with Planning's other fakes, outside {@code seed/}, so the tickets that replace the seeded
- * facts don't delete it.
+ * Registers {@link StraightLineTravelTimes} for everything that uses {@code
+ * TestcontainersConfiguration}, which imports this class: the integration tests that use that
+ * configuration, and {@code just core-run}. It is primary, so it wins over main code's {@code
+ * OsrmTravelTimes}, and among the tests only the OSRM adapters' own need a road network.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TravelTimesTestConfiguration {

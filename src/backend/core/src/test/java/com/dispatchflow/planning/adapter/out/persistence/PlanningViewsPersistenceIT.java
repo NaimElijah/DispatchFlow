@@ -70,14 +70,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link PlanningViews} against a real PostgreSQL (ADR-178 decision 8): each view written through the
- * aggregates' commands and their repositories, then read and compared with the aggregate as it loads,
- * in every state. What a view can't rebuild, because a row is damaged, is {@link StoredStateInvalid}
- * as the aggregate's own load is.
+ * {@link PlanningViews} against a real PostgreSQL (ADR-178 decision 8): each built view written
+ * through the aggregates' commands and their repositories, then read and compared with the
+ * aggregate as it loads, in every state. What a view can't rebuild, because a row is damaged, is
+ * {@link StoredStateInvalid} as the aggregate's own load is.
  *
- * <p>The database is shared and never cleaned, so each test keys its plan on a number of its own and
- * opens it for a date of its own. The jobs whose phase is read run in a transaction that is rolled
- * back, so none stays in a lane other tests count.
+ * <p>The database is shared, so each test keys its plan on a number of its own and opens it for a
+ * date of its own. No job stays unfinished in a lane, which other tests count: the
+ * jobs read in each phase are stored in a transaction that is rolled back, and every job a test
+ * commits has ended by the end of the test.
  */
 @IntegrationTest
 class PlanningViewsPersistenceIT {

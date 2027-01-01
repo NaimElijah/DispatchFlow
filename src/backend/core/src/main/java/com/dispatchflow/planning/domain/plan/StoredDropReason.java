@@ -23,11 +23,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * The columns one {@link DropReason} is stored in (ADR-127 decision 3). The reason is sealed, so it
  * is stored as a kind beside nullable columns for each reason's fact, and {@link #toDropReason()}
- * builds the public record every caller sees. The reasons share their columns where their facts
- * have one shape: a pin's vehicle or driver and whether it was out; the four capacity figures; and
- * the limit in the day with the earliest time compared with it, which a time window, a shift and a
- * depot's hours all have. The tables' {@code CHECK} constraints keep each kind's columns present
- * exactly when it has them.
+ * builds the public record every caller sees. A pin drop keeps its vehicle or driver and whether
+ * that one drives no route, and a capacity drop its four figures. Time-window, shift and
+ * depot-hours drops have facts of one shape, so they share columns: the limit in the day and the
+ * earliest time compared with it. The tables' {@code CHECK} constraints keep each kind's columns
+ * present exactly when it has them.
  *
  * <p>A drop stores its reason this way through {@link StoredDroppedOrder}, and a placement in a
  * plan's journal stores the reason the order was dropped for, which undoing it restores.

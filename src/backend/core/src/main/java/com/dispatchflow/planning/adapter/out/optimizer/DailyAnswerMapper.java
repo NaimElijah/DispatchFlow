@@ -66,42 +66,57 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Turns the optimization API's answer into a {@link DailyAnswer}, the anti-corruption layer's other
- * half (DL §13, #156, #198). It alone builds a {@link ValidationReport}, so only an answer the
- * optimizer's validator accepted becomes a {@link ValidatedSolution} (BR-15):
+ * half (DL §13). It alone builds a {@link ValidationReport}, so only an answer the optimizer's
+ * validator accepted becomes a {@link ValidatedSolution} (BR-15):
  *
  * <ul>
  *   <li>{@code SOLVED}: {@code Solved}, with its routes, drops and excluded vehicles, the objective's
- *       seven terms and the stats; a route with no stops has no plan (#156 item 13);
+ *       seven terms and the stats; a route with no stops has no plan (ADR-112);
  *   <li>{@code REJECTED}: {@code Failed} with {@link SolveFailure#rejected} and every violation, and
  *       the stats (BR-57);
  *   <li>{@code FAILED}: {@code Failed} with the reason of the same name, {@code SOLVER_FAILED} or
- *       {@code NO_SOLUTION_WITHIN_BUDGET}, never {@code VALIDATOR_REJECTED} (ADR-121), and the stats,
- *       which have no replay count (#156 item 21).
+ *       {@code NO_SOLUTION_WITHIN_BUDGET}, never {@code VALIDATOR_REJECTED} (ADR-121), and the
+ *       stats, which need no replay count (ADR-198).
  * </ul>
  *
- * <p>Every index turns back into the core's ID through {@link Positions}, and every time into seconds
- * of the request's date. An answer it can't map whole, a kind, cause, reason or rule code it doesn't
- * know (#156 item 7), an index outside the request, a part the contract requires missing, or a value
- * the domain refuses, throws {@link UnknownAnswer}.
+ * <p>The stats of a solved or rejected answer must carry the count that replays the search
+ * (ADR-198).
+ *
+ * <p>Every index turns back into the core's ID through {@link Positions}, and every time into
+ * seconds of the request's date. It throws {@link UnknownAnswer} for an answer it can't map whole,
+ * such as one with:
+ *
+ * <ul>
+ *   <li>a kind, cause or reason it doesn't know;
+ *   <li>an index outside the request;
+ *   <li>a part missing, or one that contradicts another;
+ *   <li>a value the domain refuses, such as a rule code that is no row ID, or one too large or too
+ *       precise to hold.
+ * </ul>
  */
 final class DailyAnswerMapper {
 
-    /** The answer's seconds, as {@link Duration}s keep them: to the nanosecond. */
+    /** The decimal places from a second to a nanosecond, the finest a {@link Duration} keeps. */
     private static final int NANOSECOND_DIGITS = 9;
 
-    /** The most whole seconds a duration holds: {@code Long.MAX_VALUE} nanoseconds is 9,223,372,036 s. */
+    /**
+     * The most digits an answer's whole seconds may have. A duration is built from a {@code long}
+     * of nanoseconds, which holds at most 9,223,372,036 seconds, a number of 10 digits.
+     */
     private static final int MOST_WHOLE_SECOND_DIGITS = 10;
 
     /**
-     * The most whole digits of a violation's kilograms or litres: by how much a day's whole load
-     * passes a capacity, which a weight or volume of 6 or 7 digits per order never nears.
+     * The most digits a violation's kilograms or litres may have before the point. They say by how
+     * much a load passes a capacity. One order's weight or volume has at most 6 or 7 such digits,
+     * so no day's load comes near 12.
      */
     private static final int MOST_WHOLE_QUANTITY_DIGITS = 12;
 
     /**
-     * The most decimals a number may have. Each check reads digits before anything expands the
-     * number: a 22-byte {@code 1e30000000} would otherwise take seconds to expand, and a larger
-     * exponent the core's memory, as {@code Quantities} guards weights and volumes.
+     * The most decimals a number of seconds, kilograms or litres may have. The check reads a
+     * number's digits before anything expands it: one as short as {@code 1e30000000} would
+     * otherwise take seconds to expand, and a larger exponent the core's memory, as {@code
+     * Quantities} guards weights and volumes.
      */
     private static final int MOST_DECIMALS = 100;
 
@@ -157,9 +172,10 @@ final class DailyAnswerMapper {
     }
 
     /**
-     * Every order of the request is on a route or dropped, once: the contract's drops list every order
-     * no route serves (FR-18). The domain refuses an order twice; this refuses one left out, which
-     * would leave the plan without it and the dispatcher never told.
+     * Checks that every order the answer routes or drops is one of the request's, and that none of
+     * the request's is left out, since the contract's drops list every order no route serves
+     * (FR-18). An order left out would be missing from the plan, and the dispatcher never told. An
+     * order listed twice is the domain's to refuse.
      */
     private static void requireEveryOrderOnce(List<Route> routes, List<Drop> drops, Positions positions) {
         Set<Integer> accounted = new HashSet<>();
@@ -199,7 +215,7 @@ final class DailyAnswerMapper {
         return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.of(toSolveStats(failed.getStats())));
     }
 
-    /** A route, with a plan exactly when it has stops, as the contract sends it (#156 item 13). */
+    /** A route, with a plan exactly when it has stops, as the contract sends it (ADR-112). */
     private static SolvedRoute toSolvedRoute(Route route, Positions positions, DeliveryDate date) {
         List<Stop> stops = requireListWithoutNulls(route.getStops(), "stops");
         List<SolvedStop> solvedStops = stops.stream()
@@ -270,7 +286,10 @@ final class DailyAnswerMapper {
         return new DroppedOrder(order.order(), order.attempt(), reason);
     }
 
-    /** The pin an order was dropped under; one sent as not sent takes the request's own target. */
+    /**
+     * Returns the target of the pin an order was dropped under. For a pin sent as {@code
+     * TARGET_NOT_SENT}, that is the target the request held.
+     */
     private static PinTarget toPinTarget(DroppedPin pin, Positions.OrderAt order, Positions positions) {
         return switch (pin) {
             case DroppedPinToVehicle toVehicle ->
@@ -286,7 +305,7 @@ final class DailyAnswerMapper {
             com.dispatchflow.shared.adapter.out.optimizer.model.Violation violation, Positions positions) {
         return new Violation(
                 RuleCode.of(requirePresent(violation.getRule(), "rule")),
-                // The solve's violations name no route: its routes have no IDs yet (#156 item 15).
+                // The solve's violations name no route: its routes have no IDs yet.
                 Optional.empty(),
                 Optional.ofNullable(violation.getOrderIndex())
                         .map(index -> positions.requireOrderAt(index).order()),

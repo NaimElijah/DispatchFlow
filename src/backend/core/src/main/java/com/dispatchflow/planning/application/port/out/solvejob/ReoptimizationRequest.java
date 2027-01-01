@@ -95,7 +95,7 @@ public record ReoptimizationRequest(
     public enum VehicleState {
         /** Driving, or about to. */
         ACTIVE,
-        /** Marked unavailable since the plan was published (FR-300). */
+        /** Marked unavailable since the plan was published (FR-07). */
         UNAVAILABLE,
         /** Its driver is no longer rostered or available. */
         NO_DRIVER,
@@ -156,16 +156,19 @@ public record ReoptimizationRequest(
     }
 
     /**
-     * One reported stop, with its corrected times (BR-10, BR-91, BR-114). The adapter sends the
-     * optimizer's {@code reported_at}, the corrected time of the stop's first report, from them: its
-     * arrival when recorded, otherwise its outcome.
+     * One reported stop, with when the driver arrived and the time of its outcome (BR-10, BR-91). A
+     * time from a driver's phone is corrected for the phone's clock (BR-114). The adapter sends the
+     * optimizer's {@code reported_at}, the time of the stop's first report, from them: its arrival
+     * when recorded, otherwise its outcome.
      *
      * <p>To Be Implemented.
      *
      * @param stop the stop
      * @param progress what stands at it
      * @param arrivedAt the corrected time of the first report of its arrival (BR-114), if recorded
-     * @param outcomeAt the corrected time of the first report of its outcome (BR-114), if it has one
+     * @param outcomeAt the time of the first outcome at the stop, if it has one: the corrected time
+     *     of the driver's report (BR-114), or the server's time for an outcome a dispatcher
+     *     recorded on the driver's behalf (FR-73)
      */
     public record ReportedStop(
             StopId stop, ReportedState progress, Optional<Instant> arrivedAt, Optional<Instant> outcomeAt) {
@@ -192,14 +195,14 @@ public record ReoptimizationRequest(
      */
     public record Position(GeoPoint coordinates, Instant receivedAt, boolean isInServiceArea) implements PersonalData {
 
-        /** Checks both parts are present. */
+        /** Checks the coordinates and the receive time are present. */
         public Position {
             Objects.requireNonNull(coordinates, "coordinates");
             Objects.requireNonNull(receivedAt, "receivedAt");
         }
 
         /**
-         * A form that hides the place.
+         * Returns a form that hides the place.
          *
          * @return {@code Position[redacted]}
          */

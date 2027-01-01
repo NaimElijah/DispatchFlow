@@ -12,11 +12,12 @@ import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * Pins an order to a vehicle or a driver in a draft or ready plan, so the next solve serves it
- * there or drops it with that reason (FR-91, FR-228). It replaces any pin the order had, and asks
- * the validator about {@code Plan.layoutAfterPin} before its transaction (DL §6.3, ADR-112).
+ * Pins an order to a vehicle or a driver in a draft or ready plan, so each daily solve serves it
+ * there or drops it (FR-91), with the pin as the reason when the pin can't be honoured (FR-228). It
+ * replaces any pin the order had, and asks the validator about {@code Plan.layoutAfterPin} before
+ * its transaction (DL §6.3, ADR-112).
  *
- * <p>When the road network can't be reached for the evaluation's matrix, the assembler throws
+ * <p>When the road network gives no usable answer for the evaluation's matrix, the assembler throws
  * {@code RoadNetworkUnavailable}, and the use case asks {@code
  * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. It then refuses with
  * {@code ValidatorUnavailable}, as for an unreachable optimizer. An edit checks no roster: BR-20

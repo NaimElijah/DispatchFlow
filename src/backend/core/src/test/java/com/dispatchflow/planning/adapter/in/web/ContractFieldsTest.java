@@ -49,7 +49,10 @@ class ContractFieldsTest {
     private static final Instant ENDED = REQUESTED.plusSeconds(3);
     private static final Instant AS_OF = REQUESTED.plusSeconds(4);
 
-    /** On {@code PlanningFixtures}' date: 09:00, the limit in the day, and 09:20, what missed it. */
+    /**
+     * 09:00 on {@code PlanningFixtures}' date, in seconds after midnight: the limit of each drop
+     * below. The next constant, 09:20, is the earliest time, past that limit.
+     */
     private static final long NINE = 32_400;
 
     private static final long TWENTY_PAST_NINE = 33_600;

@@ -57,8 +57,8 @@ import org.junit.jupiter.api.Test;
  * Requesting a daily solve (FR-15, FR-16, FR-19, FR-20, BR-76, BR-112, BR-118, DL §6.1), against
  * in-memory fakes of Planning's ports and the real audit log over an in-memory store: the change
  * makes the plan solving, queues the job and records its success, and the use case refuses a solver
- * other than OR-Tools before it, records each refusal once the change has refused, and tells the
- * open screens only of a success (ADR-129, ADR-149, ADR-150).
+ * other than OR-Tools before the change runs, records every refusal but a stale version, which the
+ * call wrapper records, and tells the open screens only of a success (ADR-129, ADR-149, ADR-150).
  */
 class RequestSolveTest {
 

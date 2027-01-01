@@ -3,12 +3,12 @@ package com.dispatchflow.planning.domain;
 import com.dispatchflow.shared.StoredStateInvalid;
 
 /**
- * A numbered state of a published plan; publishing makes revision 1 and every later change makes
- * the next (DL §17, BR-77, ADR-059). Not the technical {@code Version}.
- *
- * <p>Only {@link com.dispatchflow.planning.domain.plan.Plan} makes one, from {@link #FIRST} and
- * {@link #next()}, so a number below 1 can only be damaged stored state, as with the kernel's {@code
+ * A numbered state of a published plan; publishing makes revision 1 and every later change to its
+ * stops or their drivers makes the next (DL §17, BR-77, ADR-059). Not the technical {@code
  * Version}.
+ *
+ * <p>A new number comes only from {@link #FIRST} and {@link #next()}, so a number below 1 can only
+ * be damaged stored state, as with the kernel's {@code Version}.
  *
  * @param value the revision number, 1 or more
  */
@@ -18,7 +18,7 @@ public record RevisionNo(int value) {
     public static final RevisionNo FIRST = new RevisionNo(1);
 
     /**
-     * Checks a stored number.
+     * Checks the number is 1 or more.
      *
      * @throws StoredStateInvalid when it is below 1
      */

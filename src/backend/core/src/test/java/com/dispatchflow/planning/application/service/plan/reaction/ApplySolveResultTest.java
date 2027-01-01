@@ -195,7 +195,7 @@ class ApplySolveResultTest {
         assertNothingChanges(plan, late);
     }
 
-    /** A check upstream was skipped, so it fails for the event registry to retry and alert (DL §12). */
+    /** A check upstream was skipped, so it fails for the event registry to resubmit (DL §12). */
     @Test
     void GivenAResultThatBreaksALock_WhenApplied_ThenRouteLocked() {
         Plan plan = aPlan().ready();

@@ -13,7 +13,7 @@ interface StoredMatrixRows extends Repository<StoredMatrix, UUID> {
      * Loads a plan's row.
      *
      * @param plan the plan's ID
-     * @return the row, or empty when the plan was never solved
+     * @return the row, or empty when no successful solve of the plan has stored one
      */
     Optional<StoredMatrix> findById(UUID plan);
 

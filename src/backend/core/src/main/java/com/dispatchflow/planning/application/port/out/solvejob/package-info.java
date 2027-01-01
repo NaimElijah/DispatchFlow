@@ -6,8 +6,8 @@
  *
  * <p>An answer carries a {@code ValidatedSolution} or a {@code SolveFailure}. Only the optimizer
  * adapter builds the {@code ValidationReport} behind a validated solution (DL §13), so no other code
- * path can hand a job an unvalidated one (BR-15). The worker builds a re-optimization's {@code
- * ReoptimizationResult} from its answer.
+ * path can hand a job an unvalidated one (BR-15). Once re-optimizations are built, the worker
+ * builds a re-optimization's {@code ReoptimizationResult} from its answer.
  */
 @NullMarked
 package com.dispatchflow.planning.application.port.out.solvejob;

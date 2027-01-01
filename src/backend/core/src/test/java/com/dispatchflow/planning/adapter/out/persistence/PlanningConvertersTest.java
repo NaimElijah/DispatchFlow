@@ -22,14 +22,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Planning's converters: each value's column, its null, and the stored values its type refuses. */
+/**
+ * Planning's converters: each value's column, its null, the stored values its type refuses, and
+ * that each converter is auto-applied.
+ */
 class PlanningConvertersTest {
 
     /** Each converter with a value and the column value it stores. */
     static Stream<Arguments> conversions() {
         return Stream.of(
                 Arguments.of(new SolverNameConverter(), SolverName.OR_TOOLS, "ortools"),
-                // The limit's nanoseconds, as every duration is stored.
+                // A limit is stored in nanoseconds, as a bare duration is (ADR-128).
                 Arguments.of(new SolveLimitConverter(), SolveLimit.REOPTIMIZATION, 20_000_000_000L),
                 Arguments.of(new SeedConverter(), Seed.of(7), 7L),
                 Arguments.of(new RevisionNoConverter(), RevisionNo.of(3), 3),

@@ -13,10 +13,10 @@ import com.dispatchflow.planning.application.service.SolveRequestAssembler;
  * <p>Each plan is evaluated outside any transaction, then changed in a transaction of its own. A
  * plan that changed in between refuses with {@code StaleEvaluation} or {@code StaleVersion}, and is
  * left for the next run, which evaluates it again; an optimizer still down leaves it unchecked the
- * same way. So does a road network that can't be reached for a plan's matrix: the assembler throws
+ * same way. So does a road network with no usable answer for a plan's matrix: the assembler throws
  * {@code RoadNetworkUnavailable}, the job asks {@code
- * FeasibilityChecker.createUnavailableEvaluation} for the plan's version, and the plan's routes
- * stay <em>not yet checked</em> (FR-395).
+ * FeasibilityChecker.createUnavailableEvaluation} for the plan's version, and the plan's unchecked
+ * routes stay <em>not yet checked</em> (FR-395).
  *
  * <p>It loops over the plans {@link RecheckRoutesChange#listPlansToRecheck} lists. For each it
  * reads the plan through {@link RecheckRoutesChange#getCurrentLayout}, builds the evaluation
@@ -24,7 +24,8 @@ import com.dispatchflow.planning.application.service.SolveRequestAssembler;
  * transaction, and after it commits, the dispatchers' open screens are told (ADR-129).
  *
  * <p>The check changes no times, so a route that lost a stop is checked again with its other stops' old
- * legs, and {@code RouteView.travel} would sum them: #457 comes with this job.
+ * legs, and {@code RouteView.travel} would sum them. #457 tracks the fix, due when the first use
+ * case that can cause this is built.
  *
  * <p>To Be Implemented.
  */
@@ -55,7 +56,7 @@ public final class RecheckRoutes {
     }
 
     /**
-     * Re-checks every plan with an unchecked route.
+     * Re-checks every ready or published plan with an unchecked route.
      *
      * <p>To Be Implemented.
      *

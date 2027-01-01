@@ -20,7 +20,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The company's planning settings, which Admins change (FR-183, FR-21, FR-67, FR-227, FR-321, DL
  * §4.4). There is one, with no ID. Each value checks itself, so a change can only be refused by its
- * value; each change is audited by its use case (FR-186). No change raises an event.
+ * value. Once changing the settings is built, its use case audits each change (FR-186). No change
+ * raises an event.
  *
  * <p>It is mapped for JPA (ADR-126). Having no ID, it is stored under the constant {@link #KEY}
  * (ADR-127 decision 5), in one row: the travel buckets in seven columns, each other value in one,

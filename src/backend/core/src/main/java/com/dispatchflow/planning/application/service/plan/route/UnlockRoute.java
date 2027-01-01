@@ -9,8 +9,9 @@ import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * Removes a route's lock in a ready plan (FR-147, FR-239). It is kept, not built yet, with {@link
- * LockRoute}, as an exception to ADR-120's P11 (ADR-121).
+ * Removes a route's lock in a ready plan (FR-147, FR-239). FR-147 has priority Could, and such a
+ * requirement normally gets no class until it is planned (ADR-120). This one is kept, with {@link
+ * LockRoute}, because the domain already holds locks (ADR-112, ADR-121).
  *
  * <p>{@link UnlockRouteChange} holds the transaction, which removes the lock and writes the audit
  * record; after it commits, the dispatchers' open screens are told (ADR-129).

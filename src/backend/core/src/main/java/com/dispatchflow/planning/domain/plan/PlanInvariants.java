@@ -175,9 +175,10 @@ final class PlanInvariants {
     }
 
     /**
-     * Each journal's last entry names its stop where the entry left it, on its route at its position,
-     * and the position undoing or redoing it returns the stop to is in range. Only the last entries
-     * are determined: an earlier edit's stop may have been moved, taken off or placed again since.
+     * Checks that the next undo and the next redo still fit the plan. When a journal's last entry
+     * is a move, a removal or a placement, its stop or dropped order must be where that entry says,
+     * and any position the stop would go to must be in range. Pin and lock entries aren't checked.
+     * Nor are earlier entries: a later edit may have moved their stop again.
      */
     private static Optional<String> findBrokenJournalRule(
             List<Route> routes, List<DroppedOrder> drops, List<Edit> undo, List<Edit> redo, Set<StopId> present) {

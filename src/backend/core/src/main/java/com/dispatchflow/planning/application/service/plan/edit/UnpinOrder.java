@@ -14,7 +14,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  * Removes an order's pin in a draft or ready plan (FR-91, FR-228). It asks the validator about
  * {@code Plan.layoutAfterUnpin} before its transaction (DL §6.3, ADR-112).
  *
- * <p>When the road network can't be reached for the evaluation's matrix, the assembler throws
+ * <p>When the road network gives no usable answer for the evaluation's matrix, the assembler throws
  * {@code RoadNetworkUnavailable}, and the use case asks {@code
  * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. It then refuses with
  * {@code ValidatorUnavailable}, as for an unreachable optimizer. An edit checks no roster: BR-20

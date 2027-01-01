@@ -38,8 +38,8 @@ public class RemovePutBackOrderChange {
     }
 
     /**
-     * Takes the put-back attempt's drop off its old date's plan. A put-back onto the same date changes
-     * no plan (DL §6.2).
+     * Takes the put-back attempt's drop off its old date's plan. A put-back onto the same date
+     * raises no event, so it changes no plan (DL §6.2, ADR-115).
      *
      * <p>To Be Implemented.
      *

@@ -3,8 +3,9 @@ package com.dispatchflow.planning.application.port.out;
 import com.dispatchflow.planning.domain.plan.Seed;
 
 /**
- * The seeded generator a solve's seed comes from, so the same input, seed and budget give the same
- * solution, and a test controls it (NFR-13, TS §2.1 rule 3, ADR-044). The domain never makes one.
+ * Where a new solve job's seed comes from. It is a port, so a test chooses the seeds (TS §2.1 rule
+ * 3, ADR-044); the domain never makes one. The job stores its seed, which replaying its search
+ * needs (NFR-13).
  */
 public interface Seeds {
 

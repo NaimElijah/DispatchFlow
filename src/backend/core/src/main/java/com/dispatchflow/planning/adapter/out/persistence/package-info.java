@@ -3,8 +3,9 @@
  * {@code SolveJob}, {@code ReoptimizationProposal} and {@code PlanningSettings}, over the tables of
  * the {@code planning} schema, with the auto-applied converters of Planning's single-column values.
  * {@code Plan}'s repository and the entities its revisions are appended as live in the {@code plan}
- * subpackage, which these converters serve too (ADR-125), and {@code StoredMatrices}'s, an adapter
- * table, in the {@code matrix} subpackage (ADR-204, ADR-231).
+ * subpackage, which these converters serve too (ADR-125). The implementation of {@code
+ * StoredMatrices}, over a table that belongs to no aggregate, lives in the {@code matrix}
+ * subpackage (ADR-204, ADR-231).
  *
  * <p>{@code JpaPlanningViews} is Planning's read side over the same tables. It loads no aggregate
  * (ADR-178), and so far it builds the reads of the planning screen and of a solve's progress.
@@ -15,8 +16,9 @@
  * incident, not a user's refusal. Planning's other multi-column values ({@code ProposalBasis},
  * {@code ObjectiveTerms}, {@code ExcludedVehicle}, {@code VehicleWithdrawal}, {@code LateStop})
  * only check their parts are present, so Hibernate builds them through their canonical
- * constructors. The values with sealed or optional parts are stored through the domain's own
- * private embeddables, which rebuild them (ADR-127 decision 3).
+ * constructors. The values with sealed or optional parts are stored through embeddable classes of
+ * the domain, which rebuild them (ADR-127 decision 3). Those the read side selects are public, but
+ * only their aggregate and Hibernate make one (ADR-178 decision 2).
  */
 @NullMarked
 @EmbeddableInstantiatorRegistration(embeddableClass = TravelBucket.class, instantiator = TravelBucketInstantiator.class)

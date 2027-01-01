@@ -55,21 +55,21 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /**
  * {@link RunSolveJob#runNext} as the context wires it, end to end on PostgreSQL: the claim's
  * transaction, the assembler's read-only ones at READ COMMITTED and REPEATABLE READ on a pool
- * pinned to READ COMMITTED, the stand-ins and the tests' travel times (ADR-187). Fleet's {@code
- * FleetFacts} reads the depot, vehicles, drivers and roster each test stores through the API's use
- * cases ({@link FleetDesk}, #210); Customers &amp; Orders' {@code OrdersForDate} reads the orders
- * each test places on its own date the same way ({@link OrderDesk}, #211), and the tests' travel
- * times build the matrix, so the step runs the whole solve and reaches the optimizer. Every
- * integration test keeps the optimizer unavailable, at a closed loopback port ({@link
- * IntegrationTest#NO_OPTIMIZER}, #198), so the call fails as <em>optimizer unavailable</em>: the
- * step ends the job with that reason and commits {@code SolveFailed}, without throwing (FR-65,
- * ADR-051). The job succeeds only once a reachable optimizer answers it. A date with no orders
- * would end the job as {@code NO_ORDERS} instead.
+ * pinned to READ COMMITTED, the stand-in for the live updates and the tests' travel times
+ * (ADR-187). Fleet's {@code FleetFacts} reads the depot, vehicles, drivers and roster a test
+ * stores through the API's use cases ({@link FleetDesk}); Customers &amp; Orders' {@code
+ * OrdersForDate} reads the orders each test places on its own date the same way ({@link
+ * OrderDesk}), and the tests' travel times build the matrix, so the step runs the whole solve and
+ * reaches the optimizer. Every integration test keeps the optimizer unavailable, at a closed
+ * loopback port ({@link IntegrationTest#NO_OPTIMIZER}), so the call fails as <em>optimizer
+ * unavailable</em>: the step ends the job with that reason and commits {@code SolveFailed}, without
+ * throwing (FR-65, ADR-051). No job here succeeds: that takes an optimizer that answers. A date
+ * with no orders would end the job as {@code NO_ORDERS} instead.
  *
  * <p>It ends every unfinished daily job before and after, as {@code RunSolveJobChangeIT} does, so it
- * claims its own job in the shared database. The fleet register is one record the register's tests
- * empty, and a fill reads every driver record, which the driver tests share, so before each test it
- * empties the register and deletes every driver record, as the driver tests do.
+ * claims its own job in the shared database. A roster fill reads every driver record, and other
+ * tests share those and the fleet register, so before each test it also deletes every vehicle,
+ * depot and driver record and the fleet register.
  */
 @IntegrationTest
 class RunSolveJobIT {
@@ -255,10 +255,10 @@ class RunSolveJobIT {
     }
 
     /**
-     * The second request over the same locations reuses the matrix the first stored, so the road
-     * network is asked once (ADR-052). The optimizer is unreachable in every integration test, so no
-     * job here succeeds: the test stores the first request's matrix itself, as a succeeded job's end
-     * does ({@code RunSolveJobChange.endDailyJob}).
+     * The second request over the same locations reuses the matrix stored for the first, so the
+     * road network is asked once (ADR-052). The optimizer is unreachable in every integration test,
+     * so no job here succeeds: the test stores the first request's matrix itself, as a succeeded
+     * job's end does ({@code RunSolveJobChange.endDailyJob}).
      */
     @Test
     void GivenTwoSolvesOverTheSameLocations_WhenTheirRequestsAreBuilt_ThenTravelTimesIsCalledOnce() {
@@ -301,7 +301,10 @@ class RunSolveJobIT {
         return new Fleet(depot, van, otherVan);
     }
 
-    /** One order for each of three customers, each placed by hand at one of {@link #POINTS}. */
+    /**
+     * One order for each of three customers, each customer located by hand at one of {@link
+     * #POINTS}.
+     */
     private List<OrderId> placeOrdersOn(LocalDate date) {
         OrderDesk desk = new OrderDesk(registerCustomer, placeCustomerLocation, placeOrder);
         return POINTS.stream()

@@ -12,10 +12,10 @@ import java.util.Optional;
  * solver's name, the limit and the seed are the job's own, so they are not repeated here.
  *
  * <p>A search that returned nothing has no count to replay it by, so a failed answer's stats come
- * without one; a solved or rejected answer's always carry it (#156). The constructors check that the
- * count and the search time are not negative, as the job's columns do, so the optimizer's adapter
- * refuses a bad answer where it maps it rather than the save failing later; the job stores the stats
- * in its own columns and says which phase keeps them (ADR-126, ADR-187).
+ * without one; a solved or rejected answer's always carry it (ADR-198). The constructors check that
+ * the count and the search time are not negative, as the job's columns do, so the optimizer's
+ * adapter refuses a bad answer where it maps it rather than the save failing later; the job stores
+ * the stats in its own columns and says which phase keeps them (ADR-126, ADR-187).
  *
  * @param solverVersion the solver's version, as the optimizer reports it
  * @param reachedCount the budget that replays the search, the iterations or the solutions it

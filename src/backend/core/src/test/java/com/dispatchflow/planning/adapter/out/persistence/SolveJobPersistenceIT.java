@@ -69,10 +69,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * {@link SolveJobRepository} against a real PostgreSQL (ADR-126, ADR-127): what a job stores and loads
  * as in every phase, the version, the lane's lock and queue, the claim that skips a locked job, the
- * one running re-optimization per plan (BR-38), the unfinished jobs of a date's plans (BR-128), and
- * the stored states the load check refuses.
+ * one unfinished re-optimization (BR-38) and daily job (ADR-187 decision 10) per plan, the
+ * unfinished jobs, of all plans and of a date's (BR-128), the stored states the load check refuses,
+ * and the writes the database itself refuses.
  *
- * <p>The database is shared and never cleaned, so test {@code n} keys its own jobs and plans. The
+ * <p>The database is shared, so test {@code n} keys its own jobs and plans. The
  * queue's reads see every job of a lane, so the tests of their contents run in a transaction that
  * first ends every other unfinished job and is rolled back; the claim test, which needs two
  * transactions that commit, uses requests older than any other test's. The tests of a date's jobs
@@ -90,12 +91,13 @@ class SolveJobPersistenceIT {
     private static final LocalDate STORED_PLANS_FROM = LocalDate.of(9_400, 1, 1);
 
     private static final Instant LONG_AGO = Instant.parse("2020-01-01T00:00:00Z");
-    // A rejected answer's stats count solutions, so both constants of Counted are stored.
+    // These stats count solutions and someStats() counts iterations, so both constants of Counted
+    // are stored.
     private static final SolveStats SOLUTIONS_REACHED = new SolveStats(
             "ortools 9.15.6755",
             Optional.of(new SolveStats.Reached(SolveStats.Counted.SOLUTIONS, 3)),
             Duration.ofMillis(2_500));
-    // A failed answer's stats have no count to replay the search by (#156).
+    // A failed answer's stats have no count to replay the search by (ADR-198).
     private static final SolveStats NOTHING_REACHED =
             new SolveStats("ortools 9.15.6755", Optional.empty(), Duration.ofMillis(4_000));
 
@@ -554,7 +556,7 @@ class SolveJobPersistenceIT {
         return Plan.open(plan, date, PlansOnDate.none(), date.value(), REQUESTED);
     }
 
-    // --- the load check (ADR-127 decision 1), one case for each damaged state the domain tests used to build
+    // --- the load check (ADR-127 decision 1): stored rows damaged with SQL
 
     static Stream<Arguments> damagedRows() {
         String basis = "a basis revision belongs to a re-optimization, and only to one";
@@ -563,8 +565,8 @@ class SolveJobPersistenceIT {
         String times = "the phase's times are out of order";
         String violationsMatch = "violations are listed exactly for a rejection or an unhonoured lock";
         String refused = "a stored value is refused with ";
-        // The domain's "succeeded daily job without its result" has no stored counterpart: a result's
-        // presence follows the lane and the phase, so such a job loads with the result it stores.
+        // No case takes a succeeded daily job's result away: its lane and phase say it has one, so
+        // with its result rows deleted it would load with an empty result.
         return Stream.of(
                 Arguments.of(
                         "a re-optimization limit other than 20 s",
@@ -993,7 +995,7 @@ class SolveJobPersistenceIT {
     }
 
     /**
-     * A plan stored as a draft, on a date of its own, for a daily job whose end the test commits.
+     * A plan stored as a draft, on a date of its own, for a job whose end the test commits.
      * Planning's listener hears that end, and fails on a plan that doesn't exist. A draft waits for
      * no job, so the listener leaves it alone and never loads the job, which the test may damage.
      */

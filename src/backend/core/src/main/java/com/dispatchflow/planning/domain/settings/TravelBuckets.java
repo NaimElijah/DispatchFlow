@@ -12,9 +12,10 @@ import java.util.Objects;
  * A day's three travel-time buckets: the morning peak, the evening peak, and off-peak for the rest
  * of the day (FR-321). The hours and factors are estimates, calibrated from pilot arrivals.
  *
- * <p>The settings embed them in seven of their columns. Their constructor checks a rule, so
- * Planning's persistence adapter registers an instantiator that rebuilds them through {@code
- * StoredStateInvalid.restoreOrThrow}, and stored peaks that overlap are an incident (ADR-126).
+ * <p>The settings embed the buckets in seven of their columns. This record's constructor checks a
+ * rule, so Planning's persistence adapter registers an instantiator that rebuilds them through
+ * {@code StoredStateInvalid.restoreOrThrow}, and stored peaks that overlap are an incident
+ * (ADR-126).
  *
  * @param morningPeak the morning peak
  * @param eveningPeak the evening peak, which starts no earlier than the morning peak ends

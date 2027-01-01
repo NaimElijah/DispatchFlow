@@ -6,10 +6,11 @@ import com.dispatchflow.shared.Version;
 import java.util.Objects;
 
 /**
- * A plan's layout to send for judging, with its date and the version it was read at. It is what
- * the read-only read of an edit's, a hand-over's, a re-check's or a publication's {@code Change}
- * gives its use case for the evaluation request (ADR-129 decision 3). The write that follows takes
- * {@code planVersion} back, and refuses with {@code StaleVersion} if the plan moved since.
+ * A plan's layout for the optimizer's validator to judge, with its date and the version it was read
+ * at. Once edits, hand-overs, re-checks and publishing are built, the {@code Change} of each reads
+ * the layout in a read-only transaction, and the use case builds the evaluation request from it
+ * (ADR-129 decision 3). The write that follows takes {@code planVersion} back, and refuses with
+ * {@code StaleVersion} if the plan moved since.
  *
  * @param date the plan's delivery date
  * @param planVersion the version the layout was read from

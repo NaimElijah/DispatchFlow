@@ -10,11 +10,14 @@ import com.dispatchflow.shared.application.StaleVersion;
 
 /**
  * Planning's implementation of {@link RemoveSupersededPutBack}: it loads the date's uncancelled plan
- * and calls {@code Plan.removeStopOf} with the cause {@code CORRECTED_AFTER_PUT_BACK}, which changes
- * nothing when the stop is already gone (FR-404, ADR-114).
+ * and calls {@code Plan.removeStopOf} with the cause {@code CORRECTED_AFTER_PUT_BACK}. That takes
+ * the attempt's stop off, or its drop when the plan only dropped it. It changes nothing when the
+ * plan holds neither, as after a repeat, or is neither ready nor published (FR-404, ADR-101,
+ * ADR-114).
  *
- * <p>{@link RemoveSupersededPutBackServiceChange} holds the transaction, which takes the stop off and
- * writes the audit record; after it commits, the dispatchers' open screens are told (ADR-129).
+ * <p>{@link RemoveSupersededPutBackServiceChange} holds the transaction, which takes the stop or
+ * drop off and writes the audit record; after it commits, the dispatchers' open screens are told
+ * (ADR-129).
  *
  * <p>To Be Implemented.
  */

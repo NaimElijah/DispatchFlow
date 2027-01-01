@@ -59,24 +59,26 @@ import org.jspecify.annotations.Nullable;
 /**
  * One queued or running call to the optimizer for a plan, in one of two lanes (DL §4.4, §9.2, §17).
  * It moves queued → building the matrix → running → succeeded, and fails from any of the first three;
- * once ended it never changes (DL §11). Its worker, the watchdog, startup recovery and the midnight
- * job all end it through the same methods, so the plan's reaction is written once (DL §7.1).
+ * once ended it never changes (DL §11). Its lane's worker, the watchdog, startup recovery and the
+ * midnight job all end it through this class's methods, so the plan's reaction is written once (DL
+ * §7.1). Only the daily lane's worker does so until the re-optimization lane's worker and the other
+ * three are built.
  *
- * <p>Each phase has a deadline that {@link #expireIfOverdue} enforces: 5 minutes in the queue
- * (BR-112), 2 minutes to build the matrix (ADR-101), and the limit plus 30 seconds of search (BR-32,
- * BR-84). A daily job keeps its validated result for its plan to apply; a re-optimization creates a
- * {@link ReoptimizationProposal}.
+ * <p>Each phase before the end has a deadline, which {@link #expireIfOverdue} checks: 5 minutes in
+ * the queue (BR-112), 2 minutes to build the matrix (ADR-101), and the limit plus 30 seconds of
+ * search (BR-32, BR-84). A daily job keeps its validated result for its plan to apply; a
+ * re-optimization creates a {@link ReoptimizationProposal}.
  *
  * <p>A command's {@code now} before the job's latest recorded time, as a clock stepped back would
  * give, counts as that time, so the job always loads again (ADR-112).
  *
  * <p>It is mapped for JPA (ADR-126, ADR-127): its key is its {@code JobId}'s UUID; its phase is a kind
- * beside the times each phase keeps, with a failure's reason and its violations in a table of their
- * own; and a daily job's result is four tables, its routes, their stops flattened by both positions,
- * its drops and its excluded vehicles, which only a succeeded daily job fills. A succeeded daily job
- * also keeps its objective's seven terms and its search's stats in columns of its own, and a failed
- * job keeps the stats when the optimizer answered (NFR-11, ADR-187). Every command changes these in
- * place and ends by checking the invariants at rest.
+ * column beside the times each phase keeps and a failure's reason; a failure's violations are a
+ * table of their own; and a daily job's result is four tables, its routes, their stops flattened by
+ * both positions, its drops and its excluded vehicles, which only a succeeded daily job fills. A
+ * succeeded daily job also keeps its objective's seven terms and its search's stats in columns of
+ * its own, and a failed job keeps the stats when the optimizer answered (NFR-11, ADR-187). Every
+ * command changes these in place and ends by checking the invariants at rest.
  */
 @Entity
 @Table(schema = "planning", name = "solve_job")
@@ -98,8 +100,9 @@ public class SolveJob extends AggregateRoot {
         record Queued() implements Phase {}
 
         /**
-         * Claimed by its lane's worker, which is building the travel-time matrix; this counts toward
-         * the response time but not the search limit (NFR-07, BR-75).
+         * Claimed by its lane's worker, which is building the travel-time matrix. This time is not
+         * part of the search limit (BR-75), but it is part of the time a re-optimization takes to
+         * show its preview (NFR-07).
          *
          * @param claimedAt when the worker claimed it
          */
@@ -149,7 +152,7 @@ public class SolveJob extends AggregateRoot {
          * @param failure why
          * @param stats how the search ran up to the failure, when the optimizer answered: a
          *     validator's rejection, the optimizer's own failure, or a result the worker refused;
-         *     empty when no answer came (NFR-11)
+         *     empty when no usable answer came (NFR-11)
          * @param endedAt when it ended
          */
         record Failed(SolveFailure failure, Optional<SolveStats> stats, Instant endedAt) implements Phase {
@@ -416,8 +419,8 @@ public class SolveJob extends AggregateRoot {
     }
 
     /**
-     * Queues a job. {@link Plan} calls it, so a daily job exists only with its plan solving, and a
-     * re-optimization only for a published plan (FR-35).
+     * Queues a job. {@link Plan} calls it, so a daily job is queued only as its plan starts
+     * solving, and a re-optimization only for a published plan (FR-35).
      *
      * @param id the new job's ID
      * @param plan the plan it solves
@@ -430,9 +433,9 @@ public class SolveJob extends AggregateRoot {
      * @param now the time of the request
      * @return the queued job
      * @throws RuleViolation with {@link CapacityForAnotherLane} when the capacity was read for another
-     *     lane, {@link ReoptimizationAlreadyRunning} when the plan already has a queued or started
-     *     re-optimization (BR-38), or {@link SolveQueueFull} when the lane holds 5 queued jobs
-     *     (BR-112)
+     *     lane, {@link ReoptimizationAlreadyRunning} for a re-optimization when the plan already
+     *     has one queued or started (BR-38), or {@link SolveQueueFull} when the lane holds 5 queued
+     *     jobs (BR-112)
      */
     static SolveJob queue(
             JobId id,
@@ -457,11 +460,11 @@ public class SolveJob extends AggregateRoot {
     }
 
     /**
-     * Checks the job as Hibernate loaded it (ADR-126 decision 8): a basis revision only on a
-     * re-optimization, a re-optimization's 20-second limit, a result and an objective only on a
-     * succeeded daily job, which keeps both and its stats, stats only on an ended job, violations
-     * only on a failed one, and the phase's times in order, after rebuilding its phase and its
-     * result.
+     * Checks the job as Hibernate loaded it (ADR-126 decision 8): a basis revision on every
+     * re-optimization and no other job, a re-optimization's 20-second limit, a result and an
+     * objective only on a succeeded daily job, which keeps both and its stats, stats only on an
+     * ended job, a replay count on the stats of a kept or refused solution, violations only on a
+     * failed job, and the phase's times in order, after rebuilding its phase and its result.
      *
      * @throws StoredStateInvalid when a stored list has a gap in its positions, the stored state
      *     breaks one of them, or a stored value is refused
@@ -553,7 +556,8 @@ public class SolveJob extends AggregateRoot {
      * @return the new proposal, created in the same transaction (DL §6.1)
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended, {@link ResultForAnotherLane} for a
      *     daily solve, {@link JobNotRunning} when its search is not running, or {@link
-     *     PlanningError.VehicleRoutedTwice} when the solution gives a vehicle two routes
+     *     PlanningError.OrderAlreadyInPlan} (BR-07), {@link PlanningError.VehicleRoutedTwice} or
+     *     {@link PlanningError.DriverRoutedTwice} (BR-39) for a solution no plan could hold
      */
     public ReoptimizationProposal succeed(ProposalId proposalId, ReoptimizationResult reoptimization, Instant now) {
         requireNotEnded();
@@ -569,9 +573,10 @@ public class SolveJob extends AggregateRoot {
     }
 
     /**
-     * The job failed with no answer to keep, from its worker, the watchdog, startup recovery or the
-     * midnight job (FR-65, BR-74, BR-85, BR-128). Any phase before the end may fail. Raises {@link
-     * SolveFailed}.
+     * Fails the job and keeps no stats. The worker calls it when it has no answer to record, and
+     * startup recovery and the midnight job will once they are built (FR-65, BR-74, BR-85, BR-128).
+     * The watchdog fails a job through {@link #expireIfOverdue} instead. Any phase before the end
+     * may fail. Raises {@link SolveFailed}.
      *
      * @param failure why
      * @param now when it failed
@@ -587,7 +592,7 @@ public class SolveJob extends AggregateRoot {
      * phase before the end may fail. Raises {@link SolveFailed}.
      *
      * @param failure why
-     * @param stats how the search ran up to the failure; empty when no answer came
+     * @param stats how the search ran up to the failure; empty when no usable answer came
      * @param now when it failed
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended, or {@link InvalidSolveStats}
      *     when a failure that refused a solution, which lists violations, comes with stats that have
@@ -607,8 +612,9 @@ public class SolveJob extends AggregateRoot {
     }
 
     /**
-     * The watchdog's check: fails the job when it is past its phase's deadline, and otherwise changes
-     * nothing (BR-32, BR-84, BR-112, ADR-101). A job is overdue strictly after its deadline.
+     * The watchdog's check: fails the job when it is past its phase's deadline, raising {@link
+     * SolveFailed}, and otherwise changes nothing (BR-32, BR-84, BR-112, ADR-101). A job is overdue
+     * strictly after its deadline.
      *
      * @param now the watchdog's time
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended, so a watchdog that lost a race
@@ -728,7 +734,7 @@ public class SolveJob extends AggregateRoot {
     /**
      * Where it is in its lifecycle (DL §9.2).
      *
-     * @return the phase, with the times it keeps and a failure's reason and violations
+     * @return the phase, with the times it keeps and a failure's reason, violations and stats
      */
     public Phase phase() {
         return Phase.ofStored(

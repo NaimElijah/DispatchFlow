@@ -42,6 +42,8 @@ final class BoundSolveConfiguration implements SolveConfiguration {
      * @param environment the core's configuration
      * @throws IllegalStateException when a key is missing or set empty, or holds a value the solve
      *     refuses, such as a negative rate, naming the key
+     * @throws org.springframework.boot.context.properties.bind.BindException when a value can't be
+     *     read as its type, such as a rate that is no number, naming the key
      */
     BoundSolveConfiguration(Environment environment) {
         Binder binder = Binder.get(environment);

@@ -50,8 +50,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * A re-optimization's result, waiting for a dispatcher (DL §4.4, §17 "Proposal"). It never changes,
  * except to be declined once; nothing reaches drivers until a dispatcher accepts it, and accepting
- * it is a revision of the plan that cites it (FR-255, BR-26, ADR-056). Its basis is what acceptance
- * judges the changes since against (BR-25, BR-82).
+ * it is a revision of the plan that cites it (FR-255, BR-26, ADR-056). Acceptance judges what
+ * changed since its basis, the plan revision and fact time it was computed from (BR-25, BR-82).
  *
  * <p>It is mapped for JPA (ADR-126, ADR-127): its key is its {@code ProposalId}'s UUID; its basis,
  * objective and state are columns of its row, the state as a kind beside who declined it and when;
@@ -67,10 +67,13 @@ public class ReoptimizationProposal extends AggregateRoot {
     private static final String ONE_ROUTE_EACH = "a vehicle or driver drives at most one route";
     private static final String DECLINED_AFTER_CREATED = "a proposal is declined no earlier than it is created";
 
-    /** Whether a dispatcher may still accept it (DL §4.4). */
+    /**
+     * Whether a dispatcher has declined it (DL §4.4). Acceptance is recorded on the plan, not here,
+     * so an accepted proposal still reads as ready (ADR-101).
+     */
     public sealed interface State {
 
-        /** Waiting for a dispatcher. */
+        /** Not declined: waiting for a dispatcher, or already accepted, which the plan records. */
         record Ready() implements State {}
 
         /**
@@ -129,7 +132,7 @@ public class ReoptimizationProposal extends AggregateRoot {
             this.order = order;
         }
 
-        /** Stores each change's orders, the changes in order and each list in order. */
+        /** Stores each change's driver and orders, the changes in order and each list in order. */
         private static void flatten(
                 List<DriverChange> changes, List<AccountId> drivers, List<StoredChangedOrder> orders) {
             for (int c = 0; c < changes.size(); c++) {
@@ -389,8 +392,8 @@ public class ReoptimizationProposal extends AggregateRoot {
     }
 
     /**
-     * The revision and fact time it was computed from, which acceptance judges the changes since
-     * against (BR-25, BR-82).
+     * The plan revision and fact time it was computed from. Acceptance judges what changed since
+     * them (BR-25, BR-82).
      *
      * @return the basis
      */
@@ -399,7 +402,8 @@ public class ReoptimizationProposal extends AggregateRoot {
     }
 
     /**
-     * Whether a dispatcher may still accept it.
+     * Whether a dispatcher has declined it. An accepted proposal still reads as ready, because
+     * acceptance is recorded on the plan (ADR-101).
      *
      * @return ready, or declined with who declined it and when
      */
@@ -414,7 +418,8 @@ public class ReoptimizationProposal extends AggregateRoot {
     }
 
     /**
-     * Its routes, keyed by vehicle and order, not yet by the plan's IDs.
+     * Its routes. Each names its vehicle, and each stop its order, not yet by the plan's route and
+     * stop IDs.
      *
      * @return the routes, in order, each with its stops in order
      */

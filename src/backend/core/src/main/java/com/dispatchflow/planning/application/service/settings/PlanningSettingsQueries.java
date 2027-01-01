@@ -7,14 +7,17 @@ import com.dispatchflow.planning.application.port.out.settings.SolversView;
 import com.dispatchflow.planning.application.port.out.solvejob.RouteOptimizer;
 
 /**
- * The planning settings an Admin sees and changes (FR-183, placement P7), and the solvers a dispatcher
- * may choose for a solve or a re-optimization (FR-20, FR-224). The optimizer lists only FR-20's
+ * Reads the planning settings that an Admin changes (FR-183), and the solvers a dispatcher may
+ * choose for a solve or a re-optimization (FR-20, FR-224). The optimizer lists only FR-20's
  * solvers, so the baseline's is never offered.
  *
- * <p>The settings are Admin and Dispatcher only (FR-183). The permission matrix's <em>Read the
+ * <p>The settings are Admin and Dispatcher only (FR-03). The permission matrix's <em>Read the
  * company's settings</em> row grants a Driver only the company's name and dispatch phone. That grant
- * is limited, not empty, so the web adapter's role check lets a Driver through (ADR-068), and {@link
- * #getSettings(Actor)} refuses a Driver itself with {@link GrantLimitExceeded}.
+ * is limited, not empty, so the handler's role check, once it is built (#171), lets a Driver
+ * through (ADR-068), and {@link #getSettings(Actor)} refuses a Driver itself with
+ * {@link GrantLimitExceeded}.
+ *
+ * <p>The settings have no default solver of each kind yet, which ADR-004 puts there.
  *
  * <p>{@link PlanningSettingsQueriesChange} holds the read-only transaction of each answer. The
  * solvers on offer are asked of {@link RouteOptimizer} before it (ADR-129).
@@ -39,7 +42,7 @@ public final class PlanningSettingsQueries {
 
     /**
      * The planning settings, or their starting values when an Admin never changed any. Only an Admin
-     * or a Dispatcher reads them (FR-183).
+     * or a Dispatcher reads them (FR-03).
      *
      * <p>To Be Implemented.
      *
@@ -61,7 +64,7 @@ public final class PlanningSettingsQueries {
      * @param actor the dispatcher
      * @return the solvers' names and the two defaults
      * @throws com.dispatchflow.planning.application.port.out.OptimizerUnavailable when the optimizer
-     *     can't be reached
+     *     gives no usable answer
      */
     public SolversView listSolvers(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");

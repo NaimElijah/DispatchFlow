@@ -12,7 +12,8 @@ import java.util.Optional;
 /**
  * Planning's answers on which route held a stop when, read from the stored revisions (DL §2.2, DL
  * §8, ADR-059, ADR-114). Live Operations judges a report, starts and finishes a route run, and
- * checks a correction after a put-back by them.
+ * checks a correction after a put-back by them; Recipient Messaging finds the stop of a changed
+ * delivery.
  *
  * <p>To Be Implemented.
  */
@@ -32,7 +33,7 @@ public interface RouteMembership {
      * @param correctedTime the report's corrected time (BR-114)
      * @return the plan that holds or held the stop and its date, the entitlement, with the stop's
      *     order and attempt when it was on the route, and the stop's whereabouts
-     * @throws NotFound when no plan holds the stop
+     * @throws NotFound when no plan holds or held the stop
      */
     MembershipFact getMembershipAt(StopId stop, RouteId route, Instant correctedTime);
 
@@ -57,7 +58,8 @@ public interface RouteMembership {
      *
      * @param order the order
      * @param attempt the attempt whose stop is being corrected
-     * @return the next attempt's stop, or empty when the order was not put back after it
+     * @return the next attempt's stop, or empty when no plan holds one, as when the order was not
+     *     put back after the attempt
      */
     Optional<LaterStopFact> findLaterStop(OrderId order, Attempt attempt);
 

@@ -5,8 +5,8 @@ import com.dispatchflow.shared.adapter.out.persistence.StoredValueConverter;
 import jakarta.persistence.Converter;
 
 /**
- * Stores a {@link RuleCode} as its row ID, in a {@code text} column. A stored code that is no row ID
- * is refused when read.
+ * Stores a {@link RuleCode} as the ID of its requirement row, such as {@code BR-03}, in a {@code
+ * text} column. A stored text that has no such form is refused when read.
  */
 @Converter(autoApply = true)
 public final class RuleCodeConverter extends StoredValueConverter<RuleCode, String> {

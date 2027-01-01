@@ -13,7 +13,10 @@ import com.dispatchflow.shared.application.StaleVersion;
  * Undoes the last manual edit of a ready plan since its last solve (FR-145). It asks the validator
  * about {@code Plan.layoutAfterUndo} before its transaction (DL §6.3, ADR-112).
  *
- * <p>When the road network can't be reached for the evaluation's matrix, the assembler throws
+ * <p>An applied solve, and an order leaving the plan (cancelled, or moved or put back onto another
+ * date), clear the edits that could be undone. Only the last 100 are kept (ADR-101, ADR-112).
+ *
+ * <p>When the road network gives no usable answer for the evaluation's matrix, the assembler throws
  * {@code RoadNetworkUnavailable}, and the use case asks {@code
  * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. It then refuses with
  * {@code ValidatorUnavailable}, as for an unreachable optimizer. An edit checks no roster: BR-20

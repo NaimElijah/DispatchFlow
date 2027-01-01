@@ -7,9 +7,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Hears a solve job's failure once its transaction has committed, and has {@link RecordSolveFailure}
- * return the plan to draft or ready (BR-57, BR-59, FR-65, DL §7.2). It opens no transaction of its
- * own, so each of {@link ListenerRetry}'s tries gets a fresh one (ADR-129 decision 7).
+ * Hears a solve job's failure once its transaction has committed, and has {@link
+ * RecordSolveFailure} return a daily job's plan to ready if it was solved before, and otherwise to
+ * draft (BR-57, BR-59, FR-65, DL §7.2). A failed re-optimization changes no plan (BR-26), and
+ * neither does a failure the plan no longer waits for (ADR-053). The listener opens no transaction
+ * of its own, so each of {@link ListenerRetry}'s tries gets a fresh one (ADR-129 decision 7).
  */
 @Component
 class RecordSolveFailureListener {

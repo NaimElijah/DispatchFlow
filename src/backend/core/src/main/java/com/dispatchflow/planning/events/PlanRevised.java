@@ -13,9 +13,10 @@ import java.util.Objects;
 
 /**
  * A published or completed plan has a new revision, with its cause, the routes it changed, the
- * vehicles it withdrew and the orders it added (DL §7.2, BR-77). Live Operations notifies the
- * affected drivers, Messaging the affected recipients, and Reporting recomputes the baseline when a
- * vehicle was withdrawn or an order added (FR-39, FR-267 to FR-271, ADR-109, ADR-112).
+ * vehicles it withdrew and the orders it added (DL §7.2, BR-77). Once their listeners are built,
+ * Live Operations notifies the affected drivers, Messaging the affected recipients, and Reporting
+ * recomputes the baseline when a vehicle was withdrawn or an order added (FR-39, FR-267 to FR-271,
+ * ADR-109, ADR-112).
  *
  * <p>An event holds no record of its own (DL §7.3), so each withdrawn vehicle's cause is the entry
  * of {@code withdrawalCauses} at the vehicle's position in {@code withdrawnVehicles}.

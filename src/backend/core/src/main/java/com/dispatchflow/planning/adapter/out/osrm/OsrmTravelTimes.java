@@ -11,9 +11,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Planning's {@link TravelTimes} over OSRM's {@code table} service (TS §6.4, ADR-052): one call for
- * every pair of a solve's locations, which {@link OsrmTable} maps. They are base durations: the
- * optimizer applies the factors and the buffer (FR-321, FR-322).
+ * Planning's {@link TravelTimes} over OSRM's {@code table} service (TS §6.4, ADR-052): one call
+ * answers every pair of a solve's locations, and {@link OsrmTable} maps the answer. The travel
+ * times are base durations: the optimizer applies the factors and the buffer (FR-321, FR-322).
  *
  * <p>Whatever keeps the matrix from coming is {@link RoadNetworkUnavailable}, as {@link OsrmClient}
  * says, naming no point (NFR-19). It is never retried here: the solve fails, and the dispatcher asks
@@ -22,7 +22,10 @@ import org.springframework.stereotype.Component;
 @Component
 final class OsrmTravelTimes implements TravelTimes {
 
-    /** Both tables, and no waypoints: OSRM would send back each place and its street's name. */
+    /**
+     * The call to OSRM's {@code table} service. It asks for both tables, seconds and metres, and
+     * skips OSRM's list of waypoints, which would send back each place and its street's name.
+     */
     static final OsrmClient.Call<Answer> TABLE = new OsrmClient.Call<>(
             "table",
             Map.of("annotations", List.of("duration", "distance"), "skip_waypoints", true),

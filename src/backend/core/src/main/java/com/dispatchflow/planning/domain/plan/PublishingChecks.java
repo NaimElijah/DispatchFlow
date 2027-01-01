@@ -5,9 +5,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The facts publishing judges, which the use case reads before its transaction (BR-72, ADR-054, DL
- * §4.4): each route's roster answer, the date's uncancelled orders, and the optimizer's re-check of
- * the plan's current version.
+ * The facts publishing judges, which the use case gathers before it calls {@link Plan#publish},
+ * once publishing is built (BR-72, ADR-054, DL §4.4): each route's roster answer, the date's
+ * uncancelled orders, and the optimizer's re-check of the plan's current version.
  *
  * @param staffing the roster's answer for each route's vehicle and driver
  * @param orders the date's uncancelled orders

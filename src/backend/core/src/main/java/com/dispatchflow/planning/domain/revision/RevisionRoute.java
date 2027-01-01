@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One route of a revision: who drove what, in order (BR-110, ADR-059).
+ * One route of a revision: its vehicle, its driver and its stops in order (BR-110, ADR-059).
  *
  * @param route the route
  * @param vehicle its vehicle

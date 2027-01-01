@@ -5,7 +5,8 @@ import com.dispatchflow.shared.adapter.out.persistence.StoredValueConverter;
 import jakarta.persistence.Converter;
 
 /**
- * Stores a {@link Seed} as its value, in a {@code bigint} column.
+ * Stores a {@link Seed} as its value, in a {@code bigint} column. A stored seed below 0 or above
+ * {@code Integer.MAX_VALUE} is refused when read.
  */
 @Converter(autoApply = true)
 public final class SeedConverter extends StoredValueConverter<Seed, Long> {

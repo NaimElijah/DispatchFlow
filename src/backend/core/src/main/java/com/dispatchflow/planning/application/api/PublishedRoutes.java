@@ -52,9 +52,9 @@ public interface PublishedRoutes {
     Optional<PublishedRouteFact> findRoute(RouteId route);
 
     /**
-     * The route of a plan in force that holds a stop now. Live Operations projects one stop's
-     * arrival, Live Operations checks a driver's access to a proof (BR-02), and Recipient Messaging
-     * explains why a stop gets no message (FR-378), from it.
+     * The route of a plan in force that holds a stop now. From it Live Operations projects one
+     * stop's arrival and checks a driver's access to a proof (BR-02), and Recipient Messaging
+     * explains why a stop gets no message (FR-378).
      *
      * <p>To Be Implemented. It serves Live Operations' {@code ProofQueries}.
      *

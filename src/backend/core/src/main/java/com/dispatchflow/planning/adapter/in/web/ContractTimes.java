@@ -7,9 +7,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * Gives Planning's times the type the contract's models hold: a moment is its {@code Instant}, and a
- * time of a plan's day its {@code PlanTime}, worked out from the date's midnight in Israel through the
- * value's own {@code toInstant()} (ADR-155 decision 1). The served JSON writes both.
+ * Converts Planning's times to the type the contract's models hold, an {@code OffsetDateTime} in
+ * UTC (ADR-155 decision 1). The contract calls a moment an {@code Instant}, and a time of a plan's
+ * day a {@code PlanTime}. The second is worked out from the date's midnight in Israel, by the
+ * value's own {@code toInstant()}.
  */
 final class ContractTimes {
 

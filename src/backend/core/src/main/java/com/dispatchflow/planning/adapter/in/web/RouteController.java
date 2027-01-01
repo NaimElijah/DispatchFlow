@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Serves a route's line along the roads, for the map (FR-24, FR-148). It maps the contract's types to
  * the use case's and back, and decides nothing. {@link PlanningErrorHandler} answers for a road
- * network that can't be reached. The client headers go unused here, as in {@link PlanController}.
+ * network with no usable answer. The client headers go unused here, as in {@link PlanController}.
  */
 @RestController
 class RouteController implements PlanningRoutesApi {

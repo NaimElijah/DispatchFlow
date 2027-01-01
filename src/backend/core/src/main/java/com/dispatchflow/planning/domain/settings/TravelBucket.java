@@ -10,8 +10,8 @@ import java.util.Objects;
  * A part of the day with its own travel-time factor, its hours read from local wall-clock time and
  * including its start but not its end (FR-321, FR-408, DL §17 "Travel bucket").
  *
- * <p>The settings embed each peak in three of their columns. Its constructor checks a rule, so
- * Planning's persistence adapter registers an instantiator that rebuilds it through {@code
+ * <p>The settings embed each peak in three of their columns. A bucket's constructor checks a rule,
+ * so Planning's persistence adapter registers an instantiator that rebuilds it through {@code
  * StoredStateInvalid.restoreOrThrow}, and stored hours the rule refuses are an incident (ADR-126).
  *
  * @param start the first moment of the bucket

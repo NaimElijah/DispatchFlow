@@ -14,8 +14,9 @@ import java.util.List;
  * ValidatedSolution#of} turns an accepted one into the solution a {@link
  * com.dispatchflow.planning.domain.plan.SolveJob} keeps, or a {@link
  * com.dispatchflow.planning.domain.plan.ReoptimizationProposal} holds. {@link
- * com.dispatchflow.planning.domain.plan.Plan} takes routes only from those two aggregates, which only
- * a succeeded job or persistence builds, so no code path hands it an unvalidated solution (BR-15).
+ * com.dispatchflow.planning.domain.plan.Plan} takes a solution's routes only from a job's result or
+ * a proposal, which only a job's success or persistence fills, so no code path hands it an
+ * unvalidated solution (BR-15).
  */
 public final class ValidationReport {
 

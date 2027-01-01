@@ -61,9 +61,9 @@ import org.springframework.modulith.test.Scenario;
  * <p>It names the listeners' IDs as text, not by their constants: the registry finds a stored event's
  * listener by that text, so changing one needs a migration of the incomplete rows, and fails here.
  *
- * <p>Each test keys a plan, a job and a date of its own, and reads only those, because the tests
- * share one database. It queues its job past the daily lane's count, which other tests may have
- * filled, and ends it before the test is over, so it leaves none queued.
+ * <p>Each test that stores rows keys a plan, a job and a date of its own, and reads only those,
+ * because the tests share one database. It queues its job past the daily lane's count, which other
+ * tests may have filled, and ends it before the test is over, so it leaves none queued.
  */
 @IntegrationTest
 class SolveEndedListenersIT {
@@ -293,8 +293,8 @@ class SolveEndedListenersIT {
 
     /**
      * Has the registry deliver the job's event again, as after a delivery that failed once its change
-     * had committed: the stored row is marked failed, and the kernel's job, which is off here,
-     * resubmits it.
+     * had committed: the stored row is marked failed, and the test runs the kernel's resubmission,
+     * whose schedule is off here.
      */
     private void deliverAgain(String listenerId, JobId job) {
         int failed = jdbc.sql("""
@@ -371,7 +371,10 @@ class SolveEndedListenersIT {
         }
     }
 
-    /** Read from {@code pg_locks}, which shows each look the locks as they are, even in one transaction. */
+    /**
+     * Read from {@code pg_locks}, which shows the locks as they are at each query, in one
+     * transaction too.
+     */
     private int countSessionsBlockedByThisOne() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_locks

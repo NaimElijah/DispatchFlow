@@ -38,8 +38,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Planning's route-shape adapter against a stub OSRM on loopback (#221): the call it makes, the line
- * it reads, and what it makes of each refusal and broken answer, none of which may name a point
+ * Planning's route-shape adapter against a stub OSRM on loopback: the call it makes, the line
+ * it reads, and what it makes of a refusal or a broken answer, neither of which may name a point
  * (NFR-19). {@link OsrmTravelTimesTest} covers the transport's failures, which the two share through
  * {@link OsrmClient}. No Spring context and no database.
  */

@@ -6,8 +6,8 @@ import java.util.Objects;
 
 /**
  * The solvers a dispatcher may choose for a solve or a re-optimization, and the one each kind of solve
- * runs when none is chosen, which the planning settings hold (FR-20, FR-224, ADR-004). Outside the
- * optimizer a solver is known only by its name.
+ * runs when none is chosen. ADR-004 puts those defaults in the planning settings (FR-20, FR-224).
+ * Outside the optimizer a solver is known only by its name.
  *
  * <p>{@code PlanningSettings} has no default solver of each kind yet: a domain gap that the solver
  * choice closes.

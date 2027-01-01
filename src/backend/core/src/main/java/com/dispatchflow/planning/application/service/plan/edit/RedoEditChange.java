@@ -68,9 +68,9 @@ public class RedoEditChange {
      * @param actor the dispatcher
      * @param plan the plan
      * @param expected the plan's version the dispatcher saw (BR-76)
-     * @param evaluation the validator's judgement of {@code Plan.layoutAfterRedo}, or the one
-     *     {@code FeasibilityChecker.createUnavailableEvaluation} gave when the validator or the
-     *     road network couldn't be reached
+     * @param evaluation the validator's judgement of {@code Plan.layoutAfterRedo}. It is
+     *     unavailable when the validator gave no usable answer. When the road network gave none,
+     *     {@code FeasibilityChecker.createUnavailableEvaluation} gave it
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotReady}, {@code

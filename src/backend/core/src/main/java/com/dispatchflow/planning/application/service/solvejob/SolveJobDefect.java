@@ -6,12 +6,14 @@ import java.util.UUID;
 
 /**
  * A claimed solve job stopped on something {@link RunSolveJob}'s step doesn't name: a defect, not an
- * outcome (ADR-187 decision 5). The step has already tried to fail the job as <em>interrupted</em>, so
- * its plan leaves <em>solving</em>; a failure of that attempt is a suppressed exception of this one.
- * A request the optimizer refused is one too, after its job failed as <em>request refused</em>.
+ * outcome (ADR-187 decision 5). A request the optimizer refused is a defect too. The step has
+ * already tried to fail the job, as <em>interrupted</em>, or as <em>request refused</em> for such a
+ * request, so its plan leaves <em>solving</em>; a failure of that attempt is a suppressed exception
+ * of this one.
  *
- * <p>The worker logs it at ERROR with the job's ID. Its cause's message may quote what the request
- * held, so a log line carries it value-free (NFR-19); its own message names only the job.
+ * <p>The worker logs it with the job's ID, at ERROR, or at WARN when the core's shutdown cut the
+ * step short. Its cause's message may quote what the request held, so a log line carries it
+ * value-free (NFR-19); its own message names only the job.
  */
 public final class SolveJobDefect extends RuntimeException {
 

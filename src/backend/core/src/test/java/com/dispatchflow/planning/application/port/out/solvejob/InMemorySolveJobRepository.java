@@ -24,16 +24,22 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Planning's solve jobs, in memory, for application tests. It keeps the instances it is given:
- * {@link #add} and {@link #save} publish a job's events through {@code SaveEvents.publish}, keep
- * them for a test to read, and move its version, by {@link
- * com.dispatchflow.shared.AsSaved#saveInMemory}; {@link #readCapacityUnderLock} reads a lane's
- * queued and started jobs from them, in the order they were added, as the adapter does under the
- * lane's lock; and {@link #lockOldestQueued} takes a lane's oldest queued job, as the adapter's
- * query orders them.
+ *
+ * <ul>
+ *   <li>{@link #add} and {@link #save} publish a job's events through {@code SaveEvents.publish},
+ *       keep the events for a test to read, and move the job's version, by {@link
+ *       com.dispatchflow.shared.AsSaved#saveInMemory};
+ *   <li>{@link #readCapacityUnderLock} reads a lane's queued and started jobs from the kept
+ *       instances, as the adapter does under the lane's lock, but lists them in the order they were
+ *       added;
+ *   <li>{@link #lockOldestQueued} takes a lane's oldest queued job, by the order of the adapter's
+ *       query.
+ * </ul>
  *
  * <p>Since it keeps the instances, a change a test makes to a job is seen at once, and a save that
- * fails can't undo the change its caller made: a test of a failed save asserts what the save was
- * asked, not the job's phase after it.
+ * breaks can't undo the change its caller made: a test of a broken save asserts what the save was
+ * asked, not the job's phase after it. A save that loses a race leaves the other transaction's job
+ * kept instead.
  */
 public final class InMemorySolveJobRepository implements SolveJobRepository {
 
@@ -47,7 +53,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
     private @Nullable RuntimeException breakage;
 
     /**
-     * Every job kept.
+     * Returns every job kept.
      *
      * @return the jobs, in the order they were added
      */
@@ -56,7 +62,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
     }
 
     /**
-     * Every event the saves and adds published, in order.
+     * Returns every event the saves and adds published, in order.
      *
      * @return the events
      */

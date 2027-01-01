@@ -51,17 +51,24 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The read-only transactions of {@link SolveRequestAssembler}. Each kind of request has two: a read
- * of which locations its matrix must span, and whether the plan's stored matrix serves, before the
- * assembler asks the road network; then a read of the facts the request carries, from Planning's
- * own records and from the other modules' answers, which builds the request over the matrix the
- * assembler fetched, or over the stored one (TS §2.1, DL §6.3, ADR-052, ADR-129). It stores
- * nothing.
+ * The read-only transactions of {@link SolveRequestAssembler} (TS §2.1, DL §6.3, ADR-052, ADR-129).
+ * They store nothing. Each kind of request has two:
  *
- * <p>An order can be added, moved or cancelled between the two reads. So each build takes the
- * {@link MatrixNeed} its matrix was fetched for. It refuses with {@code StaleVersion} when the facts
- * it reads now need a location that need doesn't hold, and the caller reads the need again. A
- * location the need holds but the facts no longer use costs nothing.
+ * <ol>
+ *   <li>a read of which locations its matrix must span, and whether the plan's stored matrix
+ *       serves, before the assembler asks the road network;
+ *   <li>a read of the facts the request carries, from Planning's own records and from the other
+ *       modules' answers, which builds the request over the matrix the assembler fetched, or over
+ *       the stored one.
+ * </ol>
+ *
+ * <p>Only the daily solve's two reads are built.
+ *
+ * <p>The facts can change between the two reads: for one, an order can be added, moved or
+ * cancelled. So each build takes the {@link MatrixNeed} its matrix was fetched for. It refuses with
+ * {@code StaleVersion} when the facts it reads now need a location the {@code MatrixNeed} lacks, or
+ * when the stored matrix it was to reuse is gone, and the caller reads the locations again. A
+ * location the {@code MatrixNeed} holds but the facts no longer use costs nothing.
  */
 @Transactional(readOnly = true)
 public class SolveRequestAssemblerChange {
@@ -120,12 +127,13 @@ public class SolveRequestAssemblerChange {
      *
      * <p>The locations are the depots of the request's vehicles, in the register's order, then the
      * orders' places, in the order of their IDs, each place once: the same facts give the same list,
-     * so its hash finds the stored matrix again (ADR-052). An order with no place is in no matrix.
+     * so its hash finds the stored matrix again (ADR-052). An order or a depot with no place adds
+     * nothing to the list.
      *
      * @param date the plan's delivery date
      * @param job the claimed job
      * @return the locations, and whether the stored matrix serves; no positions
-     * @throws NotFound when no job has the ID
+     * @throws NotFound when no job has the ID, or the job's plan is gone
      * @throws NoOrdersToSolve when the date has no uncancelled order, so no matrix is asked for
      */
     public MatrixNeed dailyMatrixNeed(DeliveryDate date, JobId job) {
@@ -174,7 +182,8 @@ public class SolveRequestAssemblerChange {
      * <p>Its reads must agree, so it reads at REPEATABLE READ (ADR-179): the date's orders, Fleet's
      * register and roster, the plan's pins and drops, and the settings come from one moment, so a
      * vehicle, its driver, its depot and the orders it may serve are the same day's (ADR-179 decision
-     * 6). Fleet's and Customers &amp; Orders' services join this transaction and read its copy.
+     * 6). Fleet's and Customers &amp; Orders' services join this transaction and read the same
+     * snapshot.
      *
      * <p>It sends the plan's pins and its dispatcher's drops only for the orders it sends, a drop
      * only at the order's current attempt, and no locks until {@code LockRoute} is built. A driver's
@@ -187,8 +196,8 @@ public class SolveRequestAssemblerChange {
      * @param newMatrix the matrix {@code TravelTimes.between} gave, or empty to build over the plan's
      *     stored matrix when that was built over the same locations (ADR-052)
      * @return the request
-     * @throws NotFound when no job has the ID
-     * @throws NoOrdersToSolve when the date's last order was cancelled since the need was read
+     * @throws NotFound when no job has the ID, or the job's plan is gone
+     * @throws NoOrdersToSolve when the date lost its last order since the need was read
      * @throws StaleVersion when the facts read now need a location {@code need} doesn't hold, or the
      *     stored matrix it was to reuse is gone
      */
@@ -267,8 +276,8 @@ public class SolveRequestAssemblerChange {
     }
 
     /**
-     * Reads the date's facts now and builds the evaluation of a layout of the date's plan (FR-23,
-     * FR-233, BR-21, FR-395, BR-120, FR-81).
+     * Reads the date's facts now and builds the request to evaluate a layout of the date's plan
+     * (FR-23, FR-233, BR-21, FR-395, BR-120, FR-81).
      *
      * <p>To Be Implemented.
      *
@@ -280,7 +289,8 @@ public class SolveRequestAssemblerChange {
      *     empty to build over the plan's stored matrix when that has every location (ADR-121)
      * @return the request
      * @throws NotFound when the date has no uncancelled plan
-     * @throws StaleVersion when the facts read now need a location {@code need} doesn't hold
+     * @throws StaleVersion when the facts read now need a location {@code need} doesn't hold, or the
+     *     stored matrix it was to build over is gone
      */
     public EvaluationRequest assembleEvaluationRequest(
             DeliveryDate date,
@@ -372,7 +382,8 @@ public class SolveRequestAssemblerChange {
     }
 
     /**
-     * What a daily solve's two reads take from the day, and the matrix's locations it gives.
+     * The facts of the day that each of a daily solve's two reads gathers, and the locations they
+     * put in the matrix.
      *
      * @param job the claimed job
      * @param plan its plan
@@ -395,8 +406,8 @@ public class SolveRequestAssemblerChange {
     private record DroppedKey(OrderId order, Attempt attempt) {}
 
     /**
-     * What the road network must be asked before a request is built. The locations are customers'
-     * places and the positions vehicles' places, so it prints redacted.
+     * What the road network must be asked before a request is built. The locations include
+     * customers' places and the positions are vehicles' places, so it prints redacted.
      *
      * @param locations every location the request's matrix must span, depots included
      * @param canUseStoredMatrix whether the plan's stored matrix already spans them, so no new one
@@ -414,7 +425,7 @@ public class SolveRequestAssemblerChange {
         }
 
         /**
-         * A form that hides the places.
+         * Returns a form that hides the places.
          *
          * @return {@code MatrixNeed[redacted]}
          */

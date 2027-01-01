@@ -4,8 +4,8 @@ import com.dispatchflow.planning.events.WithdrawalCause;
 import java.util.Objects;
 
 /**
- * A route a re-optimization took off its vehicle after the vehicle had served stops (FR-267). It
- * keeps the stops it made, never returns (FR-268), and doesn't count under BR-39.
+ * Marks a route whose vehicle a re-optimization withdrew mid-route, after it had made stops
+ * (FR-267). Such a route keeps those stops, never returns (FR-268), and doesn't count under BR-39.
  *
  * @param cause why the vehicle was withdrawn (FR-271)
  */

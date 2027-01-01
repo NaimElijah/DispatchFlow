@@ -8,8 +8,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Hears a solve job's success once its transaction has committed, and has {@link ApplySolveResult}
- * give the result to the plan (BR-59, FR-18, DL §7.2). It opens no transaction of its own, so each
- * of {@link ListenerRetry}'s tries gets a fresh one (ADR-129 decision 7).
+ * give a daily job's result to its plan (BR-15, FR-18, DL §7.2). A re-optimization's success
+ * changes no plan (FR-255), and neither does a success the plan no longer waits for (ADR-101). The
+ * listener opens no transaction of its own, so each of {@link ListenerRetry}'s tries gets a fresh
+ * one (ADR-129 decision 7).
  */
 @Component
 class ApplySolveResultListener {

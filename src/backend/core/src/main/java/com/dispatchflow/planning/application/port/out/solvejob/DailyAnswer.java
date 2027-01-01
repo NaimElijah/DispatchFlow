@@ -20,7 +20,8 @@ public sealed interface DailyAnswer {
      * an {@code ExclusionCause}, so the solution names them (FR-197).
      *
      * <p>{@code RunSolveJob} passes the objective and the stats to {@code SolveJob.succeed}, whose
-     * {@code SolveResult} keeps them (NFR-11).
+     * {@code SolveResult} keeps them (NFR-11). When the job fails instead, because the solution
+     * breaks a lock or no plan could hold it (FR-238, ADR-112), it keeps the stats alone.
      *
      * @param solution the validated routes, drops and excluded vehicles
      * @param objective the shared objective's terms, as the optimizer scored the solution (BR-09,
@@ -38,8 +39,10 @@ public sealed interface DailyAnswer {
     }
 
     /**
-     * The solve failed: the optimizer was unreachable, overran, or its validator rejected the
-     * solution with every violation (FR-65, BR-57).
+     * The solve failed: the optimizer gave no usable answer, its solver failed or found no solution
+     * within its budget, or its validator rejected the solution with every violation (FR-65,
+     * BR-57). No usable answer means that it was unreachable, overran, answered with an error
+     * status that isn't a refusal of the request, or sent an answer that can't be read.
      *
      * <p>The optimizer's own {@code Failed} outcome, its solver failed or found no solution within
      * its budget, comes with a closed kind, {@code SOLVER_FAILED} or {@code
@@ -51,9 +54,8 @@ public sealed interface DailyAnswer {
      * failure (NFR-11).
      *
      * @param failure why
-     * @param stats how the search ran, up to its failure, whenever the optimizer answered: a
-     *     validator rejection or its own failure; empty when it was unreachable or overran, since
-     *     no answer came (NFR-11)
+     * @param stats how the search ran, up to its failure, for a validator rejection or the
+     *     optimizer's own failure; empty when there was no usable answer (NFR-11)
      */
     record Failed(SolveFailure failure, Optional<SolveStats> stats) implements DailyAnswer {
 

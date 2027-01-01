@@ -8,8 +8,9 @@ import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * Declines a re-optimization's proposal; the plan stays published and every route as it was (FR-255,
- * BR-26, DL §6.2).
+ * Declines a re-optimization's proposal. Only the proposal changes: the plan and every route stay
+ * as they were (FR-255, BR-26, DL §6.2). A proposal that was already accepted can be declined too,
+ * which undoes nothing (ADR-101).
  *
  * <p>{@link DeclineProposalChange} holds the transaction, which declines the proposal and writes the
  * audit record; after it commits, the dispatchers' open screens are told (ADR-129).

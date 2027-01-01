@@ -31,7 +31,7 @@ import java.util.Optional;
  * @param dropped its dropped orders, each with its reason and the fact behind it (FR-144)
  * @param excludedVehicles the vehicles its last solve left out, each with its cause (FR-197)
  * @param pins its pins (FR-91)
- * @param violations its open violations, each naming its route or order (FR-233, FR-241)
+ * @param violations its open violations, each naming what it concerns (FR-233, FR-241)
  * @param undoableEditCount how many edits undo holds, so solving again warns before discarding them
  *     (FR-92)
  * @param redoableEditCount how many undone edits redo holds

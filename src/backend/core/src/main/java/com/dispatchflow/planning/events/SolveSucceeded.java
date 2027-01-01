@@ -9,7 +9,8 @@ import java.util.Objects;
 
 /**
  * A solve job ended with a validated result (DL §7.2). Planning's listener applies a daily result
- * to the plan; a re-optimization's result waits as a proposal.
+ * to the plan, if the plan still waits for that job; a re-optimization's result waits as a
+ * proposal.
  *
  * @param eventId the event's ID
  * @param occurredAt when the job ended

@@ -43,20 +43,21 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
- * Turns a daily {@link SolveRequest} into the optimization API's {@code DailyRequest} (#156, #198):
+ * Turns a daily {@link SolveRequest} into the optimization API's {@code DailyRequest}:
  *
  * <ul>
- *   <li>every part by its position in the request's lists, in the facts' own order, each vehicle with
- *       the position of the driver rostered to it (ADR-105);
+ *   <li>its lists in the facts' own order, so that a depot, location, vehicle, driver or order is
+ *       referred to by its position, each vehicle with the position of the driver rostered to it
+ *       (ADR-105);
  *   <li>every time as whole seconds since the date's local midnight, through the kernel's {@link
  *       DaySeconds}, so a clock-change day counts right (ADR-088); a depot's hour or a peak's that
  *       falls in the hour the clock skips is the first moment after it, and a peak wholly in that
  *       hour isn't sent (BR-139, ADR-201);
  *   <li>the matrix as base64 of little-endian {@code int32}, row-major over its distinct locations
  *       (ADR-052);
- *   <li>the buffer as a fraction, its percent divided by 100, and the departure allowance in seconds
- *       (#156 items 4 and 24);
- *   <li>a pin whose vehicle or driver the request leaves out as {@code TARGET_NOT_SENT} (#156 item 9);
+ *   <li>the buffer as a fraction, its percent divided by 100, and the departure allowance in
+ *       seconds;
+ *   <li>a pin whose vehicle or driver the request leaves out as {@code TARGET_NOT_SENT};
  *   <li>each order's outside-service-area flag (ADR-139 decision 6), and no locks, which the optimizer
  *       has no rule for yet (ADR-112, ADR-121).
  * </ul>
@@ -87,9 +88,11 @@ final class DailyRequestMapper {
      *
      * @param request the daily solve
      * @return the contract's request and its positions
-     * @throws IllegalStateException when the request can't be sent whole: a vehicle with no rostered
-     *     driver or one that names a depot the request lacks, a location the matrix lacks, a matrix
-     *     whose size isn't its locations squared, or a dispatcher's drop of an order the request lacks
+     * @throws IllegalStateException when the request can't be sent whole: a vehicle with no
+     *     rostered driver or one that names a depot the request lacks, two drivers rostered to one
+     *     vehicle, an order with two pins, a part listed twice, a location the matrix lacks, a
+     *     matrix whose size isn't its locations squared, or a dispatcher's drop of an order the
+     *     request lacks
      */
     static Mapped map(SolveRequest request) {
         ProblemFacts facts = request.facts();

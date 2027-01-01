@@ -61,10 +61,10 @@ import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 /**
- * Test data for Planning: fixed IDs, times and the one builder per aggregate ({@link #aPlan()},
- * {@link #aJob()}). Every state is reached through the aggregates' own commands, then saved in
- * memory by {@link AsSaved#saveInMemory}, unless a plan's builder is given other {@link Saves}, so
- * each test starts with no pending events.
+ * Test data for Planning: fixed IDs and times, and the builders of a plan ({@link #aPlan()}) and a
+ * solve job ({@link #aJob()}). Every state is reached through the aggregates' own commands, then
+ * saved in memory by {@link AsSaved#saveInMemory}, unless a plan's builder is given other {@link
+ * Saves}, so each test starts with no pending events.
  */
 public final class PlanningFixtures {
 
@@ -82,15 +82,25 @@ public final class PlanningFixtures {
     static final ProposalId PROPOSAL = ProposalId.of(uuid(20));
     static final AccountId DISPATCHER = AccountId.of(uuid(30));
 
+    /** The first test vehicle's ID. */
     public static final VehicleId V1 = VehicleId.of(uuid(101));
+    /** The second test vehicle's ID. */
     public static final VehicleId V2 = VehicleId.of(uuid(102));
+    /** The third test vehicle's ID. */
     public static final VehicleId V3 = VehicleId.of(uuid(103));
+    /** The first test driver's ID. */
     public static final AccountId D1 = AccountId.of(uuid(201));
+    /** The second test driver's ID. */
     public static final AccountId D2 = AccountId.of(uuid(202));
+
     static final AccountId D3 = AccountId.of(uuid(203));
+    /** The first test order's ID. */
     public static final OrderId O1 = OrderId.of(uuid(301));
+    /** The second test order's ID. */
     public static final OrderId O2 = OrderId.of(uuid(302));
+    /** The third test order's ID. */
     public static final OrderId O3 = OrderId.of(uuid(303));
+
     static final OrderId O4 = OrderId.of(uuid(304));
     static final OrderId O5 = OrderId.of(uuid(305));
     static final OrderId O6 = OrderId.of(uuid(306));
@@ -116,6 +126,7 @@ public final class PlanningFixtures {
 
     private PlanningFixtures() {}
 
+    /** Returns the fixed test UUID numbered {@code n}. */
     public static UUID uuid(long n) {
         return new UUID(KEY_PREFIX, n);
     }
@@ -146,6 +157,10 @@ public final class PlanningFixtures {
                 TravelLeg.of(Duration.ofSeconds(600), 5_000));
     }
 
+    /**
+     * Returns times for a route that leaves 25,200 seconds into {@code DATE} and returns at {@code
+     * returnsAt}, with a last leg of 10 minutes and 5 km.
+     */
     public static Optional<RoutePlan> routePlan(long returnsAt) {
         return Optional.of(
                 new RoutePlan(solveTime(25_200), solveTime(returnsAt), TravelLeg.of(Duration.ofSeconds(600), 5_000)));
@@ -198,7 +213,7 @@ public final class PlanningFixtures {
 
     /**
      * The stats of a search that returned nothing, so they have no count to replay it by: a failed
-     * answer's (#156).
+     * answer's.
      */
     public static SolveStats statsWithoutAReachedCount() {
         return new SolveStats("ortools 9.15.6755", Optional.empty(), Duration.ofMillis(45_250));
@@ -208,6 +223,7 @@ public final class PlanningFixtures {
         return LaneCapacity.readUnderLock(lane, List.of(), List.of());
     }
 
+    /** Returns a violation of the rule with this code on a route. */
     public static Violation violation(String rule, RouteId route) {
         return Violation.onRoute(RuleCode.of(rule), route);
     }
@@ -220,10 +236,12 @@ public final class PlanningFixtures {
                 .orElseThrow();
     }
 
+    /** Returns the ID of the vehicle's route that isn't withdrawn; fails when it has none. */
     public static RouteId routeId(Plan plan, VehicleId vehicle) {
         return routeOf(plan, vehicle).id();
     }
 
+    /** Returns the ID of the order's first stop on the plan's routes; fails when it has none. */
     public static StopId stopId(Plan plan, OrderId order) {
         return PlanDescription.of(plan).routes().stream()
                 .flatMap(route -> route.stops().stream())
@@ -239,6 +257,7 @@ public final class PlanningFixtures {
                 .toList();
     }
 
+    /** Starts building a plan in the state the caller asks for. */
     public static PlanBuilder aPlan() {
         return new PlanBuilder();
     }
@@ -247,6 +266,7 @@ public final class PlanningFixtures {
         return new JobBuilder();
     }
 
+    /** Starts an evaluation that describes the plan as it is, at its current version. */
     public static EvaluationBuilder evaluationOf(Plan plan) {
         return new EvaluationBuilder(plan.version(), plan.layout());
     }
@@ -306,8 +326,11 @@ public final class PlanningFixtures {
          * Keys the plan, its new routes and stops and its late stop on a prefix of its own, and opens
          * it for a date of its own, as tests that share one database need.
          *
-         * @param keyPrefix the most significant bits of every UUID the plan's commands are given
-         * @param onDate the plan's date, which is also the date its commands take as today
+         * @param keyPrefix the most significant bits of the plan's ID and of the IDs of its new
+         *     routes, stops and re-optimization; the daily jobs {@code JOB} and {@code SECOND_JOB}
+         *     keep theirs
+         * @param onDate the plan's date, which is also the date its commands take as today, except
+         *     completing and abandoning it, which take the day after
          * @return this builder
          */
         public PlanBuilder keyed(long keyPrefix, DeliveryDate onDate) {
@@ -327,10 +350,12 @@ public final class PlanningFixtures {
             return this;
         }
 
+        /** Builds a plan as just opened, a draft. */
         public Plan draft() {
             return saves.add(Plan.open(PlanId.of(key(1)), date, PlansOnDate.none(), today(), NOW));
         }
 
+        /** Builds a plan waiting for the daily solve {@code JOB}. */
         public Plan solving() {
             return saves.changeAndSave(
                     draft(),
@@ -344,6 +369,7 @@ public final class PlanningFixtures {
                             NOW));
         }
 
+        /** Builds a ready plan: a solving one with the builder's solution applied. */
         public Plan ready() {
             return saves.changeAndSave(
                     solving(),
@@ -402,6 +428,7 @@ public final class PlanningFixtures {
                     plan -> plan.undo(evaluationOf(plan).withViolation(late).build(), today()));
         }
 
+        /** Builds a plan published at revision 1. */
         public Plan published() {
             return saves.changeAndSave(ready(), plan -> plan.publish(checksFor(plan), DISPATCHER, today(), LATER));
         }
@@ -448,21 +475,24 @@ public final class PlanningFixtures {
             });
         }
 
+        /** Builds a completed plan: a published one, completed the next day. */
         public Plan completed() {
             return saves.changeAndSave(published(), plan -> plan.complete(tomorrow()));
         }
 
+        /** Builds a cancelled plan: a published one, cancelled before any route started. */
         public Plan cancelled() {
             return saves.changeAndSave(published(), plan -> plan.cancel(StartedRoutes.none(), today(), LATER));
         }
 
+        /** Builds an abandoned plan: a ready one, abandoned the next day. */
         public Plan abandoned() {
             return saves.changeAndSave(ready(), plan -> plan.abandon(tomorrow()));
         }
 
         /**
          * The date the plan's commands take as today: its own date, so none of them is refused as
-         * past.
+         * past. Completing and abandoning it take the day after instead.
          *
          * @return the date
          */
@@ -676,27 +706,35 @@ public final class PlanningFixtures {
             return this;
         }
 
+        /** Moves a stop to a position on a route, counted without the stop. */
         public EvaluationBuilder moving(StopId stop, RouteId to, int position) {
             removing(stop);
             routes.get(to).add(position, stop);
             return this;
         }
 
+        /** Takes a stop off whichever route has it. */
         public EvaluationBuilder removing(StopId stop) {
             routes.values().forEach(stops -> stops.remove(stop));
             return this;
         }
 
+        /** Adds a stop to a route at a position. */
         public EvaluationBuilder inserting(RouteId route, int position, StopId stop) {
             routes.get(route).add(position, stop);
             return this;
         }
 
+        /** Adds a violation to what the validator found. */
         public EvaluationBuilder withViolation(Violation violation) {
             violations.add(violation);
             return this;
         }
 
+        /**
+         * Sets when every route with stops returns, in seconds into {@code DATE}, in place of
+         * 50,000.
+         */
         public EvaluationBuilder returningAt(long seconds) {
             this.returnsAt = seconds;
             return this;
@@ -708,6 +746,10 @@ public final class PlanningFixtures {
             return this;
         }
 
+        /**
+         * Builds the evaluation: each stop gets times by its position unless marked {@link
+         * #untimed}, and a route with no stops gets none.
+         */
         public Evaluation build() {
             List<RouteTimes> times = new ArrayList<>();
             routes.forEach((route, stops) -> {
@@ -724,6 +766,7 @@ public final class PlanningFixtures {
             return Evaluation.checked(version, violations, times);
         }
 
+        /** Builds an evaluation saying the validator couldn't be reached, at the same version. */
         public Evaluation unavailable() {
             return Evaluation.unavailable(version);
         }

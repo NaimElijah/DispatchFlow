@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link RemoveSupersededPutBackService}: it loads the date's uncancelled plan,
- * takes the superseded put-back's stop off with {@code Plan.removeStopOf} and the cause {@code
- * CORRECTED_AFTER_PUT_BACK}, saves the plan and writes the audit record (FR-404, TS §6.2, ADR-063,
- * ADR-114, ADR-129).
+ * takes the superseded put-back's stop or drop off with {@code Plan.removeStopOf} and the cause
+ * {@code CORRECTED_AFTER_PUT_BACK}, saves the plan and writes the audit record (FR-404, TS §6.2,
+ * ADR-063, ADR-114, ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -41,12 +41,13 @@ public class RemoveSupersededPutBackServiceChange {
     }
 
     /**
-     * Takes the later attempt's stop off the date's plan, if it is still there.
+     * Takes the later attempt's stop or drop off the date's plan, if it is still there.
      *
      * <p>To Be Implemented.
      *
      * @param order the order
-     * @param laterAttempt the attempt the put-back started, whose stop the correction supersedes
+     * @param laterAttempt the attempt the put-back started, whose stop or drop the correction
+     *     supersedes
      * @param date the date of the plan that holds it
      * @param call Live Operations' listener step, which the audit record names (ADR-110)
      * @return the plan it changed, for the dispatchers' open screens, or empty when it changed none

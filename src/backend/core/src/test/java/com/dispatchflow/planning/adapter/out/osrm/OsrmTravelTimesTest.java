@@ -46,8 +46,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
- * Planning's OSRM adapter against a stub OSRM on loopback (#178): the call it makes, and what it makes
- * of each status, code and transport failure, none of which may name a point (NFR-19). {@link
+ * Planning's OSRM adapter against a stub OSRM on loopback: the call it makes, and what it makes
+ * of statuses, codes and transport failures, none of which may name a point (NFR-19). {@link
  * OsrmTableTest} covers the tables' contents. No Spring context and no database.
  */
 class OsrmTravelTimesTest {

@@ -51,6 +51,9 @@ public class ReconcileLateOutcomeServiceChange {
      * @param fact the late outcome, as Live Operations recorded it
      * @param call Live Operations' listener step, which the audit record names (ADR-110)
      * @return what reconciling did to the plan, and the plan, for the dispatchers' open screens
+     * @throws com.dispatchflow.shared.application.NotFound when no plan holds or held the stop
+     * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotPublished} for a
+     *     plan never published, or {@code RouteNotInPlan} for an unknown serving route
      * @throws StaleVersion when the plan changed between its read and its save; Live Operations'
      *     listener adapter retries at once, up to three times (DL §11)
      */

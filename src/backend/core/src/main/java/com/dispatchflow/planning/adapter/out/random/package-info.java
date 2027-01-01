@@ -1,6 +1,6 @@
 /**
- * Planning's seed adapter (ADR-130): implements {@code Seeds}, the seeded generator a solve's seed
- * comes from.
+ * Planning's seed adapter (ADR-130): implements {@code Seeds}, which gives each new solve job its
+ * seed.
  */
 @NullMarked
 package com.dispatchflow.planning.adapter.out.random;

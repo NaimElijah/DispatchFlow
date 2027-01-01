@@ -13,21 +13,22 @@ import java.util.Optional;
 /**
  * Requests a re-optimization of a published plan's remaining stops, after a disruption (FR-35,
  * FR-332, BR-38, BR-84, DL §6.2). Only a person starts one (FR-332). {@code
- * Plan.requestReoptimization} checks the plan and isn't saved, so the request takes no plan
- * version; the new job, with a 20-second limit, joins the re-optimization lane, read under its lock
- * (ADR-101). With no solver chosen it runs the planning settings' default solver for a
- * re-optimization (FR-20, ADR-004).
+ * Plan.requestReoptimization} checks the plan and changes nothing in it, so the plan isn't saved
+ * and the request needs no plan version; the new job, with a 20-second limit, joins the
+ * re-optimization lane, read under its lock (ADR-101). With no solver chosen it runs the planning
+ * settings' default solver for a re-optimization (FR-20, ADR-004).
  *
  * <p>Before its transaction it checks the chosen solver against {@link
  * RouteOptimizer#listSolvers()}, which lists only FR-20's solvers, and refuses one the optimizer
  * doesn't offer with {@link SolverNotOffered}, so no job is queued for a solver the optimizer would
  * refuse (FR-224, DL §6.3). Planning's domain has no error for it, because only the optimizer knows
  * its solvers. When the optimizer can't be reached for the list, {@code listSolvers()} throws
- * {@code OptimizerUnavailable}, and the request goes on unchecked: the job is queued, and fails as
- * <em>optimizer unavailable</em> (FR-65), as it did before the check.
+ * {@code OptimizerUnavailable}, and the request goes on unchecked: the job is queued, and if the
+ * optimizer is still unreachable when the job runs, it fails as <em>optimizer unavailable</em>
+ * (FR-65).
  *
- * <p>{@code PlanningSettings} has no default solver of each kind yet, which ADR-004 puts there: a
- * domain gap that the solver choice closes. Until the field is added, a request with no solver runs
+ * <p>ADR-004 puts a default solver for each kind of solve, daily and re-optimization, in {@code
+ * PlanningSettings}, which doesn't hold one yet. Until it does, a request with no solver runs
  * OR-Tools, the default that ADR-004 and FR-20 name.
  *
  * <p>It sends no chosen routes: FR-159, re-optimizing only chosen routes, is left out, because

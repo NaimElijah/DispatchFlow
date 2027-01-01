@@ -34,8 +34,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@link StoredMatrices} against a real PostgreSQL (ADR-052, ADR-231): a plan's matrix is stored
  * beside the plan, found again by its list of locations, and replaced by a matrix over another list.
  *
- * <p>The database is shared and never cleaned, so test {@code n} keys its own plan, on a date no other
- * test uses.
+ * <p>The database is shared, so test {@code n} keys its own plan, on a date no other test uses.
  */
 @IntegrationTest
 class StoredMatricesPersistenceIT {

@@ -492,7 +492,7 @@ class SolveRequestAssemblerTest {
         }
     }
 
-    /** Live Operations' facts, which only a re-optimization asks for. */
+    /** Live Operations' facts, which a daily solve never asks for. */
     private static final class NoExecutionFacts implements ExecutionFacts {
 
         @Override

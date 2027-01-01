@@ -16,9 +16,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * Puts a dropped order of a ready plan on a route by hand, as a new stop, with the same re-timing
  * and flags as a move (FR-235, FR-237, FR-23, FR-233). It draws the new stop's ID first, and asks
  * the validator about {@code Plan.layoutAfterPlacing} with it before its transaction (DL §6.3,
- * ADR-112). The order's attempt is the one the plan drops.
+ * ADR-112). The caller names only the order: the attempt placed is the one in the plan's drops.
  *
- * <p>When the road network can't be reached for the evaluation's matrix, the assembler throws
+ * <p>When the road network gives no usable answer for the evaluation's matrix, the assembler throws
  * {@code RoadNetworkUnavailable}, and the use case asks {@code
  * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. It then refuses with
  * {@code ValidatorUnavailable}, as for an unreachable optimizer. An edit checks no roster: BR-20

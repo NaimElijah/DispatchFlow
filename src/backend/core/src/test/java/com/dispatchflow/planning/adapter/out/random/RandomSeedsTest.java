@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The seeds a solve job is given. Each draw is random, but whether it lies in the range is not: a
  * correct generator never leaves it, and one that draws from the whole {@code long} leaves it on
- * all but about one draw in four billion, so the test can't pass by luck.
+ * all but about one draw in eight billion, so the test can't pass by luck.
  */
 class RandomSeedsTest {
 

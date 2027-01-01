@@ -62,7 +62,8 @@ public class RequestReoptimizationChange {
     }
 
     /**
-     * Queues the re-optimization, with the solver already checked against the optimizer's list.
+     * Queues the re-optimization. The caller has already checked a chosen solver against the
+     * optimizer's list, unless the optimizer couldn't be reached for it.
      *
      * <p>To Be Implemented.
      *

@@ -17,7 +17,7 @@ public final class TravelBucketsInstantiator extends StoredEmbeddableInstantiato
     private static final int MORNING_PEAK = 1;
     private static final int OFF_PEAK = 2;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public TravelBucketsInstantiator() {
         super(TravelBuckets.class);
     }

@@ -8,15 +8,16 @@
  * com.dispatchflow.planning.application.port.out.LiveUpdates} the screens follow, and the read port
  * {@link com.dispatchflow.planning.application.port.out.PlanningViews} with its view records.
  *
- * <p>An outside system that fails throws a named, unchecked port error, one per system: {@link
+ * <p>An outside system that fails throws a named, unchecked port error: {@link
  * com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable} for the road network, and
  * {@link com.dispatchflow.planning.application.port.out.OptimizerUnavailable} or {@link
  * com.dispatchflow.planning.application.port.out.OptimizerRefusedRequest} for the optimizer. They sit
- * here because the ports of several aggregates throw them.
+ * here because the ports of several aggregates deal in them.
  *
  * <p>The ports of one aggregate sit in its subpackage: {@code plan}, {@code solvejob}, {@code
  * proposal} and {@code settings} (ADR-118's rule, ADR-125). This root imports none of them. The read port
- * sits here, with every view it returns, because the query classes of every aggregate read it.
+ * sits here, with every {@code *View} record it returns, because the query classes of every
+ * aggregate read it.
  *
  * <p>A record that holds a location or another person's data is personal data and prints redacted
  * (NFR-19, ADR-106).

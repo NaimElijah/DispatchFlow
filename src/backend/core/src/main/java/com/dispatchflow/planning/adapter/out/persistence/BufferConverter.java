@@ -6,8 +6,8 @@ import jakarta.persistence.Converter;
 import java.math.BigDecimal;
 
 /**
- * Stores a {@link Buffer} as its percent, in a {@code numeric} column. A stored negative buffer is
- * refused when read.
+ * Stores a {@link Buffer} as its percent, in a {@code numeric} column. A stored buffer below 0 or
+ * above 100 percent is refused when read (BR-138).
  */
 @Converter(autoApply = true)
 public final class BufferConverter extends StoredValueConverter<Buffer, BigDecimal> {

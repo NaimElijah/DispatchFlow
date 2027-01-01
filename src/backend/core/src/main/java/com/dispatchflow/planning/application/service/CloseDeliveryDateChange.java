@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transactions of {@link CloseDeliveryDate}: a read-only one that lists the date's unfinished
  * jobs, one per job that fails it because its date passed, and one that completes or abandons the
- * date's plan, each saving its aggregate and writing its audit record (DL §6.1, §9.1, TS §6.2,
- * ADR-053, ADR-129).
+ * date's plan. Each one that changes something saves its aggregate and writes its audit record (DL
+ * §6.1, §9.1, TS §6.2, ADR-053, ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -46,7 +46,7 @@ public class CloseDeliveryDateChange {
     }
 
     /**
-     * The date's jobs still queued, building their matrix or searching.
+     * Lists the date's jobs still queued, building their matrix or searching.
      *
      * <p>To Be Implemented.
      *
@@ -61,7 +61,7 @@ public class CloseDeliveryDateChange {
     }
 
     /**
-     * Fails one job with the reason <em>its date passed</em> (BR-102, ADR-053).
+     * Fails one job with the reason <em>its date passed</em> (BR-128, ADR-053).
      *
      * <p>To Be Implemented.
      *
@@ -77,7 +77,7 @@ public class CloseDeliveryDateChange {
     }
 
     /**
-     * Completes the date's published plan, or abandons the plan still unpublished (BR-127, BR-128).
+     * Completes the date's published plan, or abandons the plan still unpublished (BR-102, BR-127).
      *
      * <p>To Be Implemented.
      *

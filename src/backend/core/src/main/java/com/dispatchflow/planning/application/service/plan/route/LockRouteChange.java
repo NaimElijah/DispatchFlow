@@ -39,7 +39,8 @@ public class LockRouteChange {
     }
 
     /**
-     * Locks the route, replacing any lock it had.
+     * Locks the route, replacing any lock it had. Asking for the lock it already has changes
+     * nothing in the plan (ADR-112).
      *
      * <p>To Be Implemented.
      *

@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Opening a date's plan (FR-15, BR-34, BR-118), against in-memory fakes of Planning's ports and
  * the real audit log over an in-memory store: the change adds the plan and records its success,
- * and the use case records a refusal once the change has refused, then tells the open screens only
- * of a success (ADR-129, ADR-149, ADR-150).
+ * and the use case records a refusal, and tells the open screens only of a success (ADR-129,
+ * ADR-149, ADR-150).
  */
 class OpenPlanTest {
 

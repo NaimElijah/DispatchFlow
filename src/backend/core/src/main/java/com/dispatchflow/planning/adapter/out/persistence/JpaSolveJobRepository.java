@@ -82,8 +82,9 @@ class JpaSolveJobRepository implements SolveJobRepository {
     /**
      * {@inheritDoc}
      *
-     * <p>The lane's advisory lock comes first, so two requests that both find room still queue one
-     * after the other (ADR-127 decision 9).
+     * <p>The lane's advisory lock comes first, so two requests can't both count on the same free
+     * place in the queue: the second reads the lane only after the first's transaction ends
+     * (ADR-127 decision 9).
      */
     @Override
     public LaneCapacity readCapacityUnderLock(Lane lane) {
@@ -96,7 +97,7 @@ class JpaSolveJobRepository implements SolveJobRepository {
     /**
      * {@inheritDoc}
      *
-     * <p>It skips a queued job another worker's transaction holds, so two claims never wait on each
+     * <p>It skips a queued job another transaction has locked, so two claims never wait on each
      * other, and then loads the one it locked whole.
      */
     @Override
@@ -123,9 +124,11 @@ class JpaSolveJobRepository implements SolveJobRepository {
     /**
      * {@inheritDoc}
      *
-     * <p>Not built yet: nothing stores a job's input, which is what it blanks.
+     * <p>To Be Implemented.
      *
-     * @throws UnsupportedOperationException always, until then
+     * <p>It blanks values in a job's input, and nothing stores an input yet.
+     *
+     * @throws UnsupportedOperationException always
      */
     @Override
     public int eraseCoordinatesDatedBefore(DeliveryDate cutoff) {
@@ -135,9 +138,11 @@ class JpaSolveJobRepository implements SolveJobRepository {
     /**
      * {@inheritDoc}
      *
-     * <p>Not built yet: nothing stores a job's input, which is what it blanks.
+     * <p>To Be Implemented.
      *
-     * @throws UnsupportedOperationException always, until then
+     * <p>It blanks values in a job's input, and nothing stores an input yet.
+     *
+     * @throws UnsupportedOperationException always
      */
     @Override
     public int erasePositionsReceivedBefore(Instant cutoff) {

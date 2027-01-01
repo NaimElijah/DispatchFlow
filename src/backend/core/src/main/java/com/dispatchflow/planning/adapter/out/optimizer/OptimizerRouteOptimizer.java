@@ -45,24 +45,25 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Planning's {@link RouteOptimizer} over the optimization API's generated client: an anti-corruption
  * layer that sends a {@link SolveRequest} as the contract's request and maps the answer, through
- * {@link DailyRequestMapper} and {@link DailyAnswerMapper} (DL §13, ADR-130, #198).
+ * {@link DailyRequestMapper} and {@link DailyAnswerMapper} (DL §13, ADR-130).
  *
  * <p>Each call is plain synchronous HTTP from the worker's virtual thread, and waits for its answer the
- * job's limit plus the configured grace (BR-32, ADR-051). It is never retried: the lane stays busy
- * until the optimizer answers (ADR-051). What comes back becomes:
+ * job's limit plus the configured grace (BR-32, ADR-051). It is never retried: a job makes at most
+ * one call, and its lane takes no other job until that call ends (ADR-051). What comes back
+ * becomes:
  *
  * <ul>
  *   <li>200 with an answer: what {@link DailyAnswerMapper} makes of it;
- *   <li>a refusal, 400 {@code INVALID_REQUEST} or a 422: {@link OptimizerRefusedRequest} with the
- *       optimizer's code;
- *   <li>504 {@code SOLVE_TIMEOUT}, or no status or only part of a 200 within the timeout:
- *       <em>overran</em> (#156 items 16 and 17);
- *   <li>503 {@code LANE_NOT_READY}, any other status, a redirect or a 200 without a body among them,
- *       or a connection that doesn't open, or breaks before a status or partway through a 200:
- *       <em>optimizer unavailable</em> (#156 item 18);
- *   <li>an answer it can't map, a kind or code it doesn't know, a part missing, a refusal's code
- *       among them, or longer than {@link AnswerSizeLimit#LARGEST_ANSWER_BYTES}: <em>optimizer
- *       unavailable</em> (#156 item 7).
+ *   <li>a refusal, a 400 or a 422 whose problem has a code, such as {@code INVALID_REQUEST}: {@link
+ *       OptimizerRefusedRequest} with that code;
+ *   <li>a 504, the optimizer's {@code SOLVE_TIMEOUT}, or no status or only part of a 200 within the
+ *       timeout: <em>overran</em> (ADR-051, ADR-199);
+ *   <li>503 {@code LANE_NOT_READY}, any other status, a redirect among them, or a connection that
+ *       doesn't open, or breaks before a status or partway through a 200: <em>optimizer
+ *       unavailable</em> (ADR-199);
+ *   <li>an answer it can't map, with a kind, cause or reason it doesn't know, or a part missing, a
+ *       200's body and a refusal's code among them, or one longer than {@link
+ *       AnswerSizeLimit#LARGEST_ANSWER_BYTES}: <em>optimizer unavailable</em>.
  * </ul>
  *
  * <p>A call its thread's interrupt cuts short, the core shutting down mid-solve, is no answer of the
@@ -70,13 +71,13 @@ import tools.jackson.databind.json.JsonMapper;
  * BR-74). It asks for no compressed answer, since the optimizer sends none and an inflated one has no
  * size the limit could see.
  *
- * <p>It logs one line for each failure, with the job's ID and codes alone, never a request's or an
- * answer's body nor an exception's message, which can quote one (NFR-19): WARN for an optimizer that
- * doesn't answer, ERROR for an answer it can't read, since the two sides have drifted. A line an
- * exception caused carries it value-free, its types and stack frames alone ({@link ValueFreeException});
- * a line for a status the optimizer answered carries the status alone, which says all there is. It
- * sends the worker's trace ID as a W3C {@code traceparent}, which the optimizer logs its lines under
- * (ADR-164).
+ * <p>When it fails a solve itself, for want of an answer it can use, it logs one line, with the
+ * job's ID and codes alone, never a request's or an answer's body nor an exception's message, which
+ * can quote one (NFR-19): WARN for an optimizer that doesn't answer, ERROR for an answer it can't
+ * read, since the two sides have drifted. A line that names the status the optimizer answered
+ * carries no exception, since the status says all there is; every other line carries its exception
+ * value-free, its types and stack frames alone ({@link ValueFreeException}). It sends the worker's
+ * trace ID as a W3C {@code traceparent}, which the optimizer logs its lines under (ADR-164).
  *
  * <p>Re-optimization and the solver list are not built yet.
  */
@@ -93,7 +94,7 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
     /** The W3C Trace Context header (ADR-164). */
     static final String TRACEPARENT = "traceparent";
 
-    /** The log line's reason when the optimizer answered 504 {@code SOLVE_TIMEOUT}. */
+    /** The log line's reason when the optimizer answered 504, its {@code SOLVE_TIMEOUT}. */
     static final String SOLVE_TIMEOUT = "SOLVE_TIMEOUT";
 
     /** The log line's reason when the optimizer answered a status that is no answer to a solve. */
@@ -145,6 +146,8 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
     /**
      * {@inheritDoc}
      *
+     * @throws IllegalStateException when the request can't be sent whole; nothing is sent
+     * @throws OptimizerRefusedRequest when the optimizer refuses the request with a code
      * @throws RestClientException when the thread's interrupt cut the call short
      */
     @Override
@@ -228,7 +231,7 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
         return logUnreadableAnswerAndFail(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "body"), failed);
     }
 
-    /** A status other than 200: a refusal, or an optimizer that didn't solve. */
+    /** An error status, 4xx or 5xx: throws the refusal, or answers that the solve failed. */
     private static DailyAnswer toAnswerForErrorStatus(SolveRequest request, RestClientResponseException answered) {
         int status = answered.getStatusCode().value();
         if (REFUSALS.contains(status)) {

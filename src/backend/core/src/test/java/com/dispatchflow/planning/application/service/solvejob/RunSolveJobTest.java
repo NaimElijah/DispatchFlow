@@ -87,7 +87,7 @@ import org.junit.jupiter.api.Test;
  * oldest queued job, builds its request, starts the search, asks the optimizer outside any
  * transaction and ends the job, each phase change its own transaction with its audit record and the
  * open screens told after it (FR-16, FR-65, FR-142, FR-238, BR-75, NFR-11, DL §9.2, DL §11,
- * ADR-129, ADR-187).
+ * ADR-129, ADR-187). One test asks for the re-optimization lane, which claims nothing yet.
  */
 class RunSolveJobTest {
 
@@ -608,7 +608,7 @@ class RunSolveJobTest {
         }
     }
 
-    /** Customers &amp; Orders' facts, before their bodies are built: every read throws. */
+    /** Customers &amp; Orders' facts whose every read throws, for a defect after the claim. */
     private static final class UnbuiltOrders implements OrdersForDate {
 
         @Override
@@ -622,7 +622,7 @@ class RunSolveJobTest {
         }
     }
 
-    /** Live Operations' facts, which only a re-optimization asks for. */
+    /** Live Operations' facts, which a daily solve never asks for. */
     private static final class NoExecutionFacts implements ExecutionFacts {
 
         @Override

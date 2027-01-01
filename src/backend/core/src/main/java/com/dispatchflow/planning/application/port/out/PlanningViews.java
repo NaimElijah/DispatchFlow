@@ -35,8 +35,6 @@ import java.util.Optional;
  *
  * <p>The facts other modules read come back as Planning's {@code api} records, or as the records of
  * the {@code spi} Planning implements, so the services that implement them translate nothing twice.
- *
- * <p>To Be Implemented.
  */
 public interface PlanningViews {
 

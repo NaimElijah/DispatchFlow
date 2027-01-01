@@ -9,15 +9,16 @@ import java.util.Objects;
 
 /**
  * Why an order is unserved, with the fact that caused it (FR-18, FR-144). It is FR-223's full list,
- * in the order the optimizer tests it (ADR-053, as ADR-100 amends it), and it mirrors the Python
- * {@code drops.py}, which alone decides the reason (BR-42). A fact's limit lies in the day, but the
+ * in the order the optimizer tests it (ADR-053, as ADR-100 amends it). It mirrors the Python {@code
+ * drops.py}, which decides why a solve drops an order (BR-42); the plan itself records {@link
+ * RemovedByDispatcher} when a dispatcher takes a stop off. A fact's limit lies in the day, but the
  * time compared with it is never capped, so it may pass the date's end (ADR-112, ADR-113).
  */
 public sealed interface DropReason {
 
     /**
-     * Whether this reason is about the order's location, which a dispatcher can't place by hand
-     * until a solve finds it again (FR-237).
+     * Returns whether the order was dropped for its location. A dispatcher can't place such an
+     * order by hand until the plan is solved again (FR-237, ADR-101).
      *
      * @return {@code true} for a missing or unreachable location
      */
@@ -36,7 +37,11 @@ public sealed interface DropReason {
      */
     record NoVehicleAvailable() implements DropReason {}
 
-    /** No usable vehicle can reach the order by road and return to its end depot (FR-66). */
+    /**
+     * No usable vehicle can reach the order by road and return to its end depot, or its location is
+     * outside the service area (FR-66, FR-320). In a re-optimization it is also given when the one
+     * vehicle the stop stays on can't reach it (BR-106).
+     */
     record UnreachableLocation() implements DropReason {}
 
     /** A dispatcher took the order's stop off its route (FR-146). */
@@ -94,11 +99,13 @@ public sealed interface DropReason {
     }
 
     /**
-     * Depot to order to depot fits no vehicle's driver's shift (BR-06, BR-105, BR-119).
+     * Even serving only this order, no vehicle that could otherwise take it gets back in time, and
+     * the one that comes closest overruns its driver's shift (BR-06, BR-105, BR-119).
      *
-     * @param latestReturn the binding limit: the shift end, less the break reserve where one applies
-     * @param earliestReturn the earliest return, serving the order alone, possibly past the date's
-     *     end
+     * @param latestReturn that driver's limit: the shift end, less the break reserve where one
+     *     applies
+     * @param earliestReturn the earliest that vehicle gets back, serving the order alone, possibly
+     *     past the date's end
      */
     record Shift(DaySeconds latestReturn, SolveTime earliestReturn) implements DropReason {
 
@@ -110,11 +117,12 @@ public sealed interface DropReason {
     }
 
     /**
-     * Depot to order to depot doesn't fit before the end depot closes (FR-195, BR-46).
+     * Even serving only this order, no vehicle that could otherwise take it gets back in time, and
+     * the one that comes closest gets back after its end depot closes (FR-195, BR-46).
      *
-     * @param depotCloses when the end depot closes
-     * @param earliestReturn the earliest return, serving the order alone, possibly past the date's
-     *     end
+     * @param depotCloses when that vehicle's end depot closes
+     * @param earliestReturn the earliest that vehicle gets back, serving the order alone, possibly
+     *     past the date's end
      */
     record DepotHours(DaySeconds depotCloses, SolveTime earliestReturn) implements DropReason {
 

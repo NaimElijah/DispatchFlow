@@ -16,8 +16,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>Whatever keeps the line from coming is {@link RoadNetworkUnavailable}, as {@link OsrmClient}
  * says, naming no point (NFR-19). That includes OSRM's {@code NoRoute} and {@code NoSegment}, which
- * waiting doesn't clear, though {@code getRouteShape} answers it as worth trying again. Nothing is
- * cached: each call asks OSRM, since no document decides a cache for shapes.
+ * waiting doesn't clear, though the API's {@code getRouteShape} answers them like an OSRM that is
+ * down, with a 503 and a time to ask again. Nothing is cached: each call asks OSRM, since no
+ * document decides a cache for shapes.
  */
 @Component
 final class OsrmRouteShapes implements RouteShapes {
@@ -26,7 +27,8 @@ final class OsrmRouteShapes implements RouteShapes {
     static final String UNREADABLE = "OSRM's route can't be read";
 
     /**
-     * The fewest points a line runs through: {@code RouteQueries.getShape} answers fewer itself.
+     * The fewest waypoints a line can be asked for. For a route with fewer, {@code
+     * RouteQueries.getShape} answers an empty line itself.
      */
     static final int FEWEST_WAYPOINTS = 2;
 
@@ -34,9 +36,11 @@ final class OsrmRouteShapes implements RouteShapes {
     private static final int FEWEST_POINTS = 2;
 
     /**
-     * The whole line, at six decimal places, with no turn-by-turn steps, and no waypoints: OSRM would
-     * send back each place and its street's name. It may turn back at a stop, as the travel times'
-     * table counts each leg: a line that may not runs further than the plan's own distance.
+     * The call to OSRM's {@code route} service. It asks for the whole line, at six decimal places,
+     * with no turn-by-turn steps, and skips OSRM's list of waypoints, which would send back each
+     * place and its street's name. The line may turn back at a stop, because the travel times'
+     * table counts each leg that way: a line forbidden to turn back would run further than the
+     * plan's own distance.
      */
     static final OsrmClient.Call<Answer> ROUTE = new OsrmClient.Call<>(
             "route",

@@ -100,10 +100,11 @@ import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Planning's optimizer adapter against a stub optimizer on loopback (#198): what it sends for a daily
+ * Planning's optimizer adapter against a stub optimizer on loopback: what it sends for a daily
  * solve, and what it makes of each status, transport failure and oversized answer the contract and
  * ADR-051 name. {@link OptimizerAnswerMappingTest} covers what it makes of each answer's contents. No
- * Spring context and no database. The stub answers in the contract's own shapes.
+ * Spring context and no database. The stub answers in the contract's own shapes, except where a
+ * test breaks one on purpose.
  *
  * <p>Not covered: a connection that takes longer than {@link OptimizerRouteOptimizer#CONNECT_TIMEOUT}
  * to open. Loopback either accepts or refuses a connection at once, so no test here can make one hang
@@ -118,7 +119,7 @@ class OptimizerRouteOptimizerTest {
     /** The contract's example of {@link DailyRequests#ordinaryDay()}: change the two together. */
     private static final String ORDINARY_DAYS_EXAMPLE = "threeOrdersWithPins";
 
-    /** A grace in milliseconds, so the timeout test waits the 5-second limit and no more (ADR-051). */
+    /** A short grace, so a timeout test waits little more than the 5-second limit (ADR-051). */
     private static final String SHORT_GRACE = "200ms";
 
     private static final String CONTENT_LENGTH = "content-length:";
@@ -267,7 +268,8 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenAPinToARosteredDriver_WhenSent_ThenItIsToThatDriverByTheDriversPosition() throws Exception {
-        // D1 is the first driver, and drives the second vehicle: its position is 0 whichever list is read.
+        // D1 is the first driver and drives the second vehicle: read from the vehicles, it would be
+        // 1.
         answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.withPins(List.of(new Pin(O1, new PinTarget.ToDriver(D1)))));
@@ -853,8 +855,8 @@ class OptimizerRouteOptimizerTest {
     }
 
     /**
-     * A failure for each path that has an exception to log: no connection, one broken before an answer
-     * or partway through it, no answer in time, an answer that isn't the contract's, one it can't map,
+     * Failures whose log line carries an exception: no connection, one broken before an answer or
+     * partway through it, no answer in time, an answer that isn't the contract's, one it can't map,
      * and a refusal with no code. A {@code null} answer means nobody listens.
      */
     static Stream<Arguments> failuresWithAnException() {
@@ -938,9 +940,9 @@ class OptimizerRouteOptimizerTest {
     // ---------------------------------------------------------------------------- fixtures
 
     /**
-     * The line's exception is a {@link ValueFreeException} chain whose head names a type of {@code
-     * thrown}, and each of whose messages is a type's name and nothing the exception's own message
-     * said (NFR-19).
+     * Checks that the line's exception is a {@link ValueFreeException} chain whose head names a
+     * type of {@code thrown}, and each of whose messages is a type's name and nothing the
+     * exception's own message said (NFR-19).
      */
     private static void assertValueFree(ILoggingEvent line, Class<?> thrown) throws ClassNotFoundException {
         IThrowableProxy cause = line.getThrowableProxy();
@@ -1075,7 +1077,7 @@ class OptimizerRouteOptimizerTest {
      * a bounded time, for a class nested in {@link AnswerSizeLimit}, which wraps the body's stream: the
      * outer class is on the stack while the call still waits for the answer's status too.
      *
-     * @return whether it interrupted the thread, or gave up waiting
+     * @return {@code true} when it interrupted the thread, {@code false} when it gave up waiting
      */
     private static boolean interruptOnceItReadsTheBody(Thread worker) {
         long deadline =

@@ -18,7 +18,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * Planning's route shapes against a real OSRM, on the road map {@link TestRoadsOsrm} serves (#221, TS
+ * Planning's route shapes against a real OSRM, on the road map {@link TestRoadsOsrm} serves (TS
  * §17.1). The map's streets are straight between its corners, so each line is the corners it drives
  * through, in order. The failures OSRM can't be made to show here are {@link OsrmRouteShapesTest}'s,
  * against a stub.

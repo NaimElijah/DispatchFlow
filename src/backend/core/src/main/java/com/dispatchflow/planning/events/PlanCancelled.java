@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A published plan was cancelled for a day that does not run, so its drivers are alerted (FR-336,
- * FR-337, ADR-101).
+ * A published plan was cancelled for a day that does not run (FR-336, ADR-101). Once Live
+ * Operations' listener is built, it alerts the plan's drivers (FR-337).
  *
  * @param eventId the event's ID
  * @param occurredAt when it was cancelled

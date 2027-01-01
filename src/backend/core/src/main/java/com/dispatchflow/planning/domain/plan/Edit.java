@@ -11,16 +11,19 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One manual edit of a ready plan, recorded so it can be undone and redone one at a time (FR-145).
- * The journal covers moves, removals, placements, pins and locks; a new edit clears redo, and an
- * applied solve or a removed stop clears the whole journal (ADR-101). Each entry holds what undoing
- * and redoing it need, so the journal is strictly last in, first out.
+ * One manual edit of a plan. A ready plan records it in its journal, so it can be undone and redone
+ * one at a time (FR-145); a draft's pin or unpin isn't recorded. The journal covers moves,
+ * removals, placements, pins and locks, and a new edit clears redo. Applying a solve, publishing,
+ * abandoning, and taking an order off with {@link Plan#removeStopOf} or {@link
+ * Plan#removePutBackOrder} each clear the whole journal (ADR-101). An entry holds only what its own
+ * undo and redo need, so edits must be undone newest first and redone in reverse order.
  */
 public sealed interface Edit {
 
     /**
-     * A stop moved within its route or to another (FR-22). Positions count from 0 in the route as it
-     * was before and after the move.
+     * A stop moved within its route or to another (FR-22). Positions count from 0: {@code
+     * fromPosition} in {@code fromRoute} before the move, {@code toPosition} in {@code toRoute}
+     * after it.
      *
      * @param stop the stop, which keeps its ID
      * @param fromRoute the route it left

@@ -11,10 +11,12 @@ import com.dispatchflow.shared.application.StaleVersion;
 public interface PlanningSettingsRepository {
 
     /**
-     * The settings as they are now, which every solve, evaluation and default reads (FR-19, FR-67,
-     * FR-321).
+     * Returns the settings as they are now, which every solve, evaluation and default reads (FR-19,
+     * FR-67, FR-321).
      *
      * @return the stored settings, or {@code PlanningSettings.startingValues()} when none are stored
+     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored settings break their load
+     *     check
      */
     PlanningSettings getCurrent();
 

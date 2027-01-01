@@ -10,8 +10,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * another date, so publishing isn't refused for an order its date no longer has (FR-75, FR-258,
  * FR-316, BR-71, ADR-112, ADR-115). Only a drop leaves; a plan in any other state keeps it.
  *
- * <p>It is idempotent by nature: {@code Plan.removePutBackOrder} changes nothing for an order the plan
- * doesn't drop (ADR-101). It writes its audit record with the listener's server step (ADR-110).
+ * <p>It is idempotent by nature: {@code Plan.removePutBackOrder} changes nothing for an order and
+ * attempt the plan doesn't drop (ADR-101). It writes its audit record with the listener's server
+ * step (ADR-110).
  *
  * <p>{@link RemovePutBackOrderChange} holds the transaction, which takes the drop off and writes the
  * audit record; after it commits, the dispatchers' open screens are told (ADR-129).
@@ -35,8 +36,8 @@ public final class RemovePutBackOrder {
     }
 
     /**
-     * Takes the put-back attempt's drop off its old date's plan. A put-back onto the same date changes
-     * no plan (DL §6.2).
+     * Takes the put-back attempt's drop off its old date's plan. A put-back onto the same date
+     * raises no event, so it changes no plan (DL §6.2, ADR-115).
      *
      * <p>To Be Implemented.
      *

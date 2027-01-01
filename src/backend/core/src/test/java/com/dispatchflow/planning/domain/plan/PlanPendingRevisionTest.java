@@ -22,9 +22,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A plan's pending revision is the last command's (ADR-059): the repository appends it when it
- * saves the plan, so a command that makes no revision leaves none pending, and a save after it
- * never appends the earlier one twice. A refused command changes nothing, its pending revision
- * included.
+ * saves the plan. So a command that returns without making a revision leaves none pending, whether
+ * or not it changed the plan, and a save after it never appends the earlier one twice. {@code
+ * requestReoptimization} alone leaves the pending revision as it was. A refused command changes
+ * nothing, its pending revision included.
  */
 class PlanPendingRevisionTest {
 

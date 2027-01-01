@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * The read-only transactions of {@link PlanningSettingsQueries}: the settings, and the default solvers
  * beside the ones the optimizer offers (FR-20, FR-183, TS §6.2, ADR-129).
  *
+ * <p>The settings have no default solver of each kind yet, which ADR-004 puts there.
+ *
  * <p>To Be Implemented.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -32,7 +34,7 @@ public class PlanningSettingsQueriesChange {
 
     /**
      * The planning settings, or their starting values when an Admin never changed any. Only an Admin
-     * or a Dispatcher reads them (FR-183).
+     * or a Dispatcher reads them (FR-03).
      *
      * <p>To Be Implemented.
      *

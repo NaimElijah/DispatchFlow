@@ -21,7 +21,7 @@ public record RouteIndex(int value) implements Comparable<RouteIndex> {
     public static final int HIGHEST = 30;
 
     /**
-     * Checks a stored index.
+     * Checks the index is in range.
      *
      * @throws StoredStateInvalid when it is outside 1 to 30
      */
@@ -32,9 +32,9 @@ public record RouteIndex(int value) implements Comparable<RouteIndex> {
     }
 
     /**
-     * Rebuilds a stored index.
+     * Returns the route index with this value, to rebuild a stored one or assign a new one.
      *
-     * @param value the stored index
+     * @param value the index, 1 to 30
      * @return the index
      * @throws StoredStateInvalid when it is outside 1 to 30
      */

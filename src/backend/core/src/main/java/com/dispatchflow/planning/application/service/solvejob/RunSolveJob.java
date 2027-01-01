@@ -22,9 +22,12 @@ import java.util.Optional;
 /**
  * A lane's worker step: it claims the lane's oldest queued job, builds its request and matrix,
  * starts the search, calls the optimizer, and ends the job (FR-16, FR-65, FR-142, FR-238, BR-32,
- * BR-75, NFR-11, DL §6.2, §9.2, ADR-051). One worker per lane runs it, one job at a time, on a
- * virtual thread; each phase change is a transaction of its own, and the optimizer call runs
- * outside any.
+ * BR-75, NFR-11, DL §6.2, §9.2, ADR-051). The daily lane has a worker, which runs it one job at a
+ * time on a virtual thread; each phase change is a transaction of its own, and the optimizer call
+ * runs outside any.
+ *
+ * <p>Only the daily lane is built. What this says of a re-optimization, the watchdog or the
+ * midnight job holds once each is built.
  *
  * <ul>
  *   <li>A daily job's validated solution is checked against the plan's locks first ({@code
@@ -34,12 +37,12 @@ import java.util.Optional;
  *       its objective and stats (NFR-11), and a result no plan could hold ({@code
  *       OrderAlreadyInPlan}, {@code VehicleRoutedTwice}, {@code DriverRoutedTwice}) fails the job
  *       with {@code SolveFailure.rejected} instead (ADR-112).
- *   <li>With travel times, a job's success transaction also stores the matrix its request was
- *       built with, through {@link StoredMatrices#store}, so a failed job stores none and the
- *       assembler only reads (ADR-052, BR-37). For a daily job that is its matrix; for a
- *       re-optimization, the new matrix the assembler fetched when the stored one lacked a
- *       location, which replaces the stored one (ADR-121). A matrix over the stored one's list
- *       leaves it as it is.
+ *   <li>A job's success transaction also stores the travel matrix its request was built with,
+ *       through {@link StoredMatrices#store}, so a failed job stores none and the assembler only
+ *       reads (ADR-052, BR-37). For a daily job that is its matrix; for a re-optimization, the new
+ *       matrix the assembler fetched when the stored one lacked a location, which replaces the
+ *       stored one (ADR-121). A matrix over the same list of locations as the stored one leaves the
+ *       stored one as it is.
  *   <li>A re-optimization's answer becomes a {@code ReoptimizationResult}, which this step builds
  *       from the answer and the request: the request's fact time, each withdrawn vehicle's cause
  *       from its {@code VehicleState}, and the per-driver changes and goods hand-overs against the
@@ -50,34 +53,39 @@ import java.util.Optional;
  *       naming the broken rule as for a daily result (ADR-112). The step saves the job before it
  *       adds the proposal: adding it writes at once everything the transaction holds, so the job's
  *       change written there would make the job's own save fail.
- *   <li>An optimizer answer of failure, an unreachable road network ({@code
+ *   <li>An optimizer answer of failure, a road network with no usable answer ({@code
  *       RoadNetworkUnavailable}) or a date with no orders ({@link NoOrdersToSolve}) fails the job
  *       with its reason (FR-65); the answer's stats stay with the failure when the optimizer
  *       answered. A request the optimizer refused ({@code OptimizerRefusedRequest}) fails the job
  *       with {@code REQUEST_REFUSED} (ADR-121), and the step throws {@link SolveJobDefect}, so the
  *       worker logs it as a defect.
- *   <li>A job the watchdog or the midnight job ended meanwhile refuses with {@code
- *       JobAlreadyEnded}, and the worker drops its answer (DL §11).
- *   <li>A lost version race on {@code SolveJobRepository.save} is no error of this step: it reloads
- *       the job, finds it ended ({@code JobAlreadyEnded}), and moves on to the next job (DL §11).
- *       It never retries its own change.
- *   <li>Anything else after the claim is a defect, the screens' update after it among them: the
- *       step fails the job as <em>interrupted</em>, in a transaction of its own, so its plan leaves
- *       <em>solving</em> (BR-32), and throws {@link SolveJobDefect}, which names the job. A failure
- *       of that last write joins the defect as a suppressed exception, and the job stays claimed
- *       until the watchdog fails it (ADR-187 decision 5). The assembler's {@code StaleVersion}
- *       after its last read, orders that changed through every matrix it built, is one by
- *       decision: the dispatcher asks again. An {@link Error} other than an {@link AssertionError}
- *       is no defect of a job: it leaves this step, and the job stays claimed.
+ *   <li>A job the watchdog or the midnight job ended meanwhile refuses each further change with
+ *       {@code JobAlreadyEnded}: the worker drops what it has, and a job ended before its search
+ *       started is never sent to the optimizer (DL §11).
+ *   <li>A lost version race on {@code SolveJobRepository.save} is no error of this step when the
+ *       writer that won ended the job: the step reads the job again, finds it ended, and drops its
+ *       change, never retrying it (DL §11). When the job has not ended, the lost race is a defect.
+ *   <li>Any other {@code RuntimeException} or {@code AssertionError} after the claim is a defect, a
+ *       failed update of the screens included: the step fails the job as <em>interrupted</em>, in a
+ *       transaction of its own, so its plan leaves <em>solving</em> (BR-32), and throws {@link
+ *       SolveJobDefect}, which names the job. A job that had already ended stays as it ended. If
+ *       that write fails too, its exception is suppressed in the defect, and the job stays claimed
+ *       until the watchdog fails it (ADR-187 decision 5). The assembler's {@code StaleVersion},
+ *       thrown when the facts still changed under its last try, is a defect by decision: the
+ *       dispatcher asks again. Any other {@link Error} is no defect of a job: it leaves this step,
+ *       and the job stays claimed.
  * </ul>
  *
- * <p>The job's events, {@code SolveSucceeded} or {@code SolveFailed}, then end the plan's solve
- * (BR-59).
+ * <p>After the job ends, listeners hear {@code SolveSucceeded} or {@code SolveFailed} and end a
+ * daily plan's solve: the plan takes the result (BR-15), or leaves <em>solving</em> without one
+ * (BR-59). A re-optimization's end changes no plan (BR-26, FR-255).
  *
  * <p>{@link RunSolveJobChange} holds each phase change's transaction: the claim, the start of the
- * search, and the job's end. The assembler's matrix and the optimizer call run between them, outside
- * any, and the dispatchers' open screens are told after each commits (ADR-129). A dropped answer
- * tells them nothing, since whoever ended the job told them.
+ * search, and the job's end. Between them the assembler reads the date's facts in transactions of
+ * its own, and the road network and the optimizer are called outside any transaction. After each
+ * phase change commits, the step tells the dispatchers' open screens through {@link LiveUpdates}
+ * (ADR-129); nothing reaches a screen until the event stream is built. A dropped answer sends
+ * nothing, since whoever ended the job sends its own.
  *
  * <p><b>Domain gap.</b> {@code SolveJob.succeed} for a re-optimization keeps no stats, which its
  * answer carries for NFR-11: the re-optimization's lane adds them when it is built.

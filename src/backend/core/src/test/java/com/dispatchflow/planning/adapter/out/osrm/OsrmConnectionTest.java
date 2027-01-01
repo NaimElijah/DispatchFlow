@@ -18,7 +18,7 @@ import org.springframework.core.io.support.ResourcePropertySource;
 /**
  * {@link OsrmConnection}: the core's {@code application.properties} gives the 10-second timeout and no
  * base URL, an environment variable under its relaxed name sets either, as Compose does, and a missing
- * or refused value stops the start naming its key (#178).
+ * or refused value stops the start naming its key.
  */
 class OsrmConnectionTest {
 

@@ -8,7 +8,7 @@ import java.util.Objects;
 /**
  * The cost a solve adds for each vehicle it uses, so it also reduces the vehicles on the road; off
  * unless the company enables it (FR-21, BR-09). The objective counts seconds, so the cost is a
- * duration: BR-126's F.
+ * duration, which BR-126 calls F in its drop penalty.
  */
 public sealed interface FixedVehicleCost {
 
