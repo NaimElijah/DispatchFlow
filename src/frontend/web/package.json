@@ -18,7 +18,7 @@
     "@dispatchflow/i18n": "workspace:*",
     "@dispatchflow/map-style": "workspace:*",
     "@dispatchflow/schemas": "workspace:*",
-    "@fontsource-variable/heebo": "5.3.1",
+    "@fontsource-variable/heebo": "6.0.0",
     "@hookform/resolvers": "7.0.25",
     "@mantine/core": "9.9.1",
     "@mantine/dates": "9.9.1",
