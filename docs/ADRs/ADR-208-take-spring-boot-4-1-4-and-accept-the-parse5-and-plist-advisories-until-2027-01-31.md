@@ -1,6 +1,6 @@
 # ADR-208: Take Spring Boot 4.1.4 and accept the parse5 and plist advisories until 2027-01-31
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-241
 - **Date:** 2026-12-22
 
 ## Context

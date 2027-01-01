@@ -175,12 +175,13 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-016](ADR-016-dependency-audit-with-osv-scanner.md) | One OSV-Scanner pass audits every lockfile, and an accepted vulnerability expires | Accepted; extended by ADR-023 and ADR-072; amended by ADR-095 and ADR-134 |
 | [ADR-023](ADR-023-accept-minimatch-and-glob-advisories.md) | Accept the minimatch and glob advisories in the frontends' tooling until 2027-01-31 | Accepted; extended by ADR-095; amended by ADR-163 |
 | [ADR-095](ADR-095-accept-the-zod-and-deepmerge-advisories-until-2027-01-31.md) | Accept the zod and deepmerge advisories in the phone app's tooling until 2027-01-31 | Accepted; amended by ADR-163 and ADR-211 |
-| [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176 and ADR-208 |
+| [ADR-163](ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md) | Accept a second glob and a second minimatch advisory in the phone app's tooling until 2027-01-31, and drop the withdrawn deepmerge entry | Accepted; extended by ADR-176, ADR-208 and ADR-241 |
 | [ADR-176](ADR-176-accept-a-third-glob-advisory-in-the-phone-apps-tooling-and-take-minimatch-11-0-10.md) | Accept a third glob advisory in the phone app's tooling until 2027-01-31, and take minimatch 11.0.10 | Accepted; extended by ADR-208; amended by ADR-210 |
-| [ADR-208](ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md) | Take Spring Boot 4.1.4 and accept the parse5 and plist advisories until 2027-01-31 | Accepted |
+| [ADR-208](ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md) | Take Spring Boot 4.1.4 and accept the parse5 and plist advisories until 2027-01-31 | Accepted; amended by ADR-241 |
 | [ADR-209](ADR-209-research-drops-the-matplotlib-that-pyvrp-declares-until-the-study-draws-figures.md) | Research drops the matplotlib that PyVRP declares until the study draws its figures | Accepted |
 | [ADR-210](ADR-210-drop-the-third-glob-exception-now-that-its-advisory-no-longer-covers-our-copies.md) | Drop the third glob exception, now that its advisory no longer covers our copies | Accepted |
 | [ADR-211](ADR-211-the-phone-apps-lint-tooling-takes-zod-4-6-7-and-the-zod-exception-goes.md) | The phone app's lint tooling takes zod 4.6.7, and the zod exception goes | Accepted |
+| [ADR-241](ADR-241-accept-two-more-glob-advisories-and-drop-the-plist-exception.md) | Accept two more glob advisories in the phone app's tooling until 2027-01-31, and drop the plist exception | Accepted |
 | [ADR-134](ADR-134-the-audit-resolves-the-cores-pom-from-a-mirror-of-maven-central.md) | The audit resolves the core's pom from Google's mirror of Maven Central | Accepted; extended by ADR-151 |
 | [ADR-135](ADR-135-the-seven-ci-jobs-are-required-checks-and-a-pull-request-needs-one-approval.md) | The seven CI jobs are required checks on `dev` and `main`, and a pull request needs one approval | Accepted; amended by ADR-138, ADR-151, ADR-182, ADR-206 and ADR-232 |
 | [ADR-138](ADR-138-the-admin-bypass-returns-to-always-because-a-pull-request-bypass-refuses-the-promotion.md) | The Admin bypass returns to `always`, because a pull-request bypass refuses the merge from `dev` to `main` | Accepted; extended by ADR-191 |
@@ -955,5 +956,10 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > ADR-240, on 2026-12-31, is Proposed. If the university approves the VM asked for, it runs the course
 > version there, and AWS stays the design for a company. It would amend ADR-079 and ADR-080, and it lists
 > what that VM doesn't meet (NFR-28, NFR-74, NFR-128, NFR-229, NFR-251, NFR-266, NFR-273, NFR-278).
+>
+> ADR-241, on 2027-01-01, clears an audit that 22 new findings turned red. Eighteen take a fixed
+> version inside the ranges already declared; the phone app accepts glob's GHSA-ph72-6qx5-m2gq and
+> GHSA-w4g8-mp59-hhc3 until 2027-01-31, since Jest takes no fixed glob. The plist exception goes: its
+> advisory now covers only plist 5.0.0. It extends ADR-163 and amends ADR-208.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
