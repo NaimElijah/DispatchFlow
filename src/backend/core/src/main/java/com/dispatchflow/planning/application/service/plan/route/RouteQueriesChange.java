@@ -79,11 +79,11 @@ public class RouteQueriesChange {
      *     no points for a route with no stops, which isn't driven, or with fewer than two known places
      * @throws NotFound when no plan holds the route, or the actor may not see it
      */
-    public Waypoints waypoints(Actor actor, RouteId route) {
-        RouteView found = views.route(route)
+    public Waypoints getWaypoints(Actor actor, RouteId route) {
+        RouteView found = views.findRoute(route)
                 .filter(candidate -> maySee(actor, candidate))
                 .orElseThrow(() -> new NotFound(KIND, route.value()));
-        List<GeoPoint> points = found.stops().isEmpty() ? List.of() : pointsOf(found);
+        List<GeoPoint> points = found.stops().isEmpty() ? List.of() : listPoints(found);
         return new Waypoints(route, found.index(), points.size() < LINE_ENDS ? List.of() : points);
     }
 
@@ -96,7 +96,7 @@ public class RouteQueriesChange {
         return actor.isAdminOrDispatcher() || (inForce && theirOwn);
     }
 
-    private List<GeoPoint> pointsOf(RouteView route) {
+    private List<GeoPoint> listPoints(RouteView route) {
         RegisterFacts register = fleetFacts.getFleetRegister();
         Optional<VehicleFact> vehicle = register.vehicles().stream()
                 .filter(candidate -> candidate.vehicle().equals(route.vehicle()))
@@ -106,13 +106,13 @@ public class RouteQueriesChange {
                 .uncancelledOn(route.date())
                 .forEach(order -> order.location().ifPresent(place -> placeOfOrder.put(order.order(), place)));
         List<Optional<GeoPoint>> places = new ArrayList<>();
-        places.add(vehicle.flatMap(driven -> placeOf(register, driven.startDepot())));
+        places.add(vehicle.flatMap(driven -> findPlace(register, driven.startDepot())));
         route.stops().forEach(stop -> places.add(Optional.ofNullable(placeOfOrder.get(stop.order()))));
-        places.add(vehicle.flatMap(driven -> placeOf(register, driven.endDepot())));
+        places.add(vehicle.flatMap(driven -> findPlace(register, driven.endDepot())));
         return places.stream().flatMap(Optional::stream).toList();
     }
 
-    private static Optional<GeoPoint> placeOf(RegisterFacts register, DepotId depot) {
+    private static Optional<GeoPoint> findPlace(RegisterFacts register, DepotId depot) {
         return register.depots().stream()
                 .filter(candidate -> candidate.depot().equals(depot))
                 .findFirst()
@@ -129,7 +129,7 @@ public class RouteQueriesChange {
      * @return its stops in order, with their addresses, phones, notes, weight and volume
      * @throws NotFound when no plan holds the route, or the actor may not see it
      */
-    public PrintableRouteView printable(Actor actor, RouteId route) {
+    public PrintableRouteView getPrintableRoute(Actor actor, RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -143,7 +143,7 @@ public class RouteQueriesChange {
      * @return its orders in reverse stop order, with their weight and volume
      * @throws NotFound when no plan holds the route, or the actor may not see it
      */
-    public LoadingListView loadingList(Actor actor, RouteId route) {
+    public LoadingListView getLoadingList(Actor actor, RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

@@ -23,7 +23,7 @@ import java.util.List;
  * handler's role check from {@code x-capability} (#171) can't, because it depends on the data (ADR-068).
  *
  * <p>{@link RouteQueriesChange} holds the read-only transaction of each screen. For the line,
- * {@link RouteQueriesChange#waypoints} reads the route's points, and the line along the road
+ * {@link RouteQueriesChange#getWaypoints} reads the route's points, and the line along the road
  * network is asked of {@link RouteShapes} after it (ADR-129).
  */
 public final class RouteQueries {
@@ -49,13 +49,13 @@ public final class RouteQueries {
      * @param actor the dispatcher, or the route's driver for a plan in force (BR-02, BR-41)
      * @param route the route
      * @return the line, with the route's index for its colour and label (FR-148); an empty line for a
-     *     route that has none, as {@link RouteQueriesChange#waypoints} says
+     *     route that has none, as {@link RouteQueriesChange#getWaypoints} says
      * @throws NotFound when no plan holds the route, or the actor may not see it
      * @throws com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable when the road
      *     network can't be reached
      */
-    public RouteShapeView shape(Actor actor, RouteId route) {
-        RouteQueriesChange.Waypoints waypoints = change.waypoints(actor, route);
+    public RouteShapeView getShape(Actor actor, RouteId route) {
+        RouteQueriesChange.Waypoints waypoints = change.getWaypoints(actor, route);
         RouteShape line =
                 waypoints.points().isEmpty() ? new RouteShape(List.of()) : routeShapes.along(waypoints.points());
         return new RouteShapeView(waypoints.route(), waypoints.index(), line);
@@ -73,7 +73,7 @@ public final class RouteQueries {
      * @return its stops in order, with their addresses, phones, notes, weight and volume
      * @throws NotFound when no plan holds the route, or the actor may not see it
      */
-    public PrintableRouteView printable(Actor actor, RouteId route) {
+    public PrintableRouteView getPrintableRoute(Actor actor, RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -87,7 +87,7 @@ public final class RouteQueries {
      * @return its orders in reverse stop order, with their weight and volume
      * @throws NotFound when no plan holds the route, or the actor may not see it
      */
-    public LoadingListView loadingList(Actor actor, RouteId route) {
+    public LoadingListView getLoadingList(Actor actor, RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

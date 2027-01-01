@@ -30,7 +30,7 @@ class PlanningSettingsTest {
         assertThat(settings.travelBuckets().eveningPeak())
                 .isEqualTo(new TravelBucket(LocalTime.of(15, 30), LocalTime.of(18, 30), PEAK));
         assertThat(settings.travelBuckets().offPeak()).isEqualTo(TravelFactor.of(new BigDecimal("1.00")));
-        assertThat(settings.buffer()).isEqualTo(Buffer.percent(new BigDecimal("10")));
+        assertThat(settings.buffer()).isEqualTo(Buffer.ofPercent(new BigDecimal("10")));
         assertThat(settings.defaultSolveLimit().duration()).isEqualTo(Duration.ofSeconds(60));
         assertThat(settings.fixedVehicleCost()).isEqualTo(new FixedVehicleCost.Off());
         assertThat(settings.departureAllowance().minutes()).isZero();
@@ -46,7 +46,7 @@ class PlanningSettingsTest {
                 TravelFactor.of(BigDecimal.ONE));
 
         settings.changeTravelBuckets(buckets);
-        settings.changeBuffer(Buffer.percent(BigDecimal.ZERO));
+        settings.changeBuffer(Buffer.ofPercent(BigDecimal.ZERO));
         settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(30)));
         settings.changeFixedVehicleCost(new FixedVehicleCost.On(Duration.ofMinutes(30)));
         settings.changeDepartureAllowance(DepartureAllowance.ofMinutes(15));
@@ -55,7 +55,7 @@ class PlanningSettingsTest {
                 .isEqualTo(new PlanningSettingsDescription(
                         Optional.empty(),
                         buckets,
-                        Buffer.percent(BigDecimal.ZERO),
+                        Buffer.ofPercent(BigDecimal.ZERO),
                         SolveLimit.daily(Duration.ofSeconds(30)),
                         new FixedVehicleCost.On(Duration.ofMinutes(30)),
                         DepartureAllowance.ofMinutes(15)));
@@ -84,7 +84,7 @@ class PlanningSettingsTest {
 
     @Test
     void GivenANegativeBuffer_WhenBuilt_ThenNegativeBuffer() {
-        assertRefused(() -> Buffer.percent(new BigDecimal("-0.01")), new NegativeBuffer());
+        assertRefused(() -> Buffer.ofPercent(new BigDecimal("-0.01")), new NegativeBuffer());
     }
 
     @Test
@@ -99,12 +99,12 @@ class PlanningSettingsTest {
 
     @Test
     void GivenABufferAboveAHundredPercent_WhenBuilt_ThenBufferTooHigh() {
-        assertRefused(() -> Buffer.percent(new BigDecimal("100.01")), new BufferTooHigh());
+        assertRefused(() -> Buffer.ofPercent(new BigDecimal("100.01")), new BufferTooHigh());
     }
 
     @Test
     void GivenABufferOfExactlyAHundredPercent_WhenBuilt_ThenItIsKept() {
-        assertThat(Buffer.percent(new BigDecimal("100.0")).percent()).isEqualByComparingTo("100");
+        assertThat(Buffer.ofPercent(new BigDecimal("100.0")).percent()).isEqualByComparingTo("100");
     }
 
     @Test

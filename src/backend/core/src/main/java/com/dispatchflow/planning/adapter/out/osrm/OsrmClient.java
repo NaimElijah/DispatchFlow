@@ -140,9 +140,9 @@ final class OsrmClient {
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(MAPPER.writeValueAsBytes(bodyOf(call, points)))
-                    .exchange((request, response) -> answerOf(call, response));
+                    .exchange((request, response) -> readAnswer(call, response));
         } catch (Refused refused) {
-            throw logged(call, refused);
+            throw logFailure(call, refused);
         } catch (RestClientException | NumberFormatException failed) {
             // The JDK's client throws the latter, unwrapped, for a Content-Length that is no number.
             if (Thread.currentThread().isInterrupted()) {
@@ -153,7 +153,7 @@ final class OsrmClient {
             boolean timedOut =
                     System.nanoTime() - askedAt >= connection.timeout().toNanos();
             String reason = reasonOf(call, failed, timedOut);
-            throw logged(call, new Refused(!reason.equals(call.unreadable()), reason, null, null, failed));
+            throw logFailure(call, new Refused(!reason.equals(call.unreadableReason()), reason, null, null, failed));
         }
     }
 
@@ -166,8 +166,8 @@ final class OsrmClient {
      * @param cause what the caller found wrong, whose message names no point; or none
      * @return the port's error for the reason
      */
-    static RoadNetworkUnavailable unreadable(Call<?> call, String reason, @Nullable Throwable cause) {
-        return logged(call, new Refused(false, reason, HttpStatus.OK.value(), OK, cause));
+    static RoadNetworkUnavailable logUnreadableAnswer(Call<?> call, String reason, @Nullable Throwable cause) {
+        return logFailure(call, new Refused(false, reason, HttpStatus.OK.value(), OK, cause));
     }
 
     /** The points, each longitude first, and the call's options, in OSRM's own names. */
@@ -182,28 +182,28 @@ final class OsrmClient {
         return body;
     }
 
-    private static <A extends Answer> A answerOf(Call<A> call, ConvertibleClientHttpResponse response)
+    private static <A extends Answer> A readAnswer(Call<A> call, ConvertibleClientHttpResponse response)
             throws IOException {
         int status = response.getStatusCode().value();
         byte[] body = response.getBody().readNBytes(MOST_BYTES + 1);
         if (status != HttpStatus.OK.value()) {
-            Refusal refusal = body.length > MOST_BYTES ? null : read(body, Refusal.class);
-            String code = refusal == null ? null : osrmsCode(refusal.code());
-            throw new Refused(status >= SERVER_ERROR, answered(status, code), status, code, null);
+            Refusal refusal = body.length > MOST_BYTES ? null : parseOrNull(body, Refusal.class);
+            String code = refusal == null ? null : codeIfWellFormed(refusal.code());
+            throw new Refused(status >= SERVER_ERROR, describeAnswer(status, code), status, code, null);
         }
-        A answer = body.length > MOST_BYTES ? null : read(body, call.answer());
+        A answer = body.length > MOST_BYTES ? null : parseOrNull(body, call.answerType());
         if (answer == null) {
-            throw new Refused(false, call.unreadable(), status, null, null);
+            throw new Refused(false, call.unreadableReason(), status, null, null);
         }
         if (!OK.equals(answer.code())) {
-            String code = osrmsCode(answer.code());
-            throw new Refused(false, answered(status, code), status, code, null);
+            String code = codeIfWellFormed(answer.code());
+            throw new Refused(false, describeAnswer(status, code), status, code, null);
         }
         return answer;
     }
 
     /** The body as the type, or none when it isn't JSON of that shape, as when a proxy answers. */
-    private static <T> @Nullable T read(byte[] body, Class<T> type) {
+    private static <T> @Nullable T parseOrNull(byte[] body, Class<T> type) {
         try {
             return MAPPER.readValue(body, type);
         } catch (JacksonException notOfThatShape) {
@@ -212,29 +212,29 @@ final class OsrmClient {
     }
 
     /** OSRM's code, or none when what stands in its place isn't written as a code, so not repeated. */
-    private static @Nullable String osrmsCode(@Nullable String code) {
+    private static @Nullable String codeIfWellFormed(@Nullable String code) {
         return code != null && CODE.matcher(code).matches() ? code : null;
     }
 
-    private static String answered(int status, @Nullable String code) {
+    private static String describeAnswer(int status, @Nullable String code) {
         return ANSWERED + status + (code == null ? "" : " " + code);
     }
 
     private static String reasonOf(Call<?> call, RuntimeException failed, boolean timedOut) {
-        if (causedBy(failed, ConnectException.class)) {
+        if (isCausedBy(failed, ConnectException.class)) {
             return UNREACHABLE;
         }
-        if (timedOut || causedBy(failed, HttpTimeoutException.class)) {
+        if (timedOut || isCausedBy(failed, HttpTimeoutException.class)) {
             return PAST_THE_TIMEOUT;
         }
-        return causedBy(failed, IOException.class) ? CONNECTION_LOST : call.unreadable();
+        return isCausedBy(failed, IOException.class) ? CONNECTION_LOST : call.unreadableReason();
     }
 
     /**
      * Logs the failure, which a worker records only as the job's reason, and returns the port's error
      * to throw.
      */
-    private static RoadNetworkUnavailable logged(Call<?> call, Refused refused) {
+    private static RoadNetworkUnavailable logFailure(Call<?> call, Refused refused) {
         LoggingEventBuilder line = (refused.passes ? log.atWarn() : log.atError())
                 .addKeyValue(SERVICE, call.service())
                 .addKeyValue(REASON, refused.reason);
@@ -249,7 +249,7 @@ final class OsrmClient {
         return new RoadNetworkUnavailable(refused.reason);
     }
 
-    private static boolean causedBy(Throwable thrown, Class<? extends Throwable> type) {
+    private static boolean isCausedBy(Throwable thrown, Class<? extends Throwable> type) {
         for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
             if (type.isInstance(cause)) {
                 return true;
@@ -293,11 +293,12 @@ final class OsrmClient {
      *
      * @param service the service's name in the path, such as {@code table}
      * @param options the options, by OSRM's names, as JSON writes them; never {@code coordinates}
-     * @param answer the type the answer's JSON is read into
-     * @param unreadable the reason when the answer can't be read
+     * @param answerType the type the answer's JSON is read into
+     * @param unreadableReason the reason when the answer can't be read
      * @param <A> the answer's type
      */
-    record Call<A extends Answer>(String service, Map<String, Object> options, Class<A> answer, String unreadable) {
+    record Call<A extends Answer>(
+            String service, Map<String, Object> options, Class<A> answerType, String unreadableReason) {
 
         /** Copies the options, so a call can't change after it is made. */
         Call {

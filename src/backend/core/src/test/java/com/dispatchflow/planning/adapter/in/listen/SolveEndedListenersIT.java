@@ -253,7 +253,7 @@ class SolveEndedListenersIT {
         transactions.inTransaction(
                 () -> plans.add(Plan.open(plan, DeliveryDate.of(day), PlansOnDate.none(), day, REQUESTED)));
         transactions.inTransaction(() -> {
-            Plan opened = plans.get(plan).orElseThrow();
+            Plan opened = plans.find(plan).orElseThrow();
             SolveJob queued = queue(opened, job, day);
             plans.save(opened);
             jobs.add(queued);
@@ -275,7 +275,7 @@ class SolveEndedListenersIT {
     /** Ends a job in a transaction, whose commit publishes its event. */
     private void end(JobId id, Consumer<SolveJob> how) {
         transactions.inTransaction(() -> {
-            SolveJob job = jobs.get(id).orElseThrow();
+            SolveJob job = jobs.find(id).orElseThrow();
             how.accept(job);
             jobs.save(job);
         });
@@ -283,7 +283,7 @@ class SolveEndedListenersIT {
 
     private static void succeed(SolveJob job) {
         job.claim(REQUESTED);
-        job.searchStarted(REQUESTED);
+        job.startSearch(REQUESTED);
         job.succeed(SOLUTION, anObjective(), someStats(), ENDED);
     }
 
@@ -322,11 +322,11 @@ class SolveEndedListenersIT {
 
     private PlanDescription stored(PlanId plan) {
         return transactions.inTransaction(
-                () -> PlanDescription.of(plans.get(plan).orElseThrow()));
+                () -> PlanDescription.of(plans.find(plan).orElseThrow()));
     }
 
     private Version versionOf(PlanId plan) {
-        return transactions.inTransaction(() -> plans.get(plan).orElseThrow().version());
+        return transactions.inTransaction(() -> plans.find(plan).orElseThrow().version());
     }
 
     /** How many audit records of a server step name the plan. */

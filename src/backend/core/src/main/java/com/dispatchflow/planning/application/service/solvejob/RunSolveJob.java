@@ -130,21 +130,21 @@ public final class RunSolveJob {
         }
         Claimed claimed = next.get();
         try {
-            liveUpdates.jobChanged(claimed.job(), claimed.plan());
-            runDaily(claimed, call);
+            liveUpdates.sendJobChanged(claimed.job(), claimed.plan());
+            runDailySolve(claimed, call);
         } catch (SolveJobDefect defect) {
             throw defect;
         } catch (RuntimeException | AssertionError unexpected) {
-            throw failedOn(claimed, SolveFailureReason.INTERRUPTED, unexpected, call);
+            throw failJobOnDefect(claimed, SolveFailureReason.INTERRUPTED, unexpected, call);
         }
         return true;
     }
 
     /** Builds the claimed job's request, runs its search, and ends it with the answer. */
-    private void runDaily(Claimed claimed, CallContext call) {
+    private void runDailySolve(Claimed claimed, CallContext call) {
         SolveRequest request;
         try {
-            request = assembler.daily(claimed.date(), claimed.job());
+            request = assembler.assembleDailySolveRequest(claimed.date(), claimed.job());
         } catch (RoadNetworkUnavailable unreachable) {
             failWith(claimed, SolveFailureReason.ROAD_NETWORK_UNAVAILABLE, call);
             return;
@@ -152,20 +152,20 @@ public final class RunSolveJob {
             failWith(claimed, SolveFailureReason.NO_ORDERS, call);
             return;
         }
-        if (!phaseChange(claimed, () -> change.searchStarted(claimed.job(), call))) {
+        if (!tryChangeAndTellScreens(claimed, () -> change.startSearch(claimed.job(), call))) {
             return;
         }
         DailyAnswer answer;
         try {
             answer = optimizer.solve(request);
         } catch (OptimizerRefusedRequest refused) {
-            throw failedOn(claimed, SolveFailureReason.REQUEST_REFUSED, refused, call);
+            throw failJobOnDefect(claimed, SolveFailureReason.REQUEST_REFUSED, refused, call);
         }
-        phaseChange(claimed, () -> change.endDaily(claimed.job(), request, answer, call));
+        tryChangeAndTellScreens(claimed, () -> change.endDailyJob(claimed.job(), request, answer, call));
     }
 
     private void failWith(Claimed claimed, SolveFailureReason reason, CallContext call) {
-        phaseChange(claimed, () -> change.fail(claimed.job(), SolveFailure.of(reason), call));
+        tryChangeAndTellScreens(claimed, () -> change.fail(claimed.job(), SolveFailure.of(reason), call));
     }
 
     /**
@@ -174,7 +174,7 @@ public final class RunSolveJob {
      * @return {@code true} when it committed; {@code false} when the watchdog or the midnight job
      *     ended the job first, so this change is dropped and never retried (DL §11)
      */
-    private boolean phaseChange(Claimed claimed, Runnable phaseChange) {
+    private boolean tryChangeAndTellScreens(Claimed claimed, Runnable phaseChange) {
         try {
             phaseChange.run();
         } catch (RuleViolation refused) {
@@ -188,7 +188,7 @@ public final class RunSolveJob {
             }
             throw lost;
         }
-        liveUpdates.jobChanged(claimed.job(), claimed.plan());
+        liveUpdates.sendJobChanged(claimed.job(), claimed.plan());
         return true;
     }
 
@@ -197,7 +197,8 @@ public final class RunSolveJob {
      * the defect to throw, whose cause stays what stopped the job. A failure of the failing write
      * joins it as a suppressed exception.
      */
-    private SolveJobDefect failedOn(Claimed claimed, SolveFailureReason reason, Throwable cause, CallContext call) {
+    private SolveJobDefect failJobOnDefect(
+            Claimed claimed, SolveFailureReason reason, Throwable cause, CallContext call) {
         SolveJobDefect defect = new SolveJobDefect(claimed.job(), cause);
         try {
             failWith(claimed, reason, call);

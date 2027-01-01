@@ -44,7 +44,7 @@ public class PublishedRoutesService implements PublishedRoutes {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PublishedRouteFact> inForceOn(DeliveryDate date) {
+    public List<PublishedRouteFact> listInForceOn(DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -54,7 +54,7 @@ public class PublishedRoutesService implements PublishedRoutes {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PublishedRouteFact> inForceFrom(DeliveryDate from) {
+    public List<PublishedRouteFact> listInForceFrom(DeliveryDate from) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -64,7 +64,7 @@ public class PublishedRoutesService implements PublishedRoutes {
      * <p>To Be Implemented.
      */
     @Override
-    public Optional<PublishedRouteFact> route(RouteId route) {
+    public Optional<PublishedRouteFact> findRoute(RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -74,7 +74,7 @@ public class PublishedRoutesService implements PublishedRoutes {
      * <p>To Be Implemented.
      */
     @Override
-    public Optional<PublishedRouteFact> routeOf(StopId stop) {
+    public Optional<PublishedRouteFact> findRouteOfStop(StopId stop) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

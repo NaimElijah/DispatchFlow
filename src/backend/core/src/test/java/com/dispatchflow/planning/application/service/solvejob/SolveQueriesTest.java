@@ -37,26 +37,26 @@ class SolveQueriesTest {
     private final SolveQueries queries = new SolveQueries(views, new FixedClock(NOW, LocalDate.of(2027, 6, 15)));
 
     @Test
-    void GivenARunningJob_WhenProgress_ThenAsOfIsTheServersNow() {
+    void GivenARunningJob_WhenTheProgressIsRead_ThenAsOfIsTheServersNow() {
         views.add(running(REQUESTED));
 
-        assertThat(queries.progress(TestActors.dispatcher(), JOB)).isEqualTo(running(NOW));
+        assertThat(queries.getProgress(TestActors.dispatcher(), JOB)).isEqualTo(running(NOW));
     }
 
     @Test
-    void GivenAnUnknownJob_WhenProgress_ThenNotFound() {
+    void GivenAnUnknownJob_WhenTheProgressIsRead_ThenNotFound() {
         assertNotFound(TestActors.dispatcher());
     }
 
     @Test
-    void GivenADriverOnly_WhenProgress_ThenNotFoundAsForAJobThatIsNotThere() {
+    void GivenADriverOnly_WhenTheProgressIsRead_ThenNotFoundAsForAJobThatIsNotThere() {
         views.add(running(REQUESTED));
 
         assertNotFound(TestActors.driver());
     }
 
     private void assertNotFound(Actor actor) {
-        assertThatThrownBy(() -> queries.progress(actor, JOB)).isInstanceOfSatisfying(NotFound.class, missing -> {
+        assertThatThrownBy(() -> queries.getProgress(actor, JOB)).isInstanceOfSatisfying(NotFound.class, missing -> {
             assertThat(missing.kind()).isEqualTo("SolveJob");
             assertThat(missing.id()).isEqualTo(JOB.value());
         });

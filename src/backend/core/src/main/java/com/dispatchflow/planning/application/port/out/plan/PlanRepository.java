@@ -24,7 +24,7 @@ public interface PlanRepository {
      * @param id the plan
      * @return the plan, or empty when no plan has the ID
      */
-    Optional<Plan> get(PlanId id);
+    Optional<Plan> find(PlanId id);
 
     /**
      * A plan's delivery date, read alone, without building the plan: for a step that needs nothing
@@ -34,7 +34,7 @@ public interface PlanRepository {
      * @param id the plan
      * @return its date, or empty when no plan has the ID
      */
-    Optional<DeliveryDate> dateOf(PlanId id);
+    Optional<DeliveryDate> findDate(PlanId id);
 
     /**
      * Adds a newly opened plan, in the caller's transaction.
@@ -63,7 +63,7 @@ public interface PlanRepository {
      * @param date the date
      * @return the plan, or empty when the date has none
      */
-    Optional<Plan> uncancelledOn(DeliveryDate date);
+    Optional<Plan> findUncancelledOn(DeliveryDate date);
 
     /**
      * The date's uncancelled plan, if it has one, which opening a plan judges (BR-34, ADR-101).
@@ -71,7 +71,7 @@ public interface PlanRepository {
      * @param date the date
      * @return the date's plans as {@code Plan.open} takes them
      */
-    PlansOnDate plansOn(DeliveryDate date);
+    PlansOnDate findUncancelledIdOn(DeliveryDate date);
 
     /**
      * The ready or published plans with a route not yet checked, which the re-check job evaluates
@@ -79,7 +79,7 @@ public interface PlanRepository {
      *
      * @return the plans, each once
      */
-    List<PlanId> withUncheckedRoutes();
+    List<PlanId> listIdsWithUncheckedRoutes();
 
     /**
      * The date's plan that the midnight job completes or abandons: draft, solving, ready or published
@@ -89,5 +89,5 @@ public interface PlanRepository {
      * @param date the date that just ended
      * @return the plan, or empty when the date has none left to close
      */
-    Optional<PlanId> unfinishedOn(DeliveryDate date);
+    Optional<PlanId> findUnfinishedOn(DeliveryDate date);
 }

@@ -124,19 +124,19 @@ class RunSolveJobChangeIT {
 
         RunSolveJobChange.Claimed claimed = change.claim(Lane.DAILY, call).orElseThrow();
         assertThat(change.hasEnded(queued.job())).isFalse();
-        change.searchStarted(queued.job(), call);
+        change.startSearch(queued.job(), call);
         SolveRequest request = requestFor(queued);
-        change.endDaily(queued.job(), request, new DailyAnswer.Solved(SOLUTION, anObjective(), someStats()), call);
+        change.endDailyJob(queued.job(), request, new DailyAnswer.Solved(SOLUTION, anObjective(), someStats()), call);
 
         assertThat(claimed)
                 .isEqualTo(new RunSolveJobChange.Claimed(queued.job(), queued.plan(), DeliveryDate.of(FIRST_DATE)));
         SolveResult result = transactions.inTransaction(
-                () -> jobs.get(queued.job()).orElseThrow().result().orElseThrow());
+                () -> jobs.find(queued.job()).orElseThrow().result().orElseThrow());
         assertThat(result.routes()).isEqualTo(SOLUTION.routes());
         assertThat(result.objective()).isEqualTo(anObjective());
         assertThat(result.stats()).isEqualTo(someStats());
         TravelMatrix solvedWith = request.facts().matrix();
-        assertThat(storedMatrices.matching(queued.plan(), solvedWith.locations()))
+        assertThat(storedMatrices.findMatching(queued.plan(), solvedWith.locations()))
                 .contains(solvedWith);
         assertThat(events.committed())
                 .filteredOn(SolveSucceeded.class::isInstance)
@@ -165,15 +165,15 @@ class RunSolveJobChangeIT {
         CallContext call = callTraced("3");
         QueuedJob queued = queuedOn(FIRST_DATE.plusDays(1));
         change.claim(Lane.DAILY, call).orElseThrow();
-        change.searchStarted(queued.job(), call);
+        change.startSearch(queued.job(), call);
         ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
                 List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O1)), List.of(), List.of()));
 
-        change.endDaily(
+        change.endDailyJob(
                 queued.job(), requestFor(queued), new DailyAnswer.Solved(twice, anObjective(), someStats()), call);
 
         SolveJob.Phase phase = transactions.inTransaction(
-                () -> jobs.get(queued.job()).orElseThrow().phase());
+                () -> jobs.find(queued.job()).orElseThrow().phase());
         assertThat(phase).isInstanceOfSatisfying(SolveJob.Phase.Failed.class, failed -> {
             assertThat(failed.failure())
                     .isEqualTo(SolveFailure.rejected(List.of(Violation.onOrder(RuleCode.ORDER_ONCE, O1))));
@@ -187,11 +187,11 @@ class RunSolveJobChangeIT {
         CallContext call = callTraced("4");
         QueuedJob queued = queuedOn(FIRST_DATE.plusDays(2));
         change.claim(Lane.DAILY, call).orElseThrow();
-        change.searchStarted(queued.job(), call);
+        change.startSearch(queued.job(), call);
         overrun(queued.job());
 
         DomainAssertions.assertRefused(
-                () -> change.endDaily(
+                () -> change.endDailyJob(
                         queued.job(),
                         requestFor(queued),
                         new DailyAnswer.Solved(SOLUTION, anObjective(), someStats()),
@@ -199,7 +199,7 @@ class RunSolveJobChangeIT {
                 new JobAlreadyEnded(queued.job()));
 
         SolveJob.Phase phase = transactions.inTransaction(
-                () -> jobs.get(queued.job()).orElseThrow().phase());
+                () -> jobs.find(queued.job()).orElseThrow().phase());
         assertThat(phase)
                 .isInstanceOfSatisfying(
                         SolveJob.Phase.Failed.class,

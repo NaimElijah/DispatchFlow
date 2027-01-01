@@ -8,10 +8,10 @@ import java.util.Objects;
  * accepted (BR-64, ADR-055).
  *
  * @param vehicle the vehicle
- * @param stillAsSolved whether it is available and its driver holds the Driver role and is its
- *     driver
+ * @param isAvailableWithSolvedDriver whether it is available and its driver holds the Driver role
+ *     and is its driver
  */
-public record VehicleAsSolved(VehicleId vehicle, boolean stillAsSolved) {
+public record VehicleAsSolved(VehicleId vehicle, boolean isAvailableWithSolvedDriver) {
 
     /** Checks the vehicle is present. */
     public VehicleAsSolved {

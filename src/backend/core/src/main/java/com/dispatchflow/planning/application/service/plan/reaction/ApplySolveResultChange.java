@@ -74,12 +74,12 @@ public class ApplySolveResultChange {
      *     adapter retries at once, up to three times (DL §11)
      */
     public boolean apply(SolveSucceeded event, CallContext call) {
-        Plan plan = plans.get(event.plan())
+        Plan plan = plans.find(event.plan())
                 .orElseThrow(() -> new NotFound(PLAN_KIND, event.plan().value()));
         if (!plan.isWaitingFor(event.job())) {
             return false;
         }
-        SolveJob job = jobs.get(event.job())
+        SolveJob job = jobs.find(event.job())
                 .orElseThrow(() -> new NotFound(JOB_KIND, event.job().value()));
         if (!job.plan().equals(plan.id())) {
             throw new IllegalStateException("job " + job.id().value() + " isn't of the plan that waits for it");

@@ -14,6 +14,6 @@ public final class BufferConverter extends StoredValueConverter<Buffer, BigDecim
 
     /** Creates the converter, which Hibernate does once. */
     public BufferConverter() {
-        super(Buffer.class, Buffer::percent, Buffer::percent);
+        super(Buffer.class, Buffer::percent, Buffer::ofPercent);
     }
 }

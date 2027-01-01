@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * it has an outcome, so it needs no Navigate.
  *
  * <p>It also lists the driver's routes from today on, each with its date (FR-324), through
- * Planning's {@code PublishedRoutes.inForceFrom}.
+ * Planning's {@code PublishedRoutes.listInForceFrom}.
  *
  * <p>A driver sees only their own routes (BR-02, BR-41): the routes are those whose current driver
  * is the acting account, whatever the request names.

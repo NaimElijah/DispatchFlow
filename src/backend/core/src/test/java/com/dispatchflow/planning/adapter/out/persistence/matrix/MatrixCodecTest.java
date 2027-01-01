@@ -64,7 +64,7 @@ class MatrixCodecTest {
 
     @Test
     void GivenLocations_WhenWrittenAsJson_ThenPairsWithTheLatitudeFirst() {
-        assertThat(MatrixCodec.locationsJson(List.of(GeoPoint.of(31.25, 34.79), GeoPoint.of(31.262, 34.8))))
+        assertThat(MatrixCodec.toLocationsJson(List.of(GeoPoint.of(31.25, 34.79), GeoPoint.of(31.262, 34.8))))
                 .isEqualTo("[[31.25,34.79],[31.262,34.8]]");
     }
 
@@ -72,7 +72,8 @@ class MatrixCodecTest {
     void GivenLocations_WhenWrittenAndReadAsJson_ThenTheSamePoints() {
         List<GeoPoint> locations = List.of(GeoPoint.of(31.245500000000003, 34.7925), GeoPoint.of(-31.2, -0.000023));
 
-        assertThat(MatrixCodec.locations(MatrixCodec.locationsJson(locations))).isEqualTo(locations);
+        assertThat(MatrixCodec.parseLocations(MatrixCodec.toLocationsJson(locations)))
+                .isEqualTo(locations);
     }
 
     @Test
@@ -104,7 +105,7 @@ class MatrixCodecTest {
                 "[[31.25,1e400]]" // more than a double holds
             })
     void GivenATextThatIsNoListOfLocations_WhenRead_ThenRefusedNamingNoneOfIt(String stored) {
-        assertThatThrownBy(() -> MatrixCodec.locations(stored))
+        assertThatThrownBy(() -> MatrixCodec.parseLocations(stored))
                 .isInstanceOf(StoredStateInvalid.class)
                 .hasMessageNotContainingAny("31", "34.79", "1e400");
     }
@@ -113,7 +114,7 @@ class MatrixCodecTest {
     void GivenANumberTooLongForADouble_WhenRead_ThenRefusedNamingNoneOfIt() {
         String number = "9".repeat(400);
 
-        assertThatThrownBy(() -> MatrixCodec.locations("[[31.25," + number + "]]"))
+        assertThatThrownBy(() -> MatrixCodec.parseLocations("[[31.25," + number + "]]"))
                 .isInstanceOf(StoredStateInvalid.class)
                 .hasMessageNotContaining("999")
                 .hasNoCause();

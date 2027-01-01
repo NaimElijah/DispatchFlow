@@ -23,9 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  * domain's {@code ArrivalProjection}, then translates its answer into {@link StopArrivalFact}s (DL
  * §2.3 rule 1).
  *
- * <p>{@link #of(StopId, Instant)} finds the stop's route through {@code PublishedRoutes.routeOf},
- * and answers empty when it finds none. {@link #progressOf} reads only the route's run and the stop's
- * delivery, and never asks Planning.
+ * <p>{@link #of(StopId, Instant)} finds the stop's route through {@code
+ * PublishedRoutes.findRouteOfStop}, and answers empty when it finds none. {@link #progressOf} reads
+ * only the route's run and the stop's delivery, and never asks Planning.
  *
  * <p>To Be Implemented.
  */

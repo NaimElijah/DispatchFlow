@@ -14,13 +14,13 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * Pins an order to a vehicle or a driver in a draft or ready plan, so the next solve serves it
  * there or drops it with that reason (FR-91, FR-228). It replaces any pin the order had, and asks
- * the validator about {@code Plan.afterPin} before its transaction (DL §6.3, ADR-112).
+ * the validator about {@code Plan.layoutAfterPin} before its transaction (DL §6.3, ADR-112).
  *
  * <p>When the road network can't be reached for the evaluation's matrix, the assembler throws
- * {@code RoadNetworkUnavailable}, and the use case asks {@code FeasibilityChecker.unavailableFor}
- * for the plan's version. It then refuses with {@code ValidatorUnavailable}, as for an unreachable
- * optimizer. An edit checks no roster: BR-20 binds when the plan is published, where {@code
- * PublishPlan} checks it.
+ * {@code RoadNetworkUnavailable}, and the use case asks {@code
+ * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. It then refuses with
+ * {@code ValidatorUnavailable}, as for an unreachable optimizer. An edit checks no roster: BR-20
+ * binds when the plan is published, where {@code PublishPlan} checks it.
  *
  * <p>Before its transaction it reads the plan as the change would leave it through {@link
  * PinOrderChange#layoutAfter}, builds the evaluation request and asks the validator; {@link

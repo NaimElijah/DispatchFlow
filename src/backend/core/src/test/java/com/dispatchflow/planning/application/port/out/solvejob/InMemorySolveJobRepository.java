@@ -25,10 +25,11 @@ import org.jspecify.annotations.Nullable;
 /**
  * Planning's solve jobs, in memory, for application tests. It keeps the instances it is given:
  * {@link #add} and {@link #save} publish a job's events through {@code SaveEvents.publish}, keep
- * them for a test to read, and move its version, by {@link com.dispatchflow.shared.AsSaved#asSaved};
- * {@link #capacityUnderLock} reads a lane's queued and started jobs from them, in the order they
- * were added, as the adapter does under the lane's lock; and {@link #claimNext} takes a lane's
- * oldest queued job, as the adapter's query orders them.
+ * them for a test to read, and move its version, by {@link
+ * com.dispatchflow.shared.AsSaved#asSaved}; {@link #readCapacityUnderLock} reads a lane's queued
+ * and started jobs from them, in the order they were added, as the adapter does under the lane's
+ * lock; and {@link #lockOldestQueued} takes a lane's oldest queued job, as the adapter's query
+ * orders them.
  *
  * <p>Since it keeps the instances, a change a test makes to a job is seen at once, and a save that
  * fails can't undo the change its caller made: a test of a failed save asserts what the save was
@@ -87,7 +88,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
     }
 
     @Override
-    public Optional<SolveJob> get(JobId id) {
+    public Optional<SolveJob> find(JobId id) {
         return Optional.ofNullable(jobs.get(id));
     }
 
@@ -134,7 +135,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
     }
 
     @Override
-    public LaneCapacity capacityUnderLock(Lane lane) {
+    public LaneCapacity readCapacityUnderLock(Lane lane) {
         List<SolveJob> inLane =
                 jobs.values().stream().filter(job -> job.lane() == lane).toList();
         List<PlanId> queued = inLane.stream()
@@ -150,7 +151,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
     }
 
     @Override
-    public Optional<SolveJob> claimNext(Lane lane) {
+    public Optional<SolveJob> lockOldestQueued(Lane lane) {
         return jobs.values().stream()
                 .filter(job -> job.lane() == lane)
                 .filter(job -> job.phase() instanceof SolveJob.Phase.Queued)
@@ -164,7 +165,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<JobId> unfinished() {
+    public List<JobId> listUnfinished() {
         throw new UnsupportedOperationException("the in-memory jobs don't list unfinished jobs yet");
     }
 
@@ -174,7 +175,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<JobId> unfinishedOn(DeliveryDate date) {
+    public List<JobId> listUnfinishedOn(DeliveryDate date) {
         throw new UnsupportedOperationException("the in-memory jobs don't list a date's unfinished jobs yet");
     }
 
@@ -184,7 +185,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public int blankCoordinatesDatedBefore(DeliveryDate cutoff) {
+    public int eraseCoordinatesDatedBefore(DeliveryDate cutoff) {
         throw new UnsupportedOperationException("the in-memory jobs keep no coordinates");
     }
 
@@ -194,7 +195,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public int blankPositionsReceivedBefore(Instant cutoff) {
+    public int erasePositionsReceivedBefore(Instant cutoff) {
         throw new UnsupportedOperationException("the in-memory jobs keep no positions");
     }
 }

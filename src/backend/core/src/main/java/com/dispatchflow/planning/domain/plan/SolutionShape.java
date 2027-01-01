@@ -30,7 +30,7 @@ final class SolutionShape {
      *
      * @return the error, or empty when it holds every rule
      */
-    static Optional<PlanningError> brokenBy(
+    static Optional<PlanningError> ruleBrokenBy(
             List<SolvedRoute> routes, List<DroppedOrder> dropped, List<VehicleWithdrawal> withdrawn) {
         Set<StopKey> seen = new HashSet<>();
         List<StopKey> keys = new ArrayList<>();

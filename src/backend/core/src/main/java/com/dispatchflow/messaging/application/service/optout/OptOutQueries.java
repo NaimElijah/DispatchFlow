@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * messaging settings and the stop's phone, chosen from Customers &amp; Orders' {@link
  * RecipientContacts} as {@code RecipientPhone.choose} does (FR-348).
  *
- * <p>{@link #whyNoMessages} finds the stop's order through {@code PublishedRoutes.routeOf}.
+ * <p>{@link #whyNoMessages} finds the stop's order through {@code PublishedRoutes.findRouteOfStop}.
  *
  * <p>To Be Implemented. Rows: FR-378, FR-380.
  */

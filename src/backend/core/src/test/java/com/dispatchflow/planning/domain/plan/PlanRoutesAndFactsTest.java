@@ -663,7 +663,7 @@ class PlanRoutesAndFactsTest {
                 roomIn(Lane.REOPTIMIZATION),
                 NOW);
         job.claim(NOW);
-        job.searchStarted(NOW);
+        job.startSearch(NOW);
         ValidatedSolution solution = ValidatedSolution.of(ValidationReport.of(List.of(), routes, drops, List.of()));
         return job.succeed(PROPOSAL, reoptimizationResult(solution, withdrawn), LATER);
     }

@@ -9,10 +9,10 @@ import java.util.Objects;
  * (FR-304, ADR-101).
  *
  * @param driver the driver's account
- * @param activeDriver whether the account is active and holds the Driver role
- * @param available whether the driver is available on the plan's date
+ * @param isActiveDriver whether the account is active and holds the Driver role
+ * @param isAvailable whether the driver is available on the plan's date
  */
-public record NewDriver(AccountId driver, boolean activeDriver, boolean available) {
+public record NewDriver(AccountId driver, boolean isActiveDriver, boolean isAvailable) {
 
     /** Checks the driver is present. */
     public NewDriver {

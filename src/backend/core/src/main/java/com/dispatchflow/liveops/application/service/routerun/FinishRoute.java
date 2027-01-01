@@ -22,14 +22,14 @@ import com.dispatchflow.shared.application.StaleVersion;
  * nothing (BR-28, NFR-65, ADR-087), and a key reused with another body is refused (NFR-130).
  *
  * <p>{@link FinishRouteChange#apply} holds the transaction, and reads first: the finish's {@code
- * CorrectedTime} (BR-114), Planning's {@link RouteMembership#driversAt} for the route's drivers then
- * and now (ADR-114), and {@link PublishedRoutes} for the route's stops in order, whose deliveries
- * tell which have no outcome. A route with no run is refused with {@link RouteNotStarted} (ADR-107).
- * Then it calls {@code RouteRun.finish}, with the <em>route finished with stops pending</em> alert
- * when any are, the receipt {@link com.dispatchflow.liveops.application.port.out.RecordedReport.Finished}
- * and the audit record. A late report after the finish is still accepted and changes no run
- * (ADR-107). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * CorrectedTime} (BR-114), Planning's {@link RouteMembership#findDriversAt} for the route's drivers
+ * then and now (ADR-114), and {@link PublishedRoutes} for the route's stops in order, whose
+ * deliveries tell which have no outcome. A route with no run is refused with {@link
+ * RouteNotStarted} (ADR-107). Then it calls {@code RouteRun.finish}, with the <em>route finished
+ * with stops pending</em> alert when any are, the receipt {@link
+ * com.dispatchflow.liveops.application.port.out.RecordedReport.Finished} and the audit record. A
+ * late report after the finish is still accepted and changes no run (ADR-107). Like every changing
+ * call it writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
  *
  * <p>The alert is stored with its plan's date from {@link PublishedRoutes}. After the commit, it
  * tells the open screens through {@link LiveUpdates}, and for each alert raised calls {@link

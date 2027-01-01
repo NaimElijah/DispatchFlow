@@ -38,8 +38,8 @@ record OsrmTable(
         List<Integer> seconds = new ArrayList<>(size * size);
         List<Integer> metres = new ArrayList<>(size * size);
         for (int from = 0; from < size; from++) {
-            List<@Nullable Double> durationRow = row(durations, from, size);
-            List<@Nullable Double> distanceRow = row(distances, from, size);
+            List<@Nullable Double> durationRow = requireRow(durations, from, size);
+            List<@Nullable Double> distanceRow = requireRow(distances, from, size);
             for (int to = 0; to < size; to++) {
                 Double duration = durationRow.get(to);
                 Double distance = distanceRow.get(to);
@@ -58,7 +58,7 @@ record OsrmTable(
         return new TravelMatrix(points, seconds, metres);
     }
 
-    private static List<@Nullable Double> row(
+    private static List<@Nullable Double> requireRow(
             @Nullable List<@Nullable List<@Nullable Double>> table, int from, int size) {
         if (table == null || table.size() != size) {
             throw new RoadNetworkUnavailable(UNREADABLE);

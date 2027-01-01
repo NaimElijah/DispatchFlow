@@ -1011,11 +1011,11 @@ classDiagram
   routes and keeps its ID, so `Plan` holds every stop in a collection of its own that alone creates and
   deletes them, and a route's list only says which stops it serves ([ADR-127](../../ADRs/ADR-127-how-the-aggregates-are-mapped-and-where-their-stored-state-is-tested.md), decision 11). Other code
   sees a plan through `PlanLayout` (public: routes, dropped orders and pins by ID), a read-only view that
-  the `layout()` and `after…` queries return.
+  the `layout()` and `layoutAfter…` queries return.
 - **`Edit` is the undo journal.** Each of the seven records stores what an edit changed, so `undo` and
   `redo` reverse it. DL [§4.4](domain_layer_design.md#44-planning) states its limit of 100 edits.
-- **The `after…` queries** (`afterMove`, `afterTakeOff`, `afterPlacing`, `afterPin`, `afterUnpin`,
-  `afterUndo`, `afterRedo`, `afterHandOver`) return the `PlanLayout` an edit would leave, so a use case
+- **The `layoutAfter…` queries** (`layoutAfterMove`, `layoutAfterTakeOff`, `layoutAfterPlacing`, `layoutAfterPin`, `layoutAfterUnpin`,
+  `layoutAfterUndo`, `layoutAfterRedo`, `layoutAfterHandOver`) return the `PlanLayout` an edit would leave, so a use case
   can ask the optimizer to check it before the transaction (DL
   [§6.3](domain_layer_design.md#63-outside-calls-happen-before-the-transaction)).
 - **What is in `solution/`.**
@@ -1795,12 +1795,12 @@ sequenceDiagram
   Note over UC,C: From M4: outside calls first, before any transaction (DL 6.3). Today RequestSolve asks the optimizer nothing, runs OR-Tools and refuses another named solver
   UC->>C: apply(...)
   Note over C,J: One transaction: one existing aggregate changes
-  C->>JR: capacityUnderLock(Lane.DAILY), first, so a second request for the plan waits here
+  C->>JR: readCapacityUnderLock(Lane.DAILY), first, so a second request for the plan waits here
   JR-->>C: LaneCapacity
-  C->>PR: get(plan)
+  C->>PR: find(plan)
   PR-->>C: Plan, loaded whole, as the lock's last holder left it
   C->>C: StaleVersion.requireCurrent(Plan, id, plan.version(), expected)
-  C->>PS: current(), for the default limit when the request names none
+  C->>PS: getCurrent(), for the default limit when the request names none
   C->>P: requestSolve(jobId, solver, limit, seed, capacity, today, now)
   P->>J: queue(jobId, plan, DAILY, ...)
   J-->>P: SolveJob, queued
@@ -1810,26 +1810,26 @@ sequenceDiagram
   C->>JR: add(job)
   Note over C,JR: The audit record is written in this transaction
   C-->>UC: JobId, after the commit
-  UC->>LU: jobChanged, planChanged
+  UC->>LU: sendJobChanged, sendPlanChanged
   UC-->>Web: JobId
   Note over W,J: Later, in the daily lane's worker. Each phase is its own transaction in RunSolveJobChange
   W->>WC: claim(Lane.DAILY)
-  WC->>JR: claimNext(Lane.DAILY)
+  WC->>JR: lockOldestQueued(Lane.DAILY)
   JR-->>WC: the oldest queued SolveJob, locked
   WC->>J: claim(now)
   WC->>JR: save(job)
   WC-->>W: the job, its plan and date
   Note over W,Opt: SolveRequestAssembler takes the plan's stored matrix, or a new one from TravelTimes (OSRM), outside any transaction
-  W->>WC: searchStarted(job)
-  WC->>J: searchStarted(now)
+  W->>WC: startSearch(job)
+  WC->>J: startSearch(now)
   WC->>JR: save(job)
   W->>Opt: solve(request), outside any transaction
   Opt-->>W: DailyAnswer
-  W->>WC: endDaily(job, request, answer)
-  WC->>PR: get(plan)
+  W->>WC: endDailyJob(job, request, answer)
+  WC->>PR: find(plan)
   WC->>P: locksBrokenBy(solution)
   P-->>WC: no lock broken
-  WC->>JR: get(job)
+  WC->>JR: find(job)
   WC->>J: succeed(solution, objective, stats, now)
   J->>J: raises SolveSucceeded
   WC->>JR: save(job), which stores the event with it
@@ -1847,7 +1847,7 @@ Reading the diagram:
 - **The version check.** `expected` is the plan version the dispatcher saw. The use case compares it with
   the loaded plan's version through `StaleVersion.requireCurrent` and throws `StaleVersion` when they differ;
   `save`, through `VersionedSave`, then catches only a change made between the load and the save. Either way, only the optimizer call is lost (DL §6.3).
-- **The worker saves each phase.** `claim` and `searchStarted` are each saved in their own transaction,
+- **The worker saves each phase.** `claim` and `startSearch` are each saved in their own transaction,
   so `SolveJob.expireIfOverdue` judges the job by its current phase's deadline (DL
   [§9.2](domain_layer_design.md#92-solvejob)). A daily result is checked against the plan's locks
   (`Plan.locksBrokenBy`) before `succeed`; a broken lock fails the job instead (`RunSolveJob`'s Javadoc).

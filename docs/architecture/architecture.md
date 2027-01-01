@@ -33,7 +33,7 @@ How DispatchFlow is built, as it is today. What it must do is in
 > changing call's refused 401, a lost race and a request that breaks the contract, and every
 > changing use case's outcome as each is built, Audit's static `Refusals` helper, Planning's
 > `OpenPlan` and `RequestSolve`, each with its `Change`, the planning screen's reads, `PlanQueries`'
-> `ofDate` and `workspace`, `SolveQueries` and `RouteQueries`' `shape`, `RunSolveJob` with its
+> `listForDate` and `getWorkspace`, `SolveQueries` and `RouteQueries`' `getShape`, `RunSolveJob` with its
 > `Change`, which the daily lane's worker runs, the daily request of `SolveRequestAssembler` and its `Change`,
 > `ApplySolveResult` and `RecordSolveFailure`, each with its `Change`, which a job's end calls,
 > and Access's `AccountsService`, which
@@ -144,7 +144,8 @@ P20). Four store a record by insert (`audit`'s audit records, `liveops`' kept po
 `reporting` keeps a baseline's outcome as a record row of its own, so five `@Immutable` `Stored…`
 entities keep records. No adapter carries `@Transactional`: each runs in the caller's transaction
 ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). The twelve methods that take a lock lasting only as long as that transaction
-(the reads `activeAdminsUnderLock`, both `capacityUnderLock`, `claimNext` and `capOn`, the seed's
+(the reads `activeAdminsUnderLock`, Planning's `readCapacityUnderLock` and `lockOldestQueued`, Orders'
+`capacityUnderLock`, Messaging's `capOn`, the seed's
 `lockSeed`, the import's `lockConfirmations`, the geocoding outbox's `due` and `triedOn`, and the
 writes `countAnswer`, `addUnlessKeyTaken` and the plan's `add`) call `OpenTransaction.require`
 first, as does `deleteEndedBefore`, whose `DELETE … RETURNING` would otherwise commit on its own.
@@ -161,10 +162,10 @@ address, and refuses a damaged row with the load check's `StoredStateInvalid`. E
 module's `*PersistenceIT` tests its adapters against PostgreSQL. No aggregate keeps a `restore`
 factory or a snapshot record. Some adapter methods still throw
 `UnsupportedOperationException("To Be Implemented.")`: the reads of `JpaPlanningViews` and
-`JpaOrdersViews` that no built use case calls; `SolveJobRepository`'s two blanking methods, because
-nothing stores a job's input yet; `JpaStoredMatrices.dropLocationsDatedBefore`,
+`JpaOrdersViews` that no built use case calls; `SolveJobRepository`'s two erasing methods, because
+nothing stores a job's input yet; `JpaStoredMatrices.eraseLocationsDatedBefore`,
 `AuditRecords.purgeExpired` and the geocoder's `forgetUnusedSince`, which wait for the nightly
-retention run that calls them; and the optimizer client's `reoptimize` and `solvers` and
+retention run that calls them; and the optimizer client's `reoptimize` and `listSolvers` and
 `OsrmTravelTimes.from`, which wait for re-optimization and the solver choice. `src/test` also holds two
 entities that have tables, `Ledger` and its child `LedgerEntry`, and three test-only migrations in
 `src/test/resources/db/fixture/`: `V0_1`, which creates their tables, `V0_2`, which grants `app`
@@ -309,7 +310,7 @@ Also excepted is a query class wired once its first read is built while its othe
 such as `OrderQueries`' `show` (ADR-203), and `OrdersForDateService`'s
 `changesSince`, which only re-optimization calls; Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt, and
-`PlanQueries` and `RouteQueries` the reads outside the planning screen, such as `preflight` and `printable`
+`PlanQueries` and `RouteQueries` the reads outside the planning screen, such as `getPreflight` and `getPrintableRoute`
 ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9). `AuditLogService` calls the port `AuditRecords.append`, Planning's `Change`s
 call the plan, solve-job and planning-settings repositories and `StoredMatrices`, `AccountsService` and
 `SeedAccountsChange` call the user-account repository, `CompanyService` the company-profile
@@ -845,15 +846,15 @@ customer, the list of every order, the list of flagged addresses, the location p
 - A queued daily solve job, on its lane's worker: `SolveLaneWorkers` runs `RunSolveJob.runNext`
   under a fresh trace ID, its server step `runSolveJob`. `RunSolveJobChange.claim` locks the lane's
   oldest queued job with `FOR UPDATE SKIP LOCKED`, and no lane lock, marks it building its matrix,
-  and commits it with its audit record. `SolveRequestAssembler.daily` then reads the date's facts
+  and commits it with its audit record. `SolveRequestAssembler.assembleDailySolveRequest` then reads the date's facts
   in two read-only transactions, the second at REPEATABLE READ, and asks `TravelTimes` for a
   matrix between them only when the plan's stored one doesn't serve; a date with no orders fails
-  the job before it is asked. `searchStarted` commits the start of the search, from which the
+  the job before it is asked. `startSearch` commits the start of the search, from which the
   limit runs (BR-75); the optimizer is called outside any transaction, through
   `OptimizerRouteOptimizer`, which sends the date by position, waits the limit plus
   `dispatchflow.optimizer.grace`, 30 seconds unless set, never retries, and maps the answer, or
   its absence, to a result or a reason (ADR-051); and
-  `endDaily` checks the
+  `endDailyJob` checks the
   plan's locks, keeps the result with its objective and stats or fails the job with its reason,
   saves the job and only then stores the matrix (ADR-128). Each commit tells `LiveUpdates`, and
   each raises nothing but the end, which raises `SolveSucceeded` or `SolveFailed`. A job that

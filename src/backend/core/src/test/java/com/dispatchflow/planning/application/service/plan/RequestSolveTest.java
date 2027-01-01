@@ -360,16 +360,16 @@ class RequestSolveTest {
         }
 
         @Override
-        public LaneCapacity capacityUnderLock(Lane lane) {
+        public LaneCapacity readCapacityUnderLock(Lane lane) {
             Runnable once = competing;
             competing = () -> {};
             once.run();
-            return jobs.capacityUnderLock(lane);
+            return jobs.readCapacityUnderLock(lane);
         }
 
         @Override
-        public Optional<SolveJob> get(JobId id) {
-            return jobs.get(id);
+        public Optional<SolveJob> find(JobId id) {
+            return jobs.find(id);
         }
 
         @Override
@@ -383,28 +383,28 @@ class RequestSolveTest {
         }
 
         @Override
-        public Optional<SolveJob> claimNext(Lane lane) {
-            return jobs.claimNext(lane);
+        public Optional<SolveJob> lockOldestQueued(Lane lane) {
+            return jobs.lockOldestQueued(lane);
         }
 
         @Override
-        public List<JobId> unfinished() {
-            return jobs.unfinished();
+        public List<JobId> listUnfinished() {
+            return jobs.listUnfinished();
         }
 
         @Override
-        public List<JobId> unfinishedOn(DeliveryDate date) {
-            return jobs.unfinishedOn(date);
+        public List<JobId> listUnfinishedOn(DeliveryDate date) {
+            return jobs.listUnfinishedOn(date);
         }
 
         @Override
-        public int blankCoordinatesDatedBefore(DeliveryDate cutoff) {
-            return jobs.blankCoordinatesDatedBefore(cutoff);
+        public int eraseCoordinatesDatedBefore(DeliveryDate cutoff) {
+            return jobs.eraseCoordinatesDatedBefore(cutoff);
         }
 
         @Override
-        public int blankPositionsReceivedBefore(Instant cutoff) {
-            return jobs.blankPositionsReceivedBefore(cutoff);
+        public int erasePositionsReceivedBefore(Instant cutoff) {
+            return jobs.erasePositionsReceivedBefore(cutoff);
         }
     }
 }

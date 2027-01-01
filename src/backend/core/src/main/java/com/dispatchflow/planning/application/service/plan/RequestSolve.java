@@ -29,7 +29,7 @@ import java.util.Optional;
  * a request that names any other solver is refused with {@link SolverNotOffered} before the
  * transaction, so no job is queued for a solver the optimizer may not hold (FR-224, DL §6.3).
  * Planning's domain has no error for it, because only the optimizer knows its solvers. The solver
- * choice brings the check against {@code RouteOptimizer#solvers()}, which lists only FR-20's
+ * choice brings the check against {@code RouteOptimizer#listSolvers()}, which lists only FR-20's
  * solvers, with its rule for an optimizer that can't be reached (ADR-121 P16), and {@code
  * PlanningSettings}' default solver of each kind, which ADR-004 puts there.
  *
@@ -88,8 +88,8 @@ public final class RequestSolve {
             });
             return change.apply(actor, plan, solver, limit, expected);
         });
-        liveUpdates.jobChanged(job, plan);
-        liveUpdates.planChanged(plan);
+        liveUpdates.sendJobChanged(job, plan);
+        liveUpdates.sendPlanChanged(plan);
         return job;
     }
 }

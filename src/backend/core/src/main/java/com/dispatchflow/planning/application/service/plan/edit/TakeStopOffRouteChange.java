@@ -15,10 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The read and the transaction of {@link TakeStopOffRoute}. {@link #layoutAfter} reads, in a
- * read-only transaction, the layout {@code Plan.afterTakeOff} gives, for the evaluation. {@link
- * #apply} then loads the plan again, checks the version that read returned, takes the stop off its
- * route as the validator judged, saves the plan and writes the audit record (DL §6.3, TS §6.2,
- * ADR-063, ADR-129).
+ * read-only transaction, the layout {@code Plan.layoutAfterTakeOff} gives, for the evaluation.
+ * {@link #apply} then loads the plan again, checks the version that read returned, takes the stop
+ * off its route as the validator judged, saves the plan and writes the audit record (DL §6.3, TS
+ * §6.2, ADR-063, ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -55,8 +55,9 @@ public class TakeStopOffRouteChange {
      * @return the plan's date, the version read and the layout without the stop
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
-     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.afterTakeOff} refuses
-     *     with: Planning's {@code PlanNotReady}, {@code StopNotInPlan}, or {@code RouteLocked}
+     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.layoutAfterTakeOff}
+     *     refuses with: Planning's {@code PlanNotReady}, {@code StopNotInPlan}, or {@code
+     *     RouteLocked}
      */
     @Transactional(readOnly = true)
     public LayoutToJudge layoutAfter(Actor actor, PlanId plan, StopId stop, Version expected) {
@@ -72,9 +73,9 @@ public class TakeStopOffRouteChange {
      * @param plan the plan
      * @param stop the stop
      * @param expected the plan's version the dispatcher saw (BR-76)
-     * @param evaluation the validator's judgement of {@code Plan.afterTakeOff}, or the one {@code
-     *     FeasibilityChecker.unavailableFor} gave when the validator or the road network couldn't be
-     *     reached
+     * @param evaluation the validator's judgement of {@code Plan.layoutAfterTakeOff}, or the one
+     *     {@code FeasibilityChecker.createUnavailableEvaluation} gave when the validator or the
+     *     road network couldn't be reached
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotReady}, {@code

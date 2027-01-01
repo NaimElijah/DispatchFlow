@@ -25,7 +25,9 @@ final class OsrmRouteShapes implements RouteShapes {
     /** The reason when the answer holds no line this can read. */
     static final String UNREADABLE = "OSRM's route can't be read";
 
-    /** The fewest points a line runs through: {@code RouteQueries.shape} answers fewer itself. */
+    /**
+     * The fewest points a line runs through: {@code RouteQueries.getShape} answers fewer itself.
+     */
     static final int FEWEST_WAYPOINTS = 2;
 
     /** The fewest points a map can draw as a line. OSRM repeats the point of two equal waypoints. */
@@ -77,16 +79,16 @@ final class OsrmRouteShapes implements RouteShapes {
         }
         String geometry = geometryOf(osrm.ask(ROUTE, waypoints));
         if (geometry == null) {
-            throw OsrmClient.unreadable(ROUTE, UNREADABLE, null);
+            throw OsrmClient.logUnreadableAnswer(ROUTE, UNREADABLE, null);
         }
         List<GeoPoint> line;
         try {
             line = PolylineDecoder.decode(geometry);
         } catch (IllegalArgumentException unreadable) {
-            throw OsrmClient.unreadable(ROUTE, UNREADABLE, unreadable);
+            throw OsrmClient.logUnreadableAnswer(ROUTE, UNREADABLE, unreadable);
         }
         if (line.size() < FEWEST_POINTS) {
-            throw OsrmClient.unreadable(ROUTE, UNREADABLE, null);
+            throw OsrmClient.logUnreadableAnswer(ROUTE, UNREADABLE, null);
         }
         return new RouteShape(line);
     }

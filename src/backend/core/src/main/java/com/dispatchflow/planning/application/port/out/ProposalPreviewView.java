@@ -38,9 +38,10 @@ import java.util.Objects;
  * @param driverChanges what changes for each driver (FR-36)
  * @param dropped the orders it would drop (FR-103)
  * @param lateStops the stops it keeps past their window end, and by how much (FR-103, BR-107)
- * @param withdrawn the vehicles it withdraws mid-route, each with its cause (FR-267)
- * @param withoutUsablePosition the vehicles with no usable position (BR-81)
- * @param needsGoodsHandOver the moved stops' and new orders' goods that need a hand-over (FR-334)
+ * @param vehicleWithdrawals the vehicles it withdraws mid-route, each with its cause (FR-267)
+ * @param vehiclesWithoutUsablePosition the vehicles with no usable position (BR-81)
+ * @param ordersNeedingGoodsHandOver the moved stops' and new orders' goods that need a hand-over
+ *     (FR-334)
  * @param objective its objective, term by term
  * @param current the plan's totals now (FR-103)
  * @param proposed the plan's totals once it is accepted (FR-103)
@@ -57,9 +58,9 @@ public record ProposalPreviewView(
         List<DriverChange> driverChanges,
         List<DroppedOrder> dropped,
         List<LateStop> lateStops,
-        List<VehicleWithdrawal> withdrawn,
-        List<VehicleId> withoutUsablePosition,
-        List<OrderId> needsGoodsHandOver,
+        List<VehicleWithdrawal> vehicleWithdrawals,
+        List<VehicleId> vehiclesWithoutUsablePosition,
+        List<OrderId> ordersNeedingGoodsHandOver,
         ObjectiveTerms objective,
         Totals current,
         Totals proposed) {
@@ -77,9 +78,9 @@ public record ProposalPreviewView(
         driverChanges = List.copyOf(driverChanges);
         dropped = List.copyOf(dropped);
         lateStops = List.copyOf(lateStops);
-        withdrawn = List.copyOf(withdrawn);
-        withoutUsablePosition = List.copyOf(withoutUsablePosition);
-        needsGoodsHandOver = List.copyOf(needsGoodsHandOver);
+        vehicleWithdrawals = List.copyOf(vehicleWithdrawals);
+        vehiclesWithoutUsablePosition = List.copyOf(vehiclesWithoutUsablePosition);
+        ordersNeedingGoodsHandOver = List.copyOf(ordersNeedingGoodsHandOver);
         Objects.requireNonNull(objective, "objective");
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(proposed, "proposed");

@@ -19,14 +19,14 @@ public final class InMemoryPlanningSettingsRepository implements PlanningSetting
     /**
      * Holds the given settings.
      *
-     * @param settings what {@link #current()} answers
+     * @param settings what {@link #getCurrent()} answers
      */
     public InMemoryPlanningSettingsRepository(PlanningSettings settings) {
         this.settings = Objects.requireNonNull(settings, "settings");
     }
 
     @Override
-    public PlanningSettings current() {
+    public PlanningSettings getCurrent() {
         return settings;
     }
 

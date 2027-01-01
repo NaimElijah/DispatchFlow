@@ -18,13 +18,13 @@ import java.util.Optional;
  * (ADR-101). With no solver chosen it runs the planning settings' default solver for a
  * re-optimization (FR-20, ADR-004).
  *
- * <p>Before its transaction it checks the chosen solver against {@link RouteOptimizer#solvers()},
- * which lists only FR-20's solvers, and refuses one the optimizer doesn't offer with {@link
- * SolverNotOffered}, so no job is queued for a solver the optimizer would refuse (FR-224, DL §6.3).
- * Planning's domain has no error for it, because only the optimizer knows its solvers. When the
- * optimizer can't be reached for the list, {@code solvers()} throws {@code OptimizerUnavailable},
- * and the request goes on unchecked: the job is queued, and fails as <em>optimizer unavailable</em>
- * (FR-65), as it did before the check.
+ * <p>Before its transaction it checks the chosen solver against {@link
+ * RouteOptimizer#listSolvers()}, which lists only FR-20's solvers, and refuses one the optimizer
+ * doesn't offer with {@link SolverNotOffered}, so no job is queued for a solver the optimizer would
+ * refuse (FR-224, DL §6.3). Planning's domain has no error for it, because only the optimizer knows
+ * its solvers. When the optimizer can't be reached for the list, {@code listSolvers()} throws
+ * {@code OptimizerUnavailable}, and the request goes on unchecked: the job is queued, and fails as
+ * <em>optimizer unavailable</em> (FR-65), as it did before the check.
  *
  * <p>{@code PlanningSettings} has no default solver of each kind yet, which ADR-004 puts there: a
  * domain gap that the solver choice closes. Until the field is added, a request with no solver runs

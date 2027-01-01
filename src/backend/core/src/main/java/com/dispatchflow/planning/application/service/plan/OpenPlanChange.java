@@ -57,7 +57,7 @@ public class OpenPlanChange {
      */
     public OpenedPlan apply(Actor actor, DeliveryDate date) {
         Instant now = clock.now();
-        Plan plan = Plan.open(PlanId.of(ids.next()), date, plans.plansOn(date), clock.today(), now);
+        Plan plan = Plan.open(PlanId.of(ids.next()), date, plans.findUncancelledIdOn(date), clock.today(), now);
         plans.add(plan);
         auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(plan.id())));
         return new OpenedPlan(plan.id(), plan.version());

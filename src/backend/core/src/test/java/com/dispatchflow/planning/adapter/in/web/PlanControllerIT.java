@@ -521,7 +521,7 @@ class PlanControllerIT {
         try {
             CompletableFuture<Void> first = CompletableFuture.runAsync(
                     () -> transactions.inTransaction(() -> {
-                        jobs.capacityUnderLock(Lane.DAILY);
+                        jobs.readCapacityUnderLock(Lane.DAILY);
                         laneLocked.complete(null);
                         waitFor(goOn);
                         requestSolveChange.apply(

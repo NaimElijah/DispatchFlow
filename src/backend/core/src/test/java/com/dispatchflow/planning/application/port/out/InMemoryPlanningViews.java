@@ -67,22 +67,22 @@ public final class InMemoryPlanningViews implements PlanningViews {
     }
 
     @Override
-    public DatePlansView plansOn(DeliveryDate date) {
+    public DatePlansView listPlansOn(DeliveryDate date) {
         return new DatePlansView(date, plansByDate.getOrDefault(date, List.of()));
     }
 
     @Override
-    public Optional<PlanWorkspaceView> workspace(PlanId plan) {
+    public Optional<PlanWorkspaceView> findWorkspace(PlanId plan) {
         return Optional.ofNullable(workspaces.get(plan));
     }
 
     @Override
-    public Optional<RouteView> route(RouteId route) {
+    public Optional<RouteView> findRoute(RouteId route) {
         return Optional.ofNullable(routes.get(route));
     }
 
     @Override
-    public Optional<SolveProgressView> progress(JobId job, Clock clock) {
+    public Optional<SolveProgressView> findProgress(JobId job, Clock clock) {
         return Optional.ofNullable(jobs.get(job))
                 .map(stored -> new SolveProgressView(
                         stored.job(),
@@ -101,7 +101,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<PlanHistoryView> history(PlanId plan) {
+    public Optional<PlanHistoryView> findHistory(PlanId plan) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -111,7 +111,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<RouteChangesView> routeChanges(RouteId route, int since) {
+    public Optional<RouteChangesView> findRouteChanges(RouteId route, int since) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -121,7 +121,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<ProposalPreviewView> proposal(ProposalId proposal) {
+    public Optional<ProposalPreviewView> findProposal(ProposalId proposal) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -131,7 +131,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public PlanningSettingsView settings() {
+    public PlanningSettingsView getSettings() {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -141,7 +141,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<PublishedRouteFact> routesInForceOn(DeliveryDate date) {
+    public List<PublishedRouteFact> listRoutesInForceOn(DeliveryDate date) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -151,7 +151,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<PublishedRouteFact> routesInForceFrom(DeliveryDate from) {
+    public List<PublishedRouteFact> listRoutesInForceFrom(DeliveryDate from) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -161,7 +161,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<PublishedRouteFact> routeInForce(RouteId route) {
+    public Optional<PublishedRouteFact> findRouteInForce(RouteId route) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -171,7 +171,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<MembershipFact> membershipAt(StopId stop, RouteId route, Instant at) {
+    public Optional<MembershipFact> findMembershipAt(StopId stop, RouteId route, Instant at) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -181,7 +181,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<RouteDriversFact> driversAt(RouteId route, Instant at) {
+    public Optional<RouteDriversFact> findDriversAt(RouteId route, Instant at) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -191,7 +191,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<LaterStopFact> laterStopOf(OrderId order, Attempt attempt) {
+    public Optional<LaterStopFact> findLaterStop(OrderId order, Attempt attempt) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -201,7 +201,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<PlanId> planOfStop(StopId stop) {
+    public Optional<PlanId> findPlanThatEverHeld(StopId stop) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -211,7 +211,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<PlanId> planOfRoute(RouteId route) {
+    public Optional<PlanId> findPlanOfRoute(RouteId route) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -221,7 +221,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public PlacementFact placementOf(OrderId order, DeliveryDate date, Attempt attempt) {
+    public PlacementFact getPlacement(OrderId order, DeliveryDate date, Attempt attempt) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -231,7 +231,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<OrderPlacementFact> placementsOn(DeliveryDate date) {
+    public List<OrderPlacementFact> listPlacementsOn(DeliveryDate date) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -241,7 +241,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<PlanId> unfinishedPlansUsing(List<OrderId> orders) {
+    public List<PlanId> listUnfinishedPlansUsing(List<OrderId> orders) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -251,7 +251,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<PlanUseFact> plansUsingVehicle(VehicleId vehicle, LocalDate from) {
+    public List<PlanUseFact> listPlansUsingVehicle(VehicleId vehicle, LocalDate from) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -261,7 +261,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<PlanUseFact> plansUsingDepot(DepotId depot, LocalDate from) {
+    public List<PlanUseFact> listPlansUsingDepot(DepotId depot, LocalDate from) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -271,7 +271,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<PlanUseFact> plansUsingDriver(AccountId driver, LocalDate from) {
+    public List<PlanUseFact> listPlansUsingDriver(AccountId driver, LocalDate from) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -281,7 +281,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<PublishedRouteFact> routeInForceHolding(StopId stop) {
+    public Optional<PublishedRouteFact> findRouteInForceHolding(StopId stop) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 
@@ -301,7 +301,7 @@ public final class InMemoryPlanningViews implements PlanningViews {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<OrderStopFact> stopOf(OrderId order, Attempt attempt, DeliveryDate date) {
+    public Optional<OrderStopFact> findStop(OrderId order, Attempt attempt, DeliveryDate date) {
         throw new UnsupportedOperationException(NOT_READ_YET);
     }
 }

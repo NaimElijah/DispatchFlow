@@ -26,7 +26,7 @@ public interface ExecutionFacts {
      * @param stops the plan's stops
      * @return the started routes and the reported stops, among those given
      */
-    StartedRoutesFact startedAmong(List<RouteId> routes, List<StopId> stops);
+    StartedRoutesFact getStartedAmong(List<RouteId> routes, List<StopId> stops);
 
     /**
      * The stops among a plan's with an accepted outcome or an arrival recorded since an instant, which
@@ -39,7 +39,7 @@ public interface ExecutionFacts {
      * @param since the instant the reports count from, excluded, by when the server recorded them
      * @return the reported stops among those given, each once
      */
-    List<StopId> changesSince(List<StopId> stops, Instant since);
+    List<StopId> stopsReportedSince(List<StopId> stops, Instant since);
 
     /**
      * What has happened on a plan's routes up to now, for a re-optimization (ADR-050 points 1 to
@@ -53,5 +53,5 @@ public interface ExecutionFacts {
      * @return the reported stops with their corrected times, the finished routes and each route's
      *     last two positions
      */
-    LiveStateFact liveStateOf(List<RouteId> routes, List<StopId> stops, Instant now);
+    LiveStateFact getLiveState(List<RouteId> routes, List<StopId> stops, Instant now);
 }

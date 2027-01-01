@@ -28,17 +28,17 @@ import com.dispatchflow.shared.application.StaleVersion;
  * DRIVER_ALREADY_HAS_VEHICLE}, a driver rostered to another vehicle whose route is not in the
  * plan; re-optimization adds it to {@code NewDriver} and {@code Plan.handOver}'s refusals.
  *
- * <p>Before its transaction it asks the validator about {@code Plan.afterHandOver}, whose layout
- * {@link HandOverRouteChange#layoutAfter} reads. The assembler rosters the route's vehicle to the new
- * driver, with the new driver's shift on the date's roster, which is the shift the assignability
- * answer gives, so the validator judges BR-06 by the new driver's shift (ADR-112). This roster check,
- * through {@code NewDriver}, is the only one: the evaluation sends the new driver whatever their
- * availability, and never refuses a problem for BR-20. An unreachable optimizer doesn't stop the
- * hand-over, and neither does an unreachable road network, for which the assembler throws {@code
- * RoadNetworkUnavailable} and the use case asks {@code FeasibilityChecker.unavailableFor} for the
- * plan's version: the route shows <em>not yet checked</em> until the re-check job runs (BR-70,
- * FR-395, ADR-058). It raises {@code PlanRevised}, then {@code RouteHandedOver}, so the roster
- * follows (FR-191).
+ * <p>Before its transaction it asks the validator about {@code Plan.layoutAfterHandOver}, whose
+ * layout {@link HandOverRouteChange#layoutAfter} reads. The assembler rosters the route's vehicle
+ * to the new driver, with the new driver's shift on the date's roster, which is the shift the
+ * assignability answer gives, so the validator judges BR-06 by the new driver's shift (ADR-112).
+ * This roster check, through {@code NewDriver}, is the only one: the evaluation sends the new
+ * driver whatever their availability, and never refuses a problem for BR-20. An unreachable
+ * optimizer doesn't stop the hand-over, and neither does an unreachable road network, for which the
+ * assembler throws {@code RoadNetworkUnavailable} and the use case asks {@code
+ * FeasibilityChecker.createUnavailableEvaluation} for the plan's version: the route shows <em>not
+ * yet checked</em> until the re-check job runs (BR-70, FR-395, ADR-058). It raises {@code
+ * PlanRevised}, then {@code RouteHandedOver}, so the roster follows (FR-191).
  *
  * <p>{@link HandOverRouteChange#apply} holds the transaction, which loads the plan again, hands the
  * route over with the evaluation and writes the audit record; after it commits, the dispatchers' open

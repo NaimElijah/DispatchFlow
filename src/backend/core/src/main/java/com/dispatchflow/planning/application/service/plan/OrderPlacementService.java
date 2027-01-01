@@ -52,7 +52,7 @@ public class OrderPlacementService implements OrderPlacement {
      *
      * <p>To Be Implemented. It answers no entry for now, which reads as "no plan holds any order",
      * so no operation sends an order's status until this is built (ADR-214). It waits for {@link
-     * PlanningViews#placementsOn}, the read of where the date's stored plans hold its orders.
+     * PlanningViews#listPlacementsOn}, the read of where the date's stored plans hold its orders.
      */
     @Override
     public List<OrderPlacementFact> placementsOn(DeliveryDate date) {

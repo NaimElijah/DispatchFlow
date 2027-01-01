@@ -25,9 +25,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * problem for it.
  *
  * <p>When the road network can't be reached for the re-check's matrix, the assembler throws {@code
- * RoadNetworkUnavailable}, and the use case asks {@code FeasibilityChecker.unavailableFor} for the
- * plan's version. Publishing then refuses with {@code RecheckUnavailable}, as for an unreachable
- * optimizer (BR-70).
+ * RoadNetworkUnavailable}, and the use case asks {@code
+ * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. Publishing then refuses
+ * with {@code RecheckUnavailable}, as for an unreachable optimizer (BR-70).
  *
  * <p>{@link PublishPlanChange#apply} holds the transaction, which loads the plan again, publishes it
  * with the re-check and writes the audit record; after it commits, the dispatchers' open screens are

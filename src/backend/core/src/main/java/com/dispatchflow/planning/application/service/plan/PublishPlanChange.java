@@ -86,8 +86,8 @@ public class PublishPlanChange {
      * @param plan the plan
      * @param expected the plan's version {@link #currentLayout} read
      * @param recheck the optimizer's re-check of that version, or the one {@code
-     *     FeasibilityChecker.unavailableFor} gave when the optimizer or the road network couldn't be
-     *     reached
+     *     FeasibilityChecker.createUnavailableEvaluation} gave when the optimizer or the road
+     *     network couldn't be reached
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotReady}, {@code

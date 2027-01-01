@@ -87,24 +87,24 @@ class StoredMatricesPersistenceIT {
         PlanId plan = storedPlan(2);
 
         assertThat(matrices.of(plan)).isEmpty();
-        assertThat(matrices.matching(plan, THREE.locations())).isEmpty();
+        assertThat(matrices.findMatching(plan, THREE.locations())).isEmpty();
     }
 
     @Test
-    void GivenTheSameLocationsInTheSameOrder_WhenMatching_ThenTheStoredMatrix() {
+    void GivenTheSameLocationsInTheSameOrder_WhenAMatchIsLookedUp_ThenTheStoredMatrix() {
         PlanId plan = storedPlan(3);
         transactions.inTransaction(() -> matrices.store(plan, job(3), THREE));
 
-        assertThat(matrices.matching(plan, List.of(DEPOT, NORTH, EAST))).contains(THREE);
+        assertThat(matrices.findMatching(plan, List.of(DEPOT, NORTH, EAST))).contains(THREE);
     }
 
     @Test
-    void GivenTheSameLocationsInAnotherOrder_WhenMatching_ThenEmpty() {
+    void GivenTheSameLocationsInAnotherOrder_WhenAMatchIsLookedUp_ThenEmpty() {
         PlanId plan = storedPlan(4);
         transactions.inTransaction(() -> matrices.store(plan, job(4), THREE));
 
-        assertThat(matrices.matching(plan, List.of(NORTH, DEPOT, EAST))).isEmpty();
-        assertThat(matrices.matching(plan, List.of(DEPOT, NORTH))).isEmpty();
+        assertThat(matrices.findMatching(plan, List.of(NORTH, DEPOT, EAST))).isEmpty();
+        assertThat(matrices.findMatching(plan, List.of(DEPOT, NORTH))).isEmpty();
     }
 
     @Test
@@ -116,7 +116,7 @@ class StoredMatricesPersistenceIT {
         transactions.inTransaction(() -> matrices.store(plan, job(50), two));
 
         assertThat(matrices.of(plan)).contains(two);
-        assertThat(matrices.matching(plan, THREE.locations())).isEmpty();
+        assertThat(matrices.findMatching(plan, THREE.locations())).isEmpty();
         assertThat(jobOfRow(plan)).isEqualTo(job(50).value());
     }
 
@@ -146,7 +146,7 @@ class StoredMatricesPersistenceIT {
         transactions.inTransaction(() -> matrices.store(plan, job(7), cut));
 
         assertThat(matrices.of(plan)).contains(cut);
-        assertThat(matrices.matching(plan, cut.locations())).contains(cut);
+        assertThat(matrices.findMatching(plan, cut.locations())).contains(cut);
     }
 
     @Test
@@ -158,19 +158,19 @@ class StoredMatricesPersistenceIT {
         change(plan, "locations = NULL");
 
         assertThat(matrices.of(plan)).isEmpty();
-        assertThat(matrices.matching(plan, THREE.locations())).contains(THREE);
+        assertThat(matrices.findMatching(plan, THREE.locations())).contains(THREE);
     }
 
     @ParameterizedTest
     @CsvSource(
             quoteCharacter = '"',
             value = {"9, seconds = 'not deflate'", "10, metres = substring(metres FOR 5)"})
-    void GivenDamagedNumbers_WhenMatching_ThenNoMatchAndAnErrorNamesThePlan(int n, String damage) {
+    void GivenDamagedNumbers_WhenAMatchIsLookedUp_ThenNoMatchAndAnErrorNamesThePlan(int n, String damage) {
         PlanId plan = storedPlan(n);
         transactions.inTransaction(() -> matrices.store(plan, job(n), THREE));
         change(plan, damage);
 
-        assertThat(matrices.matching(plan, THREE.locations())).isEmpty();
+        assertThat(matrices.findMatching(plan, THREE.locations())).isEmpty();
 
         assertThat(logs.at(Level.ERROR))
                 .singleElement()

@@ -36,7 +36,7 @@ public final class EndedJobs {
     public static SolveJob succeededFor(Plan solving, ValidatedSolution solution, Instant at) {
         SolveJob job = QueuedJobs.queue(jobOf(solving), solving.id(), Lane.DAILY, at);
         job.claim(at);
-        job.searchStarted(at);
+        job.startSearch(at);
         job.succeed(solution, PlanningFixtures.anObjective(), PlanningFixtures.someStats(), at);
         return job;
     }
@@ -52,7 +52,7 @@ public final class EndedJobs {
     public static SolveJob failedFor(Plan solving, SolveFailure failure, Instant at) {
         SolveJob job = QueuedJobs.queue(jobOf(solving), solving.id(), Lane.DAILY, at);
         job.claim(at);
-        job.searchStarted(at);
+        job.startSearch(at);
         job.fail(failure, at);
         return job;
     }

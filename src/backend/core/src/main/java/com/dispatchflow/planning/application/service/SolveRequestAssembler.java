@@ -21,7 +21,7 @@ import java.util.Optional;
  * own values on the way (TS §2.1, DL §2.3 rule 1, DL §6.3): the date's orders from Customers &amp;
  * Orders' {@code OrdersForDate}, the fleet and roster from Fleet's {@code FleetFacts}, what
  * happened on the routes from Live Operations through Planning's {@code
- * ExecutionFacts.liveStateOf}, asked with the plan's own routes and stops, each position's
+ * ExecutionFacts.getLiveState}, asked with the plan's own routes and stops, each position's
  * service-area flag from {@code ServiceAreaCheck} (ADR-050), the settings, the configured values of
  * {@link SolveConfiguration}, and the matrix. The optimizer adapter then turns each request into
  * {@code optimization-api}'s, so no outside model reaches Planning (TS §2.1 rule 4).
@@ -32,7 +32,7 @@ import java.util.Optional;
  *
  * <p>A daily solve builds its matrix here, which is its job's <em>building matrix</em> phase
  * (BR-75): it reuses the plan's stored matrix when that was built over the same locations, found by
- * the list's hash through {@code StoredMatrices.matching}, and otherwise asks {@code
+ * the list's hash through {@code StoredMatrices.findMatching}, and otherwise asks {@code
  * TravelTimes.between} for a new one (ADR-052). It only reads: {@code RunSolveJob} stores the
  * request's matrix in the job's success transaction.
  *
@@ -117,13 +117,13 @@ public final class SolveRequestAssembler {
      *     <em>road network unavailable</em> (FR-65)
      * @throws StaleVersion when the date's orders changed between the two reads every time
      */
-    public SolveRequest daily(DeliveryDate date, JobId job) {
+    public SolveRequest assembleDailySolveRequest(DeliveryDate date, JobId job) {
         for (int read = 1; ; read++) {
             SolveRequestAssemblerChange.MatrixNeed need = change.dailyMatrixNeed(date, job);
             Optional<TravelMatrix> fresh =
-                    need.storedMatrixServes() ? Optional.empty() : Optional.of(travelTimes.between(need.locations()));
+                    need.canUseStoredMatrix() ? Optional.empty() : Optional.of(travelTimes.between(need.locations()));
             try {
-                return change.daily(date, job, need, fresh);
+                return change.assembleDailySolveRequest(date, job, need, fresh);
             } catch (StaleVersion moved) {
                 if (read == MATRIX_NEED_READS) {
                     throw moved;
@@ -134,7 +134,7 @@ public final class SolveRequestAssembler {
 
     /**
      * The re-optimization a claimed job runs: the routes of the plan's current revision, what
-     * happened on each up to {@code factsAt} from {@code ExecutionFacts.liveStateOf} with the
+     * happened on each up to {@code factsAt} from {@code ExecutionFacts.getLiveState} with the
      * plan's own routes and stops, each vehicle's state and last two positions with their
      * service-area flags, each handed-over route's confirmed return, the new and put-back orders,
      * the four configured values, the matrix, and the position rows from {@code TravelTimes.from}
@@ -158,7 +158,7 @@ public final class SolveRequestAssembler {
      * @throws NotFound when no job has the ID
      * @throws RoadNetworkUnavailable when the road network can't be reached
      */
-    public ReoptimizationRequest reoptimization(DeliveryDate date, JobId job, Instant factsAt) {
+    public ReoptimizationRequest assembleReoptimizationRequest(DeliveryDate date, JobId job, Instant factsAt) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -193,10 +193,10 @@ public final class SolveRequestAssembler {
      * @return the request
      * @throws NotFound when the date has no uncancelled plan
      * @throws RoadNetworkUnavailable when the stored matrix lacks a location and the road network
-     *     can't be reached; the caller then asks {@code FeasibilityChecker.unavailableFor} for the
-     *     layout's version
+     *     can't be reached; the caller then asks {@code
+     *     FeasibilityChecker.createUnavailableEvaluation} for the layout's version
      */
-    public EvaluationRequest evaluation(DeliveryDate date, PlanLayout layout, Version planVersion) {
+    public EvaluationRequest assembleEvaluationRequest(DeliveryDate date, PlanLayout layout, Version planVersion) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

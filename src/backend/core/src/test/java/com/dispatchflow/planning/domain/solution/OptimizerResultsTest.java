@@ -33,7 +33,7 @@ class OptimizerResultsTest {
 
         ValidatedSolution solution = ValidatedSolution.of(report);
 
-        assertThat(report.accepted()).isTrue();
+        assertThat(report.isAccepted()).isTrue();
         assertThat(solution.routes()).isEqualTo(report.routes());
         assertThat(solution.dropped()).isEmpty();
     }
@@ -59,8 +59,8 @@ class OptimizerResultsTest {
 
         assertThat(evaluation.breaksShift(ROUTE)).isTrue();
         assertThat(evaluation.breaksShift(other)).isFalse();
-        assertThat(evaluation.returnOf(ROUTE)).contains(at(60_000));
-        assertThat(evaluation.returnOf(other)).isEmpty();
+        assertThat(evaluation.returnTimeOf(ROUTE)).contains(at(60_000));
+        assertThat(evaluation.returnTimeOf(other)).isEmpty();
     }
 
     @Test
@@ -68,7 +68,7 @@ class OptimizerResultsTest {
         Evaluation evaluation = Evaluation.checked(
                 Version.of(0), List.of(), List.of(new RouteTimes(ROUTE, V1, D1, Optional.empty(), List.of())));
 
-        assertThat(evaluation.returnOf(ROUTE)).isEmpty();
+        assertThat(evaluation.returnTimeOf(ROUTE)).isEmpty();
     }
 
     @Test
@@ -78,8 +78,8 @@ class OptimizerResultsTest {
                 new ExcludedVehicle(V3, ExclusionCause.NO_ROAD_BETWEEN_DEPOTS));
         ValidationReport report = ValidationReport.of(List.of(), List.of(solved(V1, D1, O1)), List.of(), excluded);
 
-        assertThat(report.excluded()).isEqualTo(excluded);
-        assertThat(ValidatedSolution.of(report).excluded()).isEqualTo(excluded);
+        assertThat(report.excludedVehicles()).isEqualTo(excluded);
+        assertThat(ValidatedSolution.of(report).excludedVehicles()).isEqualTo(excluded);
     }
 
     @Test
@@ -101,7 +101,7 @@ class OptimizerResultsTest {
     void GivenAnUnreachableOptimizer_WhenAnEvaluationSaysSo_ThenItJudgedNothing() {
         Evaluation evaluation = Evaluation.unavailable(Version.of(0));
 
-        assertThat(evaluation.available()).isFalse();
+        assertThat(evaluation.isAvailable()).isFalse();
         assertThat(evaluation.violations()).isEmpty();
         assertThat(evaluation.routes()).isEmpty();
     }

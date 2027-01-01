@@ -32,7 +32,7 @@ public final class RecordedLiveUpdates implements LiveUpdates {
     }
 
     @Override
-    public void jobChanged(JobId job, PlanId plan) {
+    public void sendJobChanged(JobId job, PlanId plan) {
         RuntimeException failure = nextJobChangeFails;
         if (failure != null) {
             nextJobChangeFails = null;
@@ -42,7 +42,7 @@ public final class RecordedLiveUpdates implements LiveUpdates {
     }
 
     @Override
-    public void planChanged(PlanId plan) {
+    public void sendPlanChanged(PlanId plan) {
         sent.add(new PlanChanged(plan));
     }
 
@@ -52,7 +52,7 @@ public final class RecordedLiveUpdates implements LiveUpdates {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public void proposalReady(ProposalId proposal, PlanId plan) {
+    public void sendProposalReady(ProposalId proposal, PlanId plan) {
         throw new UnsupportedOperationException("no test records a proposal's send yet");
     }
 
@@ -60,7 +60,7 @@ public final class RecordedLiveUpdates implements LiveUpdates {
     public sealed interface Sent {}
 
     /**
-     * A {@link LiveUpdates#jobChanged} send.
+     * A {@link LiveUpdates#sendJobChanged} send.
      *
      * @param job the job
      * @param plan the plan it solves
@@ -68,7 +68,7 @@ public final class RecordedLiveUpdates implements LiveUpdates {
     public record JobChanged(JobId job, PlanId plan) implements Sent {}
 
     /**
-     * A {@link LiveUpdates#planChanged} send.
+     * A {@link LiveUpdates#sendPlanChanged} send.
      *
      * @param plan the plan
      */

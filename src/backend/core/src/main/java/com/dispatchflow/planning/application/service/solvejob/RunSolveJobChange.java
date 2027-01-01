@@ -101,12 +101,12 @@ public class RunSolveJobChange {
      * @throws NotFound when the claimed job's plan is gone, a broken store
      */
     public Optional<Claimed> claim(Lane lane, CallContext call) {
-        Optional<SolveJob> next = jobs.claimNext(lane);
+        Optional<SolveJob> next = jobs.lockOldestQueued(lane);
         if (next.isEmpty()) {
             return Optional.empty();
         }
         SolveJob job = next.get();
-        DeliveryDate date = plans.dateOf(job.plan())
+        DeliveryDate date = plans.findDate(job.plan())
                 .orElseThrow(() -> new NotFound(PLAN_KIND, job.plan().value()));
         Instant now = clock.now();
         job.claim(now);
@@ -127,10 +127,10 @@ public class RunSolveJobChange {
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code JobAlreadyEnded} when the
      *     watchdog or the midnight job ended it meanwhile
      */
-    public void searchStarted(JobId job, CallContext call) {
+    public void startSearch(JobId job, CallContext call) {
         SolveJob solveJob = load(job);
         Instant now = clock.now();
-        solveJob.searchStarted(now);
+        solveJob.startSearch(now);
         jobs.save(solveJob);
         auditLog.succeeded(call, now, List.of(AuditedRecord.of(job)));
     }
@@ -155,11 +155,11 @@ public class RunSolveJobChange {
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code JobAlreadyEnded} when the
      *     watchdog or the midnight job ended it meanwhile, and the worker drops the answer
      */
-    public void endDaily(JobId job, SolveRequest request, DailyAnswer answer, CallContext call) {
+    public void endDailyJob(JobId job, SolveRequest request, DailyAnswer answer, CallContext call) {
         SolveJob solveJob = load(job);
         Instant now = clock.now();
         switch (answer) {
-            case DailyAnswer.Solved solved -> endSolved(solveJob, planOf(solveJob), solved, now);
+            case DailyAnswer.Solved solved -> succeedOrFailJob(solveJob, planOf(solveJob), solved, now);
             case DailyAnswer.Failed failed -> solveJob.fail(failed.failure(), failed.stats(), now);
         }
         jobs.save(solveJob);
@@ -174,7 +174,7 @@ public class RunSolveJobChange {
      * otherwise, and fails as rejected when the result breaks a rule no plan could hold, naming that
      * rule as the validator would (FR-238, ADR-112).
      */
-    private static void endSolved(SolveJob job, Plan plan, DailyAnswer.Solved solved, Instant now) {
+    private static void succeedOrFailJob(SolveJob job, Plan plan, DailyAnswer.Solved solved, Instant now) {
         Optional<SolveStats> stats = Optional.of(solved.stats());
         List<Violation> brokenLocks = plan.locksBrokenBy(solved.solution());
         if (!brokenLocks.isEmpty()) {
@@ -184,7 +184,7 @@ public class RunSolveJobChange {
         try {
             job.succeed(solved.solution(), solved.objective(), solved.stats(), now);
         } catch (RuleViolation refused) {
-            Violation broken = rejectionOf(refused).orElseThrow(() -> refused);
+            Violation broken = toValidatorViolation(refused).orElseThrow(() -> refused);
             job.fail(SolveFailure.rejected(List.of(broken)), stats, now);
         }
     }
@@ -193,7 +193,7 @@ public class RunSolveJobChange {
      * The violation the validator would have reported for a result {@code SolveJob.succeed} refused,
      * or empty for a refusal that isn't about the result, such as the job having ended.
      */
-    private static Optional<Violation> rejectionOf(RuleViolation refused) {
+    private static Optional<Violation> toValidatorViolation(RuleViolation refused) {
         return switch (refused.error()) {
             case PlanningError.OrderAlreadyInPlan twice ->
                 Optional.of(Violation.onOrder(RuleCode.ORDER_ONCE, twice.order()));
@@ -265,11 +265,11 @@ public class RunSolveJobChange {
     }
 
     private SolveJob load(JobId job) {
-        return jobs.get(job).orElseThrow(() -> new NotFound(JOB_KIND, job.value()));
+        return jobs.find(job).orElseThrow(() -> new NotFound(JOB_KIND, job.value()));
     }
 
     private Plan planOf(SolveJob job) {
-        return plans.get(job.plan())
+        return plans.find(job.plan())
                 .orElseThrow(() -> new NotFound(PLAN_KIND, job.plan().value()));
     }
 

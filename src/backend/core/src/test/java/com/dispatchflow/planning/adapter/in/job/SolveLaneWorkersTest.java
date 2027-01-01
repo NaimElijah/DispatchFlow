@@ -155,8 +155,8 @@ class SolveLaneWorkersTest {
         queue(SECOND, 0x0193a4b27c1d8300L, NOW.minusSeconds(5));
         SolveLaneWorkers workers = workers();
 
-        Duration afterTheDefect = workers.step(Lane.DAILY);
-        Duration afterTheNext = workers.step(Lane.DAILY);
+        Duration afterTheDefect = workers.runNextJob(Lane.DAILY);
+        Duration afterTheNext = workers.runNextJob(Lane.DAILY);
 
         assertThat(afterTheDefect).isZero();
         assertThat(afterTheNext).isZero();
@@ -168,15 +168,15 @@ class SolveLaneWorkersTest {
             assertThat(line.getMDCPropertyMap()).containsKey("traceId");
             assertThat(line.getThrowableProxy()).isNotNull();
         });
-        assertThat(jobs.get(FIRST).orElseThrow().phase())
+        assertThat(jobs.find(FIRST).orElseThrow().phase())
                 .isEqualTo(new SolveJob.Phase.Failed(
                         SolveFailure.of(SolveFailureReason.INTERRUPTED), Optional.empty(), NOW));
-        assertThat(jobs.get(SECOND).orElseThrow().phase()).isInstanceOf(SolveJob.Phase.Succeeded.class);
+        assertThat(jobs.find(SECOND).orElseThrow().phase()).isInstanceOf(SolveJob.Phase.Succeeded.class);
     }
 
     @Test
     void GivenAnEmptyLane_WhenTheWorkerRuns_ThenItPausesForTheIdlePause() {
-        assertThat(workers().step(Lane.DAILY)).isEqualTo(SolveLaneWorkers.IDLE_PAUSE);
+        assertThat(workers().runNextJob(Lane.DAILY)).isEqualTo(SolveLaneWorkers.IDLE_PAUSE);
         assertThat(logs.events()).isEmpty();
     }
 
@@ -186,7 +186,7 @@ class SolveLaneWorkersTest {
         // The claim's save fails, quoting an address, before any job is claimed.
         jobs.breakTheSaveAfter(0, new IllegalStateException(PERSONAL));
 
-        Duration wait = workers().step(Lane.DAILY);
+        Duration wait = workers().runNextJob(Lane.DAILY);
 
         assertThat(wait).isEqualTo(SolveLaneWorkers.FAILURE_PAUSE);
         assertThat(logs.at(Level.ERROR)).singleElement().satisfies(line -> {
@@ -208,8 +208,8 @@ class SolveLaneWorkersTest {
         optimizer.meanwhile(() -> seenInTheStep.add(MDC.get(Problems.TRACE_ID)));
         SolveLaneWorkers workers = workers();
 
-        workers.step(Lane.DAILY);
-        workers.step(Lane.DAILY);
+        workers.runNextJob(Lane.DAILY);
+        workers.runNextJob(Lane.DAILY);
 
         assertThat(seenInTheStep).hasSize(2).doesNotHaveDuplicates();
         assertThat(appended.records())
@@ -268,7 +268,7 @@ class SolveLaneWorkersTest {
         queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
         optimizer.refuse();
 
-        Duration wait = workers().step(Lane.DAILY);
+        Duration wait = workers().runNextJob(Lane.DAILY);
 
         assertThat(wait).isZero();
         assertThat(logs.at(Level.ERROR)).singleElement().satisfies(line -> {
@@ -278,7 +278,7 @@ class SolveLaneWorkersTest {
                     .containsEntry(SolveLaneWorkers.EXCEPTION, "OptimizerRefusedRequest");
             assertThat(line.getThrowableProxy()).isNotNull();
         });
-        assertThat(jobs.get(FIRST).orElseThrow().phase())
+        assertThat(jobs.find(FIRST).orElseThrow().phase())
                 .isInstanceOfSatisfying(
                         SolveJob.Phase.Failed.class,
                         failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.REQUEST_REFUSED));
@@ -338,7 +338,7 @@ class SolveLaneWorkersTest {
                 .singleElement()
                 .satisfies(line ->
                         assertThat(CapturedLogs.keyValues(line)).containsEntry(SolveLaneWorkers.JOB, FIRST.value()));
-        assertThat(jobs.get(FIRST).orElseThrow().phase())
+        assertThat(jobs.find(FIRST).orElseThrow().phase())
                 .isInstanceOfSatisfying(
                         SolveJob.Phase.Failed.class,
                         failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.INTERRUPTED));
@@ -348,17 +348,17 @@ class SolveLaneWorkersTest {
     private static final class NoExecutionFacts implements ExecutionFacts {
 
         @Override
-        public StartedRoutesFact startedAmong(List<RouteId> routes, List<StopId> stops) {
+        public StartedRoutesFact getStartedAmong(List<RouteId> routes, List<StopId> stops) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
 
         @Override
-        public List<StopId> changesSince(List<StopId> stops, Instant since) {
+        public List<StopId> stopsReportedSince(List<StopId> stops, Instant since) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
 
         @Override
-        public LiveStateFact liveStateOf(List<RouteId> routes, List<StopId> stops, Instant now) {
+        public LiveStateFact getLiveState(List<RouteId> routes, List<StopId> stops, Instant now) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
     }
@@ -367,7 +367,7 @@ class SolveLaneWorkersTest {
     private static final class NoProposals implements ProposalRepository {
 
         @Override
-        public Optional<ReoptimizationProposal> get(ProposalId id) {
+        public Optional<ReoptimizationProposal> find(ProposalId id) {
             throw new AssertionError("a daily solve reads no proposal");
         }
 

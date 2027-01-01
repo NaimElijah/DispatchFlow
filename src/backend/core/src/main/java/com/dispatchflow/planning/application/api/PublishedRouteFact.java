@@ -31,7 +31,7 @@ import java.util.Optional;
  * @param vehicle its vehicle
  * @param driver its driver in the current revision
  * @param planRevision the number of the plan's current revision, 1 or more
- * @param changedIn the number of the revision that last changed this route, 1 or more
+ * @param changedInRevision the number of the revision that last changed this route, 1 or more
  * @param changedAt when that revision took effect
  * @param plannedDeparture when the route is planned to leave its start, or empty when the
  *     validator couldn't time it (ADR-112)
@@ -45,7 +45,7 @@ public record PublishedRouteFact(
         VehicleId vehicle,
         AccountId driver,
         int planRevision,
-        int changedIn,
+        int changedInRevision,
         Instant changedAt,
         Optional<Instant> plannedDeparture,
         Optional<Instant> confirmedReturn,

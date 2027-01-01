@@ -164,31 +164,31 @@ class PlanningValuesTest {
     @ParameterizedTest
     @ValueSource(longs = {0, 43_200, 86_400})
     void GivenSecondsWithinTheDay_WhenASolveTimeIsAsked_ThenItIsNotPastTheDay(long seconds) {
-        assertThat(SolveTime.of(DATE, seconds).pastTheDay()).isFalse();
+        assertThat(SolveTime.of(DATE, seconds).isPastTheDay()).isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(longs = {86_401, 90_000})
     void GivenSecondsPastTheDatesLength_WhenASolveTimeIsAsked_ThenItIsPastTheDay(long seconds) {
-        assertThat(SolveTime.of(DATE, seconds).pastTheDay()).isTrue();
+        assertThat(SolveTime.of(DATE, seconds).isPastTheDay()).isTrue();
     }
 
     @Test
     void GivenAFallBackDateOf25Hours_WhenATimeAfter24HoursIsAsked_ThenItIsNotPastTheDay() {
         DeliveryDate fallBack = DeliveryDate.of(LocalDate.of(2027, 10, 31));
 
-        assertThat(SolveTime.of(fallBack, 90_000).pastTheDay()).isFalse();
-        assertThat(SolveTime.of(fallBack, 90_001).pastTheDay()).isTrue();
+        assertThat(SolveTime.of(fallBack, 90_000).isPastTheDay()).isFalse();
+        assertThat(SolveTime.of(fallBack, 90_001).isPastTheDay()).isTrue();
     }
 
     @Test
     void GivenASpringForwardDateOf23Hours_WhenTimesAroundItsEndAreAsked_ThenOnlyOnePastItsLengthIsPastTheDay() {
         DeliveryDate springForward = DeliveryDate.of(LocalDate.of(2027, 3, 26));
 
-        assertThat(SolveTime.of(springForward, 82_799).pastTheDay()).isFalse();
-        assertThat(SolveTime.of(springForward, 82_800).pastTheDay()).isFalse();
-        assertThat(SolveTime.of(springForward, 82_801).pastTheDay()).isTrue();
-        assertThat(SolveTime.of(springForward, 86_400).pastTheDay()).isTrue();
+        assertThat(SolveTime.of(springForward, 82_799).isPastTheDay()).isFalse();
+        assertThat(SolveTime.of(springForward, 82_800).isPastTheDay()).isFalse();
+        assertThat(SolveTime.of(springForward, 82_801).isPastTheDay()).isTrue();
+        assertThat(SolveTime.of(springForward, 86_400).isPastTheDay()).isTrue();
     }
 
     @ParameterizedTest

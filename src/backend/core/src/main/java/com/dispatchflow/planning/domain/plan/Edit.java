@@ -47,9 +47,10 @@ public sealed interface Edit {
      * @param attempt its attempt
      * @param route the route it left
      * @param position its position there
-     * @param plan its planned times, if it had them
+     * @param stopPlan its planned times, if it had them
      */
-    record TookOff(StopId stop, OrderId order, Attempt attempt, RouteId route, int position, Optional<StopPlan> plan)
+    record TookOff(
+            StopId stop, OrderId order, Attempt attempt, RouteId route, int position, Optional<StopPlan> stopPlan)
             implements Edit {
 
         /** Checks every part is present, possibly empty. */
@@ -58,7 +59,7 @@ public sealed interface Edit {
             Objects.requireNonNull(order, "order");
             Objects.requireNonNull(attempt, "attempt");
             Objects.requireNonNull(route, "route");
-            Objects.requireNonNull(plan, "plan");
+            Objects.requireNonNull(stopPlan, "stopPlan");
         }
     }
 
@@ -70,9 +71,9 @@ public sealed interface Edit {
      * @param stop the new stop's ID
      * @param route the route it joined
      * @param position its position there
-     * @param before the reason it was dropped for, which undo restores
+     * @param dropReason the reason it was dropped for, which undo restores
      */
-    record Placed(OrderId order, Attempt attempt, StopId stop, RouteId route, int position, DropReason before)
+    record Placed(OrderId order, Attempt attempt, StopId stop, RouteId route, int position, DropReason dropReason)
             implements Edit {
 
         /** Checks every part is present. */
@@ -81,7 +82,7 @@ public sealed interface Edit {
             Objects.requireNonNull(attempt, "attempt");
             Objects.requireNonNull(stop, "stop");
             Objects.requireNonNull(route, "route");
-            Objects.requireNonNull(before, "before");
+            Objects.requireNonNull(dropReason, "dropReason");
         }
     }
 

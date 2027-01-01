@@ -101,10 +101,10 @@ public class RequestSolveChange {
      */
     public JobId apply(
             Actor actor, PlanId plan, Optional<SolverName> solver, Optional<SolveLimit> limit, Version expected) {
-        LaneCapacity capacity = jobs.capacityUnderLock(Lane.DAILY);
-        Plan loaded = plans.get(plan).orElseThrow(() -> new NotFound(KIND, plan.value()));
+        LaneCapacity capacity = jobs.readCapacityUnderLock(Lane.DAILY);
+        Plan loaded = plans.find(plan).orElseThrow(() -> new NotFound(KIND, plan.value()));
         StaleVersion.requireCurrent(KIND, plan.value(), loaded.version(), expected);
-        SolveLimit searchLimit = limit.orElseGet(() -> settings.current().defaultSolveLimit());
+        SolveLimit searchLimit = limit.orElseGet(() -> settings.getCurrent().defaultSolveLimit());
         SolverName solverName = solver.orElse(SolverName.OR_TOOLS);
         Seed seed = seeds.next();
         JobId job = JobId.of(ids.next());

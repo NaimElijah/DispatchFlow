@@ -45,7 +45,7 @@ public class RecoverSolveJobsAtStartupChange {
      * @return the jobs, possibly none
      */
     @Transactional(readOnly = true)
-    public List<JobId> unfinished() {
+    public List<JobId> listUnfinished() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

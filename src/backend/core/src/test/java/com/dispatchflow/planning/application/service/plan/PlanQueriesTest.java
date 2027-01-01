@@ -56,10 +56,10 @@ class PlanQueriesTest {
     // --- a date's plans
 
     @Test
-    void GivenADateWithOnePlan_WhenOfDate_ThenItIsListedWithItsVersion() {
+    void GivenADateWithOnePlan_WhenTheDatesPlansAreListed_ThenItIsListedWithItsVersion() {
         views.add(workspace(READY, driver.account()), OPENED);
 
-        DatePlansView plans = queries.ofDate(dispatcher, DayToSolve.TODAY);
+        DatePlansView plans = queries.listForDate(dispatcher, DayToSolve.TODAY);
 
         assertThat(plans)
                 .isEqualTo(new DatePlansView(
@@ -67,54 +67,54 @@ class PlanQueriesTest {
     }
 
     @Test
-    void GivenADateWithNoPlan_WhenOfDate_ThenTheListIsEmpty() {
-        assertThat(queries.ofDate(dispatcher, DayToSolve.TODAY))
+    void GivenADateWithNoPlan_WhenTheDatesPlansAreListed_ThenTheListIsEmpty() {
+        assertThat(queries.listForDate(dispatcher, DayToSolve.TODAY))
                 .isEqualTo(new DatePlansView(DayToSolve.DATE, List.of()));
     }
 
     @Test
-    void GivenADriverOnlyAndADateWithAPlan_WhenOfDate_ThenTheListIsEmpty() {
+    void GivenADriverOnlyAndADateWithAPlan_WhenTheDatesPlansAreListed_ThenTheListIsEmpty() {
         views.add(workspace(PUBLISHED, driver.account(), O1), OPENED);
 
-        assertThat(queries.ofDate(driver, DayToSolve.TODAY).plans()).isEmpty();
+        assertThat(queries.listForDate(driver, DayToSolve.TODAY).plans()).isEmpty();
     }
 
     @Test
-    void GivenAYearPast9999_WhenOfDate_ThenDateOutOfRange() {
+    void GivenAYearPast9999_WhenTheDatesPlansAreListed_ThenDateOutOfRange() {
         LocalDate tooLate = LocalDate.of(10_000, 1, 1);
 
-        DomainAssertions.assertRefused(() -> queries.ofDate(dispatcher, tooLate), new DateOutOfRange(tooLate));
+        DomainAssertions.assertRefused(() -> queries.listForDate(dispatcher, tooLate), new DateOutOfRange(tooLate));
     }
 
     // --- one plan
 
     @Test
-    void GivenAReadyPlan_WhenWorkspace_ThenItIsThePlansWorkspace() {
+    void GivenAReadyPlan_WhenTheWorkspaceIsRead_ThenItIsThePlansWorkspace() {
         PlanWorkspaceView ready = workspace(READY, driver.account(), O1);
         views.add(ready, OPENED);
 
-        assertThat(queries.workspace(dispatcher, PLAN)).isEqualTo(ready);
+        assertThat(queries.getWorkspace(dispatcher, PLAN)).isEqualTo(ready);
     }
 
     @Test
-    void GivenAnAdmin_WhenWorkspace_ThenTheyReadThePlan() {
+    void GivenAnAdmin_WhenTheWorkspaceIsRead_ThenTheyReadThePlan() {
         PlanWorkspaceView ready = workspace(READY, driver.account(), O1);
         views.add(ready, OPENED);
 
-        assertThat(queries.workspace(TestActors.admin(), PLAN)).isEqualTo(ready);
+        assertThat(queries.getWorkspace(TestActors.admin(), PLAN)).isEqualTo(ready);
     }
 
     @Test
-    void GivenADispatcherWhoAlsoDrives_WhenWorkspace_ThenTheyReadThePlanAsADispatcher() {
+    void GivenADispatcherWhoAlsoDrives_WhenTheWorkspaceIsRead_ThenTheyReadThePlanAsADispatcher() {
         PlanWorkspaceView ready = workspace(READY, driver.account(), O1);
         views.add(ready, OPENED);
         Actor both = new Actor(dispatcher.account(), Set.of(ActorRole.DISPATCHER, ActorRole.DRIVER), dispatcher.call());
 
-        assertThat(queries.workspace(both, PLAN)).isEqualTo(ready);
+        assertThat(queries.getWorkspace(both, PLAN)).isEqualTo(ready);
     }
 
     @Test
-    void GivenAnUnknownPlan_WhenWorkspace_ThenNotFound() {
+    void GivenAnUnknownPlan_WhenTheWorkspaceIsRead_ThenNotFound() {
         PlanId unknown = PlanId.of(new UUID(1, 1));
 
         assertNotFound(dispatcher, unknown);
@@ -132,21 +132,21 @@ class PlanQueriesTest {
 
     @ParameterizedTest
     @MethodSource("statuses")
-    void GivenADriverOnlyAndAPlan_WhenWorkspace_ThenNotFoundAsForAPlanThatIsNotThere(Plan.Status status) {
+    void GivenADriverOnlyAndAPlan_WhenTheWorkspaceIsRead_ThenNotFoundAsForAPlanThatIsNotThere(Plan.Status status) {
         views.add(workspace(status, driver.account(), O1), OPENED);
 
         assertNotFound(driver, PLAN);
     }
 
     @Test
-    void GivenAnAccountWithNoRole_WhenWorkspace_ThenNotFound() {
+    void GivenAnAccountWithNoRole_WhenTheWorkspaceIsRead_ThenNotFound() {
         views.add(workspace(READY, driver.account(), O1), OPENED);
 
         assertNotFound(new Actor(driver.account(), Set.of(), driver.call()), PLAN);
     }
 
     private void assertNotFound(Actor actor, PlanId plan) {
-        assertThatThrownBy(() -> queries.workspace(actor, plan)).isInstanceOfSatisfying(NotFound.class, missing -> {
+        assertThatThrownBy(() -> queries.getWorkspace(actor, plan)).isInstanceOfSatisfying(NotFound.class, missing -> {
             assertThat(missing.kind()).isEqualTo("Plan");
             assertThat(missing.id()).isEqualTo(plan.value());
         });

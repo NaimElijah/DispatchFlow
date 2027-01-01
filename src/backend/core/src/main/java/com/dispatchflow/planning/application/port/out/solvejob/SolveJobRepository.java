@@ -16,7 +16,7 @@ import java.util.Optional;
  * {@code @PostLoad} check checks (ADR-126), and stores the events it raised with the change
  * (ADR-064).
  *
- * <p>The two that blank a job's input are not built yet; every other method is built.
+ * <p>The two that erase a job's input are not built yet; every other method is built.
  */
 public interface SolveJobRepository {
 
@@ -26,7 +26,7 @@ public interface SolveJobRepository {
      * @param id the job
      * @return the job, or empty when no job has the ID
      */
-    Optional<SolveJob> get(JobId id);
+    Optional<SolveJob> find(JobId id);
 
     /**
      * Adds a newly queued job, in the caller's transaction, beside the change that created it (DL
@@ -64,7 +64,7 @@ public interface SolveJobRepository {
      * @param lane the lane a new job joins
      * @return the lane's capacity
      */
-    LaneCapacity capacityUnderLock(Lane lane);
+    LaneCapacity readCapacityUnderLock(Lane lane);
 
     /**
      * The lane's oldest queued job, locked for the caller's transaction so no other worker takes it
@@ -75,7 +75,7 @@ public interface SolveJobRepository {
      * @return the job, or empty when the lane has none queued, or when every job it has queued is
      *     locked by another worker's transaction, which this call skips rather than waits for
      */
-    Optional<SolveJob> claimNext(Lane lane);
+    Optional<SolveJob> lockOldestQueued(Lane lane);
 
     /**
      * Every job queued, building its matrix or running, in any lane, which the watchdog and startup
@@ -83,7 +83,7 @@ public interface SolveJobRepository {
      *
      * @return the jobs, oldest first
      */
-    List<JobId> unfinished();
+    List<JobId> listUnfinished();
 
     /**
      * Every job of a date's plans that is queued, building its matrix or running, which the
@@ -92,7 +92,7 @@ public interface SolveJobRepository {
      * @param date the date that just ended
      * @return the jobs, oldest first
      */
-    List<JobId> unfinishedOn(DeliveryDate date);
+    List<JobId> listUnfinishedOn(DeliveryDate date);
 
     /**
      * Blanks every coordinate in the stored inputs of the solve jobs of every plan dated before a
@@ -108,7 +108,7 @@ public interface SolveJobRepository {
      *     calendar days (ADR-088)
      * @return how many jobs' inputs were blanked
      */
-    int blankCoordinatesDatedBefore(DeliveryDate cutoff);
+    int eraseCoordinatesDatedBefore(DeliveryDate cutoff);
 
     /**
      * Blanks every vehicle position received before a cutoff in the stored inputs of
@@ -123,5 +123,5 @@ public interface SolveJobRepository {
      *     days, the same wall-clock time on the date 7 days earlier (ADR-088)
      * @return how many jobs' inputs had a position blanked
      */
-    int blankPositionsReceivedBefore(Instant cutoff);
+    int erasePositionsReceivedBefore(Instant cutoff);
 }

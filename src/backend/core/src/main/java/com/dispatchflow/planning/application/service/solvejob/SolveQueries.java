@@ -44,10 +44,10 @@ public class SolveQueries {
      * @return its lane, solver, limit, phase with its times, and the server's time
      * @throws NotFound when no job has the ID, or the account only drives
      */
-    public SolveProgressView progress(Actor actor, JobId job) {
+    public SolveProgressView getProgress(Actor actor, JobId job) {
         if (!actor.isAdminOrDispatcher()) {
             throw new NotFound(KIND, job.value());
         }
-        return views.progress(job, clock).orElseThrow(() -> new NotFound(KIND, job.value()));
+        return views.findProgress(job, clock).orElseThrow(() -> new NotFound(KIND, job.value()));
     }
 }

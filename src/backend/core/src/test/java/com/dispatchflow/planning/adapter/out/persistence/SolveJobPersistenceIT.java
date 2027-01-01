@@ -152,7 +152,7 @@ class SolveJobPersistenceIT {
                 case DAILY_BUILDING_MATRIX -> built.claim(CLAIMED);
                 default -> {
                     built.claim(CLAIMED);
-                    built.searchStarted(SEARCH);
+                    built.startSearch(SEARCH);
                     finish(built);
                 }
             }
@@ -190,7 +190,7 @@ class SolveJobPersistenceIT {
             return before;
         });
 
-        SolveJob loaded = transactions.inTransaction(() -> repository.get(id).orElseThrow());
+        SolveJob loaded = transactions.inTransaction(() -> repository.find(id).orElseThrow());
 
         // Read outside the transaction, so a collection the load left unfetched fails here.
         assertThat(SolveJobDescription.of(loaded)).isEqualTo(added.at(Version.of(0)));
@@ -202,7 +202,7 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenNoJobWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(job(19)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(job(19)))).isEmpty();
     }
 
     // --- versions and conflicts
@@ -216,7 +216,7 @@ class SolveJobPersistenceIT {
 
         changeAndSave(id, job -> job.claim(CLAIMED));
         long claimed = storedVersion(id);
-        changeAndSave(id, job -> job.searchStarted(SEARCH));
+        changeAndSave(id, job -> job.startSearch(SEARCH));
         long searching = storedVersion(id);
         changeAndSave(id, job -> job.succeed(everyKindOfSolution(), anObjective(), someStats(), ENDED));
 
@@ -225,7 +225,7 @@ class SolveJobPersistenceIT {
                 .containsExactly(new SolveSucceeded(
                         new EventId("SolveSucceeded", id.value(), Version.of(3), 0), ENDED, id, plan, Lane.DAILY));
         assertThat(transactions.inTransaction(
-                        () -> repository.get(id).orElseThrow().result()))
+                        () -> repository.find(id).orElseThrow().result()))
                 .contains(resultOf(everyKindOfSolution()));
     }
 
@@ -235,9 +235,9 @@ class SolveJobPersistenceIT {
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(id, plan(21), Lane.DAILY, REQUESTED)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    SolveJob mine = repository.get(id).orElseThrow();
+                    SolveJob mine = repository.find(id).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        SolveJob theirs = repository.get(id).orElseThrow();
+                        SolveJob theirs = repository.find(id).orElseThrow();
                         theirs.claim(CLAIMED);
                         repository.save(theirs);
                     });
@@ -251,7 +251,7 @@ class SolveJobPersistenceIT {
 
         assertThat(storedVersion(id)).isEqualTo(1L);
         assertThat(transactions.inTransaction(
-                        () -> repository.get(id).orElseThrow().phase()))
+                        () -> repository.find(id).orElseThrow().phase()))
                 .isEqualTo(new SolveJob.Phase.BuildingMatrix(CLAIMED));
     }
 
@@ -267,7 +267,7 @@ class SolveJobPersistenceIT {
         DomainAssertions.assertRefused(
                 () -> transactions.inTransaction(() -> repository.add(second)), new ReoptimizationAlreadyRunning(plan));
 
-        assertThat(transactions.inTransaction(() -> repository.get(job(31)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(job(31)))).isEmpty();
     }
 
     @Test
@@ -291,7 +291,7 @@ class SolveJobPersistenceIT {
         transactions.inTransaction(
                 () -> repository.add(QueuedJobs.queue(job(36), plan, Lane.REOPTIMIZATION, REQUESTED)));
 
-        assertThat(transactions.inTransaction(() -> repository.get(job(36)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(job(36)))).isPresent();
     }
 
     @Test
@@ -322,7 +322,7 @@ class SolveJobPersistenceIT {
             assertThat(Stream.iterate(refused, Objects::nonNull, Throwable::getCause))
                     .anyMatch(cause -> cause instanceof ConstraintViolationException violation
                             && "solve_job_one_daily_per_plan".equals(violation.getConstraintName()));
-            assertThat(transactions.inTransaction(() -> repository.get(job(81))))
+            assertThat(transactions.inTransaction(() -> repository.find(job(81))))
                     .isEmpty();
         } finally {
             // The shared database's daily lane holds 5 queued jobs at most, so this one leaves it,
@@ -339,7 +339,7 @@ class SolveJobPersistenceIT {
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(83), plan, Lane.DAILY, REQUESTED)));
 
         try {
-            assertThat(transactions.inTransaction(() -> repository.get(job(83))))
+            assertThat(transactions.inTransaction(() -> repository.find(job(83))))
                     .isPresent();
         } finally {
             changeAndSave(job(83), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
@@ -351,15 +351,15 @@ class SolveJobPersistenceIT {
     @Test
     void GivenATransactionHoldingALanesCapacity_WhenAnotherReadsIt_ThenItCannotTakeTheLaneLockButTheOtherLaneIsFree() {
         transactions.inTransaction(() -> {
-            assertThat(repository.capacityUnderLock(Lane.DAILY).lane()).isEqualTo(Lane.DAILY);
+            assertThat(repository.readCapacityUnderLock(Lane.DAILY).lane()).isEqualTo(Lane.DAILY);
             assertThatThrownBy(() -> transactions.inANewTransaction(() -> {
                         shortLockTimeout();
-                        repository.capacityUnderLock(Lane.DAILY);
+                        repository.readCapacityUnderLock(Lane.DAILY);
                     }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
             transactions.inANewTransaction(() -> {
                 shortLockTimeout();
-                assertThat(repository.capacityUnderLock(Lane.REOPTIMIZATION).lane())
+                assertThat(repository.readCapacityUnderLock(Lane.REOPTIMIZATION).lane())
                         .isEqualTo(Lane.REOPTIMIZATION);
             });
         });
@@ -368,7 +368,7 @@ class SolveJobPersistenceIT {
     /** A lock taken in a transaction of the call's own would be gone before the caller acts. */
     @Test
     void GivenNoTransaction_WhenALanesCapacityIsReadUnderLock_ThenTheCallIsRefused() {
-        assertThatThrownBy(() -> repository.capacityUnderLock(Lane.DAILY))
+        assertThatThrownBy(() -> repository.readCapacityUnderLock(Lane.DAILY))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -380,8 +380,8 @@ class SolveJobPersistenceIT {
                 repository.add(QueuedJobs.queue(job(n), plan(n), Lane.DAILY, REQUESTED));
             }
             repository.add(QueuedJobs.queue(
-                    job(44), plan(44), Lane.DAILY, repository.capacityUnderLock(Lane.DAILY), REQUESTED));
-            LaneCapacity full = repository.capacityUnderLock(Lane.DAILY);
+                    job(44), plan(44), Lane.DAILY, repository.readCapacityUnderLock(Lane.DAILY), REQUESTED));
+            LaneCapacity full = repository.readCapacityUnderLock(Lane.DAILY);
 
             DomainAssertions.assertRefused(
                     () -> QueuedJobs.queue(job(45), plan(45), Lane.DAILY, full, REQUESTED),
@@ -398,7 +398,7 @@ class SolveJobPersistenceIT {
             }
             repository.add(Scenario.DAILY_BUILDING_MATRIX.build(job(50), plan(50)));
             repository.add(Scenario.DAILY_RUNNING.build(job(51), plan(51)));
-            LaneCapacity capacity = repository.capacityUnderLock(Lane.DAILY);
+            LaneCapacity capacity = repository.readCapacityUnderLock(Lane.DAILY);
 
             assertThat(QueuedJobs.queue(job(52), plan(52), Lane.DAILY, capacity, REQUESTED))
                     .isNotNull();
@@ -413,7 +413,7 @@ class SolveJobPersistenceIT {
             repository.add(Scenario.REOPTIMIZATION_RUNNING.build(job(54), plan(54)));
             repository.add(Scenario.REOPTIMIZATION_SUCCEEDED.build(job(55), plan(55)));
             repository.add(QueuedJobs.queue(job(56), plan(56), Lane.DAILY, REQUESTED));
-            LaneCapacity capacity = repository.capacityUnderLock(Lane.REOPTIMIZATION);
+            LaneCapacity capacity = repository.readCapacityUnderLock(Lane.REOPTIMIZATION);
 
             DomainAssertions.assertRefused(
                     () -> QueuedJobs.queue(job(57), plan(53), Lane.REOPTIMIZATION, capacity, REQUESTED),
@@ -441,10 +441,10 @@ class SolveJobPersistenceIT {
         List<JobId> claimed = new ArrayList<>();
 
         transactions.inTransaction(() -> {
-            SolveJob first = repository.claimNext(Lane.DAILY).orElseThrow();
+            SolveJob first = repository.lockOldestQueued(Lane.DAILY).orElseThrow();
             transactions.inANewTransaction(() -> {
                 shortLockTimeout();
-                SolveJob second = repository.claimNext(Lane.DAILY).orElseThrow();
+                SolveJob second = repository.lockOldestQueued(Lane.DAILY).orElseThrow();
                 second.claim(CLAIMED);
                 repository.save(second);
                 claimed.add(second.id());
@@ -462,19 +462,20 @@ class SolveJobPersistenceIT {
 
     /** A lock taken in a transaction of the call's own would be gone before the caller acts. */
     @Test
-    void GivenNoTransaction_WhenTheNextJobIsClaimed_ThenTheCallIsRefused() {
-        assertThatThrownBy(() -> repository.claimNext(Lane.DAILY)).isInstanceOf(IllegalTransactionStateException.class);
+    void GivenNoTransaction_WhenTheOldestQueuedJobIsLocked_ThenTheCallIsRefused() {
+        assertThatThrownBy(() -> repository.lockOldestQueued(Lane.DAILY))
+                .isInstanceOf(IllegalTransactionStateException.class);
     }
 
     @Test
-    void GivenALaneWithNoQueuedJob_WhenItsNextJobIsClaimed_ThenThereIsNone() {
+    void GivenALaneWithNoQueuedJob_WhenItsOldestQueuedJobIsLocked_ThenThereIsNone() {
         inATransactionRolledBack(() -> {
             endEveryUnfinishedJob();
             repository.add(Scenario.DAILY_RUNNING.build(job(63), plan(63)));
             repository.add(QueuedJobs.queue(job(64), plan(64), Lane.REOPTIMIZATION, REQUESTED));
 
-            assertThat(repository.claimNext(Lane.DAILY)).isEmpty();
-            assertThat(repository.claimNext(Lane.REOPTIMIZATION).map(SolveJob::id))
+            assertThat(repository.lockOldestQueued(Lane.DAILY)).isEmpty();
+            assertThat(repository.lockOldestQueued(Lane.REOPTIMIZATION).map(SolveJob::id))
                     .contains(job(64));
         });
     }
@@ -492,7 +493,7 @@ class SolveJobPersistenceIT {
             repository.add(QueuedJobs.queue(job(69), plan(69), Lane.REOPTIMIZATION, REQUESTED.minusSeconds(1)));
             repository.add(Scenario.DAILY_BUILDING_MATRIX.build(job(70), plan(70)));
 
-            assertThat(repository.unfinished()).containsExactly(job(69), job(68), job(70), job(65));
+            assertThat(repository.listUnfinished()).containsExactly(job(69), job(68), job(70), job(65));
         });
     }
 
@@ -502,7 +503,7 @@ class SolveJobPersistenceIT {
             endEveryUnfinishedJob();
             repository.add(Scenario.DAILY_FAILED_IN_THE_QUEUE.build(job(71), plan(71)));
 
-            assertThat(repository.unfinished()).isEmpty();
+            assertThat(repository.listUnfinished()).isEmpty();
         });
     }
 
@@ -530,7 +531,7 @@ class SolveJobPersistenceIT {
             repository.add(QueuedJobs.queue(job(75), later, Lane.DAILY, REQUESTED.minusSeconds(1)));
         });
 
-        assertThat(transactions.inTransaction(() -> repository.unfinishedOn(day)))
+        assertThat(transactions.inTransaction(() -> repository.listUnfinishedOn(day)))
                 .containsExactly(job(73), job(72));
     }
 
@@ -541,10 +542,10 @@ class SolveJobPersistenceIT {
         transactions.inTransaction(() -> plans.add(opened(ended, day)));
         transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(job(76), ended)));
 
-        assertThat(transactions.inTransaction(() -> repository.unfinishedOn(day)))
+        assertThat(transactions.inTransaction(() -> repository.listUnfinishedOn(day)))
                 .isEmpty();
         assertThat(transactions.inTransaction(() ->
-                        repository.unfinishedOn(DeliveryDate.of(day.value().plusDays(1)))))
+                        repository.listUnfinishedOn(DeliveryDate.of(day.value().plusDays(1)))))
                 .isEmpty();
     }
 
@@ -734,7 +735,7 @@ class SolveJobPersistenceIT {
 
         damage.apply(new Rows(owner, id));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(id)))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(id)))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -774,7 +775,7 @@ class SolveJobPersistenceIT {
         damage.apply(new Rows(owner, id));
 
         // Hibernate wraps a converter's exception, and Spring wraps Hibernate's.
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.get(id)));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.find(id)));
         assertThat(storedStateInvalidIn(thrown).subject()).isEqualTo(subject);
     }
 
@@ -876,7 +877,7 @@ class SolveJobPersistenceIT {
         Rows rows = new Rows(owner, id);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(id))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(id))).isPresent();
     }
 
     /** One damage done with SQL to a stored job's rows. */
@@ -917,14 +918,15 @@ class SolveJobPersistenceIT {
     }
 
     private static SolveResult resultOf(ValidatedSolution solution) {
-        return new SolveResult(solution.routes(), solution.dropped(), solution.excluded(), anObjective(), someStats());
+        return new SolveResult(
+                solution.routes(), solution.dropped(), solution.excludedVehicles(), anObjective(), someStats());
     }
 
     // --- helpers
 
     private void changeAndSave(JobId id, Consumer<SolveJob> change) {
         transactions.inTransaction(() -> {
-            SolveJob job = repository.get(id).orElseThrow();
+            SolveJob job = repository.find(id).orElseThrow();
             change.accept(job);
             repository.save(job);
         });

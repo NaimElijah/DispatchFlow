@@ -54,8 +54,8 @@ record Positions(
      * @return the order with its attempt
      * @throws UnknownAnswer when the index is outside the request's orders
      */
-    OrderAt order(@Nullable Integer index) {
-        return at(orders, index, "orderIndex");
+    OrderAt requireOrderAt(@Nullable Integer index) {
+        return requireElementAt(orders, index, "orderIndex");
     }
 
     /**
@@ -65,8 +65,8 @@ record Positions(
      * @return the vehicle
      * @throws UnknownAnswer when the index is outside the request's vehicles
      */
-    VehicleId vehicle(@Nullable Integer index) {
-        return at(vehicles, index, "vehicleIndex");
+    VehicleId requireVehicleAt(@Nullable Integer index) {
+        return requireElementAt(vehicles, index, "vehicleIndex");
     }
 
     /**
@@ -76,8 +76,8 @@ record Positions(
      * @return the driver's account
      * @throws UnknownAnswer when the index is outside the request's drivers
      */
-    AccountId driver(@Nullable Integer index) {
-        return at(drivers, index, "driverIndex");
+    AccountId requireDriverAt(@Nullable Integer index) {
+        return requireElementAt(drivers, index, "driverIndex");
     }
 
     /**
@@ -87,7 +87,7 @@ record Positions(
      * @return the target
      * @throws UnknownAnswer when the request held no pin for it
      */
-    PinTarget pinOf(OrderId order) {
+    PinTarget requirePin(OrderId order) {
         PinTarget target = pins.get(order);
         if (target == null) {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, "pin");
@@ -95,7 +95,7 @@ record Positions(
         return target;
     }
 
-    private static <T> T at(List<T> list, @Nullable Integer index, String field) {
+    private static <T> T requireElementAt(List<T> list, @Nullable Integer index, String field) {
         if (index == null) {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, field);
         }

@@ -31,10 +31,10 @@ public final class ValidatedSolution {
      * @throws RuleViolation with {@link SolutionRejected} when the report has violations (BR-57)
      */
     public static ValidatedSolution of(ValidationReport report) {
-        if (!report.accepted()) {
+        if (!report.isAccepted()) {
             throw new RuleViolation(new SolutionRejected(report.violations().size()));
         }
-        return new ValidatedSolution(report.routes(), report.dropped(), report.excluded());
+        return new ValidatedSolution(report.routes(), report.dropped(), report.excludedVehicles());
     }
 
     /**
@@ -60,7 +60,7 @@ public final class ValidatedSolution {
      *
      * @return an unmodifiable list
      */
-    public List<ExcludedVehicle> excluded() {
+    public List<ExcludedVehicle> excludedVehicles() {
         return excluded;
     }
 }

@@ -158,8 +158,8 @@ class PlanningViewsPersistenceIT {
 
         PlanWorkspaceView workspace = workspace(edited.id());
 
-        assertThat(workspace.undoable()).isEqualTo(3);
-        assertThat(workspace.redoable()).isEqualTo(1);
+        assertThat(workspace.undoableEditCount()).isEqualTo(3);
+        assertThat(workspace.redoableEditCount()).isEqualTo(1);
         assertThat(workspace.pins()).isNotEmpty();
         assertThat(workspace.violations()).isNotEmpty();
     }
@@ -177,7 +177,7 @@ class PlanningViewsPersistenceIT {
                 .extracting(DroppedOrder::reason)
                 .extracting(Object::getClass)
                 .containsAll(List.of(DropReason.class.getPermittedSubclasses()));
-        assertThat(workspace.excluded())
+        assertThat(workspace.excludedVehicles())
                 .containsExactlyElementsOf(PlanDescription.of(plan).excluded())
                 .isNotEmpty();
     }
@@ -204,7 +204,7 @@ class PlanningViewsPersistenceIT {
                 .flatExtracting(RouteView::stops)
                 .filteredOn(stop -> stop.lateOutcome().isPresent())
                 .singleElement()
-                .satisfies(stop -> assertThat(stop.plan()).isEmpty());
+                .satisfies(stop -> assertThat(stop.stopPlan()).isEmpty());
     }
 
     @Test
@@ -273,7 +273,7 @@ class PlanningViewsPersistenceIT {
 
     @Test
     void GivenNoPlanWithTheId_WhenItsWorkspaceIsRead_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> views.workspace(planId(25))))
+        assertThat(transactions.inTransaction(() -> views.findWorkspace(planId(25))))
                 .isEmpty();
     }
 
@@ -288,7 +288,7 @@ class PlanningViewsPersistenceIT {
         Plan plan = state.build.apply(planKeyed(30 + state.ordinal()));
 
         for (RouteView expected : routesOf(plan)) {
-            assertThat(transactions.inTransaction(() -> views.route(expected.route())))
+            assertThat(transactions.inTransaction(() -> views.findRoute(expected.route())))
                     .contains(expected);
         }
     }
@@ -297,8 +297,9 @@ class PlanningViewsPersistenceIT {
     void GivenTwoRoutes_WhenTheSecondIsRead_ThenItHoldsItsOwnStopsAlone() {
         Plan plan = planKeyed(45).ready();
 
-        RouteView second =
-                transactions.inTransaction(() -> views.route(routeId(plan, V2))).orElseThrow();
+        RouteView second = transactions
+                .inTransaction(() -> views.findRoute(routeId(plan, V2)))
+                .orElseThrow();
 
         assertThat(second.vehicle()).isEqualTo(V2);
         assertThat(second.stops()).extracting(RouteView.Stop::order).containsExactly(O3);
@@ -306,7 +307,7 @@ class PlanningViewsPersistenceIT {
 
     @Test
     void GivenNoRouteWithTheId_WhenItIsRead_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> views.route(RouteId.of(key(46, 1)))))
+        assertThat(transactions.inTransaction(() -> views.findRoute(RouteId.of(key(46, 1)))))
                 .isEmpty();
     }
 
@@ -357,7 +358,7 @@ class PlanningViewsPersistenceIT {
             SolveJob.Phase phase = job.phase();
             jobs.add(job);
 
-            assertThat(views.progress(id, CLOCK))
+            assertThat(views.findProgress(id, CLOCK))
                     .contains(new SolveProgressView(
                             id, plan, job.lane(), job.solver(), job.limit(), REQUESTED, phase, AS_OF));
         });
@@ -373,7 +374,7 @@ class PlanningViewsPersistenceIT {
             @Override
             public Instant now() {
                 transactions.inANewTransaction(() -> {
-                    SolveJob job = jobs.get(id).orElseThrow();
+                    SolveJob job = jobs.find(id).orElseThrow();
                     job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), AS_OF.plusMillis(1));
                     jobs.save(job);
                 });
@@ -387,7 +388,7 @@ class PlanningViewsPersistenceIT {
         };
 
         SolveProgressView progress = transactions
-                .inTransaction(() -> views.progress(id, jobEndsAsItIsRead))
+                .inTransaction(() -> views.findProgress(id, jobEndsAsItIsRead))
                 .orElseThrow();
 
         assertThat(progress.asOf()).isEqualTo(AS_OF);
@@ -396,7 +397,7 @@ class PlanningViewsPersistenceIT {
 
     @Test
     void GivenNoJobWithTheId_WhenItsProgressIsRead_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> views.progress(JobId.of(key(80, 1)), CLOCK)))
+        assertThat(transactions.inTransaction(() -> views.findProgress(JobId.of(key(80, 1)), CLOCK)))
                 .isEmpty();
     }
 
@@ -452,7 +453,7 @@ class PlanningViewsPersistenceIT {
                 .update();
 
         Throwable byDate = catchThrowable(() -> plansOn(plan.date()));
-        Throwable byRoute = catchThrowable(() -> transactions.inTransaction(() -> views.route(route)));
+        Throwable byRoute = catchThrowable(() -> transactions.inTransaction(() -> views.findRoute(route)));
 
         assertThat(storedStateInvalidIn(byDate).subject()).isEqualTo("RevisionNo");
         assertThat(storedStateInvalidIn(byRoute).subject()).isEqualTo("RevisionNo");
@@ -499,7 +500,7 @@ class PlanningViewsPersistenceIT {
         transactions.inTransaction(() -> jobs.add(ended.build(id, plan)));
         owner.sql(damaging).param(id.value()).update();
 
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> views.progress(id, CLOCK)));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> views.findProgress(id, CLOCK)));
 
         StoredStateInvalid invalid = storedStateInvalidIn(thrown);
         assertThat(invalid.subject()).isEqualTo(subject);
@@ -530,11 +531,11 @@ class PlanningViewsPersistenceIT {
     }
 
     private PlanWorkspaceView workspace(PlanId plan) {
-        return transactions.inTransaction(() -> views.workspace(plan)).orElseThrow();
+        return transactions.inTransaction(() -> views.findWorkspace(plan)).orElseThrow();
     }
 
     private DatePlansView plansOn(DeliveryDate date) {
-        return transactions.inTransaction(() -> views.plansOn(date));
+        return transactions.inTransaction(() -> views.listPlansOn(date));
     }
 
     /** The route views a plan as loaded should give. */

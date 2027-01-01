@@ -16,32 +16,33 @@ import java.util.Objects;
  *
  * @param solution the validated routes and drops
  * @param factsAt when the facts it was computed from were gathered (BR-25)
- * @param withdrawn the vehicles it withdraws mid-route (FR-267)
+ * @param vehicleWithdrawals the vehicles it withdraws mid-route (FR-267)
  * @param objective its objective, term by term (FR-103)
  * @param lateStops the stops it keeps past their window end (BR-107)
- * @param withoutUsablePosition the vehicles with no usable position (BR-81)
+ * @param vehiclesWithoutUsablePosition the vehicles with no usable position (BR-81)
  * @param driverChanges what changes for each driver (FR-36)
- * @param needsGoodsHandOver the moved stops and new orders whose goods need a hand-over (FR-334)
+ * @param ordersNeedingGoodsHandOver the moved stops and new orders whose goods need a hand-over
+ *     (FR-334)
  */
 public record ReoptimizationResult(
         ValidatedSolution solution,
         Instant factsAt,
-        List<VehicleWithdrawal> withdrawn,
+        List<VehicleWithdrawal> vehicleWithdrawals,
         ObjectiveTerms objective,
         List<LateStop> lateStops,
-        List<VehicleId> withoutUsablePosition,
+        List<VehicleId> vehiclesWithoutUsablePosition,
         List<DriverChange> driverChanges,
-        List<OrderId> needsGoodsHandOver) {
+        List<OrderId> ordersNeedingGoodsHandOver) {
 
     /** Checks every part is present, and copies the lists. */
     public ReoptimizationResult {
         Objects.requireNonNull(solution, "solution");
         Objects.requireNonNull(factsAt, "factsAt");
-        withdrawn = List.copyOf(withdrawn);
+        vehicleWithdrawals = List.copyOf(vehicleWithdrawals);
         Objects.requireNonNull(objective, "objective");
         lateStops = List.copyOf(lateStops);
-        withoutUsablePosition = List.copyOf(withoutUsablePosition);
+        vehiclesWithoutUsablePosition = List.copyOf(vehiclesWithoutUsablePosition);
         driverChanges = List.copyOf(driverChanges);
-        needsGoodsHandOver = List.copyOf(needsGoodsHandOver);
+        ordersNeedingGoodsHandOver = List.copyOf(ordersNeedingGoodsHandOver);
     }
 }

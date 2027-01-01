@@ -10,9 +10,9 @@ import java.util.Objects;
  *
  * @param vehicle the vehicle
  * @param driver the driver asked about
- * @param assignable whether the pair meets BR-20
+ * @param isAssignable whether the pair meets BR-20
  */
-public record RouteStaffing(VehicleId vehicle, AccountId driver, boolean assignable) {
+public record RouteStaffing(VehicleId vehicle, AccountId driver, boolean isAssignable) {
 
     /** Checks both IDs are present. */
     public RouteStaffing {

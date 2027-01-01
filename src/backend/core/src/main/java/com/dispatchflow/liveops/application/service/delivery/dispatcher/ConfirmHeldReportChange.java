@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link ConfirmHeldReport} (BR-132, BR-135, DL §8): it reads the reporting
- * route's driver then and now from Planning's {@link RouteMembership#driversAt} and its date and
- * plan from {@link PublishedRoutes}, and calls {@code Delivery.confirmHeld}, with a <em>report
+ * route's driver then and now from Planning's {@link RouteMembership#findDriversAt} and its date
+ * and plan from {@link PublishedRoutes}, and calls {@code Delivery.confirmHeld}, with a <em>report
  * refused</em> alert for each other held report it refuses, the route's first {@code RouteRun} when
  * due (ADR-114), and the audit record (NFR-23).
  *

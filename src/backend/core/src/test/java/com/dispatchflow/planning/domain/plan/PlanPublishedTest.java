@@ -185,7 +185,7 @@ class PlanPublishedTest {
                 roomIn(Lane.REOPTIMIZATION),
                 NOW);
         job.claim(NOW);
-        job.searchStarted(NOW);
+        job.startSearch(NOW);
         ReoptimizationProposal elsewhere =
                 job.succeed(PROPOSAL, reoptimizationResult(PlanningFixtures.standardSolution()), LATER);
 
@@ -551,7 +551,7 @@ class PlanPublishedTest {
 
         assertThat(ordersOn(plan, V1)).containsExactly(O2);
         assertThat(routeOf(plan, V1).check()).isEqualTo(CheckState.NOT_YET_CHECKED);
-        assertThat(plan.undo()).isEmpty();
+        assertThat(plan.editsToUndo()).isEmpty();
         assertThat(plan.pendingEvents()).isEmpty();
     }
 
@@ -591,7 +591,7 @@ class PlanPublishedTest {
         plan.removePutBackOrder(O4, FIRST);
 
         assertThat(plan.dropped()).extracting(DroppedOrder::order).containsExactly(O5);
-        assertThat(plan.undo()).isEmpty();
+        assertThat(plan.editsToUndo()).isEmpty();
         assertThat(plan.pendingEvents()).isEmpty();
         assertThat(plan.pendingRevision()).isEmpty();
         Plan saved = asSaved(plan);
@@ -853,7 +853,7 @@ class PlanPublishedTest {
         plan.abandon(TOMORROW);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Abandoned());
-        assertThat(plan.undo()).isEmpty();
+        assertThat(plan.editsToUndo()).isEmpty();
     }
 
     @Test

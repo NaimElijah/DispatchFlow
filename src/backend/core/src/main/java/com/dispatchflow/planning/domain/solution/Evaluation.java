@@ -74,7 +74,7 @@ public final class Evaluation {
      *
      * @return {@code false} when the optimizer could not be reached
      */
-    public boolean available() {
+    public boolean isAvailable() {
         return available;
     }
 
@@ -115,11 +115,11 @@ public final class Evaluation {
      * @param route the route
      * @return its return time, or empty when it judged no such route or couldn't time its return
      */
-    public Optional<SolveTime> returnOf(RouteId route) {
+    public Optional<SolveTime> returnTimeOf(RouteId route) {
         return routes.stream()
                 .filter(times -> times.route().equals(route))
                 .findFirst()
-                .flatMap(RouteTimes::plan)
+                .flatMap(RouteTimes::routePlan)
                 .map(RoutePlan::returnsAt);
     }
 }

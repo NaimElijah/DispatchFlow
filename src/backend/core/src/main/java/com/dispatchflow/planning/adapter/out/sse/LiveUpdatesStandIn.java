@@ -22,17 +22,17 @@ import org.springframework.stereotype.Component;
 final class LiveUpdatesStandIn implements LiveUpdates {
 
     @Override
-    public void jobChanged(JobId job, PlanId plan) {
+    public void sendJobChanged(JobId job, PlanId plan) {
         // No stream exists to send on until #193 builds it.
     }
 
     @Override
-    public void planChanged(PlanId plan) {
+    public void sendPlanChanged(PlanId plan) {
         // No stream exists to send on until #193 builds it.
     }
 
     @Override
-    public void proposalReady(ProposalId proposal, PlanId plan) {
+    public void sendProposalReady(ProposalId proposal, PlanId plan) {
         // No stream exists to send on until #193 builds it.
     }
 }

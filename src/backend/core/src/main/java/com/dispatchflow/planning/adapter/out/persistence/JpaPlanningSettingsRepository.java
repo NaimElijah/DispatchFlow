@@ -28,7 +28,7 @@ class JpaPlanningSettingsRepository implements PlanningSettingsRepository {
     }
 
     @Override
-    public PlanningSettings current() {
+    public PlanningSettings getCurrent() {
         return settings.findById(PlanningSettings.KEY).orElseGet(PlanningSettings::startingValues);
     }
 

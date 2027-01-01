@@ -19,18 +19,18 @@ import java.util.Optional;
  * @param route the route
  * @param vehicle the vehicle it was judged with
  * @param driver the driver it was judged with
- * @param plan its departure, return and last leg, or empty when the validator couldn't time it
+ * @param routePlan its departure, return and last leg, or empty when the validator couldn't time it
  * @param stops its stops' times, in order
  */
 public record RouteTimes(
-        RouteId route, VehicleId vehicle, AccountId driver, Optional<RoutePlan> plan, List<StopTiming> stops) {
+        RouteId route, VehicleId vehicle, AccountId driver, Optional<RoutePlan> routePlan, List<StopTiming> stops) {
 
     /** Checks every part is present, the plan possibly empty, and copies the stops. */
     public RouteTimes {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(driver, "driver");
-        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(routePlan, "routePlan");
         stops = List.copyOf(stops);
     }
 }

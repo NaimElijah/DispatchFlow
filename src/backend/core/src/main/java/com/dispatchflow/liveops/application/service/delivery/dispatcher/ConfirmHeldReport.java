@@ -15,12 +15,12 @@ import com.dispatchflow.shared.application.StaleVersion;
  * A dispatcher confirms a report held for their decision: it becomes the stop's outcome, and every
  * other held report on the stop is refused as BR-90 says (BR-132, BR-135, BR-18, DL §8).
  *
- * <p>{@link ConfirmHeldReportChange#apply} holds the transaction, and reads first: Planning's {@link
- * RouteMembership#driversAt} for the reporting route's driver at the report's corrected time and
- * now, and {@link PublishedRoutes} for its date and plan. Then it calls {@code
+ * <p>{@link ConfirmHeldReportChange#apply} holds the transaction, and reads first: Planning's
+ * {@link RouteMembership#findDriversAt} for the reporting route's driver at the report's corrected
+ * time and now, and {@link PublishedRoutes} for its date and plan. Then it calls {@code
  * Delivery.confirmHeld}, with a <em>report refused</em> alert for each other held report its answer
- * names as refused, so each is shown to the dispatcher as BR-90 shows a refused report (BR-135), and
- * the audit record. As {@code RecordOutcomeOnBehalf} does, each alert is stored with its plan's
+ * names as refused, so each is shown to the dispatcher as BR-90 shows a refused report (BR-135),
+ * and the audit record. As {@code RecordOutcomeOnBehalf} does, each alert is stored with its plan's
  * date. The same transaction creates the route's {@code RouteRun} when this was the route's first
  * report and its sender still drives it (ADR-114). Its {@code OutcomeRecorded} reconciles the plan.
  * Like every changing call it writes its audit record, a refused attempt's in its own transaction

@@ -44,7 +44,7 @@ class StoredSolvedStop {
         this.stopPosition = stopPosition;
         this.order = stop.order();
         this.attempt = stop.attempt();
-        this.plan = new StoredStopPlan(stop.plan());
+        this.plan = new StoredStopPlan(stop.stopPlan());
     }
 
     /**
@@ -72,7 +72,7 @@ class StoredSolvedStop {
      * @throws com.dispatchflow.shared.StoredStateInvalid when its plan's stored times or leg are
      *     refused
      */
-    SolvedStop solvedStop() {
-        return new SolvedStop(order, attempt, plan.stopPlan());
+    SolvedStop toSolvedStop() {
+        return new SolvedStop(order, attempt, plan.toStopPlan());
     }
 }

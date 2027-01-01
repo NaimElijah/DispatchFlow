@@ -55,7 +55,7 @@ class JpaSolveJobRepository implements SolveJobRepository {
     }
 
     @Override
-    public Optional<SolveJob> get(JobId id) {
+    public Optional<SolveJob> find(JobId id) {
         return load(id.value());
     }
 
@@ -70,7 +70,7 @@ class JpaSolveJobRepository implements SolveJobRepository {
             jobs.save(job);
             entityManager.flush();
         } catch (ConstraintViolationException | DataIntegrityViolationException violation) {
-            throw alreadyRunningOr(violation, job.plan());
+            throw toAlreadyRunningIfDuplicate(violation, job.plan());
         }
     }
 
@@ -86,11 +86,11 @@ class JpaSolveJobRepository implements SolveJobRepository {
      * after the other (ADR-127 decision 9).
      */
     @Override
-    public LaneCapacity capacityUnderLock(Lane lane) {
-        OpenTransaction.require("capacityUnderLock");
+    public LaneCapacity readCapacityUnderLock(Lane lane) {
+        OpenTransaction.require("readCapacityUnderLock");
         jobs.lockLane(lane.name());
         return LaneCapacity.readUnderLock(
-                lane, plans(jobs.queuedPlans(lane.name())), plans(jobs.startedPlans(lane.name())));
+                lane, toPlanIds(jobs.listQueuedPlans(lane.name())), toPlanIds(jobs.listStartedPlans(lane.name())));
     }
 
     /**
@@ -100,14 +100,14 @@ class JpaSolveJobRepository implements SolveJobRepository {
      * other, and then loads the one it locked whole.
      */
     @Override
-    public Optional<SolveJob> claimNext(Lane lane) {
-        OpenTransaction.require("claimNext");
+    public Optional<SolveJob> lockOldestQueued(Lane lane) {
+        OpenTransaction.require("lockOldestQueued");
         return jobs.lockOldestQueued(lane.name()).flatMap(this::load);
     }
 
     @Override
-    public List<JobId> unfinished() {
-        return jobs.unfinished().stream().map(JobId::of).toList();
+    public List<JobId> listUnfinished() {
+        return jobs.listUnfinished().stream().map(JobId::of).toList();
     }
 
     /**
@@ -116,8 +116,8 @@ class JpaSolveJobRepository implements SolveJobRepository {
      * <p>A job keeps no date of its own, so it is found through its plan's date.
      */
     @Override
-    public List<JobId> unfinishedOn(DeliveryDate date) {
-        return jobs.unfinishedOn(date.value()).stream().map(JobId::of).toList();
+    public List<JobId> listUnfinishedOn(DeliveryDate date) {
+        return jobs.listUnfinishedOn(date.value()).stream().map(JobId::of).toList();
     }
 
     /**
@@ -128,7 +128,7 @@ class JpaSolveJobRepository implements SolveJobRepository {
      * @throws UnsupportedOperationException always, until then
      */
     @Override
-    public int blankCoordinatesDatedBefore(DeliveryDate cutoff) {
+    public int eraseCoordinatesDatedBefore(DeliveryDate cutoff) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -140,7 +140,7 @@ class JpaSolveJobRepository implements SolveJobRepository {
      * @throws UnsupportedOperationException always, until then
      */
     @Override
-    public int blankPositionsReceivedBefore(Instant cutoff) {
+    public int erasePositionsReceivedBefore(Instant cutoff) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -162,7 +162,7 @@ class JpaSolveJobRepository implements SolveJobRepository {
         return job;
     }
 
-    private static List<PlanId> plans(List<UUID> keys) {
+    private static List<PlanId> toPlanIds(List<UUID> keys) {
         return keys.stream().map(PlanId::of).toList();
     }
 
@@ -170,7 +170,7 @@ class JpaSolveJobRepository implements SolveJobRepository {
      * {@link ReoptimizationAlreadyRunning} for a violation of BR-38's index, and the violation itself
      * for any other, which is a bug.
      */
-    private static RuntimeException alreadyRunningOr(RuntimeException violation, PlanId plan) {
+    private static RuntimeException toAlreadyRunningIfDuplicate(RuntimeException violation, PlanId plan) {
         for (Throwable cause = violation; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException constraint
                     && ONE_REOPTIMIZATION_PER_PLAN.equals(constraint.getConstraintName())) {

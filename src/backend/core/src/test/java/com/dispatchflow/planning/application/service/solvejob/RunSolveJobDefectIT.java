@@ -126,7 +126,7 @@ class RunSolveJobDefectIT {
                 });
 
         SolveJob.Phase phase =
-                transactions.inTransaction(() -> jobs.get(job).orElseThrow().phase());
+                transactions.inTransaction(() -> jobs.find(job).orElseThrow().phase());
         assertThat(phase)
                 .isInstanceOfSatisfying(
                         SolveJob.Phase.Failed.class,

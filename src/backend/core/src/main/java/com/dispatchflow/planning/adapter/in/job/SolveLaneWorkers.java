@@ -126,7 +126,7 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
             threads.add(Thread.ofVirtual()
                     .name("solve-worker-" + lane.name().toLowerCase(Locale.ROOT))
                     .uncaughtExceptionHandler((worker, stopped) -> logStopped(lane, stopped))
-                    .start(() -> work(lane)));
+                    .start(() -> runJobsUntilStopped(lane)));
         }
     }
 
@@ -162,9 +162,9 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
     }
 
     /** A worker's loop: a step, then the pause it asks for, until it is stopped. */
-    private void work(Lane lane) {
+    private void runJobsUntilStopped(Lane lane) {
         while (running) {
-            Duration wait = step(lane);
+            Duration wait = runNextJob(lane);
             if (wait.isZero()) {
                 continue;
             }
@@ -185,14 +185,14 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
      * @return how long to wait before the next step: none after a job, {@link #IDLE_PAUSE} when the
      *     lane was empty, {@link #FAILURE_PAUSE} after a failure that names no job
      */
-    Duration step(Lane lane) {
+    Duration runNextJob(Lane lane) {
         String traceId = TraceIds.fresh();
         try (MDC.MDCCloseable ignored = MDC.putCloseable(Problems.TRACE_ID, traceId)) {
-            return runOnce(lane, traceId);
+            return runNextJobInTrace(lane, traceId);
         }
     }
 
-    private Duration runOnce(Lane lane, String traceId) {
+    private Duration runNextJobInTrace(Lane lane, String traceId) {
         try {
             boolean ran = runSolveJob.runNext(lane, CallContext.serverStep(STEP, traceId));
             return ran ? Duration.ZERO : IDLE_PAUSE;

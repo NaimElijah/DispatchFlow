@@ -66,14 +66,14 @@ public record PlanDescription(
                 plan.date(),
                 plan.openedAt(),
                 plan.status(),
-                plan.applied(),
+                plan.appliedSolve(),
                 plan.routes().stream().map(RouteDescription::of).toList(),
                 plan.dropped(),
-                plan.excluded(),
+                plan.excludedVehicles(),
                 plan.pins(),
                 plan.violations(),
-                plan.undo(),
-                plan.redo());
+                plan.editsToUndo(),
+                plan.editsToRedo());
     }
 
     /**
@@ -109,10 +109,10 @@ public record PlanDescription(
                     route.vehicle(),
                     route.driver(),
                     route.lock(),
-                    route.check(),
+                    route.checkState(),
                     route.withdrawal(),
                     route.confirmedReturn(),
-                    route.plan(),
+                    route.routePlan(),
                     route.stops().stream().map(StopDescription::of).toList());
         }
     }
@@ -130,7 +130,7 @@ public record PlanDescription(
             StopId id, OrderId order, Attempt attempt, Optional<StopPlan> plan, Optional<LateOutcome> late) {
 
         static StopDescription of(PlannedStop stop) {
-            return new StopDescription(stop.id(), stop.order(), stop.attempt(), stop.plan(), stop.late());
+            return new StopDescription(stop.id(), stop.order(), stop.attempt(), stop.stopPlan(), stop.lateOutcome());
         }
     }
 }

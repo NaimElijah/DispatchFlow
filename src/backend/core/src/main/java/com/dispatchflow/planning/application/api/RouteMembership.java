@@ -34,7 +34,7 @@ public interface RouteMembership {
      *     order and attempt when it was on the route, and the stop's whereabouts
      * @throws NotFound when no plan holds the stop
      */
-    MembershipFact membershipAt(StopId stop, RouteId route, Instant correctedTime);
+    MembershipFact getMembershipAt(StopId stop, RouteId route, Instant correctedTime);
 
     /**
      * A route's driver at a corrected time and its driver now, for a route's start or finish,
@@ -47,7 +47,7 @@ public interface RouteMembership {
      * @return the drivers, or empty when no revision in force at that time holds the route
      * @throws NotFound when no plan holds the route
      */
-    Optional<RouteDriversFact> driversAt(RouteId route, Instant correctedTime);
+    Optional<RouteDriversFact> findDriversAt(RouteId route, Instant correctedTime);
 
     /**
      * The stop a put-back gave the order after an attempt, if it was put back (FR-258, FR-404,
@@ -59,7 +59,7 @@ public interface RouteMembership {
      * @param attempt the attempt whose stop is being corrected
      * @return the next attempt's stop, or empty when the order was not put back after it
      */
-    Optional<LaterStopFact> laterStopOf(OrderId order, Attempt attempt);
+    Optional<LaterStopFact> findLaterStop(OrderId order, Attempt attempt);
 
     /**
      * The stop that served an order's attempt on a date, and the route that last held it, even
@@ -74,5 +74,5 @@ public interface RouteMembership {
      * @return the stop and its route, or empty when no revision of that date's plan held the
      *     attempt
      */
-    Optional<OrderStopFact> stopOf(OrderId order, Attempt attempt, DeliveryDate date);
+    Optional<OrderStopFact> findStop(OrderId order, Attempt attempt, DeliveryDate date);
 }

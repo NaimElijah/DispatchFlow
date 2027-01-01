@@ -18,11 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The read and the transaction of {@link HandOverRoute}. {@link #layoutAfter} reads, in a read-only
- * transaction, the layout {@code Plan.afterHandOver} gives, for the evaluation. {@link #apply} then
- * loads the plan again, checks the version that read returned, asks Fleet whether the new driver can
- * take the route's vehicle, hands the route over with {@code Plan.handOver}, saves the plan, which
- * raises {@code PlanRevised} and {@code RouteHandedOver}, and writes the audit record (DL §6.3, TS
- * §6.2, ADR-062, ADR-063, ADR-129).
+ * transaction, the layout {@code Plan.layoutAfterHandOver} gives, for the evaluation. {@link
+ * #apply} then loads the plan again, checks the version that read returned, asks Fleet whether the
+ * new driver can take the route's vehicle, hands the route over with {@code Plan.handOver}, saves
+ * the plan, which raises {@code PlanRevised} and {@code RouteHandedOver}, and writes the audit
+ * record (DL §6.3, TS §6.2, ADR-062, ADR-063, ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -63,9 +63,9 @@ public class HandOverRouteChange {
      * @return the plan's date, the version read and the layout after the hand-over
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
-     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.afterHandOver} refuses
-     *     with: Planning's {@code PlanNotPublished}, {@code RouteNotInPlan}, {@code RouteWithdrawn}
-     *     or {@code DriverAlreadyHasRoute}
+     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.layoutAfterHandOver}
+     *     refuses with: Planning's {@code PlanNotPublished}, {@code RouteNotInPlan}, {@code
+     *     RouteWithdrawn} or {@code DriverAlreadyHasRoute}
      */
     @Transactional(readOnly = true)
     public LayoutToJudge layoutAfter(Actor actor, PlanId plan, RouteId route, AccountId toDriver, Version expected) {
@@ -85,7 +85,8 @@ public class HandOverRouteChange {
      * @param breakConfirmed whether the dispatcher confirmed a hand-over that breaks the new
      *     driver's shift (FR-304)
      * @param expected the plan's version {@link #layoutAfter} read
-     * @param evaluation the validator's judgement of {@code Plan.afterHandOver}, if it could be read
+     * @param evaluation the validator's judgement of {@code Plan.layoutAfterHandOver}, if it could
+     *     be read
      * @throws NotFound when no plan has the ID, or no account has {@code toDriver}
      * @throws StaleVersion when the plan changed since {@code expected}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotPublished},

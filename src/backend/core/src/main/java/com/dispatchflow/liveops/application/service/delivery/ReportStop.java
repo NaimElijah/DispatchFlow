@@ -26,7 +26,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  *
  * <p>{@link ReportStopChange#apply} holds the transaction, and reads first (TS §6.2): the report's {@code
  * CorrectedTime} from the {@link DeviceClock} and the server's clock (BR-44, BR-110, BR-114);
- * Planning's {@link RouteMembership#membershipAt} for the stop, the report's route and that
+ * Planning's {@link RouteMembership#getMembershipAt} for the stop, the report's route and that
  * corrected time, whose {@code EntitlementFact} becomes the domain's {@code Entitlement} and whose
  * {@code WhereaboutsFact} becomes its {@code StopWhereabouts}; Access's {@link
  * SessionContacts#contactsOf} for the reporting account over the corrected time's {@code

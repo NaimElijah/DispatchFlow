@@ -22,7 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The columns one {@link DropReason} is stored in (ADR-127 decision 3). The reason is sealed, so it
- * is stored as a kind beside nullable columns for each reason's fact, and {@link #dropReason()}
+ * is stored as a kind beside nullable columns for each reason's fact, and {@link #toDropReason()}
  * builds the public record every caller sees. The reasons share their columns where their facts
  * have one shape: a pin's vehicle or driver and whether it was out; the four capacity figures; and
  * the limit in the day with the earliest time compared with it, which a time window, a shift and a
@@ -128,7 +128,7 @@ class StoredDropReason {
      * @throws StoredStateInvalid with {@link DroppedOrder} as its subject when the earliest time of a
      *     time window, shift or depot-hours drop is before its day
      */
-    DropReason dropReason() {
+    DropReason toDropReason() {
         return switch (kind) {
             case MISSING_LOCATION -> new DropReason.MissingLocation();
             case NO_VEHICLE_AVAILABLE -> new DropReason.NoVehicleAvailable();
@@ -156,7 +156,7 @@ class StoredDropReason {
             case PinTarget.ToVehicle toVehicle -> this.pinVehicle = toVehicle.vehicle();
             case PinTarget.ToDriver toDriver -> this.pinDriver = toDriver.driver();
         }
-        this.pinTargetOut = pin.targetOut();
+        this.pinTargetOut = pin.targetDrivesNoRoute();
     }
 
     private void storeFact(DaySeconds limit, SolveTime earliest) {

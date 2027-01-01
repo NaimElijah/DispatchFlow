@@ -105,7 +105,7 @@ final class AnswerSizeLimit implements ClientHttpRequestInterceptor {
         public int read() throws IOException {
             int next = super.read();
             if (next != -1) {
-                count(1);
+                countAgainstLimit(1);
             }
             return next;
         }
@@ -114,7 +114,7 @@ final class AnswerSizeLimit implements ClientHttpRequestInterceptor {
         public int read(byte[] buffer, int offset, int length) throws IOException {
             int count = super.read(buffer, offset, length);
             if (count > 0) {
-                count(count);
+                countAgainstLimit(count);
             }
             return count;
         }
@@ -122,11 +122,11 @@ final class AnswerSizeLimit implements ClientHttpRequestInterceptor {
         @Override
         public long skip(long n) throws IOException {
             long skipped = super.skip(n);
-            count(skipped);
+            countAgainstLimit(skipped);
             return skipped;
         }
 
-        private void count(long bytes) throws IOException {
+        private void countAgainstLimit(long bytes) throws IOException {
             read += bytes;
             if (read > limit) {
                 in.close();

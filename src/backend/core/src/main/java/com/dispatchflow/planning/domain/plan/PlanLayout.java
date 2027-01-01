@@ -48,7 +48,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
     }
 
     /** The layout with a stop taken off whichever route holds it. */
-    PlanLayout removing(StopId stop) {
+    PlanLayout withoutStop(StopId stop) {
         return new PlanLayout(
                 routes.stream()
                         .map(route -> route.withStops(route.stops().stream()
@@ -60,7 +60,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
     }
 
     /** The layout with a stop put on a route at a position, from 0. */
-    PlanLayout inserting(RouteId route, int position, LaidOutStop stop) {
+    PlanLayout withStopAt(RouteId route, int position, LaidOutStop stop) {
         return new PlanLayout(
                 routes.stream()
                         .map(candidate -> {
@@ -77,7 +77,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
     }
 
     /** The layout with one more drop, kept in {@link #DROP_ORDER}. */
-    PlanLayout adding(DroppedOrder drop) {
+    PlanLayout withDrop(DroppedOrder drop) {
         List<DroppedOrder> next = new ArrayList<>(dropped);
         next.add(drop);
         next.sort(DROP_ORDER);
@@ -85,7 +85,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
     }
 
     /** The layout without an order and attempt's drop. */
-    PlanLayout without(OrderId order, Attempt attempt) {
+    PlanLayout withoutDrop(OrderId order, Attempt attempt) {
         return new PlanLayout(
                 routes,
                 dropped.stream()
@@ -96,7 +96,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
     }
 
     /** The layout with an order's pin replaced, or removed when the target is empty, in {@link #PIN_ORDER}. */
-    PlanLayout pinning(OrderId order, Optional<PinTarget> target) {
+    PlanLayout withPin(OrderId order, Optional<PinTarget> target) {
         List<Pin> next = new ArrayList<>(
                 pins.stream().filter(pin -> !pin.order().equals(order)).toList());
         target.ifPresent(pinTarget -> next.add(new Pin(order, pinTarget)));
@@ -105,7 +105,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
     }
 
     /** The layout with a route driven by another driver. */
-    PlanLayout drivenBy(RouteId route, AccountId driver) {
+    PlanLayout withDriver(RouteId route, AccountId driver) {
         return new PlanLayout(
                 routes.stream()
                         .map(candidate -> candidate.route().equals(route)
@@ -113,7 +113,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
                                         candidate.route(),
                                         candidate.vehicle(),
                                         driver,
-                                        candidate.withdrawn(),
+                                        candidate.isWithdrawn(),
                                         candidate.stops())
                                 : candidate)
                         .toList(),
@@ -127,11 +127,12 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
      * @param route the route
      * @param vehicle its vehicle
      * @param driver its driver
-     * @param withdrawn whether it was withdrawn mid-route, so it doesn't count under BR-39 (FR-267)
+     * @param isWithdrawn whether it was withdrawn mid-route, so it doesn't count under BR-39
+     *     (FR-267)
      * @param stops its stops, in order
      */
     public record LaidOutRoute(
-            RouteId route, VehicleId vehicle, AccountId driver, boolean withdrawn, List<LaidOutStop> stops) {
+            RouteId route, VehicleId vehicle, AccountId driver, boolean isWithdrawn, List<LaidOutStop> stops) {
 
         /** Checks every part is present, and copies the stops. */
         public LaidOutRoute {
@@ -142,7 +143,7 @@ public record PlanLayout(List<LaidOutRoute> routes, List<DroppedOrder> dropped, 
         }
 
         private LaidOutRoute withStops(List<LaidOutStop> next) {
-            return new LaidOutRoute(route, vehicle, driver, withdrawn, next);
+            return new LaidOutRoute(route, vehicle, driver, isWithdrawn, next);
         }
     }
 

@@ -72,7 +72,7 @@ public final class InMemoryPlanRepository implements PlanRepository {
     }
 
     @Override
-    public Optional<Plan> get(PlanId id) {
+    public Optional<Plan> find(PlanId id) {
         return Optional.ofNullable(plans.get(id));
     }
 
@@ -111,12 +111,12 @@ public final class InMemoryPlanRepository implements PlanRepository {
     }
 
     @Override
-    public Optional<Plan> uncancelledOn(DeliveryDate date) {
+    public Optional<Plan> findUncancelledOn(DeliveryDate date) {
         return uncancelledId(date).map(plans::get);
     }
 
     @Override
-    public PlansOnDate plansOn(DeliveryDate date) {
+    public PlansOnDate findUncancelledIdOn(DeliveryDate date) {
         return new PlansOnDate(uncancelledId(date));
     }
 
@@ -126,12 +126,12 @@ public final class InMemoryPlanRepository implements PlanRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<PlanId> withUncheckedRoutes() {
+    public List<PlanId> listIdsWithUncheckedRoutes() {
         throw new UnsupportedOperationException("the in-memory plans don't track unchecked routes");
     }
 
     @Override
-    public Optional<DeliveryDate> dateOf(PlanId id) {
+    public Optional<DeliveryDate> findDate(PlanId id) {
         return Optional.ofNullable(plans.get(id)).map(Plan::date);
     }
 
@@ -141,7 +141,7 @@ public final class InMemoryPlanRepository implements PlanRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<PlanId> unfinishedOn(DeliveryDate date) {
+    public Optional<PlanId> findUnfinishedOn(DeliveryDate date) {
         throw new UnsupportedOperationException("the in-memory plans don't find a date's unfinished plan");
     }
 

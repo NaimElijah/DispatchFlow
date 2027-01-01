@@ -76,7 +76,7 @@ class PlanEditingTest {
         assertThat(stopId(plan, O1)).isEqualTo(o1);
         assertThat(routeOf(plan, V2).stops().get(1).plan()).isPresent();
         assertThat(plan.violations()).containsExactly(late);
-        assertThat(plan.undo()).hasSize(1);
+        assertThat(plan.editsToUndo()).hasSize(1);
         assertThat(plan.status()).isEqualTo(new Plan.Status.Ready());
         assertThat(plan.pendingEvents()).isEmpty();
     }
@@ -326,7 +326,7 @@ class PlanEditingTest {
         plan.pin(O4, toD1, evaluationOf(plan).build(), TODAY);
 
         assertThat(plan.pins()).containsExactly(new Pin(O4, toD1));
-        assertThat(plan.undo()).containsExactly(new Edit.Pinned(O4, Optional.empty(), toD1));
+        assertThat(plan.editsToUndo()).containsExactly(new Edit.Pinned(O4, Optional.empty(), toD1));
     }
 
     @Test
@@ -337,7 +337,7 @@ class PlanEditingTest {
         plan.pin(O1, toV1, evaluationOf(plan).build(), TODAY);
 
         assertThat(plan.pins()).containsExactly(new Pin(O1, toV1));
-        assertThat(plan.undo()).isEmpty();
+        assertThat(plan.editsToUndo()).isEmpty();
     }
 
     @Test
@@ -386,7 +386,7 @@ class PlanEditingTest {
         plan.lockRoute(v1, RouteLock.WHOLE_ROUTE, TODAY);
 
         assertThat(routeOf(plan, V1).lock()).contains(RouteLock.WHOLE_ROUTE);
-        assertThat(plan.undo()).containsExactly(new Edit.Locked(v1, Optional.empty(), RouteLock.WHOLE_ROUTE));
+        assertThat(plan.editsToUndo()).containsExactly(new Edit.Locked(v1, Optional.empty(), RouteLock.WHOLE_ROUTE));
     }
 
     @Test
@@ -397,7 +397,7 @@ class PlanEditingTest {
         plan.lockRoute(routeId(plan, V1), RouteLock.WHOLE_ROUTE, TODAY);
 
         assertUnchanged(plan, before);
-        assertThat(plan.undo()).hasSize(1);
+        assertThat(plan.editsToUndo()).hasSize(1);
     }
 
     @Test
@@ -408,7 +408,7 @@ class PlanEditingTest {
         plan.lockRoute(v1, RouteLock.STOP_SEQUENCE, TODAY);
 
         assertThat(routeOf(plan, V1).lock()).contains(RouteLock.STOP_SEQUENCE);
-        assertThat(plan.undo())
+        assertThat(plan.editsToUndo())
                 .last()
                 .isEqualTo(new Edit.Locked(v1, Optional.of(RouteLock.WHOLE_ROUTE), RouteLock.STOP_SEQUENCE));
     }
@@ -423,14 +423,14 @@ class PlanEditingTest {
             plan.unlockRoute(v1, TODAY);
             plan = asSaved(plan);
         }
-        assertThat(plan.undo()).hasSize(100);
+        assertThat(plan.editsToUndo()).hasSize(100);
 
         plan.lockRoute(v1, RouteLock.STOP_SEQUENCE, TODAY);
 
-        assertThat(plan.undo()).hasSize(100);
-        assertThat(plan.undo().get(0)).isEqualTo(new Edit.Unlocked(v1, RouteLock.WHOLE_ROUTE));
-        assertThat(plan.undo()).last().isEqualTo(new Edit.Locked(v1, Optional.empty(), RouteLock.STOP_SEQUENCE));
-        assertThat(plan.undo()).hasSize(100);
+        assertThat(plan.editsToUndo()).hasSize(100);
+        assertThat(plan.editsToUndo().get(0)).isEqualTo(new Edit.Unlocked(v1, RouteLock.WHOLE_ROUTE));
+        assertThat(plan.editsToUndo()).last().isEqualTo(new Edit.Locked(v1, Optional.empty(), RouteLock.STOP_SEQUENCE));
+        assertThat(plan.editsToUndo()).hasSize(100);
     }
 
     @Test
@@ -463,15 +463,15 @@ class PlanEditingTest {
         plan.undo(evaluationOf(plan).moving(o1, v1, 0).build(), TODAY);
 
         assertThat(ordersOn(plan, V1)).containsExactly(O1, O2);
-        assertThat(plan.undo()).isEmpty();
-        assertThat(plan.redo()).hasSize(1);
+        assertThat(plan.editsToUndo()).isEmpty();
+        assertThat(plan.editsToRedo()).hasSize(1);
 
         Plan undone = asSaved(plan);
         undone.redo(evaluationOf(undone).moving(o1, v2, 0).build(), TODAY);
 
         assertThat(ordersOn(undone, V2)).containsExactly(O1, O3);
-        assertThat(undone.redo()).isEmpty();
-        assertThat(undone.undo()).hasSize(1);
+        assertThat(undone.editsToRedo()).isEmpty();
+        assertThat(undone.editsToUndo()).hasSize(1);
     }
 
     @Test
@@ -523,7 +523,7 @@ class PlanEditingTest {
 
         assertThat(routeOf(plan, V1).lock()).isEmpty();
         assertThat(plan.pins()).isEmpty();
-        assertThat(plan.redo()).hasSize(2);
+        assertThat(plan.editsToRedo()).hasSize(2);
         Plan undone = asSaved(plan);
         undone.redo(evaluationOf(undone).build(), TODAY);
         assertThat(undone.pins()).containsExactly(new Pin(O4, new PinTarget.ToVehicle(V1)));
@@ -541,7 +541,7 @@ class PlanEditingTest {
 
         plan.lockRoute(v1, RouteLock.STOP_SEQUENCE, TODAY);
 
-        assertThat(plan.redo()).isEmpty();
+        assertThat(plan.editsToRedo()).isEmpty();
     }
 
     @Test
@@ -556,7 +556,7 @@ class PlanEditingTest {
 
         assertThat(plan.pins())
                 .containsExactly(new Pin(O4, new PinTarget.ToVehicle(V2)), new Pin(O5, new PinTarget.ToVehicle(V1)));
-        assertThat(plan.redo()).isEmpty();
+        assertThat(plan.editsToRedo()).isEmpty();
         assertThatCode(plan::checkStored).doesNotThrowAnyException();
     }
 

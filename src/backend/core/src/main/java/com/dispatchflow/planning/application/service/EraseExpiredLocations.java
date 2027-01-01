@@ -11,12 +11,12 @@ import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepositor
  *
  * <ul>
  *   <li>90 Israel calendar days after a plan's date (ADR-088), it drops the plan's stored list of
- *       locations through {@link StoredMatrices#dropLocationsDatedBefore}, keeping the matrix's
+ *       locations through {@link StoredMatrices#eraseLocationsDatedBefore}, keeping the matrix's
  *       numbers and the list's hash for the cache, and blanks the coordinates in its solve jobs'
- *       inputs through {@link SolveJobRepository#blankCoordinatesDatedBefore} (NFR-257, NFR-260).
+ *       inputs through {@link SolveJobRepository#eraseCoordinatesDatedBefore} (NFR-257, NFR-260).
  *   <li>7 Israel calendar days after a position was received, it blanks it and its position row in
  *       the re-optimization inputs that hold it, through {@link
- *       SolveJobRepository#blankPositionsReceivedBefore} (NFR-184).
+ *       SolveJobRepository#erasePositionsReceivedBefore} (NFR-184).
  * </ul>
  *
  * <p>Each of the three steps runs in a transaction of its own and writes its audit record there,

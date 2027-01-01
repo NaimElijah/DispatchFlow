@@ -46,10 +46,10 @@ public sealed interface DropReason {
      * The order's pin can't be honoured (FR-228).
      *
      * @param pin what the order is pinned to
-     * @param targetOut {@code true} when that vehicle or driver drives no route in the solve, {@code
-     *     false} when it can't serve the order even alone
+     * @param targetDrivesNoRoute {@code true} when that vehicle or driver drives no route in the
+     *     solve, {@code false} when it can't serve the order even alone
      */
-    record PinNotHonoured(PinTarget pin, boolean targetOut) implements DropReason {
+    record PinNotHonoured(PinTarget pin, boolean targetDrivesNoRoute) implements DropReason {
 
         /** Checks the pin is present. */
         public PinNotHonoured {

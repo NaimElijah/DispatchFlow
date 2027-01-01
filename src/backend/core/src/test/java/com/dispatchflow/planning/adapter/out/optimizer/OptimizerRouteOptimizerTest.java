@@ -957,7 +957,7 @@ class OptimizerRouteOptimizerTest {
                 order.order(),
                 order.attempt(),
                 Optional.of(location),
-                order.outsideServiceArea(),
+                order.isOutsideServiceArea(),
                 order.window(),
                 order.weight(),
                 order.volume(),

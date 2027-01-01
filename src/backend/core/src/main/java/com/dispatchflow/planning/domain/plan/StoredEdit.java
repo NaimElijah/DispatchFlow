@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The columns one {@link Edit} of a plan's journal is stored in, a row of its plan's undo or redo
  * table (ADR-127 decision 3). An edit is sealed, so it is stored as a kind beside nullable columns
- * for each kind's parts, and {@link #edit()} builds the public record every caller sees:
+ * for each kind's parts, and {@link #toEdit()} builds the public record every caller sees:
  *
  * <ul>
  *   <li>the stop a move, a removal or a placement names, and the order and attempt a removal or a
@@ -121,7 +121,7 @@ class StoredEdit {
                 this.attempt = took.attempt();
                 this.fromRoute = took.route();
                 this.fromPosition = took.position();
-                this.plan = took.plan().map(StoredStopPlan::new).orElse(null);
+                this.plan = took.stopPlan().map(StoredStopPlan::new).orElse(null);
                 yield Kind.TOOK_OFF;
             }
             case Edit.Placed placed -> {
@@ -130,7 +130,7 @@ class StoredEdit {
                 this.attempt = placed.attempt();
                 this.toRoute = placed.route();
                 this.toPosition = placed.position();
-                this.droppedFor = new StoredDropReason(placed.before());
+                this.droppedFor = new StoredDropReason(placed.dropReason());
                 yield Kind.PLACED;
             }
             case Edit.Pinned pinned -> {
@@ -165,37 +165,43 @@ class StoredEdit {
      * @throws com.dispatchflow.shared.StoredStateInvalid when a removed stop's stored times or a
      *     placed order's stored drop fact is refused by its own rules
      */
-    Edit edit() {
+    Edit toEdit() {
         return switch (kind) {
             case MOVED_STOP ->
                 new Edit.MovedStop(
-                        stored(stop), stored(fromRoute), stored(fromPosition), stored(toRoute), stored(toPosition));
+                        requireStored(stop),
+                        requireStored(fromRoute),
+                        requireStored(fromPosition),
+                        requireStored(toRoute),
+                        requireStored(toPosition));
             case TOOK_OFF ->
                 new Edit.TookOff(
-                        stored(stop),
-                        stored(order),
-                        stored(attempt),
-                        stored(fromRoute),
-                        stored(fromPosition),
-                        Optional.ofNullable(plan).map(StoredStopPlan::stopPlan));
+                        requireStored(stop),
+                        requireStored(order),
+                        requireStored(attempt),
+                        requireStored(fromRoute),
+                        requireStored(fromPosition),
+                        Optional.ofNullable(plan).map(StoredStopPlan::toStopPlan));
             case PLACED ->
                 new Edit.Placed(
-                        stored(order),
-                        stored(attempt),
-                        stored(stop),
-                        stored(toRoute),
-                        stored(toPosition),
-                        stored(droppedFor).dropReason());
+                        requireStored(order),
+                        requireStored(attempt),
+                        requireStored(stop),
+                        requireStored(toRoute),
+                        requireStored(toPosition),
+                        requireStored(droppedFor).toDropReason());
             case PINNED ->
                 new Edit.Pinned(
-                        stored(order),
-                        target(pinBeforeVehicle, pinBeforeDriver),
-                        target(pinAfterVehicle, pinAfterDriver).orElseThrow());
+                        requireStored(order),
+                        toPinTarget(pinBeforeVehicle, pinBeforeDriver),
+                        toPinTarget(pinAfterVehicle, pinAfterDriver).orElseThrow());
             case UNPINNED ->
                 new Edit.Unpinned(
-                        stored(order), target(pinBeforeVehicle, pinBeforeDriver).orElseThrow());
-            case LOCKED -> new Edit.Locked(stored(lockedRoute), Optional.ofNullable(lockBefore), stored(lockAfter));
-            case UNLOCKED -> new Edit.Unlocked(stored(lockedRoute), stored(lockBefore));
+                        requireStored(order),
+                        toPinTarget(pinBeforeVehicle, pinBeforeDriver).orElseThrow());
+            case LOCKED ->
+                new Edit.Locked(requireStored(lockedRoute), Optional.ofNullable(lockBefore), requireStored(lockAfter));
+            case UNLOCKED -> new Edit.Unlocked(requireStored(lockedRoute), requireStored(lockBefore));
         };
     }
 
@@ -213,14 +219,14 @@ class StoredEdit {
         }
     }
 
-    private static Optional<PinTarget> target(@Nullable VehicleId vehicle, @Nullable AccountId driver) {
+    private static Optional<PinTarget> toPinTarget(@Nullable VehicleId vehicle, @Nullable AccountId driver) {
         if (vehicle != null) {
             return Optional.of(new PinTarget.ToVehicle(vehicle));
         }
         return Optional.ofNullable(driver).map(PinTarget.ToDriver::new);
     }
 
-    private static <T> T stored(@Nullable T part) {
+    private static <T> T requireStored(@Nullable T part) {
         return Objects.requireNonNull(part, "the edit's kind stores this part");
     }
 }

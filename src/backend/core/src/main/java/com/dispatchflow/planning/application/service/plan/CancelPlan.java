@@ -10,10 +10,10 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * Cancels a published plan for a day that doesn't run, while no route has started and no stop is
  * reported (FR-336 to FR-338, BR-103). In its transaction, {@link CancelPlanChange#apply} asks Live
- * Operations, through {@code ExecutionFacts.startedAmong} with the plan's own routes and stops, which
- * have started or are reported: an in-process call, not an outside one (DL §6.3). Its routes stay as
- * they were, and it makes no revision. It raises {@code PlanCancelled}, so the drivers are alerted
- * and the orders return to unplanned (FR-337).
+ * Operations, through {@code ExecutionFacts.getStartedAmong} with the plan's own routes and stops,
+ * which have started or are reported: an in-process call, not an outside one (DL §6.3). Its routes
+ * stay as they were, and it makes no revision. It raises {@code PlanCancelled}, so the drivers are
+ * alerted and the orders return to unplanned (FR-337).
  *
  * <p>{@link CancelPlanChange} holds the transaction, which cancels the plan and writes the audit
  * record; after it commits, the dispatchers' open screens are told (ADR-129).

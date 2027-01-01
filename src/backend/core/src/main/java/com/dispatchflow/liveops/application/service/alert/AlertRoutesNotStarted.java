@@ -11,8 +11,8 @@ import com.dispatchflow.planning.application.api.PlanningSettingsFacts;
  * driver's shift start plus the departure allowance (FR-101, FR-67, DL §10.3). For today's routes
  * in force with no run, it builds each {@code StartDeadline} from the route driver's shift, read
  * through Fleet's {@link FleetFacts#findRosteredDriver}, and Planning's {@link
- * PlanningSettingsFacts#departureAllowance}, and raises a <em>route not started</em> alert once per
- * route. It reads {@code findRosteredDriver}, not {@code getRosterOn}, which keeps only active
+ * PlanningSettingsFacts#getDepartureAllowance}, and raises a <em>route not started</em> alert once
+ * per route. It reads {@code findRosteredDriver}, not {@code getRosterOn}, which keeps only active
  * drivers: a route published before its driver lost the Driver role still has a deadline (ADR-062).
  * {@link AlertRoutesNotStartedChange} holds that transaction.
  *

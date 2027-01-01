@@ -99,28 +99,30 @@ final class DailyRequestMapper {
         Map<VehicleId, Integer> vehicles = positionsOf(facts.vehicles(), ProblemFacts.Vehicle::vehicle);
         Map<AccountId, Integer> drivers = positionsOf(facts.drivers(), ProblemFacts.Driver::driver);
         Map<OrderId, Integer> orders = positionsOf(facts.orders(), ProblemFacts.Order::order);
-        Map<VehicleId, Integer> rosteredDrivers = rosteredDrivers(facts.drivers());
+        Map<VehicleId, Integer> rosteredDrivers = driverIndexByVehicle(facts.drivers());
         Map<OrderId, PinTarget> pins = pinsByOrder(request.pins());
 
         ProblemFacts.TravelModel travel = facts.travel();
         DailyInputs inputs = new DailyInputs()
-                .matrix(matrix(facts.matrix()))
+                .matrix(toContractMatrix(facts.matrix()))
                 .orders(facts.orders().stream()
-                        .map(order -> order(order, date, locations, vehicles, drivers, pins))
+                        .map(order -> toOrderSpec(order, date, locations, vehicles, drivers, pins))
                         .toList())
                 .depots(facts.depots().stream()
-                        .map(depot -> depot(depot, date, locations))
+                        .map(depot -> toDepotSpec(depot, date, locations))
                         .toList())
                 .vehicles(facts.vehicles().stream()
-                        .map(vehicle -> vehicle(vehicle, depots, rosteredDrivers))
+                        .map(vehicle -> toVehicleSpec(vehicle, depots, rosteredDrivers))
                         .toList())
                 .drivers(facts.drivers().stream()
                         .map(driver -> new DriverSpec()
-                                .shiftStart(secondsOf(date, driver.shift().start()))
-                                .shiftEnd(secondsOf(date, driver.shift().end())))
+                                .shiftStart(toSecondsSinceMidnight(
+                                        date, driver.shift().start()))
+                                .shiftEnd(toSecondsSinceMidnight(
+                                        date, driver.shift().end())))
                         .toList())
-                .orderIndexesRemovedByDispatcher(removedByDispatcher(request.removedByDispatcher(), orders))
-                .travel(travelModel(travel, date))
+                .orderIndexesRemovedByDispatcher(toOrderIndexes(request.removedByDispatcher(), orders))
+                .travel(toTravelTimeModel(travel, date))
                 .dayLengthSeconds(DailyInputs.DayLengthSecondsEnum.fromValue(date.lengthInSeconds()))
                 .fixedVehicleCostSeconds(
                         switch (travel.fixedVehicleCost()) {
@@ -149,7 +151,7 @@ final class DailyRequestMapper {
         return new Mapped(body, positions);
     }
 
-    private static OrderSpec order(
+    private static OrderSpec toOrderSpec(
             ProblemFacts.Order order,
             DeliveryDate date,
             Map<GeoPoint, Integer> locations,
@@ -158,25 +160,25 @@ final class DailyRequestMapper {
             Map<OrderId, PinTarget> pins) {
         OrderSpec spec = new OrderSpec()
                 .locationIndex(order.location()
-                        .map(location -> located(locations, location))
+                        .map(location -> requireLocationIndex(locations, location))
                         .orElse(null))
                 .weightKilograms(order.weight().kilograms())
                 .volumeLitres(order.volume().litres())
                 .serviceSeconds(order.serviceTime().toSeconds())
-                .windowStart(secondsOf(date, order.window().start()))
-                .windowEnd(secondsOf(date, order.window().end()))
+                .windowStart(toSecondsSinceMidnight(date, order.window().start()))
+                .windowEnd(toSecondsSinceMidnight(date, order.window().end()))
                 .priority(order.priority().level())
                 .leaveAtDoor(order.leaveAtDoor())
-                .outsideServiceArea(order.outsideServiceArea());
+                .outsideServiceArea(order.isOutsideServiceArea());
         PinTarget target = pins.get(order.order());
         if (target != null) {
-            spec.pin(pin(target, vehicles, drivers));
+            spec.pin(toContractPin(target, vehicles, drivers));
         }
         return spec;
     }
 
     /** A pin to a vehicle or a driver the request holds, by its position; any other as not sent. */
-    private static com.dispatchflow.shared.adapter.out.optimizer.model.Pin pin(
+    private static com.dispatchflow.shared.adapter.out.optimizer.model.Pin toContractPin(
             PinTarget target, Map<VehicleId, Integer> vehicles, Map<AccountId, Integer> drivers) {
         return switch (target) {
             case PinTarget.ToVehicle toVehicle
@@ -191,37 +193,38 @@ final class DailyRequestMapper {
         };
     }
 
-    private static DepotSpec depot(ProblemFacts.Depot depot, DeliveryDate date, Map<GeoPoint, Integer> locations) {
+    private static DepotSpec toDepotSpec(
+            ProblemFacts.Depot depot, DeliveryDate date, Map<GeoPoint, Integer> locations) {
         return new DepotSpec()
                 .locationIndex(depot.location()
-                        .map(location -> located(locations, location))
+                        .map(location -> requireLocationIndex(locations, location))
                         .orElse(null))
                 .hours(depot.hours()
                         .map(hours -> new DepotHours()
-                                .opens(secondsOf(date, hours.opens()))
-                                .closes(secondsOf(date, hours.closes())))
+                                .opens(toSecondsSinceMidnight(date, hours.opens()))
+                                .closes(toSecondsSinceMidnight(date, hours.closes())))
                         .orElse(null));
     }
 
-    private static VehicleSpec vehicle(
+    private static VehicleSpec toVehicleSpec(
             ProblemFacts.Vehicle vehicle, Map<DepotId, Integer> depots, Map<VehicleId, Integer> rosteredDrivers) {
         Integer driver = rosteredDrivers.get(vehicle.vehicle());
         if (driver == null) {
             throw new IllegalStateException("A daily solve's vehicle has no driver rostered to it (ADR-105)");
         }
         return new VehicleSpec()
-                .startDepotIndex(depotOf(depots, vehicle.startDepot()))
-                .endDepotIndex(depotOf(depots, vehicle.endDepot()))
+                .startDepotIndex(requireDepotIndex(depots, vehicle.startDepot()))
+                .endDepotIndex(requireDepotIndex(depots, vehicle.endDepot()))
                 .weightCapacityKilograms(vehicle.weightCapacity().kilograms())
                 .volumeCapacityLitres(vehicle.volumeCapacity().litres())
                 .driverIndex(driver);
     }
 
-    private static TravelTimeModel travelModel(ProblemFacts.TravelModel travel, DeliveryDate date) {
+    private static TravelTimeModel toTravelTimeModel(ProblemFacts.TravelModel travel, DeliveryDate date) {
         return new TravelTimeModel()
                 .buckets(Stream.of(
                                 travel.buckets().morningPeak(), travel.buckets().eveningPeak())
-                        .map(peak -> bucket(peak, date))
+                        .map(peak -> toContractBucket(peak, date))
                         // A peak wholly in the hour the clock skips has no moment that day (ADR-201).
                         .filter(peak -> peak.getStart() < peak.getEnd())
                         .toList())
@@ -229,16 +232,17 @@ final class DailyRequestMapper {
                 .bufferFraction(travel.buffer().percent().movePointLeft(PERCENT_TO_FRACTION));
     }
 
-    private static com.dispatchflow.shared.adapter.out.optimizer.model.TravelBucket bucket(
+    private static com.dispatchflow.shared.adapter.out.optimizer.model.TravelBucket toContractBucket(
             TravelBucket bucket, DeliveryDate date) {
         return new com.dispatchflow.shared.adapter.out.optimizer.model.TravelBucket()
-                .start(secondsOf(date, bucket.start()))
-                .end(secondsOf(date, bucket.end()))
+                .start(toSecondsSinceMidnight(date, bucket.start()))
+                .end(toSecondsSinceMidnight(date, bucket.end()))
                 .factor(bucket.factor().value());
     }
 
     /** The matrix's base durations and distances, each as base64 of little-endian int32 (ADR-052). */
-    private static com.dispatchflow.shared.adapter.out.optimizer.model.TravelMatrix matrix(TravelMatrix matrix) {
+    private static com.dispatchflow.shared.adapter.out.optimizer.model.TravelMatrix toContractMatrix(
+            TravelMatrix matrix) {
         int count = matrix.locations().size();
         long cells = (long) count * count;
         if (matrix.seconds().size() != cells || matrix.metres().size() != cells) {
@@ -246,17 +250,17 @@ final class DailyRequestMapper {
         }
         return new com.dispatchflow.shared.adapter.out.optimizer.model.TravelMatrix()
                 .locationCount(count)
-                .durations(littleEndianInt32(matrix.seconds()))
-                .distances(littleEndianInt32(matrix.metres()));
+                .durations(toLittleEndianBase64(matrix.seconds()))
+                .distances(toLittleEndianBase64(matrix.metres()));
     }
 
-    private static String littleEndianInt32(List<Integer> values) {
+    private static String toLittleEndianBase64(List<Integer> values) {
         ByteBuffer bytes = ByteBuffer.allocate(values.size() * Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN);
         values.forEach(bytes::putInt);
         return Base64.getEncoder().encodeToString(bytes.array());
     }
 
-    private static Set<Integer> removedByDispatcher(List<OrderId> removed, Map<OrderId, Integer> orders) {
+    private static Set<Integer> toOrderIndexes(List<OrderId> removed, Map<OrderId, Integer> orders) {
         Set<Integer> indexes = new LinkedHashSet<>();
         for (OrderId order : removed) {
             Integer index = orders.get(order);
@@ -269,7 +273,7 @@ final class DailyRequestMapper {
     }
 
     /** Each vehicle's rostered driver, by the driver's position. */
-    private static Map<VehicleId, Integer> rosteredDrivers(List<ProblemFacts.Driver> drivers) {
+    private static Map<VehicleId, Integer> driverIndexByVehicle(List<ProblemFacts.Driver> drivers) {
         Map<VehicleId, Integer> rostered = new HashMap<>();
         for (int index = 0; index < drivers.size(); index++) {
             int driver = index;
@@ -302,7 +306,7 @@ final class DailyRequestMapper {
         return positions;
     }
 
-    private static int located(Map<GeoPoint, Integer> locations, GeoPoint location) {
+    private static int requireLocationIndex(Map<GeoPoint, Integer> locations, GeoPoint location) {
         Integer index = locations.get(location);
         if (index == null) {
             throw new IllegalStateException("A location of a daily solve is missing from its matrix (ADR-052)");
@@ -310,7 +314,7 @@ final class DailyRequestMapper {
         return index;
     }
 
-    private static int depotOf(Map<DepotId, Integer> depots, DepotId depot) {
+    private static int requireDepotIndex(Map<DepotId, Integer> depots, DepotId depot) {
         Integer index = depots.get(depot);
         if (index == null) {
             throw new IllegalStateException("A daily solve's vehicle names a depot the request lacks");
@@ -319,7 +323,7 @@ final class DailyRequestMapper {
     }
 
     /** An instant on the date as whole seconds since its local midnight (ADR-088). */
-    private static long secondsOf(DeliveryDate date, IsraelDateTime time) {
+    private static long toSecondsSinceMidnight(DeliveryDate date, IsraelDateTime time) {
         Instant instant = time.toInstant();
         return DaySeconds.at(date, instant).seconds();
     }
@@ -329,10 +333,10 @@ final class DailyRequestMapper {
      * holds on every date, so nobody chose it for this one: in the hour the clock skips, which {@link
      * IsraelDateTime} refuses, it is the first moment after that hour (BR-139, ADR-201).
      */
-    private static long secondsOf(DeliveryDate date, LocalTime hour) {
+    private static long toSecondsSinceMidnight(DeliveryDate date, LocalTime hour) {
         LocalDateTime local = date.value().atTime(hour);
         ZoneOffsetTransition clockChange = IsraelDateTime.ZONE.getRules().getTransition(local);
         boolean isSkipped = clockChange != null && clockChange.isGap();
-        return secondsOf(date, IsraelDateTime.of(isSkipped ? clockChange.getDateTimeAfter() : local));
+        return toSecondsSinceMidnight(date, IsraelDateTime.of(isSkipped ? clockChange.getDateTimeAfter() : local));
     }
 }

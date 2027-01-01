@@ -14,11 +14,12 @@ import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The reads and the transactions of {@link RecheckRoutes}. {@link #due} lists the plans with an
- * unchecked route and {@link #layoutOf} reads one plan as it is, each in a read-only transaction.
- * {@link #apply} then loads the plan again, checks the version that read returned, records the check
- * with {@code Plan.recordRouteCheck}, saves the plan and writes the audit record, in a transaction of
- * its own for each plan (DL §6.3, §12, TS §6.2, ADR-063, ADR-129).
+ * The reads and the transactions of {@link RecheckRoutes}. {@link #listPlansToRecheck} lists the
+ * plans with an unchecked route and {@link #currentLayout} reads one plan as it is, each in a
+ * read-only transaction. {@link #apply} then loads the plan again, checks the version that read
+ * returned, records the check with {@code Plan.recordRouteCheck}, saves the plan and writes the
+ * audit record, in a transaction of its own for each plan (DL §6.3, §12, TS §6.2, ADR-063,
+ * ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -50,7 +51,7 @@ public class RecheckRoutesChange {
      * @return the plans, possibly none
      */
     @Transactional(readOnly = true)
-    public List<PlanId> due() {
+    public List<PlanId> listPlansToRecheck() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -64,7 +65,7 @@ public class RecheckRoutesChange {
      * @throws NotFound when no plan has the ID
      */
     @Transactional(readOnly = true)
-    public LayoutToJudge layoutOf(PlanId plan) {
+    public LayoutToJudge currentLayout(PlanId plan) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -74,10 +75,10 @@ public class RecheckRoutesChange {
      * <p>To Be Implemented.
      *
      * @param plan the plan
-     * @param planVersion the version {@link #layoutOf} read
+     * @param planVersion the version {@link #currentLayout} read
      * @param evaluation the validator's judgement of the plan as it was read, or the one {@code
-     *     FeasibilityChecker.unavailableFor} gave when the validator or the road network couldn't be
-     *     reached
+     *     FeasibilityChecker.createUnavailableEvaluation} gave when the validator or the road
+     *     network couldn't be reached
      * @param call the job's server step
      * @return the plan, for the dispatchers' open screens
      * @throws NotFound when no plan has the ID

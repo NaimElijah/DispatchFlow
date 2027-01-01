@@ -23,14 +23,14 @@ public interface LiveUpdates {
      * @param job the job
      * @param plan the plan it solves
      */
-    void jobChanged(JobId job, PlanId plan);
+    void sendJobChanged(JobId job, PlanId plan);
 
     /**
      * A plan changed: its state, its routes, its locks, its journal or its revision.
      *
      * @param plan the plan
      */
-    void planChanged(PlanId plan);
+    void sendPlanChanged(PlanId plan);
 
     /**
      * A re-optimization finished, and its proposal waits for a dispatcher (FR-36, FR-255).
@@ -40,5 +40,5 @@ public interface LiveUpdates {
      * @param proposal the proposal
      * @param plan the plan it would change
      */
-    void proposalReady(ProposalId proposal, PlanId plan);
+    void sendProposalReady(ProposalId proposal, PlanId plan);
 }

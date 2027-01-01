@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The read-only transaction of {@link TellDriversPlanCancelled} (FR-337): it reads the driver of
- * each route the event names from Planning's {@link RouteMembership#driversAt}, at the
+ * each route the event names from Planning's {@link RouteMembership#findDriversAt}, at the
  * cancellation's time, so the notices go out after it.
  *
  * <p>To Be Implemented.

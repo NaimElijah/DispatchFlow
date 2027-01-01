@@ -10,13 +10,13 @@ import java.util.Optional;
  * plan (ADR-112, ADR-113).
  *
  * @param stop the stop
- * @param plan its times and the leg into it, or empty when the validator couldn't time it
+ * @param stopPlan its times and the leg into it, or empty when the validator couldn't time it
  */
-public record StopTiming(StopId stop, Optional<StopPlan> plan) {
+public record StopTiming(StopId stop, Optional<StopPlan> stopPlan) {
 
     /** Checks both parts are present, the plan possibly empty. */
     public StopTiming {
         Objects.requireNonNull(stop, "stop");
-        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(stopPlan, "stopPlan");
     }
 }

@@ -124,7 +124,7 @@ interface Plans extends Repository<Plan, UUID> {
      * @return its date, or empty when no plan has the ID
      */
     @Query(value = "SELECT delivery_date FROM planning.plan WHERE id = :id", nativeQuery = true)
-    Optional<LocalDate> dateOf(UUID id);
+    Optional<LocalDate> findDate(UUID id);
 
     /**
      * The date's uncancelled plan, of which the partial unique index keeps at most one (BR-34).
@@ -136,7 +136,7 @@ interface Plans extends Repository<Plan, UUID> {
             SELECT id FROM planning.plan
             WHERE delivery_date = :date AND status <> 'CANCELLED'
             """, nativeQuery = true)
-    Optional<UUID> uncancelledOn(LocalDate date);
+    Optional<UUID> findUncancelledOn(LocalDate date);
 
     /**
      * The date's plan that is draft, solving, ready or published, of which there is at most one,
@@ -149,7 +149,7 @@ interface Plans extends Repository<Plan, UUID> {
             SELECT id FROM planning.plan
             WHERE delivery_date = :date AND status IN ('DRAFT', 'SOLVING', 'READY', 'PUBLISHED')
             """, nativeQuery = true)
-    Optional<UUID> unfinishedOn(LocalDate date);
+    Optional<UUID> findUnfinishedOn(LocalDate date);
 
     /**
      * The ready and published plans with a route not yet checked (FR-395).
@@ -164,5 +164,5 @@ interface Plans extends Repository<Plan, UUID> {
                   WHERE r.plan_id = p.id AND r.check_state = 'NOT_YET_CHECKED')
             ORDER BY p.delivery_date, p.id
             """, nativeQuery = true)
-    List<UUID> withUncheckedRoutes();
+    List<UUID> listIdsWithUncheckedRoutes();
 }

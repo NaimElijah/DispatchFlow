@@ -13,7 +13,7 @@ import com.dispatchflow.planning.application.port.out.LiveUpdates;
  * finds it ended ({@code JobAlreadyEnded}), and moves on to the next job, never retrying its change
  * (DL §11).
  *
- * <p>It loops over the jobs {@link ExpireOverdueSolveJobsChange#unfinished} lists, and {@link
+ * <p>It loops over the jobs {@link ExpireOverdueSolveJobsChange#listUnfinished} lists, and {@link
  * ExpireOverdueSolveJobsChange} holds each job's transaction; after each commits, the dispatchers'
  * open screens are told of a job it failed (ADR-129).
  *

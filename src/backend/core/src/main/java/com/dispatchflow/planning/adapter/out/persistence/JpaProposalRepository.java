@@ -39,7 +39,7 @@ class JpaProposalRepository implements ProposalRepository {
      * in a lifecycle callback unportable.
      */
     @Override
-    public Optional<ReoptimizationProposal> get(ProposalId id) {
+    public Optional<ReoptimizationProposal> find(ProposalId id) {
         UUID key = id.value();
         Optional<ReoptimizationProposal> proposal = proposals.findById(key);
         if (proposal.isPresent()) {

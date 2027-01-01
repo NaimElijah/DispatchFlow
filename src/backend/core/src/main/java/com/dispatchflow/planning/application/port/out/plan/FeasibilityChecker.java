@@ -44,7 +44,7 @@ public interface FeasibilityChecker {
 
     /**
      * The unavailable evaluation of one version of a plan, for a caller whose request couldn't be
-     * built: {@code SolveRequestAssembler.evaluation} threw {@link
+     * built: {@code SolveRequestAssembler.assembleEvaluationRequest} threw {@link
      * com.dispatchflow.planning.application.port.out.RoadNetworkUnavailable}. Only the adapter
      * builds an {@link Evaluation} (DL §13), so the caller asks here, and then goes on as it does
      * for an unreachable optimizer: an edit refuses, publishing refuses, and a hand-over records
@@ -55,5 +55,5 @@ public interface FeasibilityChecker {
      * @param planVersion the version the layout was read from
      * @return an unavailable evaluation for that version
      */
-    Evaluation unavailableFor(Version planVersion);
+    Evaluation createUnavailableEvaluation(Version planVersion);
 }

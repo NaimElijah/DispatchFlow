@@ -73,13 +73,13 @@ public record ProposalDescription(
                 proposal.basis(),
                 proposal.routes(),
                 proposal.dropped(),
-                proposal.excluded(),
-                proposal.withdrawn(),
+                proposal.excludedVehicles(),
+                proposal.vehicleWithdrawals(),
                 proposal.objective(),
                 proposal.lateStops(),
-                proposal.withoutUsablePosition(),
+                proposal.vehiclesWithoutUsablePosition(),
                 proposal.driverChanges(),
-                proposal.needsGoodsHandOver(),
+                proposal.ordersNeedingGoodsHandOver(),
                 proposal.createdAt(),
                 proposal.state());
     }

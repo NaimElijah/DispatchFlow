@@ -269,7 +269,7 @@ request (§4.9).
 - **One repository per aggregate root**, as a secondary port in the module's `application` package,
   implemented with JPA in `adapter/out/persistence`, on a package-private Spring Data interface
   ([ADR-126]). Records use their append-only logs instead (§3.2).
-- **It speaks in whole aggregates**: `find(id)`, the lookups use cases need (`PlanRepository.uncancelledOn`),
+- **It speaks in whole aggregates**: `find(id)`, the lookups use cases need (`PlanRepository.findUncancelledOn`),
   `add(newAggregate)` and `save(aggregate)`. Every root carries a `@Version`, and every save moves it by
   exactly 1: a first save stores 0, and a save that changed only child rows forces the increment. A save
   fails with `STALE_VERSION` when the version moved since the load (BR-76). A session has two exceptions:
@@ -513,8 +513,8 @@ drops as *missing location* (BR-14).
 
 | Aggregate | Holds | Operations | Size and writers |
 |---|---|---|---|
-| `Plan` | For one delivery date: state, routes (entities: vehicle, driver, route index from 1 to 30 as label and colour slot, lock, check state, withdrawal with its cause, the confirmed return time of FR-394, and their stops as `PlannedStop` entities, each with the window, service time and leave-at-door flag its solve took, and its planned times only when the validator timed it, BR-14, [ADR-112], [ADR-121]), dropped orders, the vehicles its solve left out with a cause each (FR-197, [ADR-112]), pins, open violations, the solve its routes came from, the undo and redo journal, the current revision number, and a pending `PlanRevision` snapshot | `open`, `requestSolve`, `requestReoptimization`, `applySolveResult`, `solveFailed`, `moveStop`, `takeOffRoute`, `placeDropped`, `pin`, `unpin`, `lockRoute`, `unlockRoute`, `undo`, `redo`, `publish`, `accept`, `handOver`, `removeStopOf`, `removePutBackOrder`, `reconcileLateOutcome`, `recordRouteCheck`, `cancel`, `complete`, `abandon`; the queries `isWaitingFor`, `locksBrokenBy`, `layout`, `afterMove`, `afterTakeOff`, `afterPlacing`, `afterPin`, `afterUnpin`, `afterUndo`, `afterRedo` and `afterHandOver` | One per date, up to 15 active routes and 200 stops, and up to 30 routes with the withdrawn ones; dispatchers and eight automatic writers (§11) |
-| `SolveJob` | Plan, lane, solver, limit, seed, phase, the time it was requested, its three deadlines, a re-optimization's basis revision, and a daily job's validated result ([ADR-101]) | `queue`, `claim`, `searchStarted`, `succeed`, `fail`, `expireIfOverdue` | One per solve; its worker, the watchdog, startup recovery and the midnight job |
+| `Plan` | For one delivery date: state, routes (entities: vehicle, driver, route index from 1 to 30 as label and colour slot, lock, check state, withdrawal with its cause, the confirmed return time of FR-394, and their stops as `PlannedStop` entities, each with the window, service time and leave-at-door flag its solve took, and its planned times only when the validator timed it, BR-14, [ADR-112], [ADR-121]), dropped orders, the vehicles its solve left out with a cause each (FR-197, [ADR-112]), pins, open violations, the solve its routes came from, the undo and redo journal, the current revision number, and a pending `PlanRevision` snapshot | `open`, `requestSolve`, `requestReoptimization`, `applySolveResult`, `endFailedSolve`, `moveStop`, `takeOffRoute`, `placeDropped`, `pin`, `unpin`, `lockRoute`, `unlockRoute`, `undo`, `redo`, `publish`, `accept`, `handOver`, `removeStopOf`, `removePutBackOrder`, `reconcileLateOutcome`, `recordRouteCheck`, `cancel`, `complete`, `abandon`; the queries `isWaitingFor`, `locksBrokenBy`, `layout`, `layoutAfterMove`, `layoutAfterTakeOff`, `layoutAfterPlacing`, `layoutAfterPin`, `layoutAfterUnpin`, `layoutAfterUndo`, `layoutAfterRedo` and `layoutAfterHandOver` | One per date, up to 15 active routes and 200 stops, and up to 30 routes with the withdrawn ones; dispatchers and eight automatic writers (§11) |
+| `SolveJob` | Plan, lane, solver, limit, seed, phase, the time it was requested, its three deadlines, a re-optimization's basis revision, and a daily job's validated result ([ADR-101]) | `queue`, `claim`, `startSearch`, `succeed`, `fail`, `expireIfOverdue` | One per solve; its worker, the watchdog, startup recovery and the midnight job |
 | `ReoptimizationProposal` | Plan, job, `ProposalBasis` (revision and fact time), the new routes and drops, the changes per driver, withdrawn vehicles with their causes, the objective by its seven terms, the vehicles the solve left out, the preview's late stops, vehicles without a usable position and goods hand-overs, state (*ready* or *declined*) | `decline` | One per finished re-optimization; written once |
 | `PlanningSettings` | Travel buckets and buffer (FR-321, FR-322), the default daily limit (FR-183), the fixed vehicle cost (FR-21), and the departure allowance (FR-67), which starts at 0 minutes ([ADR-101]); to come, the default solver of each kind of solve (FR-20, [ADR-004], [ADR-120]) | `change…` | One; Admins |
 
@@ -535,9 +535,9 @@ a plan never loads ([ADR-126]).
 | Each order is served or dropped exactly once (BR-07) | `Plan`, and `SolveJob.succeed` for a daily result ([ADR-112]), backed by unique (plan, order, attempt) | `OrderAlreadyInPlan` |
 | Each vehicle and each driver has at most one route; a route withdrawn mid-route doesn't count, and a re-optimization's proposal gives a vehicle one route, withdrawn or not, and a driver one route that isn't withdrawn (BR-39, [ADR-101], [ADR-112]) | `Plan.applySolveResult`, `accept`, `handOver`; `SolveJob.succeed`, which checks a daily result, creates a proposal, and refuses what its `@PostLoad` check would | `VehicleAlreadyHasRoute`, `DriverAlreadyHasRoute`, `VehicleRoutedTwice`, `DriverRoutedTwice` |
 | Only a validated solution replaces the routes (BR-15) | `SolveJob.succeed`, which takes only a `ValidatedSolution`; `Plan.applySolveResult` reads the job's result, and `Plan.accept` takes the `ReoptimizationProposal` itself, which only a succeeded job or Hibernate builds ([ADR-101]) | — (by type) |
-| Only the plan's own basis job may end its solve; a result or failure from any other job, or in any other state, is ignored (BR-59) | `Plan.applySolveResult`, `solveFailed`; `isWaitingFor` tells the use case, which then saves nothing | — |
-| A failed solve keeps the routes the plan had, or returns it to *draft* (BR-57, BR-59) | `Plan.solveFailed` | — |
-| Every edit is judged by the validator on the version it was made from, by an evaluation that describes the plan after the edit; its violations stay open until fixed (FR-23, FR-233). An edit while the optimizer is down is refused ([ADR-101]). The plan's `after…` queries give the layout that evaluation must describe, so a use case never repeats an edit ([ADR-112]) | `Plan.moveStop`, `takeOffRoute`, `placeDropped`, `pin`, `unpin`, `undo`, `redo`, which require an `Evaluation` of the current version; `Plan.afterMove`, `afterTakeOff`, `afterPlacing`, `afterPin`, `afterUnpin`, `afterUndo`, `afterRedo` and `afterHandOver` | `StaleEvaluation`, `ValidatorUnavailable` |
+| Only the plan's own basis job may end its solve; a result or failure from any other job, or in any other state, is ignored (BR-59) | `Plan.applySolveResult`, `endFailedSolve`; `isWaitingFor` tells the use case, which then saves nothing | — |
+| A failed solve keeps the routes the plan had, or returns it to *draft* (BR-57, BR-59) | `Plan.endFailedSolve` | — |
+| Every edit is judged by the validator on the version it was made from, by an evaluation that describes the plan after the edit; its violations stay open until fixed (FR-23, FR-233). An edit while the optimizer is down is refused ([ADR-101]). The plan's `layoutAfter…` queries give the layout that evaluation must describe, so a use case never repeats an edit ([ADR-112]) | `Plan.moveStop`, `takeOffRoute`, `placeDropped`, `pin`, `unpin`, `undo`, `redo`, which require an `Evaluation` of the current version; `Plan.layoutAfterMove`, `layoutAfterTakeOff`, `layoutAfterPlacing`, `layoutAfterPin`, `layoutAfterUnpin`, `layoutAfterUndo`, `layoutAfterRedo` and `layoutAfterHandOver` | `StaleEvaluation`, `ValidatorUnavailable` |
 | A stop taken off by hand is dropped as *removed by dispatcher*; only a dropped order is placed by hand, and not one dropped for a missing or unreachable location (FR-146, FR-235, FR-237) | `Plan.takeOffRoute`, `placeDropped` | `StopNotInPlan`, `OrderNotDropped`, `OrderNotRoutable` |
 | A locked route, or locked stop sequence, doesn't change by an edit or a daily solve, and a solve that breaks a lock fails with `LOCK_NOT_HONOURED`. Publishing clears every lock, and a re-optimization takes none (FR-147, FR-238, [ADR-101], [ADR-112]) | `Plan`: `locksBrokenBy` names the locks a result breaks, and `RouteLocked` is a backstop | `RouteLocked` |
 | An edit names a route the plan holds, a lock is removed only from a locked route, and a move's position lies within its route ([ADR-101]) | `Plan` | `RouteNotInPlan`, `RouteNotLocked`, `PositionOutOfRange` |
@@ -553,7 +553,7 @@ a plan never loads ([ADR-126]).
 | A plan is cancelled only while no route has started and no stop is reported (FR-336); its drivers are alerted (FR-337) | `Plan.cancel`, given `StartedRoutes` | `RouteAlreadyStarted`, `StopAlreadyReported` |
 | A published plan completes at the midnight after its date (BR-102) | `Plan.complete(today)` | `DateNotOver` |
 | A plan that is still unpublished (*draft*, *solving* or *ready*) is abandoned at the midnight after its date, and is then final and read-only (BR-12, BR-102, BR-127, [ADR-053]) | `Plan.abandon(today)` | `DateNotOver`, `PlanNotDraftSolvingOrReady` |
-| Every queued or running solve job of a date that has passed is failed with the reason *its date passed*, before its plan completes or is abandoned (BR-128). A `SolveFailed` or `SolveSucceeded` that reaches an *abandoned* plan changes nothing ([ADR-053], [ADR-101]) | `SolveJob.fail(failure, now)`, called by the midnight job; `Plan.solveFailed`, `applySolveResult` | — |
+| Every queued or running solve job of a date that has passed is failed with the reason *its date passed*, before its plan completes or is abandoned (BR-128). A `SolveFailed` or `SolveSucceeded` that reaches an *abandoned* plan changes nothing ([ADR-053], [ADR-101]) | `SolveJob.fail(failure, now)`, called by the midnight job; `Plan.endFailedSolve`, `applySolveResult` | — |
 | One queued or running re-optimization per plan (BR-38, [ADR-101]) | `SolveJob.queue`, given a `LaneCapacity` that names its jobs' plans; backed by a partial unique index | `ReoptimizationAlreadyRunning` |
 | At most 5 jobs queued in a lane (BR-112) | `SolveJob.queue`, which requires a `LaneCapacity` with room, read for its own lane | `SolveQueueFull`, `CapacityForAnotherLane` |
 | A job waits at most 5 minutes in its queue (BR-112), builds its matrix within 2 minutes ([ADR-101]), and runs at most its limit plus 30 s (BR-32) | `SolveJob.expireIfOverdue(now)` | — (it fails the job as *queued too long*, *matrix took too long* or *overran*) |
@@ -581,7 +581,7 @@ classDiagram
     requestReoptimization(jobId, solver, seed, LaneCapacity, today, now) SolveJob
     isWaitingFor(jobId) boolean
     applySolveResult(SolveJob, FreshIds, now)
-    solveFailed(jobId)
+    endFailedSolve(jobId)
     moveStop(stopId, routeId, position, Evaluation, today)
     publish(PublishingChecks, by, today, now)
     accept(ReoptimizationProposal, ChangesSinceBasis, FreshIds, by, today, now)
@@ -590,14 +590,14 @@ classDiagram
     removePutBackOrder(orderId, attempt)
     locksBrokenBy(ValidatedSolution) List~Violation~
     layout() PlanLayout
-    afterMove(stopId, routeId, position) PlanLayout
-    afterTakeOff(stopId) PlanLayout
-    afterPlacing(orderId, attempt, routeId, position, newStopId) PlanLayout
-    afterPin(orderId, PinTarget) PlanLayout
-    afterUnpin(orderId) PlanLayout
-    afterUndo() PlanLayout
-    afterRedo() PlanLayout
-    afterHandOver(routeId, driver) PlanLayout
+    layoutAfterMove(stopId, routeId, position) PlanLayout
+    layoutAfterTakeOff(stopId) PlanLayout
+    layoutAfterPlacing(orderId, attempt, routeId, position, newStopId) PlanLayout
+    layoutAfterPin(orderId, PinTarget) PlanLayout
+    layoutAfterUnpin(orderId) PlanLayout
+    layoutAfterUndo() PlanLayout
+    layoutAfterRedo() PlanLayout
+    layoutAfterHandOver(routeId, driver) PlanLayout
     reconcileLateOutcome(LateFact, now) Reconciliation
     cancel(StartedRoutes, today, now)
     complete(today)
@@ -642,7 +642,7 @@ classDiagram
     Phase phase
     SolveResult result
     claim(now)
-    searchStarted(now)
+    startSearch(now)
     succeed(ValidatedSolution, ObjectiveTerms, SolveStats, now)
     succeed(proposalId, ReoptimizationResult, now) ReoptimizationProposal
     fail(SolveFailure, now)
@@ -727,7 +727,7 @@ classDiagram
 **What `Plan` loads.** Its current routes, drops, pins, locks, violations and journal, never past
 revisions. A change that needs a revision fills the pending `PlanRevision` snapshot, which the repository
 appends in the same transaction, as rows ([ADR-059]); history is read through Planning's queries (`RouteMembership`,
-`PlanQueries.history`). So a plan with thirty revisions costs the same to change as a plan with one.
+`PlanQueries.getHistory`). So a plan with thirty revisions costs the same to change as a plan with one.
 
 **What `Plan`'s methods are given.** The facts it can't see arrive as values the use case read first:
 `PublishingChecks` (each route's roster answer, the date's uncancelled orders with their last change
@@ -737,7 +737,7 @@ plan's own revisions since it count too), `NewDriver` (the new driver's account,
 availability; whether the shift breaks comes from the optimizer's `Evaluation`) and `StartedRoutes`
 (started routes and reported stops). An `Evaluation` names the plan version it was read for and
 describes the plan after the change, and `Plan` refuses one read for another version or another
-change (`StaleEvaluation`, [ADR-101]). The routes, drops and pins it describes come from the plan: `layout()` for the plan as it is, and an `after…` query for the plan after a command ([ADR-112]). A solve's validated result reaches the plan on its job: only
+change (`StaleEvaluation`, [ADR-101]). The routes, drops and pins it describes come from the plan: `layout()` for the plan as it is, and a `layoutAfter…` query for the plan after a command ([ADR-112]). A solve's validated result reaches the plan on its job: only
 `SolveJob.succeed` takes one from a `ValidatedSolution`, and only Hibernate rebuilds it, which
 `SolveJob`'s `@PostLoad` check checks again ([ADR-126]), so the plan applies what the validator accepted, and only the optimizer adapter builds
 a `ValidationReport` (§13).
@@ -950,7 +950,7 @@ call, never in the same transaction.
 |---|---|---|---|
 | Open a plan | — | `Plan` | — |
 | Request a solve | `Plan` → *solving*, with the job's ID in its basis | `SolveJob` in the daily lane | The lane's worker claims it |
-| A job ends (worker, watchdog, startup recovery or the midnight job) | `SolveJob` → *succeeded* or *failed* | A `ReoptimizationProposal`, for a re-optimization that succeeded | `SolveSucceeded` or `SolveFailed` → `Plan.applySolveResult` or `solveFailed` (BR-59) |
+| A job ends (worker, watchdog, startup recovery or the midnight job) | `SolveJob` → *succeeded* or *failed* | A `ReoptimizationProposal`, for a re-optimization that succeeded | `SolveSucceeded` or `SolveFailed` → `Plan.applySolveResult` or `endFailedSolve` (BR-59) |
 | Edit (move, take off, place), pin, lock, undo, redo | `Plan` | — | — (checked through `FeasibilityChecker` before the transaction) |
 | Publish | `Plan` → revision 1 | — | `PlanPublished` |
 | Request a re-optimization | — (`Plan.requestReoptimization` checks the plan is published and isn't saved, [ADR-101]) | `SolveJob` in the re-optimization lane | The lane's worker claims it |
@@ -992,8 +992,8 @@ A use case calls the optimizer, OSRM or the geocoder **before** it opens its tra
 changes and saves the aggregate with the version it read. If the version moved in the meantime, the save
 fails with `STALE_VERSION`, and only the call is lost. No database transaction ever waits on HTTP, so a
 slow optimizer can't hold a connection or a row. For an edit, the use case reads the layout to send from
-the plan's `after…` queries (`afterMove`, `afterTakeOff`, `afterPlacing`, `afterPin`, `afterUnpin`, `afterUndo`, `afterRedo` and
-`afterHandOver`), and the command later leaves exactly that layout ([ADR-112]).
+the plan's `layoutAfter…` queries (`layoutAfterMove`, `layoutAfterTakeOff`, `layoutAfterPlacing`, `layoutAfterPin`, `layoutAfterUnpin`, `layoutAfterUndo`, `layoutAfterRedo` and
+`layoutAfterHandOver`), and the command later leaves exactly that layout ([ADR-112]).
 
 ---
 
@@ -1022,7 +1022,7 @@ one may call anyway**: a direct call is simpler, unless it must be retried (reas
 
 | Event | What happened, in business terms | Raised by | Heard by → reaction | Why not a direct call, or nothing |
 |---|---|---|---|---|
-| `SolveSucceeded`, `SolveFailed` | A solve job ended, with routes or with a reason | `SolveJob` | Planning → `Plan.applySolveResult` or `solveFailed`; dispatchers are told on screen | Three paths end a job (reason 3), and the plan must follow in its own transaction (reason 2) |
+| `SolveSucceeded`, `SolveFailed` | A solve job ended, with routes or with a reason | `SolveJob` | Planning → `Plan.applySolveResult` or `endFailedSolve`; dispatchers are told on screen | Three paths end a job (reason 3), and the plan must follow in its own transaction (reason 2) |
 | `PlanPublished` | A plan became the drivers' plan | `Plan` | Live Operations → "route ready" push to each driver (FR-152); Reporting → computes the `Baseline` (FR-39, FR-342) | Both are downstream of Planning (reason 1) |
 | `PlanRevised` | A published or completed plan has a new revision, with its cause, the routes it changed, the vehicles it withdrew with each one's cause, and the orders an accepted re-optimization added | `Plan` | Live Operations → change notice and push to each affected driver (FR-71, FR-97, FR-249); Messaging → messages for stops that joined, moved or dropped (FR-354, FR-372); Reporting → recomputes the `Baseline` if a vehicle was withdrawn or an order was added, and maps each withdrawal's cause to Reporting's own `WithdrawalCause` (FR-39, FR-267 to FR-271, [ADR-112]) | All three are downstream (reason 1) |
 | `RouteHandedOver` | A route moved to another driver | `Plan` | Planning's own listener → calls Fleet's `MoveVehicleWithRoute`, so the roster follows (FR-191); Live Operations → tells the driver that the route left them (FR-71, [ADR-120]) | Fleet's `DayRoster` must change reliably after the plan (reason 2) |
@@ -1160,7 +1160,7 @@ Each lifecycle is a sealed state type with guarded transitions (§3.4). Every ar
 method called from any other state is refused with a named error. The named exceptions are reactions
 that change nothing where they have nothing to do ([ADR-101]):
 
-- `Plan.applySolveResult` and `solveFailed` act only on a plan solving for that job (BR-59). In any
+- `Plan.applySolveResult` and `endFailedSolve` act only on a plan solving for that job (BR-59). In any
   other state they do nothing, an *abandoned* plan included: the midnight job fails a date's solve
   jobs just before it abandons the plan, and a job's `SolveSucceeded` or `SolveFailed` may arrive
   after that ([ADR-053], BR-128).

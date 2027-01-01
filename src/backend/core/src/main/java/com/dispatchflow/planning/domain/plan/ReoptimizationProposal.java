@@ -300,13 +300,13 @@ public class ReoptimizationProposal extends AggregateRoot {
         this.basis = basis;
         StoredSolvedRoute.flatten(result.solution().routes(), routes, stops);
         result.solution().dropped().stream().map(StoredDroppedOrder::new).forEach(dropped::add);
-        excluded.addAll(result.solution().excluded());
-        withdrawn.addAll(result.withdrawn());
+        excluded.addAll(result.solution().excludedVehicles());
+        withdrawn.addAll(result.vehicleWithdrawals());
         this.objective = result.objective();
         lateStops.addAll(result.lateStops());
-        withoutUsablePosition.addAll(result.withoutUsablePosition());
+        withoutUsablePosition.addAll(result.vehiclesWithoutUsablePosition());
         StoredChangedOrder.flatten(result.driverChanges(), changedDrivers, changedOrders);
-        needsGoodsHandOver.addAll(result.needsGoodsHandOver());
+        needsGoodsHandOver.addAll(result.ordersNeedingGoodsHandOver());
         this.createdAt = now;
         storeState(new State.Ready());
     }
@@ -329,8 +329,8 @@ public class ReoptimizationProposal extends AggregateRoot {
      */
     static ReoptimizationProposal create(
             ProposalId id, PlanId plan, JobId job, ProposalBasis basis, ReoptimizationResult result, Instant now) {
-        Optional<PlanningError> broken = SolutionShape.brokenBy(
-                result.solution().routes(), result.solution().dropped(), result.withdrawn());
+        Optional<PlanningError> broken = SolutionShape.ruleBrokenBy(
+                result.solution().routes(), result.solution().dropped(), result.vehicleWithdrawals());
         if (broken.isPresent()) {
             throw new RuleViolation(broken.get());
         }
@@ -366,7 +366,7 @@ public class ReoptimizationProposal extends AggregateRoot {
         if (state == StateKind.DECLINED) {
             throw new RuleViolation(new ProposalAlreadyDeclined(id()));
         }
-        storeState(new State.Declined(by, TimeOrder.notBefore(now, createdAt)));
+        storeState(new State.Declined(by, TimeOrder.laterOf(now, createdAt)));
         requireInvariants();
     }
 
@@ -428,7 +428,7 @@ public class ReoptimizationProposal extends AggregateRoot {
      * @return the drops, in order
      */
     public List<DroppedOrder> dropped() {
-        return dropped.stream().map(StoredDroppedOrder::droppedOrder).toList();
+        return dropped.stream().map(StoredDroppedOrder::toDroppedOrder).toList();
     }
 
     /**
@@ -436,7 +436,7 @@ public class ReoptimizationProposal extends AggregateRoot {
      *
      * @return an unmodifiable copy, in order
      */
-    public List<ExcludedVehicle> excluded() {
+    public List<ExcludedVehicle> excludedVehicles() {
         return List.copyOf(excluded);
     }
 
@@ -445,7 +445,7 @@ public class ReoptimizationProposal extends AggregateRoot {
      *
      * @return an unmodifiable copy, in order
      */
-    public List<VehicleWithdrawal> withdrawn() {
+    public List<VehicleWithdrawal> vehicleWithdrawals() {
         return List.copyOf(withdrawn);
     }
 
@@ -481,7 +481,7 @@ public class ReoptimizationProposal extends AggregateRoot {
      *
      * @return an unmodifiable copy, in order
      */
-    public List<VehicleId> withoutUsablePosition() {
+    public List<VehicleId> vehiclesWithoutUsablePosition() {
         return List.copyOf(withoutUsablePosition);
     }
 
@@ -499,7 +499,7 @@ public class ReoptimizationProposal extends AggregateRoot {
      *
      * @return an unmodifiable copy, in order
      */
-    public List<OrderId> needsGoodsHandOver() {
+    public List<OrderId> ordersNeedingGoodsHandOver() {
         return List.copyOf(needsGoodsHandOver);
     }
 
@@ -569,7 +569,7 @@ public class ReoptimizationProposal extends AggregateRoot {
             return Optional.of(StoredLists.GAP);
         }
         driverChanges();
-        Optional<PlanningError> broken = SolutionShape.brokenBy(routes(), dropped(), withdrawn);
+        Optional<PlanningError> broken = SolutionShape.ruleBrokenBy(routes(), dropped(), withdrawn);
         if (broken.isPresent()) {
             return Optional.of(broken.get() instanceof OrderAlreadyInPlan ? ORDER_ONCE : ONE_ROUTE_EACH);
         }

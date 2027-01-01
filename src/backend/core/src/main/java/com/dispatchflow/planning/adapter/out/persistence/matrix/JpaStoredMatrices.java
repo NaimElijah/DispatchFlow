@@ -16,13 +16,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Keeps each plan's travel matrix in {@code planning.plan_matrix}, one row per plan (BR-37, ADR-052,
- * ADR-231). A store is one native upsert in the caller's transaction, which leaves a row over the
- * same list as it is; a read loads the row and decodes it. {@link #matching} compares the hash of
- * the caller's list with the stored one, so it needs no stored list, which retention drops (ADR-121
- * decision 8), and gives the rows the caller's locations. Stored numbers it can't read are an ERROR in
- * the log and no match: the road network can give them again, and a damaged row must not end every
- * later solve of its plan.
+ * Keeps each plan's travel matrix in {@code planning.plan_matrix}, one row per plan (BR-37,
+ * ADR-052, ADR-231). A store is one native upsert in the caller's transaction, which leaves a row
+ * over the same list as it is; a read loads the row and decodes it. {@link #findMatching} compares
+ * the hash of the caller's list with the stored one, so it needs no stored list, which retention
+ * drops (ADR-121 decision 8), and gives the rows the caller's locations. Stored numbers it can't
+ * read are an ERROR in the log and no match: the road network can give them again, and a damaged
+ * row must not end every later solve of its plan.
  */
 @Component
 class JpaStoredMatrices implements StoredMatrices {
@@ -46,7 +46,7 @@ class JpaStoredMatrices implements StoredMatrices {
                 plan.value(),
                 job.value(),
                 MatrixCodec.hash(matrix.locations()),
-                MatrixCodec.locationsJson(matrix.locations()),
+                MatrixCodec.toLocationsJson(matrix.locations()),
                 MatrixCodec.deflate(matrix.seconds()),
                 MatrixCodec.deflate(matrix.metres()));
     }
@@ -55,12 +55,12 @@ class JpaStoredMatrices implements StoredMatrices {
     public Optional<TravelMatrix> of(PlanId plan) {
         return rows.findById(plan.value()).flatMap(row -> {
             String stored = row.locations();
-            return stored == null ? Optional.empty() : Optional.of(matrixOf(row, MatrixCodec.locations(stored)));
+            return stored == null ? Optional.empty() : Optional.of(matrixOf(row, MatrixCodec.parseLocations(stored)));
         });
     }
 
     @Override
-    public Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations) {
+    public Optional<TravelMatrix> findMatching(PlanId plan, List<GeoPoint> locations) {
         byte[] wanted = MatrixCodec.hash(locations);
         return rows.findById(plan.value())
                 .filter(row -> MessageDigest.isEqual(row.locationsHash(), wanted))
@@ -87,7 +87,7 @@ class JpaStoredMatrices implements StoredMatrices {
      * @throws UnsupportedOperationException always, until the nightly retention run builds it
      */
     @Override
-    public int dropLocationsDatedBefore(DeliveryDate cutoff) {
+    public int eraseLocationsDatedBefore(DeliveryDate cutoff) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

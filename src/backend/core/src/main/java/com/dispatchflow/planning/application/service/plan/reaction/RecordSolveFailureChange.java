@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link RecordSolveFailure}: it loads the plan, records the failure with {@code
- * Plan.solveFailed}, saves the plan and writes the audit record (TS §6.2, ADR-063, ADR-129). The
+ * Plan.endFailedSolve}, saves the plan and writes the audit record (TS §6.2, ADR-063, ADR-129). The
  * record names the plan and the job that failed, as the solve's request does.
  *
  * <p>When the plan isn't waiting for the job, it saves nothing. A save moves the plan's version even
@@ -54,12 +54,12 @@ public class RecordSolveFailureChange {
      *     adapter retries at once, up to three times (DL §11)
      */
     public boolean apply(SolveFailed event, CallContext call) {
-        Plan plan = plans.get(event.plan())
+        Plan plan = plans.find(event.plan())
                 .orElseThrow(() -> new NotFound(PLAN_KIND, event.plan().value()));
         if (!plan.isWaitingFor(event.job())) {
             return false;
         }
-        plan.solveFailed(event.job());
+        plan.endFailedSolve(event.job());
         plans.save(plan);
         auditLog.succeeded(call, clock.now(), List.of(AuditedRecord.of(plan.id()), AuditedRecord.of(event.job())));
         return true;

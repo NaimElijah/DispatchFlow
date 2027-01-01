@@ -42,7 +42,7 @@ class StoredSolvedRoute {
     private StoredSolvedRoute(SolvedRoute route) {
         this.vehicle = route.vehicle();
         this.driver = route.driver();
-        this.plan = route.plan().map(StoredRoutePlan::new).orElse(null);
+        this.plan = route.routePlan().map(StoredRoutePlan::new).orElse(null);
     }
 
     /**
@@ -83,14 +83,14 @@ class StoredSolvedRoute {
             if (stop.stopPosition() != on.size()) {
                 throw new StoredStateInvalid(SolvedRoute.class, STOPS_IN_ORDER);
             }
-            on.add(stop.solvedStop());
+            on.add(stop.toSolvedStop());
         }
         return IntStream.range(0, routes.size())
-                .mapToObj(r -> routes.get(r).solvedRoute(stopsOf.get(r)))
+                .mapToObj(r -> routes.get(r).toSolvedRoute(stopsOf.get(r)))
                 .toList();
     }
 
-    private SolvedRoute solvedRoute(List<SolvedStop> stops) {
-        return new SolvedRoute(vehicle, driver, Optional.ofNullable(plan).map(StoredRoutePlan::routePlan), stops);
+    private SolvedRoute toSolvedRoute(List<SolvedStop> stops) {
+        return new SolvedRoute(vehicle, driver, Optional.ofNullable(plan).map(StoredRoutePlan::toRoutePlan), stops);
     }
 }

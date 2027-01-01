@@ -30,7 +30,7 @@ import java.util.Optional;
  *     a stop with no planned times also needs
  * @param leaveAtDoor whether the order could be left at the door when the revision was planned, so
  *     its window doesn't bind (FR-364, BR-119)
- * @param planned its planned times and the leg into it, or empty when it has none: a stop that
+ * @param plannedTimes its planned times and the leg into it, or empty when it has none: a stop that
  *     joined through a late fact, or that the validator couldn't time (DL §8, ADR-112)
  */
 public record PublishedStopFact(
@@ -40,7 +40,7 @@ public record PublishedStopFact(
         TimeWindow window,
         Duration serviceTime,
         boolean leaveAtDoor,
-        Optional<PlannedStopTimes> planned) {
+        Optional<PlannedStopTimes> plannedTimes) {
 
     /** Checks every part is present, possibly empty. */
     public PublishedStopFact {
@@ -49,6 +49,6 @@ public record PublishedStopFact(
         Objects.requireNonNull(attempt, "attempt");
         Objects.requireNonNull(window, "window");
         Objects.requireNonNull(serviceTime, "serviceTime");
-        Objects.requireNonNull(planned, "planned");
+        Objects.requireNonNull(plannedTimes, "plannedTimes");
     }
 }
