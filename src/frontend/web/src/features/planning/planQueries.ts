@@ -1,8 +1,8 @@
 import type { components } from '@dispatchflow/api-client'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  answerOf,
-  bodyOf,
+  requireAnswer,
+  requireBody,
   isBug,
   isRefused,
   isRefusedWith,
@@ -57,8 +57,9 @@ export function usePlansOnDate(date: DeliveryDate, { enabled = true }: ReadOptio
     enabled,
     queryKey: plansOnDateKey(date),
     queryFn: async ({ signal }) =>
-      bodyOf(answerOf(await coreClient.GET('/plans', { params: { query: { date } }, signal })))
-        .plans,
+      requireBody(
+        requireAnswer(await coreClient.GET('/plans', { params: { query: { date } }, signal })),
+      ).plans,
     throwOnError: isBug,
   })
 }
@@ -96,7 +97,7 @@ export function useOpenPlan(date: DeliveryDate) {
   const readPlansAgain = useReadPlansAgain(date)
 
   return useMutation<Answer<Schemas['OpenedPlan']>, Error, void>({
-    mutationFn: async () => answerOf(await coreClient.POST('/plans', { body: { date } })),
+    mutationFn: async () => requireAnswer(await coreClient.POST('/plans', { body: { date } })),
     // A returned promise keeps the button busy until the plan shows in its place.
     onSuccess: readPlansAgain,
     onError: (error) => {
@@ -146,13 +147,13 @@ export function usePlan(
       planId === undefined
         ? skipToken
         : async ({ signal }): Promise<VersionedPlan> => {
-            const answer = answerOf(
+            const answer = requireAnswer(
               await coreClient.GET('/plans/{planId}', { params: { path: { planId } }, signal }),
             )
             if (answer.etag === null) {
               throw new Error('The core answered a plan with no ETag')
             }
-            return { plan: bodyOf(answer), etag: answer.etag }
+            return { plan: requireBody(answer), etag: answer.etag }
           },
     refetchInterval: ({ state }) => {
       const status = state.data?.plan.status
@@ -185,8 +186,8 @@ export function useSolveProgress(jobId: string | undefined) {
       jobId === undefined
         ? skipToken
         : async ({ signal, client }): Promise<SolveProgress> => {
-            const progress = bodyOf(
-              answerOf(
+            const progress = requireBody(
+              requireAnswer(
                 await coreClient.GET('/solve-jobs/{jobId}', {
                   params: { path: { jobId } },
                   signal,

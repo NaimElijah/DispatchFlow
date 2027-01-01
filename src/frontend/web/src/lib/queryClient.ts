@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { retryRead } from './coreCalls.ts'
+import { shouldRetryRead } from './coreCalls.ts'
 
 /** What a test changes in the app's query cache. */
 export interface QueryClientOptions {
@@ -13,7 +13,7 @@ export interface QueryClientOptions {
 /**
  * The app's one server-state cache, in memory only and never persisted (NFR-230, ADR-076), made
  * the same way by `main.tsx` and by the tests' helpers, so the two cannot drift apart. A read is
- * tried again only as `retryRead` allows; a write is never tried again.
+ * tried again only as `shouldRetryRead` allows; a write is never tried again.
  *
  * A read runs whether or not the browser thinks it is online, as a versioned save does, so a lost
  * connection shows on the screen. TanStack Query would otherwise hold it back and report nothing: a
@@ -29,7 +29,7 @@ export function createQueryClient({ retryDelay }: QueryClientOptions = {}): Quer
         networkMode: 'always',
         // Off by default once reads always run.
         refetchOnReconnect: true,
-        retry: retryRead,
+        retry: shouldRetryRead,
         ...(retryDelay === undefined ? {} : { retryDelay }),
       },
     },

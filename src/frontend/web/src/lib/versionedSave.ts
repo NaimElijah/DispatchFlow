@@ -1,5 +1,5 @@
 import { useMutation, type UseMutationResult } from '@tanstack/react-query'
-import { answerOf, type Answer, type SendResult } from './coreCalls.ts'
+import { requireAnswer, type Answer, type SendResult } from './coreCalls.ts'
 
 /**
  * The precondition headers a versioned write sends for a view's `ETag`: `If-Match` with the tag for
@@ -87,7 +87,8 @@ export function useVersionedSave<
   SaveRequest<TBody, TEtag>
 > {
   return useMutation<Answer<TData>, Error, SaveRequest<TBody, TEtag>>({
-    mutationFn: async ({ body, etag }) => answerOf(await send(body, preconditionHeaders(etag))),
+    mutationFn: async ({ body, etag }) =>
+      requireAnswer(await send(body, preconditionHeaders(etag))),
     onSuccess: onSaved,
     retry: false,
     networkMode: 'always',

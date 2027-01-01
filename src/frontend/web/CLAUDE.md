@@ -51,7 +51,7 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
   event stream (FR-347, [ADR-026]), and take proof photos from the camera stream inside the page,
   never through a file picker (NFR-222).
 - A call goes through `lib/coreClient.ts`'s `coreClient`, with its path written as the contract's
-  literal, and reads its answer with `answerOf` (ADR-154, ADR-161, ADR-162). ESLint refuses every
+  literal, and reads its answer with `requireAnswer` (ADR-154, ADR-161, ADR-162). ESLint refuses every
   other way to the server, `fetchFromCore` included (`src/test/lint/fetchGlobal.test.ts`). The event
   stream needs plain `fetch` and eventsource-parser, since `EventSource` cannot send an
   `Authorization` header ([TS §10]); only `lib/coreCalls.ts` may call `fetch`.

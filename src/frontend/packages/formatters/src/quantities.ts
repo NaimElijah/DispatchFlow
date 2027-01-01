@@ -44,7 +44,7 @@ function cachedFormat(language: Language, options: Intl.NumberFormatOptions): In
   return format
 }
 
-function formatOf(unit: Unit, language: Language): Intl.NumberFormat {
+function unitNumberFormat(unit: Unit, language: Language): Intl.NumberFormat {
   return cachedFormat(language, {
     style: 'unit',
     unit: INTL_UNITS[unit],
@@ -68,7 +68,7 @@ function requireFinite(value: number): void {
  */
 export function formatQuantity(value: number, unit: Unit, language: Language): string {
   requireFinite(value)
-  return formatOf(unit, language).format(value)
+  return unitNumberFormat(unit, language).format(value)
 }
 
 /**
@@ -115,13 +115,13 @@ export function formatDuration(seconds: number, language: Language): string {
   const allMinutes = Math.round(seconds / SECONDS_IN_A_MINUTE)
   const hours = Math.floor(allMinutes / MINUTES_IN_AN_HOUR)
   const minutes = allMinutes % MINUTES_IN_AN_HOUR
-  const part = (value: number, unit: 'hour' | 'minute') =>
+  const formatPart = (value: number, unit: 'hour' | 'minute') =>
     cachedFormat(language, { style: 'unit', unit, unitDisplay: 'narrow' })
       .format(value)
       .replaceAll(' ', NO_BREAK_SPACE)
   return [
-    ...(hours > 0 ? [part(hours, 'hour')] : []),
-    ...(minutes > 0 || hours === 0 ? [part(minutes, 'minute')] : []),
+    ...(hours > 0 ? [formatPart(hours, 'hour')] : []),
+    ...(minutes > 0 || hours === 0 ? [formatPart(minutes, 'minute')] : []),
   ].join(' ')
 }
 
@@ -132,7 +132,7 @@ export function formatDuration(seconds: number, language: Language): string {
  * @throws Error when `Intl` gives the unit no symbol in the language, which no supported runtime does
  */
 export function unitSymbol(unit: Unit, language: Language): string {
-  const symbol = formatOf(unit, language)
+  const symbol = unitNumberFormat(unit, language)
     .formatToParts(1)
     .filter((part) => part.type === 'unit')
     .map((part) => part.value)

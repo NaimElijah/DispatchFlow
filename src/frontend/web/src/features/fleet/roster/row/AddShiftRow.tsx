@@ -1,10 +1,10 @@
 import { addShiftSchema, type AddShiftFormValues } from '@dispatchflow/schemas'
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FieldFor } from '../../../../components/form/planProblem.ts'
+import type { FieldFor } from '../../../../components/form/decideWhereProblemShows.ts'
 import { useFormSending } from '../../../../components/form/useFormSending.ts'
 import { useSchemaForm } from '../../../../components/form/useSchemaForm.ts'
-import { bodyOf, isRefusedWith } from '../../../../lib/coreCalls.ts'
+import { requireBody, isRefusedWith } from '../../../../lib/coreCalls.ts'
 import { useFormReload } from '../../useFormReload.ts'
 import { AddShiftContext } from './addShiftState.ts'
 import { driverName } from '../driverName.ts'
@@ -19,7 +19,7 @@ export interface OpenShift extends UnrosteredDriver {
   readonly etag: string | null
 }
 
-const fieldFor: FieldFor<AddShiftFormValues> = (code) =>
+const findFieldForRefusal: FieldFor<AddShiftFormValues> = (code) =>
   code === 'INVALID_SHIFT' || code === 'NONEXISTENT_LOCAL_TIME' ? 'shift' : undefined
 
 /** What the row of a driver whose shift is being added takes. */
@@ -70,7 +70,7 @@ export function AddShiftRow({
     if (fresh === undefined) {
       return false
     }
-    if (bodyOf(fresh).entries.some((entry) => entry.accountId === accountId)) {
+    if (requireBody(fresh).entries.some((entry) => entry.accountId === accountId)) {
       setIsRosteredElsewhere(true)
     } else {
       setEtag(fresh.etag)
@@ -82,9 +82,9 @@ export function AddShiftRow({
     form,
     schema: addShiftSchema,
     save: reloading.save,
-    fieldFor,
+    fieldFor: findFieldForRefusal,
     onSubmit: async ({ shift }) => {
-      reloading.forget()
+      reloading.forgetFailure()
       try {
         await save.mutateAsync({ accountId, changes: [{ kind: 'SHIFT', shift }], etag })
       } catch (error) {
@@ -102,7 +102,7 @@ export function AddShiftRow({
   })
 
   const { setFocus } = form
-  const settleReload = useEffectEvent(() => {
+  const finishRowReload = useEffectEvent(() => {
     const isFocusHere = !sending.isFocusElsewhere()
     if (isRosteredElsewhere) {
       onRostered(isFocusHere)
@@ -115,7 +115,7 @@ export function AddShiftRow({
   }, [setFocus])
   useEffect(() => {
     if (reloading.count > 0) {
-      settleReload()
+      finishRowReload()
     }
   }, [reloading.count])
 

@@ -77,7 +77,7 @@ export function useFollowedSolve(planId: string | undefined) {
     /** Follows the solve just requested. */
     follow: setFollowedJobId,
     /** Takes away the word of a changed plan, as another request is sent. */
-    forgetChange: () => setChangedEtag(undefined),
+    hidePlanChangedNotice: () => setChangedEtag(undefined),
     /** Reads the plan again after a solve was refused because the plan had changed. */
     readChangedPlan: () => {
       setRefusedEtag(etag)

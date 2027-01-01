@@ -56,7 +56,7 @@ interface Shown {
   readonly action: 'reload' | 'retry' | undefined
 }
 
-function shownFor(
+function decideWhatToShow(
   operation: ProblemMessageProps['operation'],
   failure: RequestFailure,
   onField: boolean,
@@ -163,7 +163,7 @@ export function ProblemMessage({
 }: ProblemMessageProps) {
   const { t } = useTranslation('problems')
   const { t: tCommon } = useTranslation('common')
-  const { words: generalWords, problem, action } = shownFor(operation, failure, onField, t)
+  const { words: generalWords, problem, action } = decideWhatToShow(operation, failure, onField, t)
   const words = { ...generalWords, ...ownWords }
 
   return (

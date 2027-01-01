@@ -51,7 +51,7 @@ export function RequestSolve({
     }
   }, [failure])
 
-  const request = async () => {
+  const requestSolve = async () => {
     // TanStack Query reports the first press as pending a moment later, so a second one with no
     // pause between them would be sent too, and refused.
     if (isSending.current) {
@@ -88,7 +88,7 @@ export function RequestSolve({
           operation="write"
           failure={failure}
           items={failure.kind === 'refused' ? failure.problem.errors : undefined}
-          onRetry={() => void request()}
+          onRetry={() => void requestSolve()}
           onReload={() => {
             solve.reset()
             onPlanOutdated()
@@ -97,7 +97,7 @@ export function RequestSolve({
       )}
       <Button
         variant={isSolved ? 'default' : 'filled'}
-        onClick={() => void request()}
+        onClick={() => void requestSolve()}
         aria-busy={solve.isPending}
         leftSection={
           solve.isPending ? <Loader size="xs" color={isSolved ? 'brand' : 'white'} /> : undefined

@@ -13,7 +13,7 @@ export function OpenPlan({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('planning')
   const opening = useOpenPlan(date)
   const readPlansAgain = useReadPlansAgain(date)
-  const open = () => {
+  const openPlan = () => {
     // A second press while the first is on its way would open nothing more, and be refused.
     if (!opening.isPending) {
       opening.mutate()
@@ -26,7 +26,7 @@ export function OpenPlan({ date }: { readonly date: DeliveryDate }) {
         <ProblemMessage
           operation="write"
           failure={opening.error.failure}
-          onRetry={open}
+          onRetry={openPlan}
           onReload={() => {
             opening.reset()
             void readPlansAgain()
@@ -36,7 +36,7 @@ export function OpenPlan({ date }: { readonly date: DeliveryDate }) {
       <Text>{t('noPlan')}</Text>
       <Button
         w="fit-content"
-        onClick={open}
+        onClick={openPlan}
         aria-busy={opening.isPending}
         leftSection={opening.isPending ? <Loader size="xs" color="white" /> : undefined}
       >

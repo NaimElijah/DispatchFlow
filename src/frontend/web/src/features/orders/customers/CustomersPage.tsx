@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
-import { writtenPhone } from '../../../components/form/fields/writtenPhone.ts'
+import { formatPhoneNumber } from '../../../components/form/fields/formatPhoneNumber.ts'
 import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
@@ -14,7 +14,7 @@ import { usePageTitle } from '../../../components/usePageTitle.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { PagedListEnd } from '../PagedListEnd.tsx'
 import { useCustomerPages } from './listCustomers.ts'
-import { SEARCH_DELAY_MS, searchTextOf } from '../searchText.ts'
+import { SEARCH_DELAY_MS, toSearchText } from '../searchText.ts'
 import { useCustomerSearch, type CustomerSummary } from './searchCustomers.ts'
 import classes from './CustomersPage.module.css'
 
@@ -35,7 +35,7 @@ function columnsFor(t: TFunction<'orders'>) {
       header: t('customerList.columns.phone'),
       cell: ({ getValue }) => (
         <bdi dir="ltr" className={classes.oneLine}>
-          {writtenPhone(getValue())}
+          {formatPhoneNumber(getValue())}
         </bdi>
       ),
     }),
@@ -75,7 +75,7 @@ export function CustomersPage() {
   const title = t('customerList.title')
   usePageTitle(title)
   const [typed, setTyped] = useState('')
-  const text = searchTextOf(typed)
+  const text = toSearchText(typed)
   const [debounced] = useDebouncedValue(text, SEARCH_DELAY_MS)
   // Until the user pauses, the text is not asked for yet: an earlier one's answer isn't its answer.
   const search = useCustomerSearch(debounced === text ? text : '')

@@ -22,7 +22,10 @@ export interface RoutesNotDrawnProps {
 export function RoutesNotDrawn({ routes, planVersion }: RoutesNotDrawnProps) {
   const { t } = useTranslation('planning')
   const { t: tProblems } = useTranslation('problems')
-  const { failedIndexes, isNoneDrawn, error, retryFailed } = useRouteShapes(routes, planVersion)
+  const { failedIndexes, isNoneDrawn, error, retryFailedReads } = useRouteShapes(
+    routes,
+    planVersion,
+  )
   return (
     <ReadFailure
       error={error}
@@ -39,7 +42,7 @@ export function RoutesNotDrawn({ routes, planVersion }: RoutesNotDrawnProps) {
           ? problemText(tProblems, ROAD_NETWORK_UNAVAILABLE)
           : undefined
       }
-      onRetry={retryFailed}
+      onRetry={retryFailedReads}
     />
   )
 }

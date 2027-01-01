@@ -9,8 +9,12 @@ import {
 import { useFormState, type FieldValues, type UseFormReturn } from 'react-hook-form'
 import type { z } from 'zod'
 import { RequestError, type RequestFailure } from '../../lib/problems.ts'
-import { refusalAsText } from '../../lib/problemText.ts'
-import { planProblem, type FieldFor, type ProblemPlan } from './planProblem.ts'
+import { toRefusalJson } from '../../lib/problemText.ts'
+import {
+  decideWhereProblemShows,
+  type FieldFor,
+  type ProblemPlan,
+} from './decideWhereProblemShows.ts'
 
 /**
  * A control the schema refused, as a field marks it: the inputs and buttons a keyboard can reach,
@@ -88,7 +92,9 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
     save.error instanceof RequestError ? save.error.failure : undefined
   const plan = useMemo(
     () =>
-      failure?.kind === 'refused' ? planProblem(failure.problem, schema, fieldFor) : undefined,
+      failure?.kind === 'refused'
+        ? decideWhereProblemShows(failure.problem, schema, fieldFor)
+        : undefined,
     [failure, schema, fieldFor],
   )
   const formElement = useRef<HTMLFormElement>(null)
@@ -115,7 +121,7 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
     }
     applied.current = failure
     for (const { path, code, params } of plan?.onFields ?? []) {
-      form.setError(path, { type: 'server', message: refusalAsText(code, params) })
+      form.setError(path, { type: 'server', message: toRefusalJson(code, params) })
     }
     if (!isFocusElsewhere()) {
       summary.current?.focus()

@@ -41,7 +41,7 @@ const headerOf = (column: ImportColumn) => column.toLowerCase()
  * Left-to-right text set apart from the sentence around it, as `<bdi dir="ltr">` would set it: a
  * problem's text is plain, and a Hebrew sentence would otherwise reorder a list of headers.
  */
-const leftToRight = (text: string) => `\u2066${text}\u2069`
+const isolateLeftToRight = (text: string) => `\u2066${text}\u2069`
 
 /**
  * A refused file's failure, its params as the refusal's text shows them: a column by its label, with
@@ -53,7 +53,7 @@ const leftToRight = (text: string) => `\u2066${text}\u2069`
  * @param t the `orders` namespace's translator, for the column's label
  * @param language the interface language, for the limit's digits
  */
-export function shownFileRefusal(
+export function formatFileRefusal(
   failure: RequestFailure,
   t: TFunction<'orders'>,
   language: Language,
@@ -64,7 +64,7 @@ export function shownFileRefusal(
   const { problem } = failure
   const params: Record<string, unknown> = {
     ...problem.params,
-    columns: leftToRight(REQUIRED_COLUMNS.map(headerOf).join(', ')),
+    columns: isolateLeftToRight(REQUIRED_COLUMNS.map(headerOf).join(', ')),
   }
   if ('column' in problem.params) {
     const { column } = problem.params
@@ -72,7 +72,7 @@ export function shownFileRefusal(
       return { ...failure, problem: { ...problem, code: UNWORDED_CODE } }
     }
     params.column = t(`importColumns.${column}`)
-    params.header = leftToRight(headerOf(column))
+    params.header = isolateLeftToRight(headerOf(column))
   }
   if (typeof problem.params.limit === 'number') {
     params.limit = formatNumber(problem.params.limit, language)

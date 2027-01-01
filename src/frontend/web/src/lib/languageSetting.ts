@@ -34,7 +34,7 @@ const STORAGE_REFUSALS = new Set(['SecurityError', 'QuotaExceededError'])
  * @throws whatever else reading the property throws, which no browser is known to
  */
 export function browserStorage(): Storage | undefined {
-  return refusalAsUndefined(() => window.localStorage)
+  return tryStorageCall(() => window.localStorage)
 }
 
 /**
@@ -52,12 +52,12 @@ export function createLanguageSetting(storage: Storage | undefined): LanguageSet
         return chosenThisVisit
       }
       // The stored value is outside input: anything but a language's code opens the default.
-      const stored = refusalAsUndefined(() => storage?.getItem(LANGUAGE_STORAGE_KEY))
+      const stored = tryStorageCall(() => storage?.getItem(LANGUAGE_STORAGE_KEY))
       return isLanguage(stored) ? stored : defaultLanguage
     },
     save(language) {
       chosenThisVisit = language
-      refusalAsUndefined(() => storage?.setItem(LANGUAGE_STORAGE_KEY, language))
+      tryStorageCall(() => storage?.setItem(LANGUAGE_STORAGE_KEY, language))
     },
   }
 }
@@ -66,7 +66,7 @@ export function createLanguageSetting(storage: Storage | undefined): LanguageSet
  * Runs a storage call, answering undefined when the browser refuses it with one of
  * {@link STORAGE_REFUSALS}, and rethrowing anything else.
  */
-function refusalAsUndefined<T>(call: () => T): T | undefined {
+function tryStorageCall<T>(call: () => T): T | undefined {
   try {
     return call()
   } catch (error) {

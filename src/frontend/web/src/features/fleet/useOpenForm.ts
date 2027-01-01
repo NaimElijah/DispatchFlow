@@ -14,7 +14,7 @@ export type OpenForm<TRecord> =
     }
 
 /** An element that focus can go to: there, and no button that is disabled. */
-function focusable(id: string): HTMLElement | undefined {
+function findFocusableElement(id: string): HTMLElement | undefined {
   const element = document.getElementById(id)
   return element === null || element.matches(':disabled') ? undefined : element
 }
@@ -44,7 +44,10 @@ export function useOpenForm<TRecord>() {
     const openerId = open.kind === 'add' ? addButtonId : changeButtonId(open.id)
     // Runs once the form has closed, when its buttons can be pressed again.
     return () => {
-      const target = focusable(openerId) ?? focusable(addButtonId) ?? focusable(noticeId)
+      const target =
+        findFocusableElement(openerId) ??
+        findFocusableElement(addButtonId) ??
+        findFocusableElement(noticeId)
       target?.focus()
     }
   }, [open, addButtonId, changeButtonId, noticeId])

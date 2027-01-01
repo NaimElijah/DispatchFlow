@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, type Answer, type ReadOptions } from './coreCalls.ts'
+import { requireAnswer, requireBody, isBug, type Answer, type ReadOptions } from './coreCalls.ts'
 import { coreClient } from './coreClient.ts'
 
 /** The company's depots and vehicles, retired ones included. */
@@ -16,11 +16,11 @@ export interface VersionedFleetRegister {
 /** The register's place in the query cache, for a save to have it read again. */
 export const fleetRegisterQueryKey = ['fleet', 'register'] as const
 
-/** The one read of the register. The cache holds the whole answer, as every query does (`answerOf`). */
+/** The one read of the register. The cache holds the whole answer, as every query does (`requireAnswer`). */
 const registerQuery = queryOptions({
   queryKey: fleetRegisterQueryKey,
   queryFn: async ({ signal }): Promise<Answer<FleetRegister>> =>
-    answerOf(await coreClient.GET('/fleet/register', { signal })),
+    requireAnswer(await coreClient.GET('/fleet/register', { signal })),
   throwOnError: isBug,
 })
 
@@ -31,11 +31,11 @@ const registerQuery = queryOptions({
  * @param options `enabled: false` waits, and sends nothing
  */
 export function useFleetRegister({ enabled = true }: ReadOptions = {}) {
-  return useQuery({ ...registerQuery, select: bodyOf, enabled })
+  return useQuery({ ...registerQuery, select: requireBody, enabled })
 }
 
 const withVersion = (answer: Answer<FleetRegister>): VersionedFleetRegister => ({
-  register: bodyOf(answer),
+  register: requireBody(answer),
   etag: answer.etag,
 })
 

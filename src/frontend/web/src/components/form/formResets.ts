@@ -15,13 +15,13 @@ export interface FormResets {
    */
   readonly countFor: (path: string) => number
   /** Records a reset of the whole form. */
-  readonly resetAll: () => void
+  readonly recordFormReset: () => void
   /**
    * Records a reset of one field and what lies under it.
    *
    * @param path the reset field's path
    */
-  readonly resetPath: (path: string) => void
+  readonly recordFieldReset: (path: string) => void
 }
 
 /** A form's reset record, empty: `useSchemaForm` makes one for each form. */
@@ -29,7 +29,7 @@ export function createFormResets(): FormResets {
   let wholeForm = 0
   const byPath = new Map<string, number>()
   const listeners = new Set<() => void>()
-  const notify = () => {
+  const notifyListeners = () => {
     for (const listener of listeners) {
       listener()
     }
@@ -50,13 +50,13 @@ export function createFormResets(): FormResets {
       }
       return count
     },
-    resetAll: () => {
+    recordFormReset: () => {
       wholeForm += 1
-      notify()
+      notifyListeners()
     },
-    resetPath: (path) => {
+    recordFieldReset: (path) => {
       byPath.set(path, (byPath.get(path) ?? 0) + 1)
-      notify()
+      notifyListeners()
     },
   }
 }

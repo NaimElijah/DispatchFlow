@@ -122,12 +122,12 @@ export function VehiclesPage() {
   // The version and the depots' names come with the row, not through the columns: new columns make
   // every button anew, and a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
-    const onChange = ({ vehicle, etag: readWith }: VehicleRow) => {
+    const openChangeForm = ({ vehicle, etag: readWith }: VehicleRow) => {
       if (readWith !== null) {
         setOpen({ kind: 'change', id: vehicle.vehicleId, record: vehicle, etag: readWith })
       }
     }
-    return columnsFor(t, language, changeButtonId, isFormOpen ? undefined : onChange)
+    return columnsFor(t, language, changeButtonId, isFormOpen ? undefined : openChangeForm)
   }, [t, language, changeButtonId, setOpen, isFormOpen])
   const rows = useMemo(() => {
     const depotNames = new Map(depots.map(({ depotId, name }) => [depotId, name]))

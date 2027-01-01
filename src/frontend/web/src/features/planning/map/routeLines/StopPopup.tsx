@@ -3,7 +3,7 @@ import { Popup } from 'react-map-gl/maplibre'
 import { useTranslation } from 'react-i18next'
 import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
 import { PlannedArrival } from '../../routeList/PlannedArrival.tsx'
-import type { RouteStop } from './routeLinesSource.ts'
+import type { RouteStop } from './toRouteLinesGeoJson.ts'
 import classes from './StopPopup.module.css'
 
 /** Keeps the popup clear of the map's zoom buttons, at its right edge in both directions. */

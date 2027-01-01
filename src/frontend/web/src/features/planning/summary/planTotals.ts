@@ -15,7 +15,7 @@ export interface PlanTotals {
 }
 
 /** Adds figures up, or gives none when one is missing: a sum without it would look like a whole one. */
-function sumOf(figures: readonly (number | undefined)[]): number | undefined {
+function sumIfAllKnown(figures: readonly (number | undefined)[]): number | undefined {
   let sum = 0
   for (const figure of figures) {
     if (figure === undefined) {
@@ -41,7 +41,7 @@ export function planTotalsOf({
     planned,
     dropped: dropped.length,
     vehicles: new Set(driven.map(({ vehicleId }) => vehicleId)).size,
-    distanceMetres: sumOf(driven.map((route) => route.distanceMetres)),
-    drivingSeconds: sumOf(driven.map((route) => route.drivingSeconds)),
+    distanceMetres: sumIfAllKnown(driven.map((route) => route.distanceMetres)),
+    drivingSeconds: sumIfAllKnown(driven.map((route) => route.drivingSeconds)),
   }
 }

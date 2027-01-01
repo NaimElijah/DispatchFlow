@@ -20,7 +20,7 @@ import { DROPPED_ORDERS_RING, DroppedOrderSigns } from '../DroppedOrderSigns.tsx
 import { ROUTE_LAYERS } from './routeLayers.ts'
 import { RouteLines } from './RouteLines.tsx'
 import { SAMPLE_DATE, SAMPLE_ROUTES, SAMPLE_STOPS } from './routeLines.fixtures.ts'
-import { routeLinesSource, routeStopsSource } from './routeLinesSource.ts'
+import { toRouteLinesGeoJson, toRouteStopsGeoJson } from './toRouteLinesGeoJson.ts'
 
 const DATE = SAMPLE_DATE as DeliveryDate
 
@@ -152,7 +152,7 @@ function clickStop(stopId: string) {
 
 /** Clicks where stops overlap. MapLibre lists them in no sure order when they are of two of its tiles. */
 function clickWhereStopsOverlap(...stopIds: string[]) {
-  const { features } = routeStopsSource(SAMPLE_STOPS)
+  const { features } = toRouteStopsGeoJson(SAMPLE_STOPS)
   act(() => {
     fireOnLayer('click', ROUTE_LAYERS.stop, {
       features: stopIds.flatMap((id) =>
@@ -176,7 +176,7 @@ describe('the route lines', () => {
 
     expect(source('route-lines')).toMatchObject({
       type: 'geojson',
-      data: routeLinesSource(SAMPLE_ROUTES),
+      data: toRouteLinesGeoJson(SAMPLE_ROUTES),
     })
     expect(layer(ROUTE_LAYERS.casing).type).toBe('line')
     expect(layer(ROUTE_LAYERS.line).type).toBe('line')
@@ -191,7 +191,7 @@ describe('the route lines', () => {
 
     expect(source('route-stops')).toMatchObject({
       type: 'geojson',
-      data: routeStopsSource(SAMPLE_STOPS),
+      data: toRouteStopsGeoJson(SAMPLE_STOPS),
     })
     expect(layer(ROUTE_LAYERS.stop).type).toBe('circle')
     expect(layer(ROUTE_LAYERS.number)).toMatchObject({
@@ -207,8 +207,8 @@ describe('the route lines', () => {
 
     redraw({ routes, stops })
 
-    expect(source('route-lines')?.data).toEqual(routeLinesSource(routes))
-    expect(source('route-stops')?.data).toEqual(routeStopsSource(stops))
+    expect(source('route-lines')?.data).toEqual(toRouteLinesGeoJson(routes))
+    expect(source('route-stops')?.data).toEqual(toRouteStopsGeoJson(stops))
   })
 
   it('GivenTheLayers_WhenRendered_ThenTheyDrawFromTheCasingUpToTheNumbers', async () => {
@@ -533,7 +533,7 @@ describe('the popup of a stop', () => {
 
     expect(screen.queryByRole('button', { name: 'Close popup' })).toBeNull()
     expect(mapCanvas()).toBeTruthy()
-    expect(source('route-stops')?.data).toEqual(routeStopsSource(SAMPLE_STOPS))
+    expect(source('route-stops')?.data).toEqual(toRouteStopsGeoJson(SAMPLE_STOPS))
   })
 
   it('GivenAPopupTheScreenKeeps_WhenClosed_ThenTheScreenIsToldOnceAndTheMapTakesTheFocus', async () => {

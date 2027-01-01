@@ -74,8 +74,9 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
   const { onChange, onBlur } = field
   const value: string = field.value ?? ''
 
-  const nameOf = (chosen: string) => options.find((option) => option.value === chosen)?.label
-  const [text, setText] = useState(nameOf(value) ?? '')
+  const findOptionName = (chosen: string) =>
+    options.find((option) => option.value === chosen)?.label
+  const [text, setText] = useState(findOptionName(value) ?? '')
   // The choice the user began to type on, while they type. Any text but a full name goes back to it,
   // and Mantine is given it until they are done: it answers a new value by rewriting the box and
   // dropping the highlight, some keys late.
@@ -87,7 +88,7 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
   function endTyping(chosen: string) {
     setChoiceBefore(undefined)
     // A choice that has left the options has no name here, and Mantine puts back the one it knew.
-    setText((shown) => nameOf(chosen) ?? shown)
+    setText((shown) => findOptionName(chosen) ?? shown)
   }
 
   // Mantine tells a screen reader of an option the arrow keys highlight, but not of one that typing

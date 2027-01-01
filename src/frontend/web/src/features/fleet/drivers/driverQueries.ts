@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, type Answer } from '../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 import { useVersionedSave } from '../../../lib/versionedSave.ts'
 
@@ -32,8 +32,8 @@ export function useDriverAccounts() {
   return useQuery({
     queryKey: driverAccountsQueryKey,
     queryFn: async ({ signal }): Promise<Answer<Schemas['UnlinkedDriverAccounts']>> =>
-      answerOf(await coreClient.GET('/fleet/unlinked-driver-accounts', { signal })),
-    select: bodyOf,
+      requireAnswer(await coreClient.GET('/fleet/unlinked-driver-accounts', { signal })),
+    select: requireBody,
     throwOnError: isBug,
   })
 }
@@ -48,7 +48,7 @@ export function useDriverAccounts() {
  */
 export function useRegisterDriver() {
   return useMutation<Answer<Schemas['RegisteredDriver']>, Error, Schemas['RegisterDriverRequest']>({
-    mutationFn: async (body) => answerOf(await coreClient.POST('/fleet/drivers', { body })),
+    mutationFn: async (body) => requireAnswer(await coreClient.POST('/fleet/drivers', { body })),
     retry: false,
     networkMode: 'always',
     // Nothing of the driver is kept once the form lets it go.

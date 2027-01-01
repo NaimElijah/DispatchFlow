@@ -5,14 +5,14 @@ import { Trans, useTranslation } from 'react-i18next'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
 import { SelectField } from '../../../components/form/fields/SelectField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
-import type { FieldFor } from '../../../components/form/planProblem.ts'
+import type { FieldFor } from '../../../components/form/decideWhereProblemShows.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import type { FormSave } from '../../../components/form/useFormSending.ts'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
 import type { FleetRegister, VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { CancelButton } from '../CancelButton.tsx'
-import { RegisterForm } from '../RegisterForm.tsx'
-import { useRegisterSave } from '../useRegisterSave.ts'
+import { FleetRecordForm } from '../FleetRecordForm.tsx'
+import { useSaveFleetRecord } from '../useSaveFleetRecord.ts'
 import {
   useAddVehicle,
   useChangeVehicle,
@@ -26,7 +26,7 @@ const AMOUNT_DECIMALS = 2
 type Depot = FleetRegister['depots'][number]
 
 /** A stored vehicle as the form holds it. */
-function valuesOf(vehicle: Vehicle): VehicleFormValues {
+function toFormValues(vehicle: Vehicle): VehicleFormValues {
   const { name, plate, capacityKg, capacityLitres, startDepotId, endDepotId } = vehicle
   return { name, plate, capacityKg, capacityLitres, startDepotId, endDepotId }
 }
@@ -56,7 +56,7 @@ const FIELD_OF_MEASURE = new Map<unknown, 'capacityKg' | 'capacityLitres'>([
  * @param sent the vehicle as the refused save sent it: a refused depot is told apart by its ID, and
  *   the form may have changed since
  */
-function fieldForSent(sent: VehicleDetails | undefined): FieldFor<VehicleFormValues> {
+function buildFieldFinder(sent: VehicleDetails | undefined): FieldFor<VehicleFormValues> {
   return (code, params) => {
     switch (code) {
       case 'DUPLICATE_VEHICLE_NAME':
@@ -114,7 +114,7 @@ export function AddVehicleForm({ depots, etag, onReread, onClose }: AddVehicleFo
     defaultValues: { name: '', plate: '', startDepotId: onlyDepotId, endDepotId: onlyDepotId },
   })
   const save = useAddVehicle()
-  const saveToRegister = useRegisterSave(onClose)
+  const saveToRegister = useSaveFleetRecord(onClose)
 
   return (
     <VehicleFields
@@ -172,9 +172,9 @@ export function ChangeVehicleForm({
 }: ChangeVehicleFormProps) {
   const { t } = useTranslation('fleet')
   const [basis, setBasis] = useState<Basis>({ vehicle, etag })
-  const form = useSchemaForm(vehicleSchema, { defaultValues: valuesOf(vehicle) })
+  const form = useSchemaForm(vehicleSchema, { defaultValues: toFormValues(vehicle) })
   const save = useChangeVehicle()
-  const saveToRegister = useRegisterSave(onClose)
+  const saveToRegister = useSaveFleetRecord(onClose)
   const { vehicleId } = vehicle
 
   return (
@@ -215,7 +215,7 @@ export function ChangeVehicleForm({
           return true
         }
         setBasis({ vehicle: current, etag: reread.etag })
-        form.reset(valuesOf(current))
+        form.reset(toFormValues(current))
         return true
       }}
       onCancel={onClose}
@@ -250,14 +250,14 @@ function VehicleFields({
 }) {
   const { t } = useTranslation('fleet')
   const { control } = form
-  const fieldFor = useMemo(() => fieldForSent(sent), [sent])
+  const fieldFor = useMemo(() => buildFieldFinder(sent), [sent])
   const depotOptions = useMemo(
     () => depots.map(({ depotId, name }) => ({ value: depotId, label: name })),
     [depots],
   )
 
   return (
-    <RegisterForm
+    <FleetRecordForm
       heading={title}
       firstField="name"
       reloadTexts={{ reading: t('vehicles.loading'), failed: t('vehicleForm.reloadFailed') }}
@@ -312,6 +312,6 @@ function VehicleFields({
         <SaveButton>{t('vehicleForm.save')}</SaveButton>
         <CancelButton onCancel={onCancel} />
       </Group>
-    </RegisterForm>
+    </FleetRecordForm>
   )
 }

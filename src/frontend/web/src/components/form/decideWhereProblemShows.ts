@@ -34,7 +34,7 @@ const POINTER_ESCAPES = /~[01]/g
  * Reads an RFC 6901 JSON Pointer as the keys it walks: `/stops/0/name` is `stops`, `0`, `name`.
  * The empty pointer names the whole body, which is no field.
  */
-function keysOf(pointer: string): string[] | undefined {
+function parseJsonPointer(pointer: string): string[] | undefined {
   if (!pointer.startsWith('/')) {
     return undefined
   }
@@ -45,23 +45,23 @@ function keysOf(pointer: string): string[] | undefined {
 }
 
 /** The schema beneath wrappers that change no shape: optional, nullable, defaulted, piped. */
-function unwrapped(schema: z.ZodType): z.ZodType {
+function unwrapSchema(schema: z.ZodType): z.ZodType {
   if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) {
-    return unwrapped(schema.unwrap() as z.ZodType)
+    return unwrapSchema(schema.unwrap() as z.ZodType)
   }
   if (schema instanceof z.ZodDefault) {
-    return unwrapped(schema.unwrap() as z.ZodType)
+    return unwrapSchema(schema.unwrap() as z.ZodType)
   }
   if (schema instanceof z.ZodPipe) {
-    return unwrapped(schema.in as z.ZodType)
+    return unwrapSchema(schema.in as z.ZodType)
   }
   return schema
 }
 
 const ARRAY_INDEX = /^(0|[1-9]\d*)$/
 
-function childOf(schema: z.ZodType, key: string): z.ZodType | undefined {
-  const inner = unwrapped(schema)
+function findChildSchema(schema: z.ZodType, key: string): z.ZodType | undefined {
+  const inner = unwrapSchema(schema)
   if (inner instanceof z.ZodObject) {
     return Object.hasOwn(inner.shape, key) ? (inner.shape[key] as z.ZodType) : undefined
   }
@@ -76,18 +76,18 @@ function childOf(schema: z.ZodType, key: string): z.ZodType | undefined {
  * form's path. A list is no field: no field shows a refusal of the list as a whole, such as one
  * with too many stops, so it goes to the summary.
  */
-function fieldAt<TValues extends FieldValues>(
+function findFieldByKeys<TValues extends FieldValues>(
   schema: z.ZodType,
   keys: readonly string[],
 ): FieldPath<TValues> | undefined {
   let node: z.ZodType | undefined = schema
   for (const key of keys) {
-    node = childOf(node, key)
+    node = findChildSchema(node, key)
     if (node === undefined) {
       return undefined
     }
   }
-  if (unwrapped(node) instanceof z.ZodArray) {
+  if (unwrapSchema(node) instanceof z.ZodArray) {
     return undefined
   }
   // The schema's keys are the form's, so a path the schema has is one of the form's fields.
@@ -104,29 +104,33 @@ function fieldAt<TValues extends FieldValues>(
  * @param schema the form's schema, whose keys are the request body's
  * @param fieldFor the form's map from a rule's code to its field, when it has one
  */
-export function planProblem<TValues extends FieldValues>(
+export function decideWhereProblemShows<TValues extends FieldValues>(
   problem: Problem,
   schema: z.ZodType,
   fieldFor?: FieldFor<TValues>,
 ): ProblemPlan<TValues> {
-  const fieldOfRule = (
+  const findFieldForRefusal = (
     code: string,
     params: Readonly<Record<string, unknown>>,
   ): FieldPath<TValues> | undefined => {
     const named =
-      typeof params.field === 'string' ? fieldAt<TValues>(schema, [params.field]) : undefined
+      typeof params.field === 'string'
+        ? findFieldByKeys<TValues>(schema, [params.field])
+        : undefined
     return named ?? fieldFor?.(code, params)
   }
-  const fieldOf = (item: ProblemItem): FieldPath<TValues> | undefined => {
+  const findFieldForItem = (item: ProblemItem): FieldPath<TValues> | undefined => {
     if (item.pointer !== undefined) {
-      const keys = keysOf(item.pointer)
-      return keys === undefined ? undefined : fieldAt<TValues>(schema, keys)
+      const keys = parseJsonPointer(item.pointer)
+      return keys === undefined ? undefined : findFieldByKeys<TValues>(schema, keys)
     }
-    return item.parameter === undefined ? fieldOfRule(item.code, item.params ?? {}) : undefined
+    return item.parameter === undefined
+      ? findFieldForRefusal(item.code, item.params ?? {})
+      : undefined
   }
 
   if (problem.errors === undefined) {
-    const path = fieldOfRule(problem.code, problem.params)
+    const path = findFieldForRefusal(problem.code, problem.params)
     return path === undefined
       ? { onFields: [], items: [], onField: false }
       : {
@@ -139,7 +143,7 @@ export function planProblem<TValues extends FieldValues>(
   const onFields: FieldRefusal<TValues>[] = []
   const items: ProblemItem[] = []
   for (const item of problem.errors) {
-    const path = fieldOf(item)
+    const path = findFieldForItem(item)
     if (path === undefined) {
       items.push(item)
     } else {

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
-import { writtenPhone } from '../../../components/form/fields/writtenPhone.ts'
+import { formatPhoneNumber } from '../../../components/form/fields/formatPhoneNumber.ts'
 import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
@@ -22,7 +22,8 @@ import { AddDriver, ChangeDriver } from './OpenDriverForm.tsx'
 /** The register's vehicles, before it is read. */
 const NO_VEHICLES: FleetRegister['vehicles'] = []
 
-const inUse = (vehicles: FleetRegister['vehicles']) => vehicles.filter(({ active }) => active)
+const keepVehiclesInUse = (vehicles: FleetRegister['vehicles']) =>
+  vehicles.filter(({ active }) => active)
 
 /** A driver of the list, with their default vehicle when the fleet register has it. */
 interface DriverRow {
@@ -45,7 +46,7 @@ function columnsFor(
       // Only an anonymized driver has no name (BR-98).
       cell: ({ getValue }) => <bdi>{getValue() ?? t('drivers.anonymized')}</bdi>,
     }),
-    columnHelper.accessor(({ driver: { phone } }) => phone && writtenPhone(phone), {
+    columnHelper.accessor(({ driver: { phone } }) => phone && formatPhoneNumber(phone), {
       id: 'phone',
       header: t('drivers.columns.phone'),
     }),
@@ -114,16 +115,20 @@ export function DriversPage() {
   const { open, setOpen, close, addButtonId, changeButtonId } = useOpenForm<Driver>()
 
   const vehicles = register.data?.vehicles ?? NO_VEHICLES
-  const activeVehicles = useMemo(() => inUse(vehicles), [vehicles])
+  const activeVehicles = useMemo(() => keepVehiclesInUse(vehicles), [vehicles])
   const isFormOpen = open !== undefined
   // A change made from vehicles that couldn't be read again would offer the old ones.
   const isRegisterBehind = register.isError || register.failureCount > 0
   // The vehicle comes with the row, not through the columns: new columns make every button anew, and
   // a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
-    const onChange = (driver: Driver) =>
+    const openChangeForm = (driver: Driver) =>
       setOpen({ kind: 'change', id: driver.accountId, record: driver, etag: driver.etag })
-    return columnsFor(t, changeButtonId, isFormOpen || isRegisterBehind ? undefined : onChange)
+    return columnsFor(
+      t,
+      changeButtonId,
+      isFormOpen || isRegisterBehind ? undefined : openChangeForm,
+    )
   }, [t, changeButtonId, setOpen, isFormOpen, isRegisterBehind])
   // A list whose vehicles aren't read yet would say that none is in the fleet.
   const rows = useMemo(() => {
@@ -166,7 +171,10 @@ export function DriversPage() {
               register.refetch(),
             ])
             return driversRead.isSuccess && registerRead.isSuccess
-              ? { drivers: driversRead.data.drivers, vehicles: inUse(registerRead.data.vehicles) }
+              ? {
+                  drivers: driversRead.data.drivers,
+                  vehicles: keepVehiclesInUse(registerRead.data.vehicles),
+                }
               : undefined
           }}
           onClose={close}

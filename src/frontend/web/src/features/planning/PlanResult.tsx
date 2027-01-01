@@ -33,7 +33,7 @@ export function PlanResult({ plan, planVersion, date }: PlanResultProps) {
       <ReadFailure
         error={details.error}
         headline={details.ordersAreMissing ? t('map.noStopsShown') : undefined}
-        onRetry={details.retry}
+        onRetry={details.retryFailedReads}
       />
       <RoutesNotDrawn routes={plan.routes} planVersion={planVersion} />
       <RouteCards routes={plan.routes} date={date} details={details} />

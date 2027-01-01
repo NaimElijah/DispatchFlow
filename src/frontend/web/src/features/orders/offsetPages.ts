@@ -31,7 +31,7 @@ export function nextOffset<P extends OffsetPage>(
  * @param idOf a row's ID
  * @returns one row per ID
  */
-export function oncePerId<R>(rows: readonly R[], idOf: (row: R) => string): readonly R[] {
+export function removeDuplicateRows<R>(rows: readonly R[], idOf: (row: R) => string): readonly R[] {
   const byId = new Map(rows.map((row) => [idOf(row), row]))
   return [...byId.values()]
 }

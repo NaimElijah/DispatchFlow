@@ -49,7 +49,7 @@ export interface PlanDetails {
   /** Why any of them couldn't be read, or `null`. */
   readonly error: Error | null
   /** Reads again what couldn't be read. */
-  readonly retry: () => void
+  readonly retryFailedReads: () => void
 }
 
 /**
@@ -106,7 +106,7 @@ export function usePlanDetails(plan: PlanWorkspace | undefined, date: DeliveryDa
     placesAreComplete: orders.isSuccess && register.isSuccess,
     ordersAreMissing: orders.isEnabled && orders.isLoadingError,
     error: failed[0]?.error ?? null,
-    retry: () => {
+    retryFailedReads: () => {
       for (const read of failed) {
         void read.refetch()
       }

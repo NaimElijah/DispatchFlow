@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useQueries } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, type ReadOptions } from '../../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug, type ReadOptions } from '../../../../lib/coreCalls.ts'
 import { coreClient } from '../../../../lib/coreClient.ts'
 import { RequestError } from '../../../../lib/problems.ts'
 import { ROUTE_SHAPES_KEY } from '../../../../lib/routeShapesKey.ts'
@@ -20,7 +20,7 @@ export interface RouteShapes {
   /** Why the first shape that failed did, or `null` while none has. */
   readonly error: Error | null
   /** Reads again each shape that failed. */
-  readonly retryFailed: () => void
+  readonly retryFailedReads: () => void
 }
 
 /** The code `getRouteShape` answers, with 503, while the core can't reach OSRM. */
@@ -39,7 +39,7 @@ export function isRoadNetworkUnavailable(error: Error | null): boolean {
 }
 
 /** Whether TanStack Query may read a shape again as the user returns to the tab, or is online again. */
-const isAskedAgainByItself = ({ state }: { readonly state: { readonly error: Error | null } }) =>
+const canRefetchByItself = ({ state }: { readonly state: { readonly error: Error | null } }) =>
   !isRoadNetworkUnavailable(state.error)
 
 /**
@@ -72,8 +72,8 @@ export function useRouteShapes(
     queries: routes.map(({ routeId }) => ({
       queryKey: [...ROUTE_SHAPES_KEY, routeId, planVersion],
       queryFn: async ({ signal }: { signal: AbortSignal }): Promise<RouteShape> =>
-        bodyOf(
-          answerOf(
+        requireBody(
+          requireAnswer(
             await coreClient.GET('/routes/{routeId}/shape', {
               params: { path: { routeId } },
               signal,
@@ -81,8 +81,8 @@ export function useRouteShapes(
           ),
         ),
       staleTime: Infinity,
-      refetchOnWindowFocus: isAskedAgainByItself,
-      refetchOnReconnect: isAskedAgainByItself,
+      refetchOnWindowFocus: canRefetchByItself,
+      refetchOnReconnect: canRefetchByItself,
       enabled,
       throwOnError: isBug,
     })),
@@ -96,7 +96,7 @@ export function useRouteShapes(
         failedIndexes: routes.flatMap(({ index }, at) => (results[at]?.error ? [index] : [])),
         isNoneDrawn: results.every(({ data, error }) => error !== null || data?.line.length === 0),
         error: failed[0]?.error ?? null,
-        retryFailed: () => {
+        retryFailedReads: () => {
           for (const { refetch } of failed) {
             void refetch()
           }

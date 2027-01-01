@@ -15,7 +15,7 @@ export const vehicleIdOf = ({ vehicle }: RowChoices): string | undefined =>
   vehicle.kind === 'ASSIGNED' ? vehicle.vehicleId : undefined
 
 /** What is stored for a driver, as their row's fields hold it. */
-export function valuesOf(stored: RowChoices): RosterRowFormValues {
+export function toFormValues(stored: RowChoices): RosterRowFormValues {
   const { shift, vehicle } = stored
   return {
     shift: { start: shift.start, end: shift.end },
@@ -28,11 +28,11 @@ export function valuesOf(stored: RowChoices): RosterRowFormValues {
  * sent; none when nothing changed. The core never replaces a vehicle, so the old one is taken off
  * first.
  */
-export function changesTo(
+export function findChanges(
   { shift, vehicleId }: RosterRowFormValues,
   stored: RowChoices,
 ): readonly RosterChange[] {
-  const before = valuesOf(stored)
+  const before = toFormValues(stored)
   const changes: RosterChange[] = []
   if (shift.start !== before.shift.start || shift.end !== before.shift.end) {
     changes.push({ kind: 'SHIFT', shift })
@@ -49,7 +49,7 @@ export function changesTo(
 }
 
 /** What is stored for a driver once the core has made a change. */
-export function afterChange(stored: RowChoices, change: RosterChange): RowChoices {
+export function applyChange(stored: RowChoices, change: RosterChange): RowChoices {
   switch (change.kind) {
     case 'SHIFT':
       return { ...stored, shift: change.shift }

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_STOPS } from './routeLines.fixtures.ts'
-import { routeLinesSource, routeStopsSource } from './routeLinesSource.ts'
+import { toRouteLinesGeoJson, toRouteStopsGeoJson } from './toRouteLinesGeoJson.ts'
 
-describe('routeLinesSource', () => {
-  it('GivenTwoRoutes_WhenBuildingTheSource_ThenEachLineKeepsItsIndexAndLabel', () => {
+describe('toRouteLinesGeoJson', () => {
+  it('GivenTwoRoutes_WhenTurnedIntoGeoJson_ThenEachLineKeepsItsIndexAndLabel', () => {
     const line = [
       { latitude: 31.25, longitude: 34.79 },
       { latitude: 31.262, longitude: 34.8 },
     ]
 
-    const source = routeLinesSource([
+    const source = toRouteLinesGeoJson([
       { routeId: 'first', index: 1, label: '1', line },
       // A label that isn't the index as text, so one can't pass for the other.
       { routeId: 'second', index: 2, label: 'North', line },
@@ -21,8 +21,8 @@ describe('routeLinesSource', () => {
     ])
   })
 
-  it('GivenAGeoPoint_WhenBuildingTheSource_ThenItsCoordinatesAreLongitudeFirst', () => {
-    const source = routeLinesSource([
+  it('GivenAGeoPoint_WhenTurnedIntoGeoJson_ThenItsCoordinatesAreLongitudeFirst', () => {
+    const source = toRouteLinesGeoJson([
       {
         routeId: 'r',
         index: 4,
@@ -43,12 +43,12 @@ describe('routeLinesSource', () => {
     })
   })
 
-  it('GivenNoRoutes_WhenBuildingTheSource_ThenTheCollectionIsEmpty', () => {
-    expect(routeLinesSource([])).toEqual({ type: 'FeatureCollection', features: [] })
+  it('GivenNoRoutes_WhenTurnedIntoGeoJson_ThenTheCollectionIsEmpty', () => {
+    expect(toRouteLinesGeoJson([])).toEqual({ type: 'FeatureCollection', features: [] })
   })
 
-  it('GivenARouteWithFewerThanTwoPoints_WhenBuildingTheSource_ThenItHasNoLine', () => {
-    const source = routeLinesSource([
+  it('GivenARouteWithFewerThanTwoPoints_WhenTurnedIntoGeoJson_ThenItHasNoLine', () => {
+    const source = toRouteLinesGeoJson([
       { routeId: 'empty', index: 1, label: '1', line: [] },
       { routeId: 'one', index: 2, label: '2', line: [{ latitude: 31.25, longitude: 34.79 }] },
     ])
@@ -57,9 +57,9 @@ describe('routeLinesSource', () => {
   })
 })
 
-describe('routeStopsSource', () => {
-  it('GivenStops_WhenBuildingTheSource_ThenEachIsAPointLongitudeFirstWithItsIdRouteAndSequence', () => {
-    const source = routeStopsSource(SAMPLE_STOPS.slice(0, 1))
+describe('toRouteStopsGeoJson', () => {
+  it('GivenStops_WhenTurnedIntoGeoJson_ThenEachIsAPointLongitudeFirstWithItsIdRouteAndSequence', () => {
+    const source = toRouteStopsGeoJson(SAMPLE_STOPS.slice(0, 1))
     const [stop] = SAMPLE_STOPS
 
     expect(source.features).toEqual([
@@ -77,7 +77,7 @@ describe('routeStopsSource', () => {
     ])
   })
 
-  it('GivenNoStops_WhenBuildingTheSource_ThenTheCollectionIsEmpty', () => {
-    expect(routeStopsSource([]).features).toEqual([])
+  it('GivenNoStops_WhenTurnedIntoGeoJson_ThenTheCollectionIsEmpty', () => {
+    expect(toRouteStopsGeoJson([]).features).toEqual([])
   })
 })

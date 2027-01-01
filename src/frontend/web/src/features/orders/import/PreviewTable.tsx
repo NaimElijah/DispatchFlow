@@ -54,7 +54,7 @@ function cellText(row: OrderImportRow, cell: CellId): string | undefined {
 }
 
 /** Whether one of a row's errors names a column the cell shows. */
-function isAtFault(row: OrderImportRow, cell: CellId): boolean {
+function hasErrorInCell(row: OrderImportRow, cell: CellId): boolean {
   const columns: readonly ImportColumn[] = CELL_COLUMNS[cell]
   return row.errors.some((error) => {
     const column = columnOf(error)
@@ -77,7 +77,7 @@ function Cell({
   readonly children: ReactNode
   readonly t: TFunction<'orders'>
 }) {
-  if (!isAtFault(row, cell)) {
+  if (!hasErrorInCell(row, cell)) {
     return children
   }
   return (
@@ -89,7 +89,10 @@ function Cell({
 }
 
 function columnsFor(t: TFunction<'orders'>, language: Language, isConfirmed: boolean) {
-  const text = (cell: CellId, value: (fields: OrderImportFields) => string | undefined) =>
+  const buildTextColumn = (
+    cell: CellId,
+    value: (fields: OrderImportFields) => string | undefined,
+  ) =>
     columnHelper.display({
       id: cell,
       header: t(`importScreen.table.columns.${cell}`),
@@ -116,13 +119,13 @@ function columnsFor(t: TFunction<'orders'>, language: Language, isConfirmed: boo
       id: 'row',
       header: t('importScreen.table.columns.row'),
     }),
-    text('name', (fields) => fields.customerName),
-    text('address', (fields) => fields.address),
-    text('date', (fields) => formatLocalDate(fields.date)),
-    text('window', ({ window }) => window && formatTimeRange(window.start, window.end)),
+    buildTextColumn('name', (fields) => fields.customerName),
+    buildTextColumn('address', (fields) => fields.address),
+    buildTextColumn('date', (fields) => formatLocalDate(fields.date)),
+    buildTextColumn('window', ({ window }) => window && formatTimeRange(window.start, window.end)),
     // The headings give the units, as the route's stop table does.
-    text('weight', (fields) => formatNumber(fields.weight, language)),
-    text('volume', (fields) => formatNumber(fields.volume, language)),
+    buildTextColumn('weight', (fields) => formatNumber(fields.weight, language)),
+    buildTextColumn('volume', (fields) => formatNumber(fields.volume, language)),
     columnHelper.display({
       id: 'status',
       header: t('importScreen.table.columns.status'),

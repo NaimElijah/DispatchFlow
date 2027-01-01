@@ -11,15 +11,15 @@ import { Trans, useTranslation } from 'react-i18next'
 import { NumberField } from '../../../components/form/fields/NumberField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
-import type { FieldFor } from '../../../components/form/planProblem.ts'
+import type { FieldFor } from '../../../components/form/decideWhereProblemShows.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import type { FormSave } from '../../../components/form/useFormSending.ts'
 import { useSchemaFormState } from '../../../components/form/schemaFormState.ts'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
 import type { VersionedFleetRegister } from '../../../lib/useFleetRegister.ts'
 import { CancelButton } from '../CancelButton.tsx'
-import { RegisterForm } from '../RegisterForm.tsx'
-import { useRegisterSave } from '../useRegisterSave.ts'
+import { FleetRecordForm } from '../FleetRecordForm.tsx'
+import { useSaveFleetRecord } from '../useSaveFleetRecord.ts'
 import {
   useAddDepot,
   useChangeDepot,
@@ -50,7 +50,7 @@ const EMPTY: DepotFormValues = {
 }
 
 /** A stored depot as the form holds it. */
-function valuesOf({ name, location, hours }: Depot): DepotFormValues {
+function toFormValues({ name, location, hours }: Depot): DepotFormValues {
   return {
     name,
     location: { latitude: location?.latitude ?? null, longitude: location?.longitude ?? null },
@@ -62,7 +62,7 @@ function valuesOf({ name, location, hours }: Depot): DepotFormValues {
  * The refusal the core names no field for, which belongs on one all the same. A refused name names
  * its own field (ADR-215), so it needs no entry.
  */
-const fieldFor: FieldFor<DepotFormValues> = (code) =>
+const findFieldForRefusal: FieldFor<DepotFormValues> = (code) =>
   code === 'INVALID_DEPOT_HOURS' ? 'hours' : undefined
 
 /** What the add form and the change form both take. */
@@ -96,7 +96,7 @@ export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
   const form = useSchemaForm(depotSchema, { defaultValues: EMPTY })
   const save = useAddDepot()
   const savedText = useSavedText()
-  const saveToRegister = useRegisterSave(onClose)
+  const saveToRegister = useSaveFleetRecord(onClose)
 
   return (
     <DepotFields
@@ -146,7 +146,7 @@ interface Basis {
 export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotFormProps) {
   const { t } = useTranslation('fleet')
   const [basis, setBasis] = useState<Basis>({ depot, etag, isPartlySaved: false })
-  const form = useSchemaForm(depotSchema, { defaultValues: valuesOf(depot) })
+  const form = useSchemaForm(depotSchema, { defaultValues: toFormValues(depot) })
   const save = useChangeDepot((details, newEtag) => {
     setBasis((current) => ({
       depot: { ...current.depot, name: details.name, location: details.location },
@@ -155,7 +155,7 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
     }))
   })
   const savedText = useSavedText()
-  const saveToRegister = useRegisterSave(onClose)
+  const saveToRegister = useSaveFleetRecord(onClose)
 
   return (
     <DepotFields
@@ -175,8 +175,10 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
         // may be all that was lost. Values that match it are sent all the same, so the core refuses
         // them as stale if they no longer do, rather than the form closing as if they were stored.
         const change =
-          changeOf(basis.depot, values) ??
-          (save.error === null ? undefined : { depotId: depot.depotId, details: detailsOf(values) })
+          findChanges(basis.depot, values) ??
+          (save.error === null
+            ? undefined
+            : { depotId: depot.depotId, details: toDepotDetails(values) })
         if (change === undefined) {
           onClose()
           return
@@ -201,7 +203,7 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
           return true
         }
         setBasis({ depot: current, etag: reread.etag, isPartlySaved: false })
-        form.reset(valuesOf(current))
+        form.reset(toFormValues(current))
         return true
       }}
       onCancel={onClose}
@@ -216,12 +218,12 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
 }
 
 /** The name and location the form holds, which one request saves. */
-function detailsOf({ name, location }: ParsedDepot): DepotDetails {
+function toDepotDetails({ name, location }: ParsedDepot): DepotDetails {
   return { name, location }
 }
 
 /** What the values change of the depot, or nothing when they are the depot's own. */
-function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
+function findChanges(depot: Depot, values: ParsedDepot): DepotChange | undefined {
   const { depotId } = depot
   const isSameDetails =
     values.name === depot.name &&
@@ -229,7 +231,7 @@ function changeOf(depot: Depot, values: ParsedDepot): DepotChange | undefined {
     values.location?.longitude === depot.location?.longitude
   const isSameHours =
     values.hours?.opens === depot.hours?.opens && values.hours?.closes === depot.hours?.closes
-  const details = detailsOf(values)
+  const details = toDepotDetails(values)
   const hours = { hours: values.hours }
   if (isSameDetails) {
     return isSameHours ? undefined : { depotId, hours }
@@ -271,14 +273,14 @@ function DepotFields({
   const { control } = form
 
   return (
-    <RegisterForm
+    <FleetRecordForm
       heading={title}
       firstField="name"
       reloadTexts={{ reading: t('depots.loading'), failed: t('depotForm.reloadFailed') }}
       form={form}
       schema={depotSchema}
       save={save}
-      fieldFor={fieldFor}
+      fieldFor={findFieldForRefusal}
       operation={operation}
       onSubmit={onSubmit}
       onReload={onReload}
@@ -296,7 +298,7 @@ function DepotFields({
         <SaveButton>{t('depotForm.save')}</SaveButton>
         <CancelButton onCancel={onCancel} />
       </Group>
-    </RegisterForm>
+    </FleetRecordForm>
   )
 }
 

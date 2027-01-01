@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Marker } from 'react-map-gl/maplibre'
 import classes from './LocationMarker.module.css'
-import { placementOf, type Placement } from './usePlaceLocation.ts'
+import { toPlacement, type Placement } from './usePlaceLocation.ts'
 
 /** What the marker shows, and what it reports. */
 export interface LocationMarkerProps {
@@ -36,7 +36,7 @@ export function LocationMarker({ name, at, onDropped, isDraggable }: LocationMar
       // the next drag must pick up this one, not move the map.
       style={{ zIndex: 1 }}
       draggable={isDraggable}
-      onDragEnd={({ lngLat }) => onDropped(placementOf(lngLat))}
+      onDragEnd={({ lngLat }) => onDropped(toPlacement(lngLat))}
     >
       <div
         role="img"

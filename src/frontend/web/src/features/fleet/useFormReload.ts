@@ -10,7 +10,7 @@ export interface FormReload {
   /** Reads again; a press while it already does is ignored. */
   readonly reload: () => Promise<void>
   /** Forgets a reload that failed, as a save starts: a failure of that save is its own. */
-  readonly forget: () => void
+  readonly forgetFailure: () => void
   /** The save, which counts as on its way while the reload reads, so the fields are locked. */
   readonly save: FormSave
 }
@@ -44,7 +44,7 @@ export function useFormReload(save: FormSave, reread: () => Promise<boolean>): F
     state,
     count,
     reload,
-    forget: () => setState('no'),
+    forgetFailure: () => setState('no'),
     save: {
       isPending: save.isPending || state === 'underway',
       error: save.error,

@@ -18,12 +18,12 @@ import {
 } from './ConfirmStep.tsx'
 import classes from './ImportScreen.module.css'
 import {
-  confirmationRefusalOf,
+  explainFailedConfirmation,
   mayBeImportedText,
-  offeringTryAgain,
+  toFailureWithTryAgain,
   ORDER_IMPORTS_KEY,
   orderImportKey,
-  previewEndOf,
+  findPreviewEndReason,
   rowsWithReasons,
   useConfirmationPending,
   useImportCallPending,
@@ -502,7 +502,7 @@ interface Opening {
  * where the core answered it: what it imported, that no row was valid, or how the preview ended. After
  * any other end the import is `uploaded` with no `decision` of the core's, which the screen then asks.
  */
-function openingOf(queryClient: QueryClient, away: EndedConfirmation | undefined): Opening {
+function buildOpeningState(queryClient: QueryClient, away: EndedConfirmation | undefined): Opening {
   if (away === undefined) {
     return {}
   }
@@ -510,7 +510,7 @@ function openingOf(queryClient: QueryClient, away: EndedConfirmation | undefined
   if (away.status === 'confirmed') {
     return { uploaded, decision: { kind: 'confirmed', outcome: away.outcome } }
   }
-  const refusal = confirmationRefusalOf(away.error)
+  const refusal = explainFailedConfirmation(away.error)
   if (refusal.kind === 'nothingToImport') {
     return { uploaded, decision: { kind: 'nothingToImport', rejected: refusal.rejected } }
   }
@@ -576,7 +576,7 @@ export function ImportScreen() {
 function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) {
   const { t } = useTranslation('orders')
   const queryClient = useQueryClient()
-  const [opening] = useState(() => openingOf(queryClient, away))
+  const [opening] = useState(() => buildOpeningState(queryClient, away))
   const [uploaded, setUploaded] = useState(opening.uploaded)
   const [decision, setDecision] = useState(opening.decision)
   const [ended, setEnded] = useState(opening.ended)
@@ -598,7 +598,8 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
   // A confirmation's own answer wins over a read that failed before it.
   const readError = confirmed === undefined ? read.error : null
   // A read refused as NOT_FOUND is a preview its sweep deleted, said as an ending.
-  const readEnd = readError instanceof RequestError ? previewEndOf(readError.failure) : undefined
+  const readEnd =
+    readError instanceof RequestError ? findPreviewEndReason(readError.failure) : undefined
   // Past the hour the core calls a preview gone even while a confirmation that was in time is being
   // stored, so after one that got no answer that ends nothing: only another one's answer does.
   const isGoneUnproven = isUnanswered && readEnd !== undefined && readEnd !== 'stale'
@@ -647,7 +648,7 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
   const readFailure =
     readError instanceof RequestError
       ? rows === undefined
-        ? offeringTryAgain(readError.failure)
+        ? toFailureWithTryAgain(readError.failure)
         : readError.failure
       : undefined
 
@@ -688,14 +689,14 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
    * Forgets the file chosen or sent before the import was in. It is often the same file, fixed, and
    * one press of its *Try again* would add every order without a reference twice (ADR-172).
    */
-  const forgetFileOfBefore = () => upload.choose(null)
+  const forgetChosenFile = () => upload.chooseFile(null)
 
   /**
    * The preview can be neither confirmed nor discarded any more: it leaves the cache.
    *
    * @param leftOut the rows a confirmation found by reading the import left out, none otherwise
    */
-  const onEnded = (why: Ended, leftOut: readonly OrderImportRow[] = []) => {
+  const endPreview = (why: Ended, leftOut: readonly OrderImportRow[] = []) => {
     if (uploaded !== undefined) {
       queryClient.removeQueries({ queryKey: orderImportKey(uploaded.importId) })
     }
@@ -704,7 +705,7 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
     setEnded(why)
     setEndedLeftOut(leftOut)
     if (why === 'alreadyConfirmed') {
-      forgetFileOfBefore()
+      forgetChosenFile()
     }
   }
 
@@ -716,29 +717,29 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
    *
    * @param whyGone what to say when the core has no such preview any more
    */
-  const readAgain = async (whyGone: 'gone' | 'expired' = 'gone') => {
+  const askWhatBecameOfPreview = async (whyGone: 'gone' | 'expired' = 'gone') => {
     const { data, error } = await read.refetch()
-    const why = error instanceof RequestError ? previewEndOf(error.failure) : undefined
+    const why = error instanceof RequestError ? findPreviewEndReason(error.failure) : undefined
     if (error === null && data?.data?.kind === 'CONFIRMED') {
       // The preview's rows, still at hand, name the customers of an address several share.
       const reasoned = rowsWithReasons(preview?.rows ?? [], data.data.rejected)
-      onEnded(
+      endPreview(
         'alreadyConfirmed',
         reasoned.filter(({ errors }) => errors.length > 0),
       )
     } else if (why !== undefined && why !== 'stale' && !hasUnansweredConfirmation(queryClient)) {
-      onEnded(why === 'gone' ? whyGone : why)
+      endPreview(why === 'gone' ? whyGone : why)
     } else if (error === null && !hasUnansweredConfirmation(queryClient)) {
       // A preview still, at a version that moved: the lost confirmation stored nothing.
       setDecision((last) => (last?.kind === 'unanswered' ? undefined : last))
     }
   }
 
-  const onCallEnded = (why: PreviewEnd) => {
+  const endPreviewOrCheckAgain = (why: PreviewEnd) => {
     if (why === 'stale') {
-      void readAgain()
+      void askWhatBecameOfPreview()
     } else {
-      onEnded(why)
+      endPreview(why)
     }
   }
 
@@ -753,15 +754,15 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
   const confirmationHandlers: ConfirmationHandlers = {
     onConfirmed: (outcome) => {
       setDecision({ kind: 'confirmed', outcome })
-      forgetFileOfBefore()
+      forgetChosenFile()
     },
     onNothingToImport: (rejected) => setDecision({ kind: 'nothingToImport', rejected }),
     // After a moved version an unanswered one stays so until the read that follows says what became of
     // the import: an old "gone" would end it before.
-    onEnded: onCallEnded,
+    onEnded: endPreviewOrCheckAgain,
     onUnanswered: (failure) => {
       setDecision({ kind: 'unanswered', failure })
-      void readAgain()
+      void askWhatBecameOfPreview()
     },
     onRefused: () => setDecision(undefined),
   }
@@ -805,7 +806,7 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
                 operation="read"
                 failure={readFailure}
                 warning={mayBeImportedText(t, readFailure)}
-                onRetry={() => void readAgain()}
+                onRetry={() => void askWhatBecameOfPreview()}
               />
               {read.isFetching && <AskingStatus />}
             </>
@@ -847,7 +848,7 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
                 outcome={confirmed}
                 endsAtMs={uploaded.endsAtMs}
                 mayBeImported={mayBeImported}
-                onExpired={mustWaitToAsk ? undefined : () => void readAgain('expired')}
+                onExpired={mustWaitToAsk ? undefined : () => void askWhatBecameOfPreview('expired')}
               />
             )}
             {shown !== undefined && etag !== undefined && confirmed === undefined && (
@@ -879,8 +880,8 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
                       key={uploaded.importId}
                       importId={uploaded.importId}
                       etag={etag}
-                      onDiscarded={() => onEnded('discardedHere')}
-                      onEnded={onCallEnded}
+                      onDiscarded={() => endPreview('discardedHere')}
+                      onEnded={endPreviewOrCheckAgain}
                     />
                   )
                 }

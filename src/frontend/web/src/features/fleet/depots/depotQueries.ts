@@ -1,5 +1,5 @@
 import type { components } from '@dispatchflow/api-client'
-import { answerOf } from '../../../lib/coreCalls.ts'
+import { requireAnswer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 import { useVersionedSave } from '../../../lib/versionedSave.ts'
 
@@ -57,7 +57,7 @@ export function useChangeDepot(onDetailsStored: (details: DepotDetails, etag: st
       if (hours === undefined || !stored.response.ok) {
         return stored
       }
-      const { etag } = answerOf(stored)
+      const { etag } = requireAnswer(stored)
       if (etag === null) {
         throw new Error(
           'The core changed a depot and answered with no ETag, which the contract has',

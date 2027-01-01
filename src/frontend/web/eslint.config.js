@@ -153,7 +153,7 @@ function toFolders(folders) {
  * @param {object[]} patterns `no-restricted-imports` patterns; a later block replaces, not merges
  * @param {string[]} [ignores] files among them the patterns spare, beside the tests
  */
-function restrict(files, patterns, ignores = []) {
+function forbidImports(files, patterns, ignores = []) {
   return {
     files,
     ignores: [...TEST_FILES, ...ignores],
@@ -185,7 +185,7 @@ export default defineConfig([
   },
   // Every other file of the app, such as one in a folder that doesn't exist yet. Each block below
   // replaces it for the files it names.
-  restrict(
+  forbidImports(
     ['src/**/*.{ts,tsx}'],
     [toAppModules, toTestCode, toDayjs, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps],
     ['src/test/**', CORE_CLIENT_FILE],
@@ -196,7 +196,7 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': ['error', ...htmlSinks, literalCorePath] },
   },
   ...FEATURES.map((feature) =>
-    restrict(
+    forbidImports(
       [`src/features/${feature}/**`],
       [
         toAppModules,
@@ -210,7 +210,7 @@ export default defineConfig([
       ],
     ),
   ),
-  restrict(
+  forbidImports(
     ['src/routes/**'],
     [
       toAppModules,
@@ -223,7 +223,7 @@ export default defineConfig([
       toFolders(['features']),
     ],
   ),
-  restrict(
+  forbidImports(
     ['src/components/**'],
     [
       toAppModules,
@@ -238,7 +238,7 @@ export default defineConfig([
     [MAP_FOLDER],
   ),
   // The one map, which loads MapLibre and draws react-map-gl's Map.
-  restrict(
+  forbidImports(
     [MAP_FOLDER],
     [
       toAppModules,
@@ -250,7 +250,7 @@ export default defineConfig([
       toFolders(['features', 'routes']),
     ],
   ),
-  restrict(
+  forbidImports(
     ['src/lib/**'],
     [
       toAppModules,
@@ -265,7 +265,7 @@ export default defineConfig([
     [CORE_CLIENT_FILE],
   ),
   // The one client sends through fetchFromCore.
-  restrict(
+  forbidImports(
     [CORE_CLIENT_FILE],
     [
       toAppModules,
@@ -277,13 +277,16 @@ export default defineConfig([
       toFolders(['features', 'routes', 'components']),
     ],
   ),
-  restrict(
+  forbidImports(
     ['src/*.{ts,tsx}'],
     [toTestCode, toDayjs, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps],
     [DAYJS_LOCALE_FILE],
   ),
   // The one file that may load Day.js still takes Zod only from @dispatchflow/schemas.
-  restrict([DAYJS_LOCALE_FILE], [toTestCode, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps]),
+  forbidImports(
+    [DAYJS_LOCALE_FILE],
+    [toTestCode, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps],
+  ),
   // The tests' own helpers, which no other block covers; the test files themselves stay free.
-  restrict(['src/test/**'], [toDayjs, toZod, toStoreMiddleware, ...toMaps]),
+  forbidImports(['src/test/**'], [toDayjs, toZod, toStoreMiddleware, ...toMaps]),
 ])

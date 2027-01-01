@@ -5,8 +5,8 @@ import { selectionIn, usePlanSelection } from '../../selectionStore.ts'
 import { useSolvedPlan } from '../../solvedPlan.ts'
 import { useOrdersOnDate, type DateOrder } from '../../useOrdersOnDate.ts'
 import { DROPPED_ORDERS_RING } from '../DroppedOrderSigns.tsx'
-import { publishDrawnRoutes } from './drawnRoutes.ts'
-import type { RouteLine, RouteStop } from './routeLinesSource.ts'
+import { exposeDrawnRoutesOnWindow } from './drawnRoutes.ts'
+import type { RouteLine, RouteStop } from './toRouteLinesGeoJson.ts'
 import { RouteLines } from './RouteLines.tsx'
 import { useRouteShapes } from './useRouteShapes.ts'
 
@@ -55,9 +55,9 @@ function DrawnPlan({ plan, planVersion, date }: DrawnPlanProps) {
       ),
     [shapes],
   )
-  const stops = useMemo(() => stopsOf(plan, orders.data), [plan, orders.data])
+  const stops = useMemo(() => buildRouteStops(plan, orders.data), [plan, orders.data])
 
-  useEffect(() => publishDrawnRoutes(lines), [lines])
+  useEffect(() => exposeDrawnRoutesOnWindow(lines), [lines])
 
   return (
     <RouteLines
@@ -82,7 +82,10 @@ function DrawnPlan({ plan, planVersion, date }: DrawnPlanProps) {
  * numbers it. A stop whose order has no place, or whose order the date's list doesn't hold, is left
  * off the map (BR-14); its row in the stop table stays.
  */
-function stopsOf(plan: PlanWorkspace, orders: readonly DateOrder[] | undefined): RouteStop[] {
+function buildRouteStops(
+  plan: PlanWorkspace,
+  orders: readonly DateOrder[] | undefined,
+): RouteStop[] {
   if (orders === undefined) {
     return []
   }

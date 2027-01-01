@@ -21,9 +21,9 @@ export interface FileUpload {
   /** Whether the browser refused to send the file, since it changed after it was chosen. */
   readonly hasChanged: boolean
   /** Chooses a file, or none, and forgets the last upload's answer. */
-  readonly choose: (file: File | null) => void
+  readonly chooseFile: (file: File | null) => void
   /** Uploads the chosen file, unless it is too large or an import's call is on its way. */
-  readonly send: () => void
+  readonly uploadFile: () => void
   /** The element that says why an upload failed, which takes the focus as the answer arrives. */
   readonly answerShown: RefObject<HTMLDivElement | null>
 }
@@ -58,19 +58,19 @@ export function useFileUpload(
     }
   }, [failure, hasChanged])
 
-  const choose = (chosen: File | null) => {
+  const chooseFile = (chosen: File | null) => {
     setFile(chosen)
     upload.reset()
   }
 
-  const send = () => {
+  const uploadFile = () => {
     if (file === null || isTooLarge || callSent()) {
       return
     }
     const { name } = file
     upload.mutate(file, {
       onSuccess: (answer) => {
-        choose(null)
+        chooseFile(null)
         onUploaded(keepOrderImport(queryClient, answer), name)
       },
       onError: (error) => {
@@ -92,8 +92,8 @@ export function useFileUpload(
     isPending: upload.isPending,
     failure,
     hasChanged,
-    choose,
-    send,
+    chooseFile,
+    uploadFile,
     answerShown,
   }
 }

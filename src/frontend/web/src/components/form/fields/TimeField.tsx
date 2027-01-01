@@ -28,7 +28,7 @@ const EMPTY_BOX = '--'
  * What the form holds of a time with only one of its boxes filled, such as `08:--`: no time, so the
  * schema refuses it. `undefined` when both boxes are filled or both are empty.
  */
-function halfTyped(hours: string, minutes: string): string | undefined {
+function incompleteTimeText(hours: string, minutes: string): string | undefined {
   return (hours === '') === (minutes === '')
     ? undefined
     : `${hours || EMPTY_BOX}:${minutes || EMPTY_BOX}`
@@ -95,8 +95,8 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   // The picker reports only a whole time, so what one box holds is read from the boxes themselves:
   // as a key is let go, and also before the next key acts and as focus leaves the picker, since in
   // fast typing the next key or click comes first, and the box then never sees the key let go.
-  const noteHalfTyped = () => {
-    const half = halfTyped(hoursBox.current?.value ?? '', minutesBox.current?.value ?? '')
+  const putOrClearIncompleteTime = () => {
+    const half = incompleteTimeText(hoursBox.current?.value ?? '', minutesBox.current?.value ?? '')
     if (half !== undefined && half !== time) {
       onChange(half)
     } else if (half === undefined && isHalfTyped && hoursBox.current?.value === '') {
@@ -122,9 +122,9 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
     // Mantine keeps a read-only picker's boxes from changing but marks neither.
     'aria-readonly': pending,
     form: formId,
-    onKeyUp: noteHalfTyped,
+    onKeyUp: putOrClearIncompleteTime,
     // The capture handler, because Mantine's boxes have an `onKeyDown` this would replace.
-    onKeyDownCapture: noteHalfTyped,
+    onKeyDownCapture: putOrClearIncompleteTime,
   }
 
   return (
@@ -147,7 +147,7 @@ export function TimeField<TValues extends FieldValues, TParsed = TValues>({
       }}
       onBlur={() => {
         focused.current = false
-        noteHalfTyped()
+        putOrClearIncompleteTime()
         onBlur()
       }}
       hoursRef={(box: HTMLInputElement | null) => {

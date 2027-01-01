@@ -21,7 +21,7 @@ const isFilled = (text: string) => text !== ''
  * A text's length as the server counts it: in code points, after NFC (ADR-106), so an emoji counts
  * once, as the server's `PlainText` counts it, and the app never refuses what the server takes.
  */
-const lengthOf = (text: string) => [...text.normalize('NFC')].length
+const countCharacters = (text: string) => [...text.normalize('NFC')].length
 
 /** An empty text means none: the request body leaves the field out. */
 const noneWhenEmpty = (text: string) => (isFilled(text) ? text : undefined)
@@ -36,7 +36,7 @@ export function requiredText(maxLength: number) {
     .string()
     .trim()
     .refine(isFilled, { ...refusal('REQUIRED'), abort: true })
-    .refine((text) => lengthOf(text) <= maxLength, refusal('TEXT_TOO_LONG', { maxLength }))
+    .refine((text) => countCharacters(text) <= maxLength, refusal('TEXT_TOO_LONG', { maxLength }))
 }
 
 /**
@@ -49,7 +49,7 @@ export function optionalText(maxLength: number) {
   return z
     .string()
     .trim()
-    .refine((text) => lengthOf(text) <= maxLength, refusal('TEXT_TOO_LONG', { maxLength }))
+    .refine((text) => countCharacters(text) <= maxLength, refusal('TEXT_TOO_LONG', { maxLength }))
     .transform(noneWhenEmpty)
 }
 
@@ -90,13 +90,14 @@ const SECONDS_PER_HOUR = 3600
 const SECONDS_PER_MINUTE = 60
 
 /** A checked time of day's seconds since midnight, with or without its seconds written. */
-function secondsOf(time: string): number {
+function secondsSinceMidnight(time: string): number {
   const [hours, minutes, seconds = '0'] = time.split(':')
   return Number(hours) * SECONDS_PER_HOUR + Number(minutes) * SECONDS_PER_MINUTE + Number(seconds)
 }
 
 // Compared as times, never as texts: `09:30:00` sorts after `09:30`, though it is the same time.
-const endsAfterStart = ({ start, end }: WindowEnds) => secondsOf(end) > secondsOf(start)
+const endsAfterStart = ({ start, end }: WindowEnds) =>
+  secondsSinceMidnight(end) > secondsSinceMidnight(start)
 
 /**
  * A required time window: both ends, and the end after the start. The order check's refusal sits on

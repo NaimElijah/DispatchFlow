@@ -1,6 +1,6 @@
 import { resources } from '@dispatchflow/i18n'
 import type { TFunction } from 'i18next'
-import { shownParams } from '../../../lib/problemText.ts'
+import { formatParams } from '../../../lib/problemText.ts'
 import type { OrderImportRowError } from './orderImport.ts'
 
 type OrdersStrings = (typeof resources)['en']['orders']
@@ -80,7 +80,7 @@ export function rowErrorText(
   if (!isRowErrorCode(code)) {
     return unknown
   }
-  const replace = shownParams(params)
+  const replace = formatParams(params)
   if ('column' in params) {
     if (!isImportColumn(params.column)) {
       return unknown

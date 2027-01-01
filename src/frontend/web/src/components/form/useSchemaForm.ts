@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useCallback, useMemo, useState } from 'react'
 import { useForm, type FieldValues, type UseFormProps, type UseFormReturn } from 'react-hook-form'
 import type { z } from 'zod'
-import { refusalAsText } from '../../lib/problemText.ts'
+import { toRefusalJson } from '../../lib/problemText.ts'
 import { createFormResets, type FormResets } from './formResets.ts'
 
 /** A form's schema: a Zod object over the form's values, from `@dispatchflow/schemas`. */
@@ -52,7 +52,7 @@ export function useSchemaForm<TSchema extends FormSchema>(
       zodResolver(schema, {
         error: (issue) => {
           const { code, params } = refusalOf(issue)
-          return refusalAsText(code, params)
+          return toRefusalJson(code, params)
         },
       }),
     [schema],
@@ -64,17 +64,17 @@ export function useSchemaForm<TSchema extends FormSchema>(
   })
   const [resets] = useState(createFormResets)
   const { reset, resetField } = form
-  const countedReset = useCallback<typeof reset>(
+  const resetAndRecord = useCallback<typeof reset>(
     (values, keepStateOptions) => {
       reset(values, keepStateOptions)
-      resets.resetAll()
+      resets.recordFormReset()
     },
     [reset, resets],
   )
-  const countedResetField = useCallback<typeof resetField>(
+  const resetFieldAndRecord = useCallback<typeof resetField>(
     (name, options) => {
       resetField(name, options)
-      resets.resetPath(name)
+      resets.recordFieldReset(name)
     },
     [resetField, resets],
   )
@@ -85,10 +85,10 @@ export function useSchemaForm<TSchema extends FormSchema>(
       get formState() {
         return form.formState
       },
-      reset: countedReset,
-      resetField: countedResetField,
+      reset: resetAndRecord,
+      resetField: resetFieldAndRecord,
       resets,
     }),
-    [form, countedReset, countedResetField, resets],
+    [form, resetAndRecord, resetFieldAndRecord, resets],
   )
 }

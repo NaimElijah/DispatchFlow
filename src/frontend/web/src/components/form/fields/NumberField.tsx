@@ -55,7 +55,7 @@ type Typed = number | string
  * React Hook Form reads a field holding `undefined` back as its default value, so a box emptied and
  * typed again with that same number would never reach the form.
  */
-function numberOf(typed: Typed): number | null {
+function parseTypedNumber(typed: Typed): number | null {
   if (typeof typed === 'number') {
     return typed
   }
@@ -101,7 +101,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
   const { pending } = useSchemaFormState()
   const [typed, setTyped] = useState<Typed>('')
   const value: number | null = field.value ?? null
-  const shown = typed !== '' && numberOf(typed) === value ? typed : (value ?? '')
+  const shown = typed !== '' && parseTypedNumber(typed) === value ? typed : (value ?? '')
 
   return (
     <NumberInput
@@ -109,7 +109,7 @@ export function NumberField<TValues extends FieldValues, TParsed = TValues>({
       value={shown}
       onChange={(next) => {
         setTyped(next)
-        const number = numberOf(next)
+        const number = parseTypedNumber(next)
         if (number !== value) {
           field.onChange(number)
         }

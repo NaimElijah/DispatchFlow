@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useMutation } from '@tanstack/react-query'
-import { answerOf, bodyOf } from '../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
 type Schemas = components['schemas']
@@ -23,7 +23,8 @@ export type LikelyDuplicate = Schemas['LikelyDuplicate']
 export function useLikelyDuplicateCheck() {
   return useMutation<readonly LikelyDuplicate[], Error, DuplicateCheckBody>({
     mutationFn: async (body) =>
-      bodyOf(answerOf(await coreClient.POST('/customers/likely-duplicates', { body }))).duplicates,
+      requireBody(requireAnswer(await coreClient.POST('/customers/likely-duplicates', { body })))
+        .duplicates,
     retry: false,
     networkMode: 'always',
     // The answer is personal data: nothing is kept once the form lets it go.

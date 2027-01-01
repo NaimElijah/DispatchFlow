@@ -1189,8 +1189,8 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   one, with `type` `about:blank`, a `code`, its `params` and the trace ID from the MDC, and never a
   `detail` ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 5).
   A refused text or phone has `field` among its params, the request property that held it: the use
-  case builds the value through `RuleViolation.inField`, and the web app's `planProblem` puts the
-  refusal on that field
+  case builds the value through `RuleViolation.inField`, and the web app's
+  `decideWhereProblemShows` puts the refusal on that field
   ([ADR-215](../ADRs/ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md)).
   The body's `instance`, the request's path, is set by Spring, and by `Problems.at` for
   `ErrorEndpoint` (ADR-142, decision 5). The handlers run in `HandlerOrder`'s order: each module's

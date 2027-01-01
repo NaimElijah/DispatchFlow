@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useQuery } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, type ReadOptions } from '../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug, type ReadOptions } from '../../lib/coreCalls.ts'
 import { coreClient } from '../../lib/coreClient.ts'
 import type { DeliveryDate } from '../../lib/deliveryDate.ts'
 
@@ -19,8 +19,9 @@ export function useOrdersOnDate(date: DeliveryDate, { enabled = true }: ReadOpti
   return useQuery({
     queryKey: ['orders', 'onDate', date],
     queryFn: async ({ signal }): Promise<readonly DateOrder[]> =>
-      bodyOf(answerOf(await coreClient.GET('/orders', { params: { query: { date } }, signal })))
-        .orders,
+      requireBody(
+        requireAnswer(await coreClient.GET('/orders', { params: { query: { date } }, signal })),
+      ).orders,
     enabled,
     throwOnError: isBug,
   })
