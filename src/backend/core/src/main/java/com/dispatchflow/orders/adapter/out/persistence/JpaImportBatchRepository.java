@@ -46,7 +46,7 @@ class JpaImportBatchRepository implements ImportBatchRepository {
     }
 
     @Override
-    public Optional<ImportBatch> get(ImportBatchId id) {
+    public Optional<ImportBatch> find(ImportBatchId id) {
         return batches.findById(id.value());
     }
 
@@ -62,7 +62,9 @@ class JpaImportBatchRepository implements ImportBatchRepository {
     }
 
     @Override
-    public List<ImportBatchId> previewsOlderThan(Instant cutoff) {
-        return batches.previewsOlderThan(cutoff).stream().map(ImportBatchId::of).toList();
+    public List<ImportBatchId> listPreviewsOlderThan(Instant cutoff) {
+        return batches.listPreviewsOlderThan(cutoff).stream()
+                .map(ImportBatchId::of)
+                .toList();
     }
 }

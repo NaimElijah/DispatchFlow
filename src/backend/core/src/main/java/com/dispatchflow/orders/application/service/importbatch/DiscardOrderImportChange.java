@@ -54,7 +54,7 @@ public class DiscardOrderImportChange {
      *     ImportExpired}
      */
     public void apply(Actor actor, ImportBatchId id, Version expected) {
-        ImportBatch batch = imports.get(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));
+        ImportBatch batch = imports.find(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));
         StaleVersion.requireCurrent(IMPORT_KIND, id.value(), batch.version(), expected);
         Instant now = clock.now();
         batch.discard(now);

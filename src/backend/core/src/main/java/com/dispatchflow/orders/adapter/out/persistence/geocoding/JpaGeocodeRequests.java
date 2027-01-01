@@ -42,7 +42,7 @@ class JpaGeocodeRequests implements GeocodeRequests {
      * Creates the adapter.
      *
      * @param entries the Spring Data interface
-     * @param entityManager the transaction-bound entity manager, which {@code request} persists through
+     * @param entityManager the transaction-bound entity manager, which {@code add} persists through
      */
     JpaGeocodeRequests(GeocodeRequestEntries entries, EntityManager entityManager) {
         this.entries = Objects.requireNonNull(entries, "entries");
@@ -57,7 +57,7 @@ class JpaGeocodeRequests implements GeocodeRequests {
      * import (ADR-136).
      */
     @Override
-    public void request(CustomerId customer, NormalizedAddress address, Instant at) {
+    public void add(CustomerId customer, NormalizedAddress address, Instant at) {
         entityManager.persist(new GeocodeRequestEntry(customer.value(), address.text(), at));
     }
 
@@ -70,12 +70,12 @@ class JpaGeocodeRequests implements GeocodeRequests {
      * customer's geocoding. It is logged again at each try until someone repairs or deletes it.
      */
     @Override
-    public List<GeocodeRequest> due(Instant now, int max) {
-        OpenTransaction.require("due");
+    public List<GeocodeRequest> claimDue(Instant now, int max) {
+        OpenTransaction.require("claimDue");
         List<GeocodeRequestEntry> claimed = entries.lockDue(now, now.minus(RETRY_SPACING), max);
-        claimed.forEach(entry -> entry.triedAt(now));
+        claimed.forEach(entry -> entry.markTried(now));
         List<GeocodeRequest> rebuilt = claimed.stream()
-                .map(JpaGeocodeRequests::rebuilt)
+                .map(JpaGeocodeRequests::toRequestOrLogDamaged)
                 .flatMap(Optional::stream)
                 .toList();
         if (!rebuilt.isEmpty()) {
@@ -85,7 +85,7 @@ class JpaGeocodeRequests implements GeocodeRequests {
     }
 
     @Override
-    public void done(GeocodeRequest request) {
+    public void delete(GeocodeRequest request) {
         entries.deleteRequest(request.customer().value(), request.address().text(), request.requestedAt());
     }
 
@@ -96,17 +96,17 @@ class JpaGeocodeRequests implements GeocodeRequests {
      * only after this one's tries are added and committed (ADR-127 decision 9).
      */
     @Override
-    public int triedOn(LocalDate day) {
-        OpenTransaction.require("triedOn");
+    public int countTriesUnderLock(LocalDate day) {
+        OpenTransaction.require("countTriesUnderLock");
         entries.lockDay(day.toString());
-        return entries.triedOn(day).orElse(0);
+        return entries.findTryCountOn(day).orElse(0);
     }
 
-    private static Optional<GeocodeRequest> rebuilt(GeocodeRequestEntry entry) {
+    private static Optional<GeocodeRequest> toRequestOrLogDamaged(GeocodeRequestEntry entry) {
         try {
             return Optional.of(new GeocodeRequest(
                     CustomerId.of(entry.customerId()),
-                    NormalizedAddress.ofStored(entry.addressNorm()),
+                    NormalizedAddress.ofStored(entry.normalizedAddress()),
                     entry.requestedAt()));
         } catch (StoredStateInvalid damaged) {
             // Its subject and detail are value-free by contract, so the line may carry them.

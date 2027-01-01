@@ -480,24 +480,24 @@ class CustomerTest {
         }
 
         @Test
-        void GivenAnActiveCustomer_WhenActiveDefaultsAreAsked_ThenItsDefaultsAnswer() {
+        void GivenAnActiveCustomer_WhenDefaultsForANewOrderAreRequired_ThenItsDefaultsAnswer() {
             Customer customer = aCustomer().build();
 
-            assertThat(customer.activeDefaults()).isEqualTo(customer.orderDefaults());
+            assertThat(customer.requireDefaultsForNewOrder()).isEqualTo(customer.orderDefaults());
         }
 
         @Test
-        void GivenARetiredCustomer_WhenActiveDefaultsAreAsked_ThenCustomerRetired() {
+        void GivenARetiredCustomer_WhenDefaultsForANewOrderAreRequired_ThenCustomerRetired() {
             Customer customer = aCustomer().retiredAt(LAST_YEAR).build();
 
-            assertRefusedUnchanged(customer, customer::activeDefaults, new CustomerRetired(CUSTOMER));
+            assertRefusedUnchanged(customer, customer::requireDefaultsForNewOrder, new CustomerRetired(CUSTOMER));
         }
 
         @Test
-        void GivenAnAnonymizedCustomer_WhenActiveDefaultsAreAsked_ThenCustomerAnonymized() {
+        void GivenAnAnonymizedCustomer_WhenDefaultsForANewOrderAreRequired_ThenCustomerAnonymized() {
             Customer customer = aCustomer().anonymizedAt(LAST_YEAR).build();
 
-            assertRefusedUnchanged(customer, customer::activeDefaults, new CustomerAnonymized(CUSTOMER));
+            assertRefusedUnchanged(customer, customer::requireDefaultsForNewOrder, new CustomerAnonymized(CUSTOMER));
         }
     }
 

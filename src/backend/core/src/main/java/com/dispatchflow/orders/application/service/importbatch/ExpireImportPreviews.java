@@ -59,7 +59,7 @@ public final class ExpireImportPreviews {
     public int expireDue(CallContext call) {
         int expired = 0;
         List<Failure> failures = new ArrayList<>();
-        for (ImportBatchId batch : change.due()) {
+        for (ImportBatchId batch : change.listDuePreviews()) {
             try {
                 change.apply(batch, call);
                 expired++;

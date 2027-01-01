@@ -49,14 +49,14 @@ final class ImportContextBuilder {
                 .map(line -> NormalizedAddress.of(line.address()))
                 .distinct()
                 .toList();
-        List<ImportContext.AddressMatch> matches = customers.candidatesAtEach(addresses).entrySet().stream()
+        List<ImportContext.AddressMatch> matches = customers.listMatchCandidatesAtEach(addresses).entrySet().stream()
                 .map(found -> new ImportContext.AddressMatch(found.getKey(), CustomerMatch.of(found.getValue())))
                 .toList();
         List<DateCapacity> capacities = lines.stream()
                 .map(ImportLine::date)
                 .distinct()
                 .sorted(Comparator.comparing(DeliveryDate::value))
-                .map(orders::capacityUnderLock)
+                .map(orders::readCapacityUnderLock)
                 .toList();
         return ImportContext.of(matches, capacities, companyDefaults(company));
     }

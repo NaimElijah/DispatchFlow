@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One uncancelled order of a date, as {@link Orders#uncancelledRowsOn} reads it for the date's
+ * One uncancelled order of a date, as {@link Orders#listUncancelledRowsOn} reads it for the date's
  * capacity: its key and its reference, without loading the order.
  *
  * @param id the order's UUID

@@ -53,7 +53,7 @@ final class GeocodingAdapter implements Geocoder {
         if (query.isEmpty()) {
             return Optional.empty();
         }
-        Optional<GeocodeMatch> cached = cache.find(query.get(), provider, clock.now());
+        Optional<GeocodeMatch> cached = cache.findAndMarkUsed(query.get(), provider, clock.now());
         if (cached.isPresent()) {
             return cached;
         }

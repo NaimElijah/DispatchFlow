@@ -39,7 +39,7 @@ interface Customers extends Repository<Customer, UUID> {
      */
     @EntityGraph(attributePaths = "addressFlags")
     @Query("select c from Customer c where c.normalizedAddress = :normalizedAddress and c.state = ACTIVE")
-    List<Customer> activeAt(String normalizedAddress);
+    List<Customer> listActiveAt(String normalizedAddress);
 
     /**
      * The active customers whose stored normalized address is one of those given, with their flags.
@@ -49,7 +49,7 @@ interface Customers extends Repository<Customer, UUID> {
      */
     @EntityGraph(attributePaths = "addressFlags")
     @Query("select c from Customer c where c.normalizedAddress in :normalizedAddresses and c.state = ACTIVE")
-    List<Customer> activeAtAny(Collection<String> normalizedAddresses);
+    List<Customer> listActiveAtAny(Collection<String> normalizedAddresses);
 
     /**
      * The latest delivery date of any of a customer's orders, cancelled ones included.
@@ -58,7 +58,7 @@ interface Customers extends Repository<Customer, UUID> {
      * @return the date, or empty when the customer has no order
      */
     @Query(value = "SELECT max(date) FROM orders.customer_order WHERE customer = :customer", nativeQuery = true)
-    Optional<LocalDate> lastDeliveryDateOf(UUID customer);
+    Optional<LocalDate> findLastDeliveryDate(UUID customer);
 
     /**
      * The customers whose retention may be over, as {@code Customer.anonymize} counts it in Israel's
@@ -86,5 +86,5 @@ interface Customers extends Repository<Customer, UUID> {
                          AND o.date + CAST(:retention AS interval)
                              > CAST(CAST(:now AS timestamptz) AT TIME ZONE :zone AS date)))
             """, nativeQuery = true)
-    List<UUID> retentionMayBeOverBy(Instant now, String zone, String retention);
+    List<UUID> listIdsDueForAnonymization(Instant now, String zone, String retention);
 }

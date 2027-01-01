@@ -162,14 +162,14 @@ class TransactionTest {
                         "JpaUserAccountRepository.lockSeed",
                         "JpaStopMessagesRepository.capOn",
                         "JpaStopMessagesRepository.countAnswer",
-                        "JpaOrderRepository.capacityUnderLock",
+                        "JpaOrderRepository.readCapacityUnderLock",
                         "JpaImportBatchRepository.lockConfirmations",
                         "JpaSolveJobRepository.readCapacityUnderLock",
                         "JpaSolveJobRepository.lockOldestQueued",
                         "JpaAlertRepository.addUnlessKeyTaken",
                         "JpaPlanRepository.add",
-                        "JpaGeocodeRequests.due",
-                        "JpaGeocodeRequests.triedOn");
+                        "JpaGeocodeRequests.claimDue",
+                        "JpaGeocodeRequests.countTriesUnderLock");
     }
 
     /**

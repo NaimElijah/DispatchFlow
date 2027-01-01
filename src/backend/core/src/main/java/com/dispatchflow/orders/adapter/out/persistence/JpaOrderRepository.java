@@ -41,7 +41,7 @@ class JpaOrderRepository implements OrderRepository {
     }
 
     @Override
-    public Optional<Order> get(OrderId id) {
+    public Optional<Order> find(OrderId id) {
         return orders.findById(id.value());
     }
 
@@ -62,30 +62,32 @@ class JpaOrderRepository implements OrderRepository {
     }
 
     @Override
-    public DateCapacity capacityUnderLock(DeliveryDate date) {
-        OpenTransaction.require("capacityUnderLock");
+    public DateCapacity readCapacityUnderLock(DeliveryDate date) {
+        OpenTransaction.require("readCapacityUnderLock");
         orders.lockDate(date.value().toString());
         return DateCapacity.readUnderLock(
                 date,
-                orders.uncancelledRowsOn(date).stream()
+                orders.listUncancelledRowsOn(date).stream()
                         .map(row ->
                                 new DateCapacity.DatedOrder(OrderId.of(row.id()), Optional.ofNullable(row.reference())))
                         .toList());
     }
 
     @Override
-    public List<OrderId> dueForAnonymization(LocalDate today) {
+    public List<OrderId> listIdsDueForAnonymization(LocalDate today) {
         DeliveryDate lastDue = DeliveryDate.of(today.minusDays(Order.RETENTION_DAYS));
-        return orders.notAnonymizedUpTo(lastDue).stream().map(OrderId::of).toList();
+        return orders.listIdsNotAnonymizedUpTo(lastDue).stream()
+                .map(OrderId::of)
+                .toList();
     }
 
     @Override
-    public List<Order> uncancelledOn(DeliveryDate date) {
-        return orders.uncancelledOn(date);
+    public List<Order> listUncancelledOn(DeliveryDate date) {
+        return orders.listUncancelledOn(date);
     }
 
     @Override
-    public List<OrderId> notAnonymizedOf(CustomerId customer) {
-        return orders.notAnonymizedOf(customer).stream().map(OrderId::of).toList();
+    public List<OrderId> listIdsNotAnonymizedOf(CustomerId customer) {
+        return orders.listIdsNotAnonymizedOf(customer).stream().map(OrderId::of).toList();
     }
 }

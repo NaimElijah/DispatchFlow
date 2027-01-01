@@ -407,7 +407,7 @@ class SolveRequestAssemblerTest {
                 O2,
                 first.attempt().next(),
                 first.location(),
-                first.outsideServiceArea(),
+                first.isOutsideServiceArea(),
                 first.window(),
                 first.weight(),
                 first.volume(),

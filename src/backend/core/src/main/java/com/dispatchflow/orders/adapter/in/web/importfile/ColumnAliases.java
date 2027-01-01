@@ -53,7 +53,7 @@ final class ColumnAliases {
      * @param header the header name as it appears in the file
      * @return the column it names, or empty when the name is unknown
      */
-    static Optional<ImportColumn> resolve(String header) {
+    static Optional<ImportColumn> findColumn(String header) {
         return Optional.ofNullable(BY_HEADER.get(normalize(header)));
     }
 
@@ -65,43 +65,43 @@ final class ColumnAliases {
         Map<String, ImportColumn> table = new HashMap<>();
         // Every column by its canonical name (ADR-086).
         for (ImportColumn column : ImportColumn.values()) {
-            put(table, column.columnName(), column);
+            addAlias(table, column.columnName(), column);
         }
         // Table A.1's twelve headers, the English aliases; the others are their own name.
-        put(table, "ref", ImportColumn.REFERENCE);
-        put(table, "name", ImportColumn.CUSTOMER_NAME);
-        put(table, "from", ImportColumn.WINDOW_START);
-        put(table, "to", ImportColumn.WINDOW_END);
-        put(table, "kg", ImportColumn.WEIGHT_KG);
-        put(table, "litres", ImportColumn.VOLUME_L);
-        put(table, "min", ImportColumn.SERVICE_MIN);
-        put(table, "pri", ImportColumn.PRIORITY);
-        put(table, "door", ImportColumn.LEAVE_AT_DOOR);
+        addAlias(table, "ref", ImportColumn.REFERENCE);
+        addAlias(table, "name", ImportColumn.CUSTOMER_NAME);
+        addAlias(table, "from", ImportColumn.WINDOW_START);
+        addAlias(table, "to", ImportColumn.WINDOW_END);
+        addAlias(table, "kg", ImportColumn.WEIGHT_KG);
+        addAlias(table, "litres", ImportColumn.VOLUME_L);
+        addAlias(table, "min", ImportColumn.SERVICE_MIN);
+        addAlias(table, "pri", ImportColumn.PRIORITY);
+        addAlias(table, "door", ImportColumn.LEAVE_AT_DOOR);
         // The Hebrew aliases: DL §17's terms and the everyday short forms.
-        put(table, "שם לקוח", ImportColumn.CUSTOMER_NAME);
-        put(table, "כתובת", ImportColumn.ADDRESS);
-        put(table, "טלפון", ImportColumn.PHONE);
-        put(table, "תאריך חלוקה", ImportColumn.DATE);
-        put(table, "תאריך", ImportColumn.DATE);
-        put(table, "חלון פתיחה", ImportColumn.WINDOW_START);
-        put(table, "חלון סגירה", ImportColumn.WINDOW_END);
-        put(table, "משקל", ImportColumn.WEIGHT_KG);
-        put(table, "נפח", ImportColumn.VOLUME_L);
-        put(table, "זמן שירות", ImportColumn.SERVICE_MIN);
-        put(table, "עדיפות", ImportColumn.PRIORITY);
-        put(table, "השארה ליד הדלת", ImportColumn.LEAVE_AT_DOOR);
-        put(table, "השאר בדלת", ImportColumn.LEAVE_AT_DOOR);
-        put(table, "אסמכתא", ImportColumn.REFERENCE);
-        put(table, "הערה", ImportColumn.DELIVERY_NOTE);
-        put(table, "קומה", ImportColumn.FLOOR);
-        put(table, "דירה", ImportColumn.APARTMENT);
-        put(table, "קוד כניסה", ImportColumn.ENTRANCE_CODE);
-        put(table, "שם נמען", ImportColumn.RECIPIENT_NAME);
-        put(table, "טלפון נמען", ImportColumn.RECIPIENT_PHONE);
+        addAlias(table, "שם לקוח", ImportColumn.CUSTOMER_NAME);
+        addAlias(table, "כתובת", ImportColumn.ADDRESS);
+        addAlias(table, "טלפון", ImportColumn.PHONE);
+        addAlias(table, "תאריך חלוקה", ImportColumn.DATE);
+        addAlias(table, "תאריך", ImportColumn.DATE);
+        addAlias(table, "חלון פתיחה", ImportColumn.WINDOW_START);
+        addAlias(table, "חלון סגירה", ImportColumn.WINDOW_END);
+        addAlias(table, "משקל", ImportColumn.WEIGHT_KG);
+        addAlias(table, "נפח", ImportColumn.VOLUME_L);
+        addAlias(table, "זמן שירות", ImportColumn.SERVICE_MIN);
+        addAlias(table, "עדיפות", ImportColumn.PRIORITY);
+        addAlias(table, "השארה ליד הדלת", ImportColumn.LEAVE_AT_DOOR);
+        addAlias(table, "השאר בדלת", ImportColumn.LEAVE_AT_DOOR);
+        addAlias(table, "אסמכתא", ImportColumn.REFERENCE);
+        addAlias(table, "הערה", ImportColumn.DELIVERY_NOTE);
+        addAlias(table, "קומה", ImportColumn.FLOOR);
+        addAlias(table, "דירה", ImportColumn.APARTMENT);
+        addAlias(table, "קוד כניסה", ImportColumn.ENTRANCE_CODE);
+        addAlias(table, "שם נמען", ImportColumn.RECIPIENT_NAME);
+        addAlias(table, "טלפון נמען", ImportColumn.RECIPIENT_PHONE);
         return Map.copyOf(table);
     }
 
-    private static void put(Map<String, ImportColumn> table, String header, ImportColumn column) {
+    private static void addAlias(Map<String, ImportColumn> table, String header, ImportColumn column) {
         ImportColumn clash = table.put(normalize(header), column);
         if (clash != null && clash != column) {
             throw new IllegalStateException("the alias '" + header + "' names two columns");

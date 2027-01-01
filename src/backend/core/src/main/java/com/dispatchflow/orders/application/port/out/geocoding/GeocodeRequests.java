@@ -26,7 +26,7 @@ public interface GeocodeRequests {
      * @param address its normalized address
      * @param at when the request is made
      */
-    void request(CustomerId customer, NormalizedAddress address, Instant at);
+    void add(CustomerId customer, NormalizedAddress address, Instant at);
 
     /**
      * Claims the requests whose next try is due: a new request at once, and one tried before 15
@@ -41,22 +41,22 @@ public interface GeocodeRequests {
      *     #DAILY_LOOKUPS} (NFR-135)
      * @return the claimed requests, oldest first, at most {@code max}
      */
-    List<GeocodeRequest> due(Instant now, int max);
+    List<GeocodeRequest> claimDue(Instant now, int max);
 
     /**
      * Removes an answered request, or one given up on after 24 hours (FR-64).
      *
      * @param request the request
      */
-    void done(GeocodeRequest request);
+    void delete(GeocodeRequest request);
 
     /**
      * How many tries the job made on one Israel day, which {@value #DAILY_LOOKUPS} caps (NFR-135).
      * It holds that day's count for the caller's transaction, so another run's claim counts only
-     * after this one's tries are added: call it before {@link #due} in one transaction.
+     * after this one's tries are added: call it before {@link #claimDue} in one transaction.
      *
      * @param day the day, in {@code Asia/Jerusalem}
      * @return the number of requests claimed that day, 0 or more
      */
-    int triedOn(LocalDate day);
+    int countTriesUnderLock(LocalDate day);
 }

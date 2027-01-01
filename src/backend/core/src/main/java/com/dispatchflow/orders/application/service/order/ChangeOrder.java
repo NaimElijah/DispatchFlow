@@ -22,12 +22,12 @@ import org.springframework.transaction.annotation.Transactional;
  * On a published plan the change reaches the route through a re-optimization (FR-206), and the
  * new last change time marks the stop changed since publishing (FR-397).
  *
- * <p>The answer says at once whether the order is on a published route, so the dispatcher knows
- * the driver sees the change only after a re-optimization (FR-396). The use case learns it from
- * Planning, through the {@link OrderPlacement#placementOf} port Planning implements, asked with the
- * order's date and current attempt.
+ * <p>The answer says at once whether the order is on a published route, so the dispatcher knows the
+ * driver sees the change only after a re-optimization (FR-396). The use case learns it from
+ * Planning, through the {@link OrderPlacement#getPlacement} port Planning implements, asked with
+ * the order's date and current attempt.
  *
- * <p>Neither answer is built yet (ADR-121): {@code placementOf} is missing in full, and {@code
+ * <p>Neither answer is built yet (ADR-121): {@code getPlacement} is missing in full, and {@code
  * StopProgress} answers no report for every stop until driving and reporting build it in full, so
  * until then no change is refused as {@code StopAlreadyHasFact}.
  *
@@ -91,8 +91,8 @@ public class ChangeOrder {
      *
      * <p>To Be Implemented.
      *
-     * @param onPublishedRoute whether a route of the order's published plan serves its current
+     * @param isOnPublishedRoute whether a route of the order's published plan serves its current
      *     attempt, so the driver sees the change only after a re-optimization (FR-206, FR-396)
      */
-    public record ChangeOutcome(boolean onPublishedRoute) {}
+    public record ChangeOutcome(boolean isOnPublishedRoute) {}
 }

@@ -68,19 +68,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link JpaOrdersViews}, the core's first {@code *Views} read adapter, against PostgreSQL (ADR-178,
- * FR-134, FR-398, FR-63, FR-149, #196, #219): what each view reads back of customers written
- * through their commands and their repository. The search scans the table (ADR-192), rebuilds each
- * matching customer's whole summary through the rules that first made it, leaves anonymized
- * customers out, matches a phone in any form and an address through its normalized text, and
- * reports a damaged row as a {@code StoredStateInvalid} incident. The flagged list holds each active
- * customer with a flag once, with all its flags, ordered by name. The pooled connection's reset to
- * {@code READ COMMITTED} after a view's read-only transaction is covered by {@code
+ * {@link JpaOrdersViews}, the core's first {@code *Views} read adapter, against PostgreSQL
+ * (ADR-178, FR-134, FR-398, FR-63, FR-149, #196, #219): what each view reads back of customers
+ * written through their commands and their repository. The search scans the table (ADR-192),
+ * rebuilds each matching customer's whole summary through the rules that first made it, leaves
+ * anonymized customers out, matches a phone in any form and an address through its normalized text,
+ * and reports a damaged row as a {@code StoredStateInvalid} incident. The flagged list holds each
+ * active customer with a flag once, with all its flags, ordered by name. The pooled connection's
+ * reset to {@code READ COMMITTED} after a view's read-only transaction is covered by {@code
  * DispatchFlowApplicationIT} (ADR-178 decision 8). A date's two reads (#211) join each order to its
- * customer: {@code uncancelledOn} answers each uncancelled order's fact, with the customer's point
- * and its outside-service-area flag, and {@code ordersOn} each order's row, cancelled ones included,
- * with the customer's point and flags, ordered by window. The search of every order (#533) reads a
- * page of them, the latest date first, narrowed by a text, dates and the address filter.
+ * customer: {@code listUncancelledOn} answers each uncancelled order's fact, with the customer's
+ * point and its outside-service-area flag, and {@code listOrdersOn} each order's row, cancelled
+ * ones included, with the customer's point and flags, ordered by window. The search of every order
+ * (#533) reads a page of them, the latest date first, narrowed by a text, dates and the address
+ * filter.
  *
  * <p>The database is shared and never cleaned, so each test seeds customers of its own: a search
  * test under {@link #SEARCH_KEY_PREFIX}, searching a token only they carry, a flagged-list test
@@ -153,7 +154,7 @@ class OrdersViewsPersistenceIT {
         CustomerId retired = seed(2, retiredName, retiredPhone, retiredAddress);
         change(retired, customer -> customer.retire(InUse.NONE, RETIRED_AT));
 
-        List<CustomerSummary> found = views.customersMatching("QXWHOLE", 50);
+        List<CustomerSummary> found = views.listCustomersMatching("QXWHOLE", 50);
 
         assertThat(found)
                 .containsExactlyInAnyOrder(
@@ -175,7 +176,7 @@ class OrdersViewsPersistenceIT {
         CustomerId anonymized = seed(4, ContactName.of(token + " הצפון"), PhoneNumber.parse("03-222-2222"));
         change(anonymized, customer -> customer.anonymize(Optional.empty(), RETENTION_OVER));
 
-        List<CustomerId> found = ids(views.customersMatching(token, 50));
+        List<CustomerId> found = ids(views.listCustomersMatching(token, 50));
 
         // An anonymized row holds no name, phone or address (customer_anonymized_holds_nothing, V7),
         // so the token no longer matches it regardless of the query's state <> 'ANONYMIZED' (M17).
@@ -188,7 +189,7 @@ class OrdersViewsPersistenceIT {
         CustomerId customer = seed(5, ContactName.of("QXPHONE מרכז"), PhoneNumber.parse("052-765-4321"));
 
         for (String typed : List.of("052-765-4321", "+972 52 765 4321", "00972-52-765-4321")) {
-            assertThat(ids(views.customersMatching(typed, 50)))
+            assertThat(ids(views.listCustomersMatching(typed, 50)))
                     .as("typed %s", typed)
                     .contains(customer);
         }
@@ -203,7 +204,7 @@ class OrdersViewsPersistenceIT {
                 Address.of("רחוב QXABBR 7, תל אביב"));
 
         // "רח'" expands to "רחוב" in the normalized form both share (FR-398).
-        assertThat(ids(views.customersMatching("רח' QXABBR", 50))).contains(customer);
+        assertThat(ids(views.listCustomersMatching("רח' QXABBR", 50))).contains(customer);
     }
 
     @Test
@@ -213,7 +214,8 @@ class OrdersViewsPersistenceIT {
         stateSince(retired, CREATED.minusSeconds(1));
 
         try {
-            assertThatThrownBy(() -> views.customersMatching("QXDAMAGED", 50)).isInstanceOf(StoredStateInvalid.class);
+            assertThatThrownBy(() -> views.listCustomersMatching("QXDAMAGED", 50))
+                    .isInstanceOf(StoredStateInvalid.class);
         } finally {
             // Every IT shares this database: a damaged row left behind fails any read of every
             // customer, such as the list of them all (#534).
@@ -233,14 +235,14 @@ class OrdersViewsPersistenceIT {
         // Stored +972527650123; "0123" drops its leading 0 to "123", which the E.164 contains (item 18).
         CustomerId customer = seed(8, ContactName.of("QXZERO מרכז"), PhoneNumber.parse("052-765-0123"));
 
-        assertThat(ids(views.customersMatching("0123", 50))).contains(customer);
+        assertThat(ids(views.listCustomersMatching("0123", 50))).contains(customer);
     }
 
     @Test
     void GivenATextOfUnicodeSpace_WhenSearched_ThenNoCustomerIsFound() {
         // Each passes the contract's \S but trims to empty, which must not match everyone (item 19).
         for (int nothingToSee : RENDERS_AS_NOTHING) {
-            assertThat(views.customersMatching(Character.toString(nothingToSee), 50))
+            assertThat(views.listCustomersMatching(Character.toString(nothingToSee), 50))
                     .as("U+%04X", nothingToSee)
                     .isEmpty();
         }
@@ -253,7 +255,7 @@ class OrdersViewsPersistenceIT {
         CustomerId second = seed(12, ContactName.of("QXORDER 2"), PhoneNumber.parse("03-666-6666"));
 
         // Seeded out of name order; the SQL orders by name then ID (FR-134, M03).
-        assertThat(ids(views.customersMatching("QXORDER", 50))).containsExactly(first, second, third);
+        assertThat(ids(views.listCustomersMatching("QXORDER", 50))).containsExactly(first, second, third);
     }
 
     @Test
@@ -262,14 +264,14 @@ class OrdersViewsPersistenceIT {
         seed(14, ContactName.of("QXAESC שני"), PhoneNumber.parse("03-888-8888"));
 
         // The underscore is escaped, so it matches itself, not any one character (M20).
-        assertThat(ids(views.customersMatching("QX_ESC", 50))).containsExactly(underscore);
+        assertThat(ids(views.listCustomersMatching("QX_ESC", 50))).containsExactly(underscore);
     }
 
     @Test
     void GivenASearchForPunctuationAlone_WhenSearched_ThenOnlyNamesHoldingItAreFound() {
         // A "-" has no digit and an empty normalized form, so only the name branch runs; the
         // empty-text guard keeps it from listing every customer (M21). Holds in the shared database.
-        assertThat(views.customersMatching("-", 50))
+        assertThat(views.listCustomersMatching("-", 50))
                 .allSatisfy(summary -> assertThat(summary.name().text()).contains("-"));
     }
 
@@ -279,12 +281,12 @@ class OrdersViewsPersistenceIT {
         CustomerId first = seed(15, ContactName.of("QXLISTED"), PhoneNumber.parse("03-111-1115"));
 
         // Every IT shares the database, so the two stand somewhere among its other customers.
-        List<CustomerId> all = ids(views.customers(0, 100_000));
+        List<CustomerId> all = ids(views.listCustomers(0, 100_000));
         int at = all.indexOf(first);
 
         assertThat(all).containsSubsequence(first, second);
-        assertThat(ids(views.customers(at, 2))).containsExactly(first, second);
-        assertThat(ids(views.customers(at + 1, 1))).containsExactly(second);
+        assertThat(ids(views.listCustomers(at, 2))).containsExactly(first, second);
+        assertThat(ids(views.listCustomers(at + 1, 1))).containsExactly(second);
     }
 
     @Test
@@ -299,11 +301,11 @@ class OrdersViewsPersistenceIT {
         change(retired, customer -> customer.retire(InUse.NONE, RETIRED_AT));
         NormalizedAddress normalized = NormalizedAddress.of(address);
 
-        List<CustomerSummary> found = views.likelyDuplicatesOf(phone, normalized, Optional.empty());
+        List<CustomerSummary> found = views.listLikelyDuplicates(phone, normalized, Optional.empty());
 
         // One name, so the lower ID comes first (FR-212).
         assertThat(ids(found)).containsExactly(byBoth, byAddress);
-        assertThat(ids(views.likelyDuplicatesOf(phone, normalized, Optional.of(byBoth))))
+        assertThat(ids(views.listLikelyDuplicates(phone, normalized, Optional.of(byBoth))))
                 .containsExactly(byAddress);
     }
 
@@ -320,7 +322,7 @@ class OrdersViewsPersistenceIT {
 
     private void change(CustomerId id, Consumer<Customer> change) {
         transactions.inTransaction(() -> {
-            Customer customer = customers.get(id).orElseThrow();
+            Customer customer = customers.find(id).orElseThrow();
             change.accept(customer);
             customers.save(customer);
         });
@@ -363,7 +365,7 @@ class OrdersViewsPersistenceIT {
         int n = 3;
         added(notFound(n));
         transactions.inTransaction(() -> {
-            Customer customer = customers.get(customer(n)).orElseThrow();
+            Customer customer = customers.find(customer(n)).orElseThrow();
             customer.recordGeocode(
                     new GeocodeResult.Found(NormalizedAddress.of(address(n)), OUTSIDE, MatchQuality.PARTIAL, 12.5),
                     AREA);
@@ -471,7 +473,7 @@ class OrdersViewsPersistenceIT {
                     jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
                             .param(customer(n).value())
                             .update();
-                    return views.flaggedCustomers();
+                    return views.listFlaggedCustomers();
                 }))
                 .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
                         .hasValueSatisfying(
@@ -534,7 +536,7 @@ class OrdersViewsPersistenceIT {
     private List<FlaggedCustomer> flaggedAmong(int... ns) {
         Set<CustomerId> ours =
                 Arrays.stream(ns).mapToObj(OrdersViewsPersistenceIT::customer).collect(Collectors.toSet());
-        return transactions.inTransaction(() -> views.flaggedCustomers().stream()
+        return transactions.inTransaction(() -> views.listFlaggedCustomers().stream()
                 .filter(flagged -> ours.contains(flagged.customer()))
                 .toList());
     }
@@ -559,7 +561,7 @@ class OrdersViewsPersistenceIT {
     // --- a date's orders (FR-15, FR-76, FR-320, BR-14, BR-22, #211)
 
     @Test
-    void GivenAnOrderWhoseCustomerHasNoLocation_WhenUncancelledOnIsRead_ThenItsLocationIsEmpty() {
+    void GivenAnOrderWhoseCustomerHasNoLocation_WhenTheDatesUncancelledOrdersAreRead_ThenItsLocationIsEmpty() {
         int n = 1;
         added(notFound(datedCustomer(n)));
         OrderId order = placed(n, 1, bare(false));
@@ -567,12 +569,12 @@ class OrdersViewsPersistenceIT {
         assertThat(factsOn(n)).singleElement().satisfies(fact -> {
             assertThat(fact.order()).isEqualTo(order);
             assertThat(fact.location()).isEmpty();
-            assertThat(fact.outsideServiceArea()).isFalse();
+            assertThat(fact.isOutsideServiceArea()).isFalse();
         });
     }
 
     @Test
-    void GivenAHandPlacedCustomer_WhenUncancelledOnIsRead_ThenItHasThePlacedPointAndIsNotOutside() {
+    void GivenAHandPlacedCustomer_WhenTheDatesUncancelledOrdersAreRead_ThenItHasThePlacedPointAndIsNotOutside() {
         int n = 2;
         Customer customer = geocodedOutsideAndPartly(datedCustomer(n));
         customer.placeLocation(INSIDE, AREA);
@@ -598,19 +600,19 @@ class OrdersViewsPersistenceIT {
     }
 
     @Test
-    void GivenACustomerFlaggedOutsideTheServiceArea_WhenUncancelledOnIsRead_ThenTheOrderIsOutside() {
+    void GivenACustomerFlaggedOutsideTheServiceArea_WhenTheDatesUncancelledOrdersAreRead_ThenTheOrderIsOutside() {
         int n = 3;
         added(geocodedOutsideAndPartly(datedCustomer(n)));
         placed(n, 1, bare(false));
 
         assertThat(factsOn(n)).singleElement().satisfies(fact -> {
             assertThat(fact.location()).contains(OUTSIDE);
-            assertThat(fact.outsideServiceArea()).isTrue();
+            assertThat(fact.isOutsideServiceArea()).isTrue();
         });
     }
 
     @Test
-    void GivenACancelledOrder_WhenUncancelledOnIsRead_ThenItIsLeftOut() {
+    void GivenACancelledOrder_WhenTheDatesUncancelledOrdersAreRead_ThenItIsLeftOut() {
         int n = 4;
         added(located(datedCustomer(n)));
         OrderId kept = placed(n, 1, bare(false));
@@ -632,7 +634,7 @@ class OrdersViewsPersistenceIT {
     }
 
     @Test
-    void GivenAnImportedOrderWithDoorYes_WhenUncancelledOnIsRead_ThenLeaveAtDoorIsTrue() {
+    void GivenAnImportedOrderWithDoorYes_WhenTheDatesUncancelledOrdersAreRead_ThenLeaveAtDoorIsTrue() {
         int n = 7;
         added(located(datedCustomer(n)));
         // An import row whose door column is "yes" carries leaveAtDoor into the order it places (#183).
@@ -716,7 +718,7 @@ class OrdersViewsPersistenceIT {
                     jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
                             .param(datedCustomerId(n).value())
                             .update();
-                    return views.ordersOn(dateOf(n));
+                    return views.listOrdersOn(dateOf(n));
                 }))
                 .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
                         .hasValueSatisfying(
@@ -735,12 +737,12 @@ class OrdersViewsPersistenceIT {
         // Put back on its own date, it starts its second attempt and changes, but never left its
         // date, so the time it joined stays (BR-71): each time column differs from the other.
         transactions.inTransaction(() -> {
-            Order placedOrder = orders.get(order).orElseThrow();
+            Order placedOrder = orders.find(order).orElseThrow();
             placedOrder.putBack(
                     new Placement.Dropped(Attempt.FIRST, Placement.PlanStatus.IN_FORCE),
                     new StopState.NoFact(),
                     later,
-                    orders.capacityUnderLock(dateOf(n)),
+                    orders.readCapacityUnderLock(dateOf(n)),
                     TODAY,
                     anHourLater);
             orders.save(placedOrder);
@@ -765,7 +767,7 @@ class OrdersViewsPersistenceIT {
             assertThat(row.attempt()).isEqualTo(Attempt.FIRST.next());
             assertThat(row.window()).isEqualTo(later);
             assertThat(row.leaveAtDoor()).isTrue();
-            assertThat(row.cancelled()).isFalse();
+            assertThat(row.isCancelled()).isFalse();
         });
     }
 
@@ -782,7 +784,8 @@ class OrdersViewsPersistenceIT {
     }
 
     @Test
-    void GivenAStoredCustomerNameTheNameRuleRefuses_WhenUncancelledOnIsRead_ThenTheSolveStillGetsTheOrder() {
+    void
+            GivenAStoredCustomerNameTheNameRuleRefuses_WhenTheDatesUncancelledOrdersAreRead_ThenTheSolveStillGetsTheOrder() {
         int n = 15;
         added(located(datedCustomer(n)));
         OrderId order = placed(n, 1, bare(false));
@@ -793,7 +796,7 @@ class OrdersViewsPersistenceIT {
             jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
                     .param(datedCustomerId(n).value())
                     .update();
-            read.addAll(views.uncancelledOn(dateOf(n)));
+            read.addAll(views.listUncancelledOn(dateOf(n)));
         });
 
         assertThat(read).extracting(OrderFact::order).containsExactly(order);
@@ -1029,7 +1032,7 @@ class OrdersViewsPersistenceIT {
 
         assertThat(ours(search(EVERY_ORDER, 0, 50), c)).singleElement().satisfies(row -> {
             assertThat(row.order()).isEqualTo(order);
-            assertThat(row.cancelled()).isTrue();
+            assertThat(row.isCancelled()).isTrue();
             assertThat(row.customerName()).contains(ContactName.of("QXORDSRCH " + c));
             assertThat(row.reference())
                     .contains(ExternalReference.of("QX-CANCELLED").orElseThrow());
@@ -1141,7 +1144,7 @@ class OrdersViewsPersistenceIT {
     }
 
     private List<OrderRow> search(OrderFilter filter, int offset, int limit) {
-        return transactions.inTransaction(() -> views.orders(filter, offset, limit));
+        return transactions.inTransaction(() -> views.listOrders(filter, offset, limit));
     }
 
     /** The rows of search test {@code c}'s customer, in the page's order. */
@@ -1176,7 +1179,7 @@ class OrdersViewsPersistenceIT {
                     searchedCustomerId(c),
                     details,
                     DEFAULTS,
-                    orders.capacityUnderLock(on),
+                    orders.readCapacityUnderLock(on),
                     date.minusDays(1),
                     PLACED_AT);
             orders.add(order);
@@ -1215,11 +1218,11 @@ class OrdersViewsPersistenceIT {
     }
 
     private List<OrderFact> factsOn(int n) {
-        return transactions.inTransaction(() -> views.uncancelledOn(dateOf(n)));
+        return transactions.inTransaction(() -> views.listUncancelledOn(dateOf(n)));
     }
 
     private List<OrderRow> rowsOn(int n) {
-        return transactions.inTransaction(() -> views.ordersOn(dateOf(n)));
+        return transactions.inTransaction(() -> views.listOrdersOn(dateOf(n)));
     }
 
     /** Order {@code o} of test {@code n}, for its customer, placed on its date. */
@@ -1235,7 +1238,7 @@ class OrdersViewsPersistenceIT {
                     datedCustomerId(n),
                     details,
                     DEFAULTS,
-                    orders.capacityUnderLock(DeliveryDate.of(date)),
+                    orders.readCapacityUnderLock(DeliveryDate.of(date)),
                     TODAY,
                     PLACED_AT);
             orders.add(order);
@@ -1246,7 +1249,7 @@ class OrdersViewsPersistenceIT {
 
     private void cancel(OrderId id) {
         transactions.inTransaction(() -> {
-            Order order = orders.get(id).orElseThrow();
+            Order order = orders.find(id).orElseThrow();
             order.cancel(new StopState.NoFact(), CANCELLED_AT);
             orders.save(order);
             return order;

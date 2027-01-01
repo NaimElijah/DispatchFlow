@@ -23,5 +23,5 @@ public interface StopOrders {
      * @return one answer per order, in the order asked, read now
      * @throws NotFound when any of the IDs names no order
      */
-    List<StopOrderFact> of(List<OrderId> orders);
+    List<StopOrderFact> listForOrders(List<OrderId> orders);
 }

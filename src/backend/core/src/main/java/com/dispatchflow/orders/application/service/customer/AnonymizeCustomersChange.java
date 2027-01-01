@@ -45,7 +45,7 @@ public class AnonymizeCustomersChange {
      * @return the customers to try, each once
      */
     @Transactional(readOnly = true)
-    public List<CustomerId> due() {
+    public List<CustomerId> listDueCustomers() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

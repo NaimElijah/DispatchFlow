@@ -136,7 +136,7 @@ public class OrderFileReader {
             }
             List<String> headerCells = withoutTrailingBlanks(header);
             if (headerCells.isEmpty()) {
-                return headerlessOrEmpty(records);
+                return refuseHeaderlessOrEmpty(records);
             }
             Optional<FileRefusal> headerProblem = headerProblem(headerCells);
             if (headerProblem.isPresent()) {
@@ -170,7 +170,7 @@ public class OrderFileReader {
                 if (++dataRows > MAX_DATA_ROWS) {
                     return refused(FileRefusal.tooManyRows(MAX_DATA_ROWS));
                 }
-                rows.add(rowOf(record, columns, headerWidth));
+                rows.add(toRawRow(record, columns, headerWidth));
             }
             if (rows.isEmpty()) {
                 return refused(FileRefusal.empty());
@@ -184,7 +184,7 @@ public class OrderFileReader {
     }
 
     /** After an empty first line: empty when every line is empty, otherwise a file with no header. */
-    private static OrderFileReadResult headerlessOrEmpty(Iterator<CSVRecord> records) {
+    private static OrderFileReadResult refuseHeaderlessOrEmpty(Iterator<CSVRecord> records) {
         while (true) {
             CSVRecord record;
             try {
@@ -218,7 +218,7 @@ public class OrderFileReader {
     private static Optional<FileRefusal> headerProblem(List<String> headerCells) {
         List<ImportColumn> resolved = new ArrayList<>(headerCells.size());
         for (int position = 0; position < headerCells.size(); position++) {
-            Optional<ImportColumn> column = ColumnAliases.resolve(headerCells.get(position));
+            Optional<ImportColumn> column = ColumnAliases.findColumn(headerCells.get(position));
             if (column.isEmpty()) {
                 return Optional.of(unknownColumnOrNoHeader(headerCells, position));
             }
@@ -245,19 +245,19 @@ public class OrderFileReader {
      */
     private static FileRefusal unknownColumnOrNoHeader(List<String> headerCells, int unknownPosition) {
         boolean anyResolved = headerCells.stream()
-                .anyMatch(cell -> ColumnAliases.resolve(cell).isPresent());
+                .anyMatch(cell -> ColumnAliases.findColumn(cell).isPresent());
         return anyResolved ? FileRefusal.unknownColumn(unknownPosition + 1) : FileRefusal.noHeader();
     }
 
     private static List<ImportColumn> columnsOf(List<String> headerCells) {
         List<ImportColumn> columns = new ArrayList<>(headerCells.size());
         for (String name : headerCells) {
-            columns.add(ColumnAliases.resolve(name).orElseThrow());
+            columns.add(ColumnAliases.findColumn(name).orElseThrow());
         }
         return columns;
     }
 
-    private static RawRow rowOf(CSVRecord record, List<ImportColumn> columns, int headerWidth) {
+    private static RawRow toRawRow(CSVRecord record, List<ImportColumn> columns, int headerWidth) {
         Map<ImportColumn, String> values = new EnumMap<>(ImportColumn.class);
         int shared = Math.min(headerWidth, record.size());
         for (int column = 0; column < shared; column++) {

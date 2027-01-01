@@ -15,5 +15,5 @@ public interface ServiceAreas {
      *
      * @return the area of the current road-data build
      */
-    ServiceArea current();
+    ServiceArea getCurrent();
 }

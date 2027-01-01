@@ -215,7 +215,7 @@ class PreviewOrderImportTest {
 
     private ImportBatch previewed(ImportRow... rows) {
         ImportBatchId id = previewOrderImport().preview(dispatcher, HASH, FileEncoding.UTF_8, List.of(rows));
-        return imports.get(id).orElseThrow();
+        return imports.find(id).orElseThrow();
     }
 
     private static ImportRow cleanRow(int number, Address address, DeliveryDate date) {

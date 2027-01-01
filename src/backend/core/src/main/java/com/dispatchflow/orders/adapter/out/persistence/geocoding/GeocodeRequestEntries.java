@@ -76,7 +76,7 @@ interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, GeocodeR
      * @return the count, or empty when none was
      */
     @Query(value = "SELECT tried FROM orders.geocode_tries WHERE day = :day", nativeQuery = true)
-    Optional<Integer> triedOn(LocalDate day);
+    Optional<Integer> findTryCountOn(LocalDate day);
 
     /**
      * Adds claimed requests to a day's count, in one atomic statement.

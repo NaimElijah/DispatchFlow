@@ -9,8 +9,8 @@ import java.util.Objects;
  * row, which is personal data, so it prints redacted.
  *
  * @param order the order as the list shows it
- * @param status its status, derived from the order, Planning's placement and Live Operations'
- *     stop fact; a cancellation still shows beside an outcome through {@link OrderRow#cancelled()}
+ * @param status its status, derived from the order, Planning's placement and Live Operations' stop
+ *     fact; a cancellation still shows beside an outcome through {@link OrderRow#isCancelled()}
  */
 public record OrderLine(OrderRow order, OrderStatus status) implements PersonalData {
 

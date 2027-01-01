@@ -58,7 +58,7 @@ final class AddressDetails {
             return new Marker(List.of(words), Kind.CODE);
         }
 
-        int length() {
+        int wordCount() {
             return words.size();
         }
     }
@@ -89,7 +89,7 @@ final class AddressDetails {
 
     /** The markers, longest first, so an overlap is settled in the longest one's favour. */
     private static final List<Marker> LONGEST_FIRST = MARKERS.stream()
-            .sorted(Comparator.comparingInt(Marker::length).reversed())
+            .sorted(Comparator.comparingInt(Marker::wordCount).reversed())
             .toList();
 
     /** The Hebrew letters a code marker's first word may carry in front of it (ADR-205, as amended). */
@@ -115,14 +115,16 @@ final class AddressDetails {
         while (at < words.size()) {
             Optional<Marker> marker = longestMarkerAt(words, at);
             if (marker.isPresent()) {
-                int detailEnd = detailEnd(
-                        words, at + marker.get().length(), marker.get().kind());
-                if (detailEnd == at + marker.get().length()) {
+                int detailEnd = indexAfterDetail(
+                        words, at + marker.get().wordCount(), marker.get().kind());
+                if (detailEnd == at + marker.get().wordCount()) {
                     kept.addAll(marker.get().words());
                 }
                 at = detailEnd;
-            } else if (stuckToItsNumber(words.get(at)).isPresent()) {
-                at = stuckToItsNumber(words.get(at)).get() == Kind.CODE ? afterDigitWords(words, at + 1) : at + 1;
+            } else if (findKindOfMarkerWithNumber(words.get(at)).isPresent()) {
+                at = findKindOfMarkerWithNumber(words.get(at)).get() == Kind.CODE
+                        ? indexAfterWordsWithDigits(words, at + 1)
+                        : at + 1;
             } else {
                 kept.add(words.get(at));
                 at++;
@@ -135,23 +137,23 @@ final class AddressDetails {
     /** The longest marker that starts at {@code at}. */
     private static Optional<Marker> longestMarkerAt(List<String> words, int at) {
         return LONGEST_FIRST.stream()
-                .filter(marker -> at + marker.length() <= words.size()
-                        && startsWith(words.get(at), marker)
-                        && words.subList(at + 1, at + marker.length())
-                                .equals(marker.words().subList(1, marker.length())))
+                .filter(marker -> at + marker.wordCount() <= words.size()
+                        && isFirstWordOf(words.get(at), marker)
+                        && words.subList(at + 1, at + marker.wordCount())
+                                .equals(marker.words().subList(1, marker.wordCount())))
                 .findFirst();
     }
 
     /** Whether a word is a marker's first word, after a code marker's prefix letters. */
-    private static boolean startsWith(String word, Marker marker) {
-        return stems(word, marker.kind()).contains(marker.words().getFirst());
+    private static boolean isFirstWordOf(String word, Marker marker) {
+        return possibleWordForms(word, marker.kind()).contains(marker.words().getFirst());
     }
 
     /**
      * The words a word may be, once a code marker's prefix letters are taken off: the word itself, and
      * for a code marker the word without one or two leading prefix letters.
      */
-    private static List<String> stems(String word, Kind kind) {
+    private static List<String> possibleWordForms(String word, Kind kind) {
         List<String> stems = new ArrayList<>(MOST_PREFIX_LETTERS + 1);
         stems.add(word);
         if (kind == Kind.CODE) {
@@ -169,7 +171,7 @@ final class AddressDetails {
      * Where a marker's detail ends, the marker ending at {@code from}: {@code from} itself when no word
      * follows it, so the marker stays.
      */
-    private static int detailEnd(List<String> words, int from, Kind kind) {
+    private static int indexAfterDetail(List<String> words, int from, Kind kind) {
         if (from == words.size()) {
             return from;
         }
@@ -177,7 +179,7 @@ final class AddressDetails {
             int windowEnd = Math.min(words.size(), from + CODE_WINDOW);
             for (int digits = from; digits < windowEnd; digits++) {
                 if (holdsADigit(words.get(digits))) {
-                    return afterDigitWords(words, digits + 1);
+                    return indexAfterWordsWithDigits(words, digits + 1);
                 }
             }
         }
@@ -185,7 +187,7 @@ final class AddressDetails {
     }
 
     /** Where the words holding a digit that start at {@code from} end. */
-    private static int afterDigitWords(List<String> words, int from) {
+    private static int indexAfterWordsWithDigits(List<String> words, int from) {
         int end = from;
         while (end < words.size() && holdsADigit(words.get(end))) {
             end++;
@@ -197,15 +199,16 @@ final class AddressDetails {
      * The kind of the one-word marker a word is, with its number written right after it, such as
      * {@code apt4} or {@code הקוד1234}; empty when it is none.
      */
-    private static Optional<Kind> stuckToItsNumber(String word) {
+    private static Optional<Kind> findKindOfMarkerWithNumber(String word) {
         return MARKERS.stream()
-                .filter(marker -> marker.length() == 1)
-                .filter(marker -> stems(word, marker.kind()).stream().anyMatch(stem -> {
-                    String first = marker.words().getFirst();
-                    return stem.length() > first.length()
-                            && stem.startsWith(first)
-                            && Character.isDigit(stem.charAt(first.length()));
-                }))
+                .filter(marker -> marker.wordCount() == 1)
+                .filter(marker -> possibleWordForms(word, marker.kind()).stream()
+                        .anyMatch(stem -> {
+                            String first = marker.words().getFirst();
+                            return stem.length() > first.length()
+                                    && stem.startsWith(first)
+                                    && Character.isDigit(stem.charAt(first.length()));
+                        }))
                 .map(Marker::kind)
                 .findFirst();
     }

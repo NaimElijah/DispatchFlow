@@ -64,7 +64,7 @@ class GeocodeCustomersScheduleTest {
     private void aCustomerWaiting() {
         Customer customer = CustomerBuilder.aCustomer().build();
         customers.holding(customer);
-        requests.request(customer.id(), customer.normalizedAddress().orElseThrow(), NOW.minusSeconds(30));
+        requests.add(customer.id(), customer.normalizedAddress().orElseThrow(), NOW.minusSeconds(30));
     }
 
     @Test

@@ -64,7 +64,7 @@ public final class RowErrorsConverter extends StoredValueConverter<RowErrors, St
         for (DomainError error : errors.errors()) {
             // Every error a preview keeps is a module's or the kernel's record, so another type here
             // is the caller's bug, never a refusal.
-            if (admitted(error.getClass().getName()).isEmpty()) {
+            if (findAllowedErrorType(error.getClass().getName()).isEmpty()) {
                 throw new AssertionError(
                         "an import row's error must be a DomainError record under com.dispatchflow, so it can be read back");
             }
@@ -110,8 +110,8 @@ public final class RowErrorsConverter extends StoredValueConverter<RowErrors, St
         if (!element.isObject() || element.size() != 2 || type == null || !type.isString() || value == null) {
             throw new StoredStateInvalid(RowErrors.class, NOT_WELL_FORMED);
         }
-        Class<? extends DomainError> errorType =
-                admitted(type.stringValue()).orElseThrow(() -> new StoredStateInvalid(RowErrors.class, TYPE_REFUSED));
+        Class<? extends DomainError> errorType = findAllowedErrorType(type.stringValue())
+                .orElseThrow(() -> new StoredStateInvalid(RowErrors.class, TYPE_REFUSED));
         try {
             return JSON.treeToValue(value, errorType);
         } catch (JacksonException unreadable) {
@@ -136,7 +136,7 @@ public final class RowErrorsConverter extends StoredValueConverter<RowErrors, St
      * {@link DomainError} and lives under {@code com.dispatchflow}. The package is checked before
      * the class is loaded, and the class is loaded without running its initializers.
      */
-    private static Optional<Class<? extends DomainError>> admitted(String name) {
+    private static Optional<Class<? extends DomainError>> findAllowedErrorType(String name) {
         if (!name.startsWith(ADMITTED_PACKAGE)) {
             return Optional.empty();
         }

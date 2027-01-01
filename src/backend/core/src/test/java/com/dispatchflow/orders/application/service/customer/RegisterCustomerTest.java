@@ -92,7 +92,7 @@ class RegisterCustomerTest {
         RegisteredCustomer registered = registerCustomer()
                 .register(dispatcher, new Command(NAME, PHONE, ADDRESS, Optional.of(NOTE), Optional.of(FORM_DEFAULTS)));
 
-        Customer stored = customers.get(registered.customer()).orElseThrow();
+        Customer stored = customers.find(registered.customer()).orElseThrow();
         assertThat(stored.orderDefaults()).isEqualTo(FORM_DEFAULTS_KEPT);
         assertThat(stored.note()).contains(DriverNote.of(NOTE).orElseThrow());
         assertThat(stored.location()).isEqualTo(new Location.Missing());
@@ -106,7 +106,7 @@ class RegisterCustomerTest {
                 .register(dispatcher, new Command(NAME, PHONE, ADDRESS, Optional.of(NOTE), Optional.empty()))
                 .customer();
 
-        assertThat(customers.get(id).orElseThrow().orderDefaults()).isEqualTo(COMPANY_DEFAULTS);
+        assertThat(customers.find(id).orElseThrow().orderDefaults()).isEqualTo(COMPANY_DEFAULTS);
     }
 
     /**
@@ -127,7 +127,7 @@ class RegisterCustomerTest {
                 .register(dispatcher, new Command(NAME, PHONE, ADDRESS, Optional.empty(), Optional.empty()))
                 .customer();
 
-        assertThat(customers.get(id).orElseThrow().orderDefaults().serviceTime())
+        assertThat(customers.find(id).orElseThrow().orderDefaults().serviceTime())
                 .contains(ServiceTime.ofSeconds(86_400));
     }
 
@@ -150,7 +150,7 @@ class RegisterCustomerTest {
                         RuleViolation.class,
                         refused -> assertThat(refused.error()).isInstanceOf(InvalidPhoneNumber.class));
 
-        assertThat(customers.get(FIRST_CUSTOMER)).isEmpty();
+        assertThat(customers.find(FIRST_CUSTOMER)).isEmpty();
         assertThat(geocodeRequests.waiting()).isEmpty();
         assertRecorded(AuditOutcome.refused(new InvalidPhoneNumber()), List.of());
     }

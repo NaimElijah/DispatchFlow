@@ -33,10 +33,10 @@ public record CapacityDescription(
             DateCapacity capacity, List<OrderId> orders, List<ExternalReference> references) {
         return new CapacityDescription(
                 capacity.date(),
-                capacity.count(),
+                capacity.orderCount(),
                 orders.stream().filter(capacity::holds).collect(Collectors.toUnmodifiableSet()),
                 references.stream()
-                        .filter(reference -> capacity.referenceTakenByAnother(reference, Optional.empty()))
+                        .filter(reference -> capacity.isReferenceTakenByAnother(reference, Optional.empty()))
                         .collect(Collectors.toUnmodifiableSet()));
     }
 }

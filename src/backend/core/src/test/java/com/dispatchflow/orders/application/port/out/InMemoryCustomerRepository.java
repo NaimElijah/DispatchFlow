@@ -24,7 +24,7 @@ import java.util.Optional;
  * com.dispatchflow.shared.AsSaved#asSaved}.
  *
  * <p>A test seeds the candidates an address matches with {@link #withCandidatesAt}; {@link
- * #candidatesAt} answers them, empty for an address with none.
+ * #listMatchCandidatesAt} answers them, empty for an address with none.
  */
 public final class InMemoryCustomerRepository implements CustomerRepository {
 
@@ -73,7 +73,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
     }
 
     @Override
-    public Optional<Customer> get(CustomerId id) {
+    public Optional<Customer> find(CustomerId id) {
         return Optional.ofNullable(customers.get(id));
     }
 
@@ -88,9 +88,10 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
     }
 
     @Override
-    public Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(List<NormalizedAddress> addresses) {
+    public Map<NormalizedAddress, List<CustomerMatch.Candidate>> listMatchCandidatesAtEach(
+            List<NormalizedAddress> addresses) {
         Map<NormalizedAddress, List<CustomerMatch.Candidate>> found = new LinkedHashMap<>();
-        addresses.forEach(address -> found.put(address, candidatesAt(address)));
+        addresses.forEach(address -> found.put(address, listMatchCandidatesAt(address)));
         return found;
     }
 
@@ -114,7 +115,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
     }
 
     @Override
-    public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
+    public List<CustomerMatch.Candidate> listMatchCandidatesAt(NormalizedAddress address) {
         return candidates.getOrDefault(address, List.of());
     }
 
@@ -124,7 +125,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<DeliveryDate> lastDeliveryDateOf(CustomerId customer) {
+    public Optional<DeliveryDate> findLastDeliveryDate(CustomerId customer) {
         throw new UnsupportedOperationException("the in-memory customers hold no orders");
     }
 
@@ -134,7 +135,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<CustomerId> dueForAnonymization(Instant now) {
+    public List<CustomerId> listIdsDueForAnonymization(Instant now) {
         throw new UnsupportedOperationException("the in-memory customers don't track retention");
     }
 }

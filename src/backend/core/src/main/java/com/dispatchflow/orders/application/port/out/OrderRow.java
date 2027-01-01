@@ -37,7 +37,7 @@ import java.util.Set;
  * @param leaveAtDoor whether it may be left at the door (FR-364)
  * @param reference its outside reference, if any (FR-85)
  * @param attempt its current attempt (FR-258)
- * @param cancelled whether it is cancelled (FR-58)
+ * @param isCancelled whether it is cancelled (FR-58)
  * @param location its customer's point, or empty while the customer's location is missing (BR-14),
  *     as after an anonymization
  * @param flags its customer's address flags, possibly none; a hand-placed location has none
@@ -55,7 +55,7 @@ public record OrderRow(
         boolean leaveAtDoor,
         Optional<ExternalReference> reference,
         Attempt attempt,
-        boolean cancelled,
+        boolean isCancelled,
         Optional<GeoPoint> location,
         Set<AddressFlag> flags)
         implements PersonalData {

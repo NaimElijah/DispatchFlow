@@ -49,5 +49,5 @@ interface ImportBatches extends Repository<ImportBatch, UUID> {
             where b.state = PREVIEWED and b.previewedAt < :cutoff
             order by b.previewedAt, b.id
             """)
-    List<UUID> previewsOlderThan(Instant cutoff);
+    List<UUID> listPreviewsOlderThan(Instant cutoff);
 }

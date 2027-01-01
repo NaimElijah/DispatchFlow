@@ -32,7 +32,7 @@ class OrdersErrorHandler {
                 .addKeyValue("status", HttpStatus.BAD_REQUEST.value())
                 .addKeyValue("code", Problems.INVALID_REQUEST)
                 .log("Refused a call");
-        return ResponseEntity.badRequest().body(Problems.invalidRequest(List.of(refused.item())));
+        return ResponseEntity.badRequest().body(Problems.invalidRequest(List.of(refused.extraPart())));
     }
 
     @ExceptionHandler(ImportFileRefused.class)

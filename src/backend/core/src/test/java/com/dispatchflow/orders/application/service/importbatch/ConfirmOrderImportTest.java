@@ -136,7 +136,7 @@ class ConfirmOrderImportTest {
         assertThat(outcome.orders()).hasSize(2);
         assertThat(orders.added()).extracting(Order::id).containsExactlyElementsOf(outcome.orders());
         assertThat(outcome.newCustomers()).hasSize(1);
-        assertThat(customers.get(outcome.newCustomers().getFirst())).isPresent();
+        assertThat(customers.find(outcome.newCustomers().getFirst())).isPresent();
         assertThat(outcome.rejected())
                 .containsExactly(new RejectedRow(
                         RowNumber.of(3), new RowErrors(List.of(new FieldMissing(ImportColumn.ADDRESS)))));
@@ -419,7 +419,7 @@ class ConfirmOrderImportTest {
     private ImportBatch previewed(FileEncoding encoding, ImportRow... rows) {
         ImportBatchId id = new PreviewOrderImport(imports, customers, orders, company, ids, clock, auditLog)
                 .preview(dispatcher, HASH, encoding, List.of(rows));
-        return imports.get(id).orElseThrow();
+        return imports.find(id).orElseThrow();
     }
 
     private static ImportRow unreadable(int number) {

@@ -30,7 +30,7 @@ final class UploadPartsRefused extends RuntimeException {
      *
      * @return the item
      */
-    ProblemItem item() {
+    ProblemItem extraPart() {
         return item;
     }
 }

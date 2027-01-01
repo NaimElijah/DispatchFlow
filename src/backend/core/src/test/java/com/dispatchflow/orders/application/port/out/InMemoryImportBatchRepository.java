@@ -19,8 +19,8 @@ import java.util.Optional;
  * Imports kept in memory for application tests. {@link #add} stores a new preview and {@link #save}
  * a changed one, each, like the JPA adapter's write, publishing its events and moving its version
  * through {@code AsSaved.asSaved}; {@code save} refuses a batch whose version moved since it was
- * stored, as {@code VersionedSave} does. {@link #previewsOlderThan} lists the open previews as the
- * sweep's query does.
+ * stored, as {@code VersionedSave} does. {@link #listPreviewsOlderThan} lists the open previews as
+ * the sweep's query does.
  */
 public final class InMemoryImportBatchRepository implements ImportBatchRepository {
 
@@ -41,7 +41,7 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
     }
 
     @Override
-    public Optional<ImportBatch> get(ImportBatchId id) {
+    public Optional<ImportBatch> find(ImportBatchId id) {
         return Optional.ofNullable(batches.get(id));
     }
 
@@ -95,7 +95,7 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
      * key between previews made at once.
      */
     @Override
-    public List<ImportBatchId> previewsOlderThan(Instant cutoff) {
+    public List<ImportBatchId> listPreviewsOlderThan(Instant cutoff) {
         return batches.values().stream()
                 .filter(batch -> batch.state() instanceof ImportBatch.State.Previewed)
                 .filter(batch -> batch.previewedAt().isBefore(cutoff))

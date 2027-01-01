@@ -54,8 +54,8 @@ import org.jspecify.annotations.Nullable;
  * <p>It is mapped for JPA (ADR-126): its key is its ID's UUID, its {@link Location} and its {@link
  * State} each a kind and nullable columns, its flags a set of names, and its defaults, which never
  * change after registration, columns of its own. Its normalized address is stored beside its
- * address, so {@code CustomerRepository.candidatesAt} finds a match with an index. Every method
- * checks all its rules before it changes anything, and every change ends by checking the
+ * address, so {@code CustomerRepository.listMatchCandidatesAt} finds a match with an index. Every
+ * method checks all its rules before it changes anything, and every change ends by checking the
  * invariants at rest.
  */
 @Entity
@@ -135,12 +135,12 @@ public class Customer extends AggregateRoot implements PersonalData {
                     }
                     yield new Active();
                 }
-                case RETIRED -> new Retired(sinceOf(since, createdAt, "RETIRED"));
-                case ANONYMIZED -> new Anonymized(sinceOf(since, createdAt, "ANONYMIZED"));
+                case RETIRED -> new Retired(requireStateStartTime(since, createdAt, "RETIRED"));
+                case ANONYMIZED -> new Anonymized(requireStateStartTime(since, createdAt, "ANONYMIZED"));
             };
         }
 
-        private static Instant sinceOf(@Nullable Instant since, Instant createdAt, String kind) {
+        private static Instant requireStateStartTime(@Nullable Instant since, Instant createdAt, String kind) {
             if (since == null) {
                 throw new StoredStateInvalid(Customer.class, "a " + kind + " customer has its state_since");
             }
@@ -237,9 +237,9 @@ public class Customer extends AggregateRoot implements PersonalData {
         this.id = id.value();
         this.name = name;
         this.phone = phone;
-        takeAddress(Optional.of(address));
+        storeAddress(Optional.of(address));
         this.note = note.orElse(null);
-        locateAt(new Location.Missing());
+        storeLocation(new Location.Missing());
         this.addressFlags.addAll(flags);
         this.defaultWindow = defaults.window();
         this.defaultServiceTime = defaults.serviceTime().orElse(null);
@@ -355,12 +355,12 @@ public class Customer extends AggregateRoot implements PersonalData {
      * @throws RuleViolation with {@link CustomerAnonymized} or {@link CustomerRetired}
      */
     public boolean changeAddress(Address newAddress) {
-        refuseUnlessActive();
+        requireActive();
         if (newAddress.equals(address)) {
             return false;
         }
-        takeAddress(Optional.of(newAddress));
-        locateAt(new Location.Missing());
+        storeAddress(Optional.of(newAddress));
+        storeLocation(new Location.Missing());
         addressFlags.clear();
         requireInvariants();
         return true;
@@ -390,19 +390,19 @@ public class Customer extends AggregateRoot implements PersonalData {
      * @return {@code true} when the answer was recorded
      */
     public boolean recordGeocode(GeocodeResult result, ServiceArea area) {
-        if (!awaitsGeocodeOf(result.lookedUp())) {
+        if (!awaitsGeocodeOf(result.lookedUpAddress())) {
             return false;
         }
         EnumSet<AddressFlag> found = EnumSet.noneOf(AddressFlag.class);
         switch (result) {
             case GeocodeResult.Found hit -> {
-                locateAt(new Location.Geocoded(hit.at(), hit.quality()));
+                storeLocation(new Location.Geocoded(hit.coordinates(), hit.quality()));
                 switch (hit.quality()) {
                     case EXACT -> {}
                     case PARTIAL -> found.add(AddressFlag.PARTIAL_MATCH);
                     case AMBIGUOUS -> found.add(AddressFlag.AMBIGUOUS_MATCH);
                 }
-                if (!area.contains(hit.at())) {
+                if (!area.contains(hit.coordinates())) {
                     found.add(AddressFlag.OUTSIDE_SERVICE_AREA);
                 }
                 if (hit.metresToRoad() > FAR_FROM_ROAD_METRES) {
@@ -410,11 +410,11 @@ public class Customer extends AggregateRoot implements PersonalData {
                 }
             }
             case GeocodeResult.NotFound notFound -> {
-                locateAt(new Location.Missing());
+                storeLocation(new Location.Missing());
                 found.add(AddressFlag.NO_MATCH);
             }
             case GeocodeResult.GaveUp gaveUp -> {
-                locateAt(new Location.Missing());
+                storeLocation(new Location.Missing());
                 found.add(AddressFlag.NO_MATCH);
             }
         }
@@ -438,11 +438,11 @@ public class Customer extends AggregateRoot implements PersonalData {
      *     OutsideServiceArea} (FR-320), in that order
      */
     public void placeLocation(GeoPoint point, ServiceArea area) {
-        refuseUnlessActive();
+        requireActive();
         if (!area.contains(point)) {
             throw new RuleViolation(new OutsideServiceArea());
         }
-        locateAt(new Location.HandPlaced(point));
+        storeLocation(new Location.HandPlaced(point));
         addressFlags.clear();
         requireInvariants();
     }
@@ -458,7 +458,7 @@ public class Customer extends AggregateRoot implements PersonalData {
      *     CustomerInUse}, in that order
      */
     public void retire(InUse usage, Instant now) {
-        refuseUnlessActive();
+        requireActive();
         if (usage.isInUse()) {
             throw new RuleViolation(new CustomerInUse(id(), usage.plans()));
         }
@@ -484,35 +484,35 @@ public class Customer extends AggregateRoot implements PersonalData {
                 !now.isBefore(
                         retired.at().atZone(IsraelDateTime.ZONE).plus(RETENTION).toInstant());
             case State.Active active ->
-                !today(now).isBefore(lastActivity(lastDeliveryDate).plus(RETENTION));
+                !toIsraelDate(now).isBefore(lastActivity(lastDeliveryDate).plus(RETENTION));
         };
         if (!over) {
             throw new RuleViolation(new RetentionNotOver());
         }
         name = null;
         phone = null;
-        takeAddress(Optional.empty());
+        storeAddress(Optional.empty());
         note = null;
-        locateAt(new Location.Missing());
+        storeLocation(new Location.Missing());
         addressFlags.clear();
         endIn(StateKind.ANONYMIZED, now);
         requireInvariants();
     }
 
-    private static LocalDate today(Instant now) {
+    private static LocalDate toIsraelDate(Instant now) {
         return IsraelDateTime.at(now).date().value();
     }
 
     /** The later of the day it was created and its last order's delivery date, in Israel. */
     private LocalDate lastActivity(Optional<DeliveryDate> lastDeliveryDate) {
-        LocalDate created = today(createdAt);
+        LocalDate created = toIsraelDate(createdAt);
         return lastDeliveryDate
                 .map(DeliveryDate::value)
                 .filter(last -> last.isAfter(created))
                 .orElse(created);
     }
 
-    private void refuseUnlessActive() {
+    private void requireActive() {
         switch (state()) {
             case State.Anonymized anonymized -> throw new RuleViolation(new CustomerAnonymized(id()));
             case State.Retired retired -> throw new RuleViolation(new CustomerRetired(id()));
@@ -600,8 +600,8 @@ public class Customer extends AggregateRoot implements PersonalData {
      * @return its defaults
      * @throws RuleViolation with {@link CustomerAnonymized} or {@link CustomerRetired}
      */
-    public OrderDefaults activeDefaults() {
-        refuseUnlessActive();
+    public OrderDefaults requireDefaultsForNewOrder() {
+        requireActive();
         return orderDefaults();
     }
 
@@ -653,7 +653,7 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /** Sets the address and its matching form together, in place. */
-    private void takeAddress(Optional<Address> newAddress) {
+    private void storeAddress(Optional<Address> newAddress) {
         address = newAddress.orElse(null);
         normalizedAddress = newAddress
                 .map(NormalizedAddress::of)
@@ -662,7 +662,7 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /** Sets the location's kind, point and match quality, in place. */
-    private void locateAt(Location next) {
+    private void storeLocation(Location next) {
         locationPoint = next.point().orElse(null);
         matchQuality = null;
         locationKind = switch (next) {

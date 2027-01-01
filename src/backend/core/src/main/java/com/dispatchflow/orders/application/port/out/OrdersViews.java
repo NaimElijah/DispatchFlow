@@ -34,7 +34,7 @@ public interface OrdersViews {
      * @param date the date
      * @return the orders, each once; empty for a date with none
      */
-    List<OrderFact> uncancelledOn(DeliveryDate date);
+    List<OrderFact> listUncancelledOn(DeliveryDate date);
 
     /**
      * What changed among a date's orders since an instant, from each order's last change time
@@ -57,7 +57,7 @@ public interface OrdersViews {
      * @param orders the orders, each once
      * @return one answer per order found, in any order; an ID that names no order has none
      */
-    List<StopOrderFact> stopOrders(List<OrderId> orders);
+    List<StopOrderFact> listStopOrders(List<OrderId> orders);
 
     /**
      * Orders' recipient phones and their customers' contact phones, in one read (FR-348).
@@ -68,7 +68,7 @@ public interface OrdersViews {
      * @return one answer per order found, in any order, each with both phones where they exist; an
      *     ID that names no order has none
      */
-    List<RecipientContactFact> recipientContacts(List<OrderId> orders);
+    List<RecipientContactFact> listRecipientContacts(List<OrderId> orders);
 
     /**
      * The customers whose name, phone or address contains a text, retired ones included and
@@ -79,7 +79,7 @@ public interface OrdersViews {
      * @param limit the most customers to answer, 1 or more
      * @return the first {@code limit} customers found, each once, ordered by name
      */
-    List<CustomerSummary> customersMatching(String text, int limit);
+    List<CustomerSummary> listCustomersMatching(String text, int limit);
 
     /**
      * One page of the customers, retired ones included and anonymized ones never, ordered by name
@@ -89,7 +89,7 @@ public interface OrdersViews {
      * @param limit the most customers to answer, 1 or more
      * @return the page's customers, each once, in that order; none past the last customer
      */
-    List<CustomerSummary> customers(int offset, int limit);
+    List<CustomerSummary> listCustomers(int offset, int limit);
 
     /**
      * One customer, with its orders from today on.
@@ -100,7 +100,7 @@ public interface OrdersViews {
      * @param today today in {@code Asia/Jerusalem}, from which its orders are listed
      * @return the customer, or empty when none has the ID
      */
-    Optional<CustomerView> customer(CustomerId customer, DeliveryDate today);
+    Optional<CustomerView> findCustomer(CustomerId customer, DeliveryDate today);
 
     /**
      * The active customers likely to duplicate one being saved: the same phone, or a matching
@@ -111,14 +111,15 @@ public interface OrdersViews {
      * @param except the customer being changed, which is not its own duplicate; empty for a new one
      * @return the likely duplicates, each once, ordered by name
      */
-    List<CustomerSummary> likelyDuplicatesOf(PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except);
+    List<CustomerSummary> listLikelyDuplicates(
+            PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except);
 
     /**
      * Every active customer whose address carries a flag (FR-63, FR-149).
      *
      * @return the flagged customers, each once, ordered by name
      */
-    List<FlaggedCustomer> flaggedCustomers();
+    List<FlaggedCustomer> listFlaggedCustomers();
 
     /**
      * The geocoding outbox's backlog on one Israel day: how many requests wait, and whether the
@@ -129,7 +130,7 @@ public interface OrdersViews {
      * @param today today in {@code Asia/Jerusalem}, whose tries the cap counts
      * @return the backlog
      */
-    GeocodingBacklog geocodingBacklog(LocalDate today);
+    GeocodingBacklog getGeocodingBacklog(LocalDate today);
 
     /**
      * Every order of a date, cancelled ones included, with its customer's location and flags,
@@ -138,7 +139,7 @@ public interface OrdersViews {
      * @param date the date
      * @return the orders, each once, ordered by window
      */
-    List<OrderRow> ordersOn(DeliveryDate date);
+    List<OrderRow> listOrdersOn(DeliveryDate date);
 
     /**
      * One page of every order, of every delivery date, cancelled ones and those of a retired or an
@@ -152,7 +153,7 @@ public interface OrdersViews {
      * @return the page's orders, each once, ordered by delivery date, the latest first, then by the
      *     window's start, its end and the order's ID; none past the last order
      */
-    List<OrderRow> orders(OrderFilter filter, int offset, int limit);
+    List<OrderRow> listOrders(OrderFilter filter, int offset, int limit);
 
     /**
      * Everything one order holds, without its status, which the query derives (DL §9.6).
@@ -162,7 +163,7 @@ public interface OrdersViews {
      * @param order the order
      * @return the order, or empty when none has the ID
      */
-    Optional<OrderDetail> order(OrderId order);
+    Optional<OrderDetail> findOrder(OrderId order);
 
     /**
      * An import's preview, while it is still previewed (FR-203, ADR-086), with the names and
@@ -172,7 +173,7 @@ public interface OrdersViews {
      * @return the preview, or empty when no import has the ID or it is no longer previewed, so its
      *     rows are gone (NFR-31)
      */
-    Optional<ImportPreviewView> importPreview(ImportBatchId batch);
+    Optional<ImportPreviewView> findImportPreview(ImportBatchId batch);
 
     /**
      * A confirmed import's rejected rows, by number with every reason, without their contents
@@ -181,5 +182,5 @@ public interface OrdersViews {
      * @param batch the import
      * @return the confirmed import, or empty when no import has the ID or it is not confirmed
      */
-    Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch);
+    Optional<ImportRejectedRowsView> findRejectedRows(ImportBatchId batch);
 }

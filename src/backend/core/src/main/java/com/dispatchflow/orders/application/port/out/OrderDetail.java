@@ -22,7 +22,7 @@ import java.util.Optional;
  * @param recipient its own recipient, or {@code Recipient.NONE} (FR-87)
  * @param note its own delivery note, if any (FR-135)
  * @param access its floor, apartment and entrance code (FR-86)
- * @param anonymized whether its personal fields were removed (NFR-257)
+ * @param isAnonymized whether its personal fields were removed (NFR-257)
  * @param lastChangedAt when it was last placed, changed, moved, cancelled or put back (FR-397)
  * @param version the version the order was read at, for {@code If-Match} (BR-76)
  */
@@ -32,7 +32,7 @@ public record OrderDetail(
         Recipient recipient,
         Optional<DriverNote> note,
         AccessDetails access,
-        boolean anonymized,
+        boolean isAnonymized,
         Instant lastChangedAt,
         Version version)
         implements PersonalData {

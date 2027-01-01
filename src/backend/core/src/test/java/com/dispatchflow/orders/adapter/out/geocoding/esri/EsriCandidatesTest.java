@@ -28,7 +28,7 @@ class EsriCandidatesTest {
     }
 
     private static ProviderAnswer mapped(EsriCandidate... candidates) {
-        return EsriCandidates.map(List.of(candidates)).orElseThrow();
+        return EsriCandidates.toProviderAnswer(List.of(candidates)).orElseThrow();
     }
 
     @Test
@@ -56,7 +56,7 @@ class EsriCandidatesTest {
         ProviderAnswer answer = mapped(candidate("PointAddress", 85));
 
         assertThat(answer.match().quality()).isEqualTo(MatchQuality.PARTIAL);
-        assertThat(answer.match().at()).isEqualTo(GeoPoint.of(LATITUDE, LONGITUDE));
+        assertThat(answer.match().coordinates()).isEqualTo(GeoPoint.of(LATITUDE, LONGITUDE));
     }
 
     @Test
@@ -66,7 +66,7 @@ class EsriCandidatesTest {
 
     @Test
     void GivenALocalityScoring73_WhenMapped_ThenTheMatchIsPartialNotEmpty() {
-        Optional<ProviderAnswer> answer = EsriCandidates.map(List.of(candidate("Locality", 73)));
+        Optional<ProviderAnswer> answer = EsriCandidates.toProviderAnswer(List.of(candidate("Locality", 73)));
 
         assertThat(answer).map(found -> found.match().quality()).contains(MatchQuality.PARTIAL);
     }
@@ -85,7 +85,7 @@ class EsriCandidatesTest {
         ProviderAnswer answer = mapped(second, top);
 
         assertThat(answer.match().quality()).isEqualTo(MatchQuality.AMBIGUOUS);
-        assertThat(answer.match().at()).isEqualTo(GeoPoint.of(LATITUDE, LONGITUDE));
+        assertThat(answer.match().coordinates()).isEqualTo(GeoPoint.of(LATITUDE, LONGITUDE));
         assertThat(answer.answerScore()).isEqualTo(97.0);
     }
 
@@ -115,14 +115,14 @@ class EsriCandidatesTest {
 
     @Test
     void GivenNoCandidate_WhenMapped_ThenTheAnswerIsEmpty() {
-        assertThat(EsriCandidates.map(List.of())).isEmpty();
+        assertThat(EsriCandidates.toProviderAnswer(List.of())).isEmpty();
     }
 
     @Test
     void GivenACandidate_WhenMapped_ThenLatitudeAndLongitudeAreNotSwapped() {
         GeoPoint at = mapped(new EsriCandidate(34.79, 31.25, 100, "PointAddress"))
                 .match()
-                .at();
+                .coordinates();
 
         assertThat(at.latitude()).isEqualTo(31.25);
         assertThat(at.longitude()).isEqualTo(34.79);
@@ -130,7 +130,8 @@ class EsriCandidatesTest {
 
     @Test
     void GivenACandidateOutOfRange_WhenMapped_ThenTheGeocoderIsUnavailable() {
-        assertThatThrownBy(() -> EsriCandidates.map(List.of(new EsriCandidate(181, 31.5, 100, "PointAddress"))))
+        assertThatThrownBy(() ->
+                        EsriCandidates.toProviderAnswer(List.of(new EsriCandidate(181, 31.5, 100, "PointAddress"))))
                 .isInstanceOf(GeocoderUnavailable.class)
                 .hasMessage("unreadable answer");
     }

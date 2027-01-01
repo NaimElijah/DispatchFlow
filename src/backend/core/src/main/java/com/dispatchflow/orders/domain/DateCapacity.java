@@ -89,7 +89,7 @@ public final class DateCapacity implements PersonalData {
     }
 
     /** How many uncancelled orders the date holds. */
-    int count() {
+    int orderCount() {
         return count;
     }
 
@@ -99,7 +99,7 @@ public final class DateCapacity implements PersonalData {
     }
 
     /** Whether an order of the date other than {@code self} carries the reference (FR-211). */
-    boolean referenceTakenByAnother(ExternalReference reference, Optional<OrderId> self) {
+    boolean isReferenceTakenByAnother(ExternalReference reference, Optional<OrderId> self) {
         Set<OrderId> holding = holders.getOrDefault(reference, Set.of());
         return self.map(id -> holding.stream().anyMatch(holder -> !holder.equals(id)))
                 .orElse(!holding.isEmpty());

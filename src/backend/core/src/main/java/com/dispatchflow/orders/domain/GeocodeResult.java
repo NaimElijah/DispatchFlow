@@ -18,24 +18,24 @@ public sealed interface GeocodeResult extends PersonalData {
      *
      * @return the normalized address
      */
-    NormalizedAddress lookedUp();
+    NormalizedAddress lookedUpAddress();
 
     /**
      * The geocoder found the address.
      *
-     * @param lookedUp the address the lookup was for
-     * @param at the point found
+     * @param lookedUpAddress the address the lookup was for
+     * @param coordinates the point found
      * @param quality how well the address matched
      * @param metresToRoad the distance from the point to the nearest road, as the road network
      *     measures it (FR-63)
      */
-    record Found(NormalizedAddress lookedUp, GeoPoint at, MatchQuality quality, double metresToRoad)
+    record Found(NormalizedAddress lookedUpAddress, GeoPoint coordinates, MatchQuality quality, double metresToRoad)
             implements GeocodeResult {
 
         /** Checks the parts are given. */
         public Found {
-            Objects.requireNonNull(lookedUp, "lookedUp");
-            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(lookedUpAddress, "lookedUpAddress");
+            Objects.requireNonNull(coordinates, "coordinates");
             Objects.requireNonNull(quality, "quality");
         }
 
@@ -53,13 +53,13 @@ public sealed interface GeocodeResult extends PersonalData {
     /**
      * The geocoder found no match (FR-63, FR-218).
      *
-     * @param lookedUp the address the lookup was for
+     * @param lookedUpAddress the address the lookup was for
      */
-    record NotFound(NormalizedAddress lookedUp) implements GeocodeResult {
+    record NotFound(NormalizedAddress lookedUpAddress) implements GeocodeResult {
 
         /** Checks the address is given. */
         public NotFound {
-            Objects.requireNonNull(lookedUp, "lookedUp");
+            Objects.requireNonNull(lookedUpAddress, "lookedUpAddress");
         }
 
         /**
@@ -78,13 +78,13 @@ public sealed interface GeocodeResult extends PersonalData {
      * so the outbox stopped retrying (FR-64, DL §12).
      * The customer stays flagged for a hand-placed location.
      *
-     * @param lookedUp the address the lookup was for
+     * @param lookedUpAddress the address the lookup was for
      */
-    record GaveUp(NormalizedAddress lookedUp) implements GeocodeResult {
+    record GaveUp(NormalizedAddress lookedUpAddress) implements GeocodeResult {
 
         /** Checks the address is given. */
         public GaveUp {
-            Objects.requireNonNull(lookedUp, "lookedUp");
+            Objects.requireNonNull(lookedUpAddress, "lookedUpAddress");
         }
 
         /**

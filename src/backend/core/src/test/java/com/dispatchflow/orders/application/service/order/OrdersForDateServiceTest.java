@@ -22,7 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link OrdersForDateService#uncancelledOn} over a fake {@code OrdersViews}: it hands on the
+ * {@link OrdersForDateService#listUncancelledOn} over a fake {@code OrdersViews}: it hands on the
  * view's answer for the date it is asked, as it is (FR-15, BR-22). The read itself, the join to the
  * customer and each fact's fields, is {@code OrdersViewsPersistenceIT}'s.
  */
@@ -32,23 +32,23 @@ class OrdersForDateServiceTest {
     private static final Instant PLACED = Instant.parse("2035-05-01T09:00:00Z");
 
     @Test
-    void GivenTheViewsAnswerTwoOrders_WhenUncancelledOnIsAsked_ThenBothComeBack() {
+    void GivenTheViewsAnswerTwoOrders_WhenTheDatesUncancelledOrdersAreListed_ThenBothComeBack() {
         OrderFact located = fact(1, Optional.of(GeoPoint.of(31.25, 34.79)), false);
         OrderFact missing = fact(2, Optional.empty(), false);
         FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(located, missing), List.of());
 
-        List<OrderFact> facts = new OrdersForDateService(views).uncancelledOn(DATE);
+        List<OrderFact> facts = new OrdersForDateService(views).listUncancelledOn(DATE);
 
         assertThat(facts).containsExactly(located, missing);
         assertThat(views.asked()).containsExactly(DATE);
     }
 
     @Test
-    void GivenTheViewsHoldNoOrderOnADate_WhenUncancelledOnIsAsked_ThenNoneComesBack() {
+    void GivenTheViewsHoldNoOrderOnADate_WhenTheDatesUncancelledOrdersAreListed_ThenNoneComesBack() {
         FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(fact(1, Optional.empty(), false)), List.of());
         DeliveryDate other = DeliveryDate.of(LocalDate.of(2035, 5, 8));
 
-        assertThat(new OrdersForDateService(views).uncancelledOn(other)).isEmpty();
+        assertThat(new OrdersForDateService(views).listUncancelledOn(other)).isEmpty();
         assertThat(views.asked()).containsExactly(other);
     }
 

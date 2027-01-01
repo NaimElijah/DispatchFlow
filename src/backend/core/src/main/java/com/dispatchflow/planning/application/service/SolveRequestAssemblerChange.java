@@ -301,7 +301,7 @@ public class SolveRequestAssemblerChange {
         SolveJob solveJob = jobs.find(job).orElseThrow(() -> new NotFound(JOB_KIND, job.value()));
         Plan plan = plans.find(solveJob.plan())
                 .orElseThrow(() -> new NotFound(PLAN_KIND, solveJob.plan().value()));
-        List<OrderFact> orderFacts = ordersForDate.uncancelledOn(date).stream()
+        List<OrderFact> orderFacts = ordersForDate.listUncancelledOn(date).stream()
                 .sorted(Comparator.comparing((OrderFact fact) -> fact.order().value()))
                 .toList();
         if (orderFacts.isEmpty()) {
@@ -362,7 +362,7 @@ public class SolveRequestAssemblerChange {
                 order.order(),
                 order.attempt(),
                 order.location(),
-                order.outsideServiceArea(),
+                order.isOutsideServiceArea(),
                 order.window(),
                 order.weight(),
                 order.volume(),

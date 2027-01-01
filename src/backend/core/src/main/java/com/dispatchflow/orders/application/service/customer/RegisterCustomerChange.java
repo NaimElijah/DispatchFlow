@@ -86,7 +86,7 @@ public class RegisterCustomerChange {
     public RegisteredCustomer apply(Actor actor, Command command) {
         Instant now = clock.now();
         OrderDefaults defaults =
-                command.defaults().map(RegisterCustomerChange::orderDefaults).orElseGet(this::companyDefaults);
+                command.defaults().map(RegisterCustomerChange::toOrderDefaults).orElseGet(this::companyDefaults);
         CustomerId id = CustomerId.of(ids.next());
         Customer customer = Customer.register(
                 id,
@@ -98,13 +98,13 @@ public class RegisterCustomerChange {
                 now);
         customers.add(customer);
         // A registered customer always has an address; only anonymization takes it away.
-        geocodeRequests.request(id, customer.normalizedAddress().orElseThrow(), now);
+        geocodeRequests.add(id, customer.normalizedAddress().orElseThrow(), now);
         auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(id)));
         return new RegisteredCustomer(id, customer.version());
     }
 
     /** The form's defaults, built from its plain values (FR-125). */
-    private static OrderDefaults orderDefaults(ProposedDefaults defaults) {
+    private static OrderDefaults toOrderDefaults(ProposedDefaults defaults) {
         return new OrderDefaults(
                 DailyWindow.of(defaults.windowStart(), defaults.windowEnd()),
                 defaults.serviceTimeMinutes()

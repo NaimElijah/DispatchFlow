@@ -144,9 +144,9 @@ P20). Four store a record by insert (`audit`'s audit records, `liveops`' kept po
 `reporting` keeps a baseline's outcome as a record row of its own, so five `@Immutable` `Stored…`
 entities keep records. No adapter carries `@Transactional`: each runs in the caller's transaction
 ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). The twelve methods that take a lock lasting only as long as that transaction
-(the reads `activeAdminsUnderLock`, Planning's `readCapacityUnderLock` and `lockOldestQueued`, Orders'
-`capacityUnderLock`, Messaging's `capOn`, the seed's
-`lockSeed`, the import's `lockConfirmations`, the geocoding outbox's `due` and `triedOn`, and the
+(the reads `activeAdminsUnderLock`, Planning's and Orders' `readCapacityUnderLock`, Planning's
+`lockOldestQueued`, Messaging's `capOn`, the seed's
+`lockSeed`, the import's `lockConfirmations`, the geocoding outbox's `claimDue` and `countTriesUnderLock`, and the
 writes `countAnswer`, `addUnlessKeyTaken` and the plan's `add`) call `OpenTransaction.require`
 first, as does `deleteEndedBefore`, whose `DELETE … RETURNING` would otherwise commit on its own.
 Each refuses a call outside a read-write transaction. Every connection waits at most 2 seconds for
@@ -251,8 +251,8 @@ it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Chang
 `ExpireImportPreviewsSchedule` runs every hour, `GeocodeCustomers` with its `Change`, which
 `GeocodeCustomersSchedule` runs, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 and list customers, warn of a likely duplicate, list the flagged ones and count the geocoding lookups waiting, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
-`ofDate` lists a date's orders and `search` finds a page of every order, which `OrderController` serves, and `OrdersForDateService`, whose
-`uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `getFleetRegister` and `listDrivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `listUnlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `getRoster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
+`listForDate` lists a date's orders and `search` finds a page of every order, which `OrderController` serves, and `OrdersForDateService`, whose
+`listUncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `getFleetRegister` and `listDrivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `listUnlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `getRoster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path
 has no other stand-in: the tests
@@ -302,12 +302,12 @@ decision 10), but for the classes a built use case needs whole: `FleetConfigurat
 `OrderPlacementService` and `PublishedRoutesService`, and `LiveOpsConfiguration` `ExecutionFactsService`
 and `StopProgressService`, whose bodies still throw, `FleetFactsService`'s but for its three built
 reads, and the others' but for the two date reads the order list takes,
-`OrderPlacementService.placementsOn` and `StopProgressService.statesOn`, which answer no entry until
+`OrderPlacementService.listPlacementsOn` and `StopProgressService.listStatesOn`, which answer no entry until
 their reads are built and keep their "To Be Implemented." tag; `PublishedRoutesService` is wired only
 for `StopProgressService`'s constructor. All but `FleetFactsService` and `ExecutionFactsService` rest on
 [ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md).
 Also excepted is a query class wired once its first read is built while its others throw,
-such as `OrderQueries`' `show` (ADR-203), and `OrdersForDateService`'s
+such as `OrderQueries`' `get` (ADR-203), and `OrdersForDateService`'s
 `changesSince`, which only re-optimization calls; Planning's
 assembler and `RunSolveJobChange` keep their re-optimization's and evaluation's bodies unbuilt, and
 `PlanQueries` and `RouteQueries` the reads outside the planning screen, such as `getPreflight` and `getPrintableRoute`
@@ -319,7 +319,7 @@ import-batch, customer and order repositories, `ConfirmOrderImportChange` those 
 geocoding outbox, `DiscardOrderImportChange` and `ExpireImportPreviewsChange` the import-batch repository, `RegisterCustomerChange` the customer
 repository and the geocoding outbox, `GeocodeCustomersChange` the customer repository and the
 geocoding outbox, and `PlaceOrderChange` the customer and order repositories; and `PlanQueries`, `SolveQueries` and `RouteQueriesChange` read through Planning's
-`PlanningViews`, and `CustomerQueries`' search, list, likely duplicates, flagged customers and geocoding backlog, `OrderQueries`' `ofDate` and `search`, `ImportQueries`' preview and confirmed import and `OrdersForDateService`'s `uncancelledOn` through Customers & Orders' `OrdersViews`, the
+`PlanningViews`, and `CustomerQueries`' search, list, likely duplicates, flagged customers and geocoding backlog, `OrderQueries`' `listForDate` and `search`, `ImportQueries`' preview and confirmed import and `OrdersForDateService`'s `listUncancelledOn` through Customers & Orders' `OrdersViews`, the
 core's first read adapters
 ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)), and Fleet's `AddDepotChange`, `ChangeDepotChange`, `ChangeDepotHoursChange`, `AddVehicleChange` and `ChangeVehicleChange` call the fleet register, and `RegisterDriverChange` and `ChangeDriverDetailsChange` the driver repository, both of which `FleetQueries` reads through `JpaFleetViews`; the roster's four `Change`s call the day-roster and driver repositories and, to check a vehicle or read the drivers' defaults, the fleet register, `RosterQueries` reads through `JpaFleetViews`, and `FleetFactsService` calls all three of Fleet's repositories. No other use case calls a persistence adapter. A success's record joins its
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
@@ -643,7 +643,7 @@ customer, the list of every order, the list of flagged addresses, the location p
   with the new `ETag`. `searchCustomers` takes what the dispatcher typed in its body, never in the URL
   ([ADR-223](../ADRs/ADR-223-no-client-api-url-holds-personal-data-so-the-customer-search-is-a-post-that-only-reads.md)), and reads through `CustomerQueries`, whose search asks
   `JpaOrdersViews` for one more customer than the limit and scans `orders.customer` by name, E.164
-  phone and normalized address (ADR-192), ordered by name then ID with `more` set past the limit.
+  phone and normalized address (ADR-192), ordered by name then ID with `hasMore` set past the limit.
   `findLikelyDuplicateCustomers` is a `POST` that only reads, as the search is: `CustomerQueries`
   builds the phone and the address as registering does, so a bad one is refused on its field with
   no audit record, then asks `JpaOrdersViews` for the active customers with the same E.164 phone or
@@ -655,7 +655,7 @@ customer, the list of every order, the list of flagged addresses, the location p
   `CustomerPicker.test.tsx` its customer search against MSW's answers.
 - A call to `listCustomers`: the same filter, session and interceptor run. `CustomerQueries.list` asks
   `JpaOrdersViews` for one customer more than the limit, from the offset, by name then ID with no
-  anonymized one, and sets `more` from the extra row
+  anonymized one, and sets `hasMore` from the extra row
   ([ADR-235](../ADRs/ADR-235-a-client-api-list-is-paged-by-offset-and-says-whether-more-follow.md)).
   `CustomerQueriesTest`, `OrdersViewsPersistenceIT` and `CustomerControllerIT` test it, and
   `CustomersPage.test.tsx` the web page against MSW's answers.
@@ -664,8 +664,8 @@ customer, the list of every order, the list of flagged addresses, the location p
   outside 1 to 1,440 minutes answers 400. `OrderController` parses the window's two `HH:mm` times
   and passes the rest to `PlaceOrder` as plain values, which runs `PlaceOrderChange` through
   `Refusals`: one transaction loads the customer, takes its defaults through
-  `Customer.activeDefaults`, so a retired or anonymized customer is refused (FR-193), builds the
-  form's values, and then takes the date's lock: `JpaOrderRepository.capacityUnderLock` takes the
+  `Customer.requireDefaultsForNewOrder`, so a retired or anonymized customer is refused (FR-193), builds the
+  form's values, and then takes the date's lock: `JpaOrderRepository.readCapacityUnderLock` takes the
   transaction-scoped advisory lock `orders:date-capacity` on the date and reads its uncancelled
   orders and references (ADR-060, ADR-127 decision 9). `Order.place` refuses a past date, a date more
   than a year ahead, a missing service time, a reference taken on the date and a date already holding
@@ -676,11 +676,11 @@ customer, the list of every order, the list of flagged addresses, the location p
   record naming the customer. `PlaceOrderTest`, `OrderPersistenceIT` and `OrderControllerIT` test it,
   and `OrderForm.test.tsx` the web app's form against MSW's answers.
 - A call to `listOrdersOnDate`, and a solve's read of a date's orders: the same filter, session and
-  interceptor run, then `OrderController` passes the query's date to `OrderQueries.ofDate`, which
+  interceptor run, then `OrderController` passes the query's date to `OrderQueries.listForDate`, which
   builds the `DeliveryDate`, so a year outside 1 to 9999 answers 422 `DATE_OUT_OF_RANGE`. In one
-  read-only REPEATABLE READ transaction it reads `JpaOrdersViews.ordersOn`, Planning's
-  `OrderPlacement.placementsOn` and Live Operations' `StopProgress.statesOn` once each, and derives
-  each order's status through `OrderStatus.derive` (DL §9.6). `ordersOn` is one query over
+  read-only REPEATABLE READ transaction it reads `JpaOrdersViews.listOrdersOn`, Planning's
+  `OrderPlacement.listPlacementsOn` and Live Operations' `StopProgress.listStatesOn` once each, and derives
+  each order's status through `OrderStatus.derive` (DL §9.6). `listOrdersOn` is one query over
   `orders.customer_order` joined to `orders.customer` and left-joined to its flags, a row per flag,
   cancelled orders included, ordered by the window's start, then its end, then the order's ID, joined
   into one `OrderRow` each, whose location is rebuilt through `Location.ofStored`; no aggregate is
@@ -689,12 +689,12 @@ customer, the list of every order, the list of flagged addresses, the location p
   it is anonymized, BR-98), the window as two `HH:mm` times, kg, litres, priority, the stored door
   flag, `cancelled`, and the customer's point and flags, and leaves the status out (FR-76); an
   order's ETA is Live Operations', which the screen reads from there.
-  Planning's daily solve reads the same tables through `OrdersForDate.uncancelledOn`, which
-  `OrdersForDateService` answers from `JpaOrdersViews.uncancelledOn`, a query of its own that leaves
+  Planning's daily solve reads the same tables through `OrdersForDate.listUncancelledOn`, which
+  `OrdersForDateService` answers from `JpaOrdersViews.listUncancelledOn`, a query of its own that leaves
   the cancelled orders out and reads no name, address or reference, so a damaged one can't fail a
   solve. It runs inside its caller's transaction, which it joins (ADR-179); the solve calls it
   twice, to size the matrix and to read the day's facts: each `OrderFact` takes the customer's point, empty while it is missing, so the solve
-  drops the order as missing location (BR-14), and `outsideServiceArea` from the customer's
+  drops the order as missing location (BR-14), and `isOutsideServiceArea` from the customer's
   `OUTSIDE_SERVICE_AREA` flag, which a hand-placed location never carries (FR-217, FR-320); the
   window, service time, door flag, `placed_at` and last change come from the order's own columns.
   `OrdersForDateServiceTest`, `OrderQueriesTest`, `OrdersViewsPersistenceIT`, `OrderControllerIT`
@@ -705,11 +705,11 @@ customer, the list of every order, the list of flagged addresses, the location p
   ([ADR-237](../ADRs/ADR-237-the-list-of-every-order-is-one-read-by-post-paged-by-offset-with-no-new-index.md)).
   The controller passes the body's text, dates and address filter plain to `OrderQueries.search`,
   which builds each `DeliveryDate`, so a year outside 1 to 9999 answers 422 `DATE_OUT_OF_RANGE`
-  before any read, and asks `JpaOrdersViews.orders` for one more order than the limit, to set
-  `more`. `orders` reads in two queries: the page's order IDs, every date's orders by date, the
+  before any read, and asks `JpaOrdersViews.listOrders` for one more order than the limit, to set
+  `hasMore`. `listOrders` reads in two queries: the page's order IDs, every date's orders by date, the
   latest first, then by window and ID, narrowed by the dates, by a text matched against the
   customer's name, E.164 phone and normalized address in a subquery or against the reference, and
-  to the active customers with a flag other than `CREATED_BY_IMPORT`; then `listedOn`'s join, for
+  to the active customers with a flag other than `CREATED_BY_IMPORT`; then `listAllOn`'s join, for
   those IDs alone, so a customer's flags never shorten the page. No index serves it (ADR-237). The
   controller answers 200 with each order's date, reference, the customer's name and address as typed
   (left out once it is anonymized, BR-98), the window, kg, litres, priority, `cancelled`, whether
@@ -717,8 +717,8 @@ customer, the list of every order, the list of flagged addresses, the location p
   FR-259). `OrderQueriesTest`, `OrdersViewsPersistenceIT` and `OrderControllerIT` test it, and
   `AllOrdersPage.test.tsx` tests the web page against MSW's answers.
 - A call to `listFlaggedCustomers`: the same filter, session and interceptor run, then
-  `CustomerController` calls `CustomerQueries.flagged`, which hands on what
-  `JpaOrdersViews.flaggedCustomers` reads: one query over `orders.customer` joined to its flags, a
+  `CustomerController` calls `CustomerQueries.listFlaggedAddresses`, which hands on what
+  `JpaOrdersViews.listFlaggedCustomers` reads: one query over `orders.customer` joined to its flags, a
   row per flag of each active customer, ordered by name and then ID, joined into one
   `FlaggedCustomer` each, whose location is rebuilt through `Location.ofStored`. No aggregate is
   loaded ([ADR-178](../ADRs/ADR-178-a-read-adapter-rebuilds-a-stored-value-through-the-code-that-rebuilds-it-on-load.md)).
@@ -727,8 +727,8 @@ customer, the list of every order, the list of flagged addresses, the location p
   `CustomerControllerIT`, `OrdersViewsPersistenceIT` and `CustomerQueriesTest` test it, and
   `FlaggedAddressesPage.test.tsx` the page against MSW's answers.
 - A call to `getGeocodingBacklog`: the same filter, session and interceptor run, then
-  `CustomerController` calls `CustomerQueries.geocodingBacklog`, which passes Israel's today to
-  `JpaOrdersViews.geocodingBacklog`: one statement counts the requests in
+  `CustomerController` calls `CustomerQueries.getGeocodingBacklog`, which passes Israel's today to
+  `JpaOrdersViews.getGeocodingBacklog`: one statement counts the requests in
   `orders.geocode_request` whose customer still needs an answer, by `Customer.awaitsGeocodeOf`'s rule, and asks
   whether the day's `orders.geocode_tries` reached 1,000 (NFR-135). It takes no lock, unlike the
   geocoding job's own count, so a page that asks every 5 seconds never holds a run up. The answer is
@@ -747,7 +747,7 @@ customer, the list of every order, the list of flagged addresses, the location p
   address and each date's capacity, under the dates' locks taken in ascending order, and stores
   the preview with its rows; the controller answers 201 with `Location`, `ETag` and every row's
   fields, or its cells' text when they couldn't all be read (ADR-228), and errors, read back
-  through `ImportQueries.preview` and `JpaOrdersViews.importPreview`.
+  through `ImportQueries.getPreview` and `JpaOrdersViews.findImportPreview`.
   That read takes the import's own columns, its rows as their stored form and the customers its
   `AMBIGUOUS_ADDRESS` errors name, without loading the batch (ADR-178). `getOrderImport` answers
   the same preview, or a confirmed import's rejected rows, and 404 for one discarded, or past its
@@ -774,7 +774,7 @@ customer, the list of every order, the list of flagged addresses, the location p
 - The import previews' sweep (FR-399, NFR-31, ADR-086). `ExpireImportPreviewsSchedule`, in Orders'
   `in/schedule`, runs `ExpireImportPreviews` at the top of every hour in `Asia/Jerusalem`, under a
   fresh trace ID and the server step `expireImportPreviews`. The sweep lists the open previews made
-  over an hour ago (`ImportBatchRepository.previewsOlderThan`, read through the partial index
+  over an hour ago (`ImportBatchRepository.listPreviewsOlderThan`, read through the partial index
   `import_batch_previewed_at`), then expires each in a transaction of its own
   (`ExpireImportPreviewsChange`): it loads it, stores it as expired, which deletes its rows, and
   writes its success record. A preview confirmed, discarded or expired since it was listed is

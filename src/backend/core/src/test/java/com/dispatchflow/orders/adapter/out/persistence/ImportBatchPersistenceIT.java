@@ -192,7 +192,7 @@ class ImportBatchPersistenceIT {
         });
 
         ImportBatch loaded =
-                transactions.inTransaction(() -> repository.get(batch(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(batch(n)).orElseThrow());
 
         assertThat(ImportBatchDescription.of(loaded)).isEqualTo(ImportBatchDescription.of(added));
         assertThat(loaded.id()).isEqualTo(batch(n));
@@ -208,7 +208,7 @@ class ImportBatchPersistenceIT {
         transactions.inTransaction(() -> repository.add(previewed(n, rowsWithErrors(n), FileEncoding.UTF_8)));
 
         List<List<DomainError>> errors =
-                transactions.inTransaction(() -> repository.get(batch(n)).orElseThrow().rows().stream()
+                transactions.inTransaction(() -> repository.find(batch(n)).orElseThrow().rows().stream()
                         .map(PreviewRow::errors)
                         .toList());
 
@@ -229,7 +229,7 @@ class ImportBatchPersistenceIT {
         transactions.inTransaction(() -> repository.add(previewed(n, List.of(shifted), FileEncoding.UTF_8)));
 
         List<PreviewRow> rows = transactions.inTransaction(
-                () -> repository.get(batch(n)).orElseThrow().rows());
+                () -> repository.find(batch(n)).orElseThrow().rows());
 
         assertThat(rows).extracting(PreviewRow::row).containsExactly(shifted);
         assertThat(owner.sql("SELECT cell_texts IS NULL FROM orders.import_row WHERE import_batch_id = ?")
@@ -245,14 +245,14 @@ class ImportBatchPersistenceIT {
         transactions.inTransaction(() -> repository.add(previewed(n, rowsWithErrors(n), FileEncoding.UTF_8)));
 
         List<RejectedRow> confirmed = transactions.inTransaction(() -> {
-            ImportBatch batch = repository.get(batch(n)).orElseThrow();
+            ImportBatch batch = repository.find(batch(n)).orElseThrow();
             ImportResult result =
                     batch.confirm(context(n, rowsWithErrors(n)), true, ids(n, 8), today(n), confirmTime(n));
             repository.save(batch);
             return result.rejected();
         });
         ImportBatch loaded =
-                transactions.inTransaction(() -> repository.get(batch(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(batch(n)).orElseThrow());
 
         assertThat(loaded.rejectedRows())
                 .isEqualTo(confirmed)
@@ -282,11 +282,11 @@ class ImportBatchPersistenceIT {
         });
 
         ImportBatch loaded =
-                transactions.inTransaction(() -> repository.get(batch(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(batch(n)).orElseThrow());
 
         assertThat(ImportBatchDescription.of(loaded)).isEqualTo(ImportBatchDescription.of(added));
         assertThat(loaded.rejectedRows())
-                .extracting(RejectedRow::row)
+                .extracting(RejectedRow::rowNumber)
                 .containsExactly(RowNumber.of(3), RowNumber.of(4), RowNumber.of(5));
     }
 
@@ -306,7 +306,7 @@ class ImportBatchPersistenceIT {
 
     @Test
     void GivenNoImportWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(batch(8)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(batch(8)))).isEmpty();
     }
 
     // --- a batch that leaves its preview keeps no rows (NFR-31)
@@ -326,7 +326,7 @@ class ImportBatchPersistenceIT {
         long before = storedRows(n);
 
         transactions.inTransaction(() -> {
-            ImportBatch batch = repository.get(batch(n)).orElseThrow();
+            ImportBatch batch = repository.find(batch(n)).orElseThrow();
             switch (ending) {
                 case CONFIRMED ->
                     batch.confirm(context(n, rowsWithErrors(n)), true, ids(n, 8), today(n), confirmTime(n));
@@ -339,7 +339,7 @@ class ImportBatchPersistenceIT {
         assertThat(before).as("the unreadable row with its texts among them").isEqualTo(4);
         assertThat(storedRows(n)).isZero();
         assertThat(transactions.inTransaction(
-                        () -> repository.get(batch(n)).orElseThrow().rows()))
+                        () -> repository.find(batch(n)).orElseThrow().rows()))
                 .isEmpty();
     }
 
@@ -352,10 +352,10 @@ class ImportBatchPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(
-                () -> repository.save(repository.get(batch(n)).orElseThrow()));
+                () -> repository.save(repository.find(batch(n)).orElseThrow()));
         long saved = storedVersion(n);
         transactions.inTransaction(() -> {
-            ImportBatch batch = repository.get(batch(n)).orElseThrow();
+            ImportBatch batch = repository.find(batch(n)).orElseThrow();
             batch.discard(previewedAt(n).plus(HALF_AN_HOUR));
             repository.save(batch);
         });
@@ -370,9 +370,9 @@ class ImportBatchPersistenceIT {
         Instant theirTime = previewedAt(n).plus(HALF_AN_HOUR);
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    ImportBatch mine = repository.get(batch(n)).orElseThrow();
+                    ImportBatch mine = repository.find(batch(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        ImportBatch theirs = repository.get(batch(n)).orElseThrow();
+                        ImportBatch theirs = repository.find(batch(n)).orElseThrow();
                         theirs.discard(theirTime);
                         repository.save(theirs);
                     });
@@ -385,7 +385,7 @@ class ImportBatchPersistenceIT {
                 });
 
         ImportBatch stored =
-                transactions.inTransaction(() -> repository.get(batch(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(batch(n)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.state()).isEqualTo(new ImportBatch.State.Discarded(theirTime));
     }
@@ -412,7 +412,7 @@ class ImportBatchPersistenceIT {
         Set<ImportBatchId> ours =
                 Set.of(batch(101), batch(102), batch(103), batch(104), batch(105), batch(106), batch(107));
 
-        List<ImportBatchId> older = transactions.inTransaction(() -> repository.previewsOlderThan(cutoff));
+        List<ImportBatchId> older = transactions.inTransaction(() -> repository.listPreviewsOlderThan(cutoff));
 
         assertThat(older).filteredOn(ours::contains).containsExactly(batch(103), batch(104), batch(105), batch(101));
     }
@@ -559,7 +559,7 @@ class ImportBatchPersistenceIT {
         damaged.add(n);
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(batch(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(batch(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -575,7 +575,7 @@ class ImportBatchPersistenceIT {
         damaged.add(n);
         new Rows(owner, n).updateRow(0, "errors = '[{\"type\":\"java.lang.ProcessBuilder\",\"value\":{}}]'");
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(batch(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(batch(n))))
                 .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown)).hasValueSatisfying(invalid -> {
                     assertThat(invalid.subject()).isEqualTo("RowErrors");
                     assertThat(invalid.detail())
@@ -619,7 +619,7 @@ class ImportBatchPersistenceIT {
         transactions.inTransaction(() -> repository.add(build(base, n)));
 
         assertThatThrownBy(() -> damage.apply(new Rows(owner, n))).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(batch(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(batch(n)))).isPresent();
     }
 
     /** The valid states the damage cases start from. */
@@ -804,7 +804,7 @@ class ImportBatchPersistenceIT {
             }
         }
         return ImportContext.of(
-                matches, dates.stream().map(orders::capacityUnderLock).toList(), COMPANY_DEFAULTS);
+                matches, dates.stream().map(orders::readCapacityUnderLock).toList(), COMPANY_DEFAULTS);
     }
 
     private static OrderDetails full(DeliveryDate date) {
@@ -849,12 +849,12 @@ class ImportBatchPersistenceIT {
             return batch;
         });
 
-        ImportPreviewView view = views.importPreview(batch(n)).orElseThrow();
+        ImportPreviewView view = views.findImportPreview(batch(n)).orElseThrow();
 
         assertThat(view.batch()).isEqualTo(batch(n));
         assertThat(view.encoding()).isEqualTo(FileEncoding.WINDOWS_1255);
         assertThat(view.expiresAt()).isEqualTo(previewedAt(n).plus(ImportBatch.PREVIEW_LIFETIME));
-        assertThat(view.rejectedRows()).isEqualTo(3);
+        assertThat(view.rejectedRowCount()).isEqualTo(3);
         assertThat(view.rows()).isEqualTo(added.rows());
         assertThat(view.version()).isEqualTo(Version.of(0));
         assertThat(view.matches()).extracting(CustomerSummary::customer).containsExactlyInAnyOrderElementsOf(sharing);
@@ -866,9 +866,9 @@ class ImportBatchPersistenceIT {
         int n = 41;
         transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 2), FileEncoding.UTF_8)));
 
-        ImportPreviewView view = views.importPreview(batch(n)).orElseThrow();
+        ImportPreviewView view = views.findImportPreview(batch(n)).orElseThrow();
 
-        assertThat(view.rejectedRows()).isZero();
+        assertThat(view.rejectedRowCount()).isZero();
         assertThat(view.rows()).hasSize(2);
         assertThat(view.matches()).isEmpty();
     }
@@ -882,13 +882,13 @@ class ImportBatchPersistenceIT {
             return batch;
         });
 
-        ImportRejectedRowsView view = views.confirmedImport(batch(n)).orElseThrow();
+        ImportRejectedRowsView view = views.findRejectedRows(batch(n)).orElseThrow();
 
         assertThat(view.batch()).isEqualTo(batch(n));
         assertThat(view.confirmedAt()).isEqualTo(confirmTime(n));
         assertThat(view.rejected()).isEqualTo(added.rejectedRows());
         assertThat(view.rejected())
-                .extracting(RejectedRow::row)
+                .extracting(RejectedRow::rowNumber)
                 .extracting(RowNumber::value)
                 .containsExactly(3, 4, 5);
     }
@@ -898,7 +898,7 @@ class ImportBatchPersistenceIT {
         int n = 43;
         transactions.inTransaction(() -> repository.add(confirmed(n)));
 
-        assertThat(views.confirmedImport(batch(n)).orElseThrow().rejected()).isEmpty();
+        assertThat(views.findRejectedRows(batch(n)).orElseThrow().rejected()).isEmpty();
     }
 
     @ParameterizedTest
@@ -912,8 +912,8 @@ class ImportBatchPersistenceIT {
                     case EXPIRED -> expired(n);
                 }));
 
-        assertThat(views.importPreview(batch(n))).isEmpty();
-        assertThat(views.confirmedImport(batch(n)).isPresent()).isEqualTo(ending == Ending.CONFIRMED);
+        assertThat(views.findImportPreview(batch(n))).isEmpty();
+        assertThat(views.findRejectedRows(batch(n)).isPresent()).isEqualTo(ending == Ending.CONFIRMED);
     }
 
     @Test
@@ -921,8 +921,8 @@ class ImportBatchPersistenceIT {
         int n = 47;
         transactions.inTransaction(() -> repository.add(previewed(n, cleanRows(n, 1), FileEncoding.UTF_8)));
 
-        assertThat(views.confirmedImport(batch(n))).isEmpty();
-        assertThat(views.importPreview(ImportBatchId.of(new UUID(KEY_PREFIX, 9_999))))
+        assertThat(views.findRejectedRows(batch(n))).isEmpty();
+        assertThat(views.findImportPreview(ImportBatchId.of(new UUID(KEY_PREFIX, 9_999))))
                 .isEmpty();
     }
 

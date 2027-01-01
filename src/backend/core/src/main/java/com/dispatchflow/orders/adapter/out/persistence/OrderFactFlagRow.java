@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One flag of one uncancelled order of a date, joined to its customer, with what a solve's {@code
- * OrderFact} takes, as {@link OrderCustomerFlagRows#uncancelledOn} reads it without loading an
+ * OrderFact} takes, as {@link OrderCustomerFlagRows#listUncancelledOn} reads it without loading an
  * order or a customer (ADR-126, ADR-178, DL §3.6). It holds no name, address or reference, so a
  * damaged one can't fail a solve that never uses it. An order whose customer has no flag is one row
  * with a null flag; one whose customer has three flags is three rows, which share every column but

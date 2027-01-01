@@ -46,7 +46,7 @@ public class AnonymizeOrdersChange {
      * @return the orders to anonymize, each once
      */
     @Transactional(readOnly = true)
-    public List<OrderId> due() {
+    public List<OrderId> listDueOrders() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

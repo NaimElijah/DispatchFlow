@@ -88,7 +88,7 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     @Override
-    public List<CustomerSummary> customersMatching(String text, int limit) {
+    public List<CustomerSummary> listCustomersMatching(String text, int limit) {
         // A text that renders as nothing (U+3000, say) may pass the contract's \S pattern but trims
         // to empty, which would otherwise ILIKE '%%' and match every customer.
         String trimmed = PlainText.searchTextOf(text);
@@ -107,8 +107,8 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     @Override
-    public List<CustomerSummary> customers(int offset, int limit) {
-        return customers.page(offset, limit).stream()
+    public List<CustomerSummary> listCustomers(int offset, int limit) {
+        return customers.listPage(offset, limit).stream()
                 .map(StoredCustomerSummary::toSummary)
                 .toList();
     }
@@ -134,14 +134,14 @@ class JpaOrdersViews implements OrdersViews {
      * the customer's defaults (BR-49, BR-124).
      */
     @Override
-    public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        return byOrder(orderRows.uncancelledOn(date), OrderFactFlagRow::id).stream()
-                .map(JpaOrdersViews::factOf)
+    public List<OrderFact> listUncancelledOn(DeliveryDate date) {
+        return groupByOrder(orderRows.listUncancelledOn(date), OrderFactFlagRow::id).stream()
+                .map(JpaOrdersViews::toOrderFact)
                 .toList();
     }
 
     /** One order's fact from its rows, which share every column but the flag. */
-    private static OrderFact factOf(List<OrderFactFlagRow> rows) {
+    private static OrderFact toOrderFact(List<OrderFactFlagRow> rows) {
         OrderFactFlagRow first = rows.getFirst();
         return new OrderFact(
                 OrderId.of(first.id()),
@@ -162,7 +162,7 @@ class JpaOrdersViews implements OrdersViews {
      * Groups a query's rows by order, keeping the query's order: each order's rows are together,
      * one per flag of its customer.
      */
-    private static <R> List<List<R>> byOrder(List<R> rows, Function<R, UUID> orderOf) {
+    private static <R> List<List<R>> groupByOrder(List<R> rows, Function<R, UUID> orderOf) {
         Map<UUID, List<R>> byOrder = new LinkedHashMap<>();
         for (R row : rows) {
             byOrder.computeIfAbsent(orderOf.apply(row), id -> new ArrayList<>()).add(row);
@@ -204,7 +204,7 @@ class JpaOrdersViews implements OrdersViews {
      * @throws UnsupportedOperationException always, until its ticket builds it
      */
     @Override
-    public List<StopOrderFact> stopOrders(List<OrderId> orders) {
+    public List<StopOrderFact> listStopOrders(List<OrderId> orders) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -214,7 +214,7 @@ class JpaOrdersViews implements OrdersViews {
      * @throws UnsupportedOperationException always, until its ticket builds it
      */
     @Override
-    public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
+    public List<RecipientContactFact> listRecipientContacts(List<OrderId> orders) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -224,7 +224,7 @@ class JpaOrdersViews implements OrdersViews {
      * @throws UnsupportedOperationException always, until its ticket builds it
      */
     @Override
-    public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
+    public Optional<CustomerView> findCustomer(CustomerId customer, DeliveryDate today) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -240,9 +240,9 @@ class JpaOrdersViews implements OrdersViews {
      * until the check nears that, as the customer search's does (ADR-192).
      */
     @Override
-    public List<CustomerSummary> likelyDuplicatesOf(
+    public List<CustomerSummary> listLikelyDuplicates(
             PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
-        return customers.likelyDuplicates(phone.e164(), address.text()).stream()
+        return customers.listLikelyDuplicates(phone.e164(), address.text()).stream()
                 .map(StoredCustomerSummary::toSummary)
                 .filter(summary -> except.filter(summary.customer()::equals).isEmpty())
                 .toList();
@@ -255,16 +255,18 @@ class JpaOrdersViews implements OrdersViews {
      * never appears, and each customer's rows are joined into one, kept in the query's order.
      */
     @Override
-    public List<FlaggedCustomer> flaggedCustomers() {
+    public List<FlaggedCustomer> listFlaggedCustomers() {
         Map<UUID, List<FlaggedCustomerRow>> byCustomer = new LinkedHashMap<>();
-        for (FlaggedCustomerRow row : customers.flaggedRows()) {
+        for (FlaggedCustomerRow row : customers.listFlaggedRows()) {
             byCustomer.computeIfAbsent(row.id(), id -> new ArrayList<>()).add(row);
         }
-        return byCustomer.values().stream().map(JpaOrdersViews::flaggedCustomer).toList();
+        return byCustomer.values().stream()
+                .map(JpaOrdersViews::toFlaggedCustomer)
+                .toList();
     }
 
     /** One customer from its rows, which share every column but the flag. */
-    private static FlaggedCustomer flaggedCustomer(List<FlaggedCustomerRow> rows) {
+    private static FlaggedCustomer toFlaggedCustomer(List<FlaggedCustomerRow> rows) {
         FlaggedCustomerRow first = rows.getFirst();
         EnumSet<AddressFlag> flags = EnumSet.noneOf(AddressFlag.class);
         rows.forEach(row -> flags.add(row.flag()));
@@ -280,12 +282,12 @@ class JpaOrdersViews implements OrdersViews {
     /**
      * {@inheritDoc}
      *
-     * <p>It reads the day's count without the lock {@code GeocodeRequests.triedOn} takes, so a screen
-     * that asks again and again never holds up the geocoding job's claim.
+     * <p>It reads the day's count without the lock {@code GeocodeRequests.countTriesUnderLock}
+     * takes, so a screen that asks again and again never holds up the geocoding job's claim.
      */
     @Override
-    public GeocodingBacklog geocodingBacklog(LocalDate today) {
-        return customers.geocodingBacklog(today, GeocodeRequests.DAILY_LOOKUPS);
+    public GeocodingBacklog getGeocodingBacklog(LocalDate today) {
+        return customers.getGeocodingBacklog(today, GeocodeRequests.DAILY_LOOKUPS);
     }
 
     /**
@@ -301,9 +303,9 @@ class JpaOrdersViews implements OrdersViews {
      * (ADR-192).
      */
     @Override
-    public List<OrderRow> ordersOn(DeliveryDate date) {
-        return byOrder(orderRows.listedOn(date), OrderCustomerFlagRow::id).stream()
-                .map(JpaOrdersViews::rowOf)
+    public List<OrderRow> listOrdersOn(DeliveryDate date) {
+        return groupByOrder(orderRows.listAllOn(date), OrderCustomerFlagRow::id).stream()
+                .map(JpaOrdersViews::toOrderRow)
                 .toList();
     }
 
@@ -320,14 +322,14 @@ class JpaOrdersViews implements OrdersViews {
      * ADR-237 looks again well before that size.
      */
     @Override
-    public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+    public List<OrderRow> listOrders(OrderFilter filter, int offset, int limit) {
         // A text that renders as nothing (U+3000, say) may pass the contract's \S pattern but trims
         // to empty, which would otherwise match every order.
         String text = filter.text().map(PlainText::searchTextOf).orElse("");
         if (filter.text().isPresent() && text.isEmpty()) {
             return List.of();
         }
-        List<UUID> ids = orderRows.pageOfIds(
+        List<UUID> ids = orderRows.listPageOfIds(
                 escapeLike(text),
                 NormalizedAddress.searchTextOf(text),
                 PhoneNumber.searchDigitsOf(text),
@@ -339,13 +341,13 @@ class JpaOrdersViews implements OrdersViews {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return byOrder(orderRows.listedAmong(ids), OrderCustomerFlagRow::id).stream()
-                .map(JpaOrdersViews::rowOf)
+        return groupByOrder(orderRows.listWithIds(ids), OrderCustomerFlagRow::id).stream()
+                .map(JpaOrdersViews::toOrderRow)
                 .toList();
     }
 
     /** One order's row from its rows, which share every column but the flag. */
-    private static OrderRow rowOf(List<OrderCustomerFlagRow> rows) {
+    private static OrderRow toOrderRow(List<OrderCustomerFlagRow> rows) {
         OrderCustomerFlagRow first = rows.getFirst();
         return new OrderRow(
                 OrderId.of(first.id()),
@@ -370,7 +372,7 @@ class JpaOrdersViews implements OrdersViews {
      * @throws UnsupportedOperationException always, until its ticket builds it
      */
     @Override
-    public Optional<OrderDetail> order(OrderId order) {
+    public Optional<OrderDetail> findOrder(OrderId order) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -383,13 +385,13 @@ class JpaOrdersViews implements OrdersViews {
      * converter its batch decodes them with (ADR-127 decision 7).
      */
     @Override
-    public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
+    public Optional<ImportPreviewView> findImportPreview(ImportBatchId batch) {
         return importBatches
-                .head(batch.value())
+                .findBatchWithoutRows(batch.value())
                 .filter(head -> head.state() instanceof ImportBatch.State.Previewed)
                 .map(head -> {
-                    List<PreviewRow> rows = importBatches.previewRows(batch.value()).stream()
-                            .map(StoredPreviewRow::row)
+                    List<PreviewRow> rows = importBatches.listPreviewRows(batch.value()).stream()
+                            .map(StoredPreviewRow::toPreviewRow)
                             .toList();
                     int rejected = (int)
                             rows.stream().filter(row -> !row.errors().isEmpty()).count();
@@ -400,12 +402,12 @@ class JpaOrdersViews implements OrdersViews {
                             rejected,
                             rows,
                             Version.of(head.version()),
-                            matchesOf(rows));
+                            listMatchedCustomers(rows));
                 });
     }
 
     /** The customers the rows' {@code AmbiguousAddress} errors name, read in one query. */
-    private List<CustomerSummary> matchesOf(List<PreviewRow> rows) {
+    private List<CustomerSummary> listMatchedCustomers(List<PreviewRow> rows) {
         Set<UUID> named = rows.stream()
                 .flatMap(row -> row.errors().stream())
                 .filter(AmbiguousAddress.class::isInstance)
@@ -415,7 +417,7 @@ class JpaOrdersViews implements OrdersViews {
         if (named.isEmpty()) {
             return List.of();
         }
-        return customers.notAnonymizedAmong(named).stream()
+        return customers.listNotAnonymized(named).stream()
                 .map(StoredCustomerSummary::toSummary)
                 .toList();
     }
@@ -427,17 +429,17 @@ class JpaOrdersViews implements OrdersViews {
      * hold each row's number and reasons only (FR-417).
      */
     @Override
-    public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
+    public Optional<ImportRejectedRowsView> findRejectedRows(ImportBatchId batch) {
         return importBatches
-                .head(batch.value())
+                .findBatchWithoutRows(batch.value())
                 .map(ImportBatchHead::state)
                 .filter(ImportBatch.State.Confirmed.class::isInstance)
                 .map(ImportBatch.State.Confirmed.class::cast)
                 .map(confirmed -> new ImportRejectedRowsView(
                         batch,
                         confirmed.at(),
-                        importBatches.rejectedRows(batch.value()).stream()
-                                .map(StoredRejectedRow::row)
+                        importBatches.listRejectedRows(batch.value()).stream()
+                                .map(StoredRejectedRow::toRejectedRow)
                                 .toList()));
     }
 }

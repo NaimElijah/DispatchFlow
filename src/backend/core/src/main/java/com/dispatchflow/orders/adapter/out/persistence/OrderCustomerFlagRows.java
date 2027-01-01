@@ -36,7 +36,7 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
             where o.date = :date and o.state = ACTIVE
             order by o.window.start, o.window.end, o.id
             """)
-    List<OrderFactFlagRow> uncancelledOn(DeliveryDate date);
+    List<OrderFactFlagRow> listUncancelledOn(DeliveryDate date);
 
     /**
      * One row for each flag of each order of a date, cancelled ones included, or one row with a
@@ -55,11 +55,11 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
             where o.date = :date
             order by o.window.start, o.window.end, o.id
             """)
-    List<OrderCustomerFlagRow> listedOn(DeliveryDate date);
+    List<OrderCustomerFlagRow> listAllOn(DeliveryDate date);
 
     /**
      * The IDs of one page of every order, narrowed by a search's filters, without reading a flag
-     * (FR-421, FR-259). The flags are read apart, by {@link #listedAmong}: joined here, a customer
+     * (FR-421, FR-259). The flags are read apart, by {@link #listWithIds}: joined here, a customer
      * with two flags would take two places of the page, which would come back short.
      *
      * <p>A text matches the customer's name as typed, with {@code \}, {@code %} and {@code _}
@@ -105,7 +105,7 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
                     OFFSET :offset
                     LIMIT :limit
                     """, nativeQuery = true)
-    List<UUID> pageOfIds(
+    List<UUID> listPageOfIds(
             @Param("textLike") String textLike,
             @Param("normalizedText") String normalizedText,
             @Param("phoneDigits") String phoneDigits,
@@ -120,7 +120,7 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
      * flag for an order whose customer has none, with what the order list shows of it (FR-421).
      *
      * @param ids the orders' UUIDs, each once
-     * @return the rows, ordered as {@link #pageOfIds} orders the IDs, so each order's rows are
+     * @return the rows, ordered as {@link #listPageOfIds} orders the IDs, so each order's rows are
      *     together; an ID that names no order has none
      */
     @Query("""
@@ -132,5 +132,5 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
             where o.id in :ids
             order by o.date desc, o.window.start, o.window.end, o.id
             """)
-    List<OrderCustomerFlagRow> listedAmong(@Param("ids") Collection<UUID> ids);
+    List<OrderCustomerFlagRow> listWithIds(@Param("ids") Collection<UUID> ids);
 }

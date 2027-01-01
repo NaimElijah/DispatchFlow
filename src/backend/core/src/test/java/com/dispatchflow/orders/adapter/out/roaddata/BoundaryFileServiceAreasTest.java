@@ -69,29 +69,29 @@ class BoundaryFileServiceAreasTest {
 
     @Test
     void GivenTheBoundary_WhenLoading_ThenCentralBeerShevaIsInside() {
-        runner.run(context -> assertThat(serviceAreas(context).current().contains(CENTRAL_BEER_SHEVA))
+        runner.run(context -> assertThat(serviceAreas(context).getCurrent().contains(CENTRAL_BEER_SHEVA))
                 .isTrue());
     }
 
     @Test
     void GivenTheBoundary_WhenLoading_ThenTelAvivIsOutside() {
-        runner.run(context ->
-                assertThat(serviceAreas(context).current().contains(TEL_AVIV)).isFalse());
+        runner.run(context -> assertThat(serviceAreas(context).getCurrent().contains(TEL_AVIV))
+                .isFalse());
     }
 
     @Test
     void GivenNoVariable_WhenTheContextStarts_ThenTheCommittedClipLoads() {
         runner.run(context -> {
             ServiceAreas areas = serviceAreas(context);
-            assertThat(areas.current().contains(INSIDE_THE_CLIPS_CORNER)).isTrue();
-            assertThat(areas.current().contains(SOUTH_OF_THE_CLIP)).isFalse();
+            assertThat(areas.getCurrent().contains(INSIDE_THE_CLIPS_CORNER)).isTrue();
+            assertThat(areas.getCurrent().contains(SOUTH_OF_THE_CLIP)).isFalse();
         });
     }
 
     @Test
     void GivenABlankVariable_WhenTheContextStarts_ThenTheDefaultBoundaryLoads() {
         withBoundary(" ")
-                .run(context -> assertThat(serviceAreas(context).current().contains(CENTRAL_BEER_SHEVA))
+                .run(context -> assertThat(serviceAreas(context).getCurrent().contains(CENTRAL_BEER_SHEVA))
                         .isTrue());
     }
 
@@ -121,8 +121,8 @@ class BoundaryFileServiceAreasTest {
 
         withBoundary(telAviv.toString()).run(context -> {
             ServiceAreas areas = serviceAreas(context);
-            assertThat(areas.current().contains(TEL_AVIV)).isTrue();
-            assertThat(areas.current().contains(CENTRAL_BEER_SHEVA)).isFalse();
+            assertThat(areas.getCurrent().contains(TEL_AVIV)).isTrue();
+            assertThat(areas.getCurrent().contains(CENTRAL_BEER_SHEVA)).isFalse();
         });
     }
 
@@ -137,8 +137,8 @@ class BoundaryFileServiceAreasTest {
 
         withBoundary(both.toString()).run(context -> {
             ServiceAreas areas = serviceAreas(context);
-            assertThat(areas.current().contains(TEL_AVIV)).isTrue();
-            assertThat(areas.current().contains(CENTRAL_BEER_SHEVA)).isTrue();
+            assertThat(areas.getCurrent().contains(TEL_AVIV)).isTrue();
+            assertThat(areas.getCurrent().contains(CENTRAL_BEER_SHEVA)).isTrue();
         });
     }
 
@@ -209,7 +209,7 @@ class BoundaryFileServiceAreasTest {
                 """);
 
         withBoundary(marked.toString())
-                .run(context -> assertThat(serviceAreas(context).current().contains(TEL_AVIV))
+                .run(context -> assertThat(serviceAreas(context).getCurrent().contains(TEL_AVIV))
                         .isTrue());
     }
 
@@ -243,8 +243,8 @@ class BoundaryFileServiceAreasTest {
 
         withBoundary(holed.toString()).run(context -> {
             ServiceAreas areas = serviceAreas(context);
-            assertThat(areas.current().contains(CENTRAL_BEER_SHEVA)).isFalse();
-            assertThat(areas.current().contains(INSIDE_THE_CLIPS_CORNER)).isTrue();
+            assertThat(areas.getCurrent().contains(CENTRAL_BEER_SHEVA)).isFalse();
+            assertThat(areas.getCurrent().contains(INSIDE_THE_CLIPS_CORNER)).isTrue();
         });
     }
 

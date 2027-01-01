@@ -187,7 +187,7 @@ class ExpireImportPreviewsTest {
         clock.advanceBy(Duration.ofMinutes(61));
 
         assertThatThrownBy(() -> sweep.expireDue(CALL)).isInstanceOfSatisfying(PreviewsNotExpired.class, failed -> {
-            assertThat(failed.expired()).isEqualTo(1);
+            assertThat(failed.expiredCount()).isEqualTo(1);
             assertThat(failed.failures())
                     .containsExactly(new Failure(damaged.id(), unreadable), new Failure(broken.id(), bug));
         });
@@ -216,7 +216,7 @@ class ExpireImportPreviewsTest {
         imports.alsoListing(young.id());
 
         assertThatThrownBy(() -> sweep.expireDue(CALL)).isInstanceOfSatisfying(PreviewsNotExpired.class, failed -> {
-            assertThat(failed.expired()).isEqualTo(1);
+            assertThat(failed.expiredCount()).isEqualTo(1);
             assertThat(failed.failures()).singleElement().satisfies(failure -> {
                 assertThat(failure.batch()).isEqualTo(young.id());
                 assertThat(failure.cause())
@@ -236,7 +236,7 @@ class ExpireImportPreviewsTest {
                 new ImportLine(Address.of(address), Optional.of(NAME), Optional.of(PHONE), TOMORROW, details()));
         ImportBatchId id = new PreviewOrderImport(imports, customers, orders, company, ids, clock, auditLog)
                 .preview(dispatcher, HASH, FileEncoding.UTF_8, List.of(row));
-        return stored.get(id).orElseThrow();
+        return stored.find(id).orElseThrow();
     }
 
     private ConfirmOrderImport confirmation(SettableClock at) {
@@ -296,8 +296,8 @@ class ExpireImportPreviewsTest {
         }
 
         @Override
-        public List<ImportBatchId> previewsOlderThan(Instant cutoff) {
-            List<ImportBatchId> listed = new ArrayList<>(imports.previewsOlderThan(cutoff));
+        public List<ImportBatchId> listPreviewsOlderThan(Instant cutoff) {
+            List<ImportBatchId> listed = new ArrayList<>(imports.listPreviewsOlderThan(cutoff));
             listed.addAll(listedToo);
             afterListing.run();
             afterListing = () -> {};
@@ -305,12 +305,12 @@ class ExpireImportPreviewsTest {
         }
 
         @Override
-        public Optional<ImportBatch> get(ImportBatchId id) {
+        public Optional<ImportBatch> find(ImportBatchId id) {
             switch (unloadable.get(id)) {
                 case RuntimeException failure -> throw failure;
                 case Error failure -> throw failure;
                 case null, default -> {
-                    return imports.get(id);
+                    return imports.find(id);
                 }
             }
         }

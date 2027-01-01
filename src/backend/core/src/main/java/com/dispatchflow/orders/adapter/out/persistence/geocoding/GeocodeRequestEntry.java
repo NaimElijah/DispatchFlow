@@ -63,7 +63,7 @@ class GeocodeRequestEntry {
      *
      * @param at when the job claimed the request
      */
-    void triedAt(Instant at) {
+    void markTried(Instant at) {
         this.triedAt = Objects.requireNonNull(at, "at");
     }
 
@@ -71,7 +71,7 @@ class GeocodeRequestEntry {
         return customerId;
     }
 
-    String addressNorm() {
+    String normalizedAddress() {
         return addressNorm;
     }
 

@@ -265,7 +265,7 @@ class GeocodingAdapterTest {
         private final List<Instant> storedAt = new ArrayList<>();
 
         @Override
-        public Optional<GeocodeMatch> find(GeocodeQuery query, String provider, Instant at) {
+        public Optional<GeocodeMatch> findAndMarkUsed(GeocodeQuery query, String provider, Instant at) {
             asked.add(query.text());
             providers.add(provider);
             ProviderAnswer row = rows.get(query.text() + "|" + provider);

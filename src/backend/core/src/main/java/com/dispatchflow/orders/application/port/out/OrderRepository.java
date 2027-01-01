@@ -24,7 +24,7 @@ public interface OrderRepository {
      * @param id the order's ID
      * @return the order at its stored version, or empty when none has the ID
      */
-    Optional<Order> get(OrderId id);
+    Optional<Order> find(OrderId id);
 
     /**
      * Stores a new order, in the caller's transaction.
@@ -62,7 +62,7 @@ public interface OrderRepository {
      * @param date the date
      * @return the date's capacity, failed orders included (BR-113)
      */
-    DateCapacity capacityUnderLock(DeliveryDate date);
+    DateCapacity readCapacityUnderLock(DeliveryDate date);
 
     /**
      * The orders whose personal fields are due for removal on a day: dated at least 90 days before
@@ -71,7 +71,7 @@ public interface OrderRepository {
      * @param today today in {@code Asia/Jerusalem}
      * @return the orders to anonymize, each once
      */
-    List<OrderId> dueForAnonymization(LocalDate today);
+    List<OrderId> listIdsDueForAnonymization(LocalDate today);
 
     /**
      * A date's uncancelled orders, whole, which a copy to another date places again (FR-62).
@@ -79,7 +79,7 @@ public interface OrderRepository {
      * @param date the date copied from
      * @return the orders, each once; empty for a date with none
      */
-    List<Order> uncancelledOn(DeliveryDate date);
+    List<Order> listUncancelledOn(DeliveryDate date);
 
     /**
      * Every order of a customer not yet anonymized, cancelled ones and every date included, which
@@ -89,5 +89,5 @@ public interface OrderRepository {
      * @param customer the customer
      * @return the orders' IDs, each once; empty when the customer has none
      */
-    List<OrderId> notAnonymizedOf(CustomerId customer);
+    List<OrderId> listIdsNotAnonymizedOf(CustomerId customer);
 }

@@ -84,8 +84,8 @@ public class PreviewOrderImport {
      * @param hash the file's hash
      * @param encoding how the reader decoded it
      * @param rows every row the reader parsed, each read whole or with its fields' refusals
-     * @return the new preview's ID; the web adapter then reads {@link ImportQueries#preview} with
-     *     it, so the upload answers with the preview (ADR-086)
+     * @return the new preview's ID; the web adapter then reads {@link ImportQueries#getPreview}
+     *     with it, so the upload answers with the preview (ADR-086)
      */
     public ImportBatchId preview(Actor actor, FileHash hash, FileEncoding encoding, List<ImportRow> rows) {
         Instant now = clock.now();

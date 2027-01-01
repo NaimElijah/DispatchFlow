@@ -45,14 +45,14 @@ class JpaGeocodeCache implements GeocodeCache {
     }
 
     @Override
-    public Optional<GeocodeMatch> find(GeocodeQuery query, String provider, Instant usedAt) {
+    public Optional<GeocodeMatch> findAndMarkUsed(GeocodeQuery query, String provider, Instant usedAt) {
         Optional<GeocodeCacheEntry> found = entries.findById(new GeocodeCacheKey(query.text(), provider));
         if (found.isEmpty()) {
             return Optional.empty();
         }
         GeocodeCacheEntry entry = found.get();
         GeocodeMatch match = new GeocodeMatch(pointOf(entry), entry.quality());
-        entry.usedAt(usedAt);
+        entry.markUsed(usedAt);
         entries.save(entry);
         return Optional.of(match);
     }
@@ -66,7 +66,7 @@ class JpaGeocodeCache implements GeocodeCache {
         if (entries.findById(new GeocodeCacheKey(query.text(), provider)).isPresent()) {
             return;
         }
-        GeoPoint at = answer.match().at();
+        GeoPoint at = answer.match().coordinates();
         try {
             insert(query, provider, answer, at, fetchedAt);
         } catch (DataIntegrityViolationException refused) {

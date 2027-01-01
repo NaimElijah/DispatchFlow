@@ -14,18 +14,18 @@ import java.util.Optional;
  * <p>To Be Implemented.
  *
  * @param order the order the phones are for
- * @param orderRecipient the order's own recipient phone, if it has one (FR-87)
- * @param customerContact the customer's contact phone, if it still has one (FR-59)
+ * @param recipientPhone the order's own recipient phone, if it has one (FR-87)
+ * @param customerPhone the customer's contact phone, if it still has one (FR-59)
  */
 public record RecipientContactFact(
-        OrderId order, Optional<PhoneNumber> orderRecipient, Optional<PhoneNumber> customerContact)
+        OrderId order, Optional<PhoneNumber> recipientPhone, Optional<PhoneNumber> customerPhone)
         implements PersonalData {
 
     /** Checks every part is present, possibly empty. */
     public RecipientContactFact {
         Objects.requireNonNull(order, "order");
-        Objects.requireNonNull(orderRecipient, "orderRecipient");
-        Objects.requireNonNull(customerContact, "customerContact");
+        Objects.requireNonNull(recipientPhone, "recipientPhone");
+        Objects.requireNonNull(customerPhone, "customerPhone");
     }
 
     /**

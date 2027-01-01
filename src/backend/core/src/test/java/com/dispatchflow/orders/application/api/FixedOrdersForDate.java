@@ -32,14 +32,14 @@ public final class FixedOrdersForDate implements OrdersForDate {
     /**
      * How many times the orders were read.
      *
-     * @return the number of calls of {@link #uncancelledOn}
+     * @return the number of calls of {@link #listUncancelledOn}
      */
     public int calls() {
         return calls;
     }
 
     @Override
-    public List<OrderFact> uncancelledOn(DeliveryDate date) {
+    public List<OrderFact> listUncancelledOn(DeliveryDate date) {
         List<OrderFact> answer = answers.get(Math.min(calls, answers.size() - 1));
         calls++;
         return answer;

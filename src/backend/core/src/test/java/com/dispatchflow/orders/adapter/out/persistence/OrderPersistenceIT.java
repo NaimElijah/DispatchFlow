@@ -139,7 +139,7 @@ class OrderPersistenceIT {
         });
 
         Order loaded =
-                transactions.inTransaction(() -> repository.get(order(n, 1)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(order(n, 1)).orElseThrow());
 
         assertThat(OrderDescription.of(loaded)).isEqualTo(OrderDescription.of(added));
         assertThat(loaded.id()).isEqualTo(order(n, 1));
@@ -155,7 +155,7 @@ class OrderPersistenceIT {
 
     @Test
     void GivenNoOrderWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(order(8, 1))))
+        assertThat(transactions.inTransaction(() -> repository.find(order(8, 1))))
                 .isEmpty();
     }
 
@@ -168,13 +168,13 @@ class OrderPersistenceIT {
         long added = storedVersion(n, 1);
 
         transactions.inTransaction(() -> {
-            Order order = repository.get(order(n, 1)).orElseThrow();
+            Order order = repository.find(order(n, 1)).orElseThrow();
             order.change(change(dateOf(n)), NO_FACT, at(n, 1));
             repository.save(order);
         });
         long changed = storedVersion(n, 1);
         transactions.inTransaction(() -> {
-            Order order = repository.get(order(n, 1)).orElseThrow();
+            Order order = repository.find(order(n, 1)).orElseThrow();
             order.cancel(NO_FACT, at(n, 2));
             repository.save(order);
         });
@@ -195,9 +195,9 @@ class OrderPersistenceIT {
         transactions.inTransaction(() -> repository.add(placed(n, 1)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Order mine = repository.get(order(n, 1)).orElseThrow();
+                    Order mine = repository.find(order(n, 1)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Order theirs = repository.get(order(n, 1)).orElseThrow();
+                        Order theirs = repository.find(order(n, 1)).orElseThrow();
                         theirs.change(change(dateOf(n)), NO_FACT, at(n, 1));
                         repository.save(theirs);
                     });
@@ -210,7 +210,7 @@ class OrderPersistenceIT {
                 });
 
         Order stored =
-                transactions.inTransaction(() -> repository.get(order(n, 1)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(order(n, 1)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.isCancelled()).isFalse();
         assertThat(stored.lastChangedAt()).isEqualTo(at(n, 1));
@@ -223,10 +223,10 @@ class OrderPersistenceIT {
         DeliveryDate next = DeliveryDate.of(dateOf(n).value().plusDays(1));
 
         transactions.inTransaction(() -> {
-            Order stored = repository.get(order(n, 1)).orElseThrow();
+            Order stored = repository.find(order(n, 1)).orElseThrow();
             stored.reschedule(
                     tenToNoon(next),
-                    repository.capacityUnderLock(next),
+                    repository.readCapacityUnderLock(next),
                     NO_FACT,
                     dateOf(n).value(),
                     at(n, 5));
@@ -234,7 +234,7 @@ class OrderPersistenceIT {
         });
 
         Order loaded =
-                transactions.inTransaction(() -> repository.get(order(n, 1)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(order(n, 1)).orElseThrow());
         assertThat(loaded.date()).isEqualTo(next);
         assertThat(loaded.placedAt()).isEqualTo(at(n, 5));
         assertThat(loaded.lastChangedAt()).isEqualTo(at(n, 5));
@@ -259,7 +259,7 @@ class OrderPersistenceIT {
         });
 
         CapacityDescription capacity = transactions.inTransaction(() -> CapacityDescription.of(
-                repository.capacityUnderLock(dateOf(n)),
+                repository.readCapacityUnderLock(dateOf(n)),
                 List.of(order(n, 1), order(n, 2), order(n, 3), order(n, 4)),
                 List.of(REFERENCE, cancelledReference, otherDatesReference)));
 
@@ -271,15 +271,15 @@ class OrderPersistenceIT {
     void GivenADateWithNoOrder_WhenItsCapacityIsRead_ThenItCountsNone() {
         int n = 21;
 
-        assertThat(transactions.inTransaction(
-                        () -> CapacityDescription.of(repository.capacityUnderLock(dateOf(n)), List.of(), List.of())))
+        assertThat(transactions.inTransaction(() ->
+                        CapacityDescription.of(repository.readCapacityUnderLock(dateOf(n)), List.of(), List.of())))
                 .isEqualTo(new CapacityDescription(dateOf(n), 0, Set.of(), Set.of()));
     }
 
     /** A lock taken in a transaction of the call's own would be gone before the caller acts. */
     @Test
     void GivenNoTransaction_WhenADatesCapacityIsReadUnderLock_ThenTheCallIsRefused() {
-        assertThatThrownBy(() -> repository.capacityUnderLock(dateOf(23)))
+        assertThatThrownBy(() -> repository.readCapacityUnderLock(dateOf(23)))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -288,16 +288,16 @@ class OrderPersistenceIT {
         int n = 22;
 
         transactions.inTransaction(() -> {
-            repository.capacityUnderLock(dateOf(n));
+            repository.readCapacityUnderLock(dateOf(n));
             assertThatThrownBy(() -> transactions.inANewTransaction(() -> {
                         shortLockTimeout();
-                        repository.capacityUnderLock(dateOf(n));
+                        repository.readCapacityUnderLock(dateOf(n));
                     }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
             transactions.inANewTransaction(() -> {
                 shortLockTimeout();
                 assertThat(repository
-                                .capacityUnderLock(
+                                .readCapacityUnderLock(
                                         DeliveryDate.of(dateOf(n).value().plusDays(1)))
                                 .date())
                         .isEqualTo(DeliveryDate.of(dateOf(n).value().plusDays(1)));
@@ -307,7 +307,7 @@ class OrderPersistenceIT {
         // The lock went with the transaction that held it.
         transactions.inTransaction(() -> {
             shortLockTimeout();
-            assertThat(repository.capacityUnderLock(dateOf(n)).date()).isEqualTo(dateOf(n));
+            assertThat(repository.readCapacityUnderLock(dateOf(n)).date()).isEqualTo(dateOf(n));
         });
     }
 
@@ -330,7 +330,7 @@ class OrderPersistenceIT {
         });
         Set<OrderId> ours = Set.of(order(n, 1), order(n, 2), order(n, 3), order(n, 4));
 
-        List<OrderId> due = transactions.inTransaction(() -> repository.dueForAnonymization(today));
+        List<OrderId> due = transactions.inTransaction(() -> repository.listIdsDueForAnonymization(today));
 
         assertThat(due).filteredOn(ours::contains).containsExactlyInAnyOrder(order(n, 1), order(n, 3));
     }
@@ -351,7 +351,7 @@ class OrderPersistenceIT {
             return List.of(first, second);
         });
 
-        List<Order> uncancelled = transactions.inTransaction(() -> repository.uncancelledOn(dateOf(n)));
+        List<Order> uncancelled = transactions.inTransaction(() -> repository.listUncancelledOn(dateOf(n)));
 
         assertThat(uncancelled.stream().map(OrderDescription::of))
                 .containsExactlyInAnyOrderElementsOf(
@@ -360,7 +360,7 @@ class OrderPersistenceIT {
 
     @Test
     void GivenADateWithNoOrder_WhenItsUncancelledOrdersAreRead_ThenThereAreNone() {
-        assertThat(transactions.inTransaction(() -> repository.uncancelledOn(dateOf(41))))
+        assertThat(transactions.inTransaction(() -> repository.listUncancelledOn(dateOf(41))))
                 .isEmpty();
     }
 
@@ -381,9 +381,9 @@ class OrderPersistenceIT {
             repository.add(placedFor(100 + n, n, 4, dateOf(n), bare()));
         });
 
-        assertThat(transactions.inTransaction(() -> repository.notAnonymizedOf(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.listIdsNotAnonymizedOf(customer(n))))
                 .containsExactlyInAnyOrder(order(n, 1), order(n, 2));
-        assertThat(transactions.inTransaction(() -> repository.notAnonymizedOf(customer(200 + n))))
+        assertThat(transactions.inTransaction(() -> repository.listIdsNotAnonymizedOf(customer(200 + n))))
                 .isEmpty();
     }
 
@@ -420,13 +420,13 @@ class OrderPersistenceIT {
         // The damage and the load share a transaction, which the refused load rolls back.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage(jdbc, n, damage);
-                    return repository.get(order(n, 1));
+                    return repository.find(order(n, 1));
                 }))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Order");
                     assertThat(invalid.detail()).isEqualTo(detail);
                 });
-        assertThat(transactions.inTransaction(() -> repository.get(order(n, 1))))
+        assertThat(transactions.inTransaction(() -> repository.find(order(n, 1))))
                 .isPresent();
     }
 
@@ -437,7 +437,7 @@ class OrderPersistenceIT {
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage(jdbc, n, "reference = ' '");
-                    return repository.get(order(n, 1));
+                    return repository.find(order(n, 1));
                 }))
                 .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
                         .hasValueSatisfying(
@@ -478,7 +478,7 @@ class OrderPersistenceIT {
         transactions.inTransaction(() -> repository.add(build(base, n)));
 
         assertThatThrownBy(() -> damage(owner, n, damage)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(order(n, 1))))
+        assertThat(transactions.inTransaction(() -> repository.find(order(n, 1))))
                 .isPresent();
     }
 
@@ -493,7 +493,7 @@ class OrderPersistenceIT {
         assertThatThrownBy(() -> damage(owner, n, "reference = 'SHOP-1001'"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(transactions.inTransaction(
-                        () -> repository.get(order(n, 1)).orElseThrow().reference()))
+                        () -> repository.find(order(n, 1)).orElseThrow().reference()))
                 .isEmpty();
     }
 
@@ -513,7 +513,7 @@ class OrderPersistenceIT {
         transactions.inTransaction(() -> repository.add(placed(n, 3)));
 
         assertThat(transactions.inTransaction(
-                        () -> repository.get(order(n, 3)).orElseThrow().reference()))
+                        () -> repository.find(order(n, 3)).orElseThrow().reference()))
                 .contains(REFERENCE);
     }
 
@@ -555,7 +555,7 @@ class OrderPersistenceIT {
                 customer(c),
                 details,
                 DEFAULTS,
-                repository.capacityUnderLock(date),
+                repository.readCapacityUnderLock(date),
                 date.value(),
                 at(n, 0));
     }
@@ -571,7 +571,7 @@ class OrderPersistenceIT {
         DeliveryDate next = DeliveryDate.of(dateOf(n).value().plusDays(1));
         order.reschedule(
                 tenToNoon(next),
-                repository.capacityUnderLock(next),
+                repository.readCapacityUnderLock(next),
                 NO_FACT,
                 dateOf(n).value(),
                 at(n, 1));
@@ -586,7 +586,7 @@ class OrderPersistenceIT {
                 new Placement.Dropped(Attempt.FIRST, Placement.PlanStatus.IN_FORCE),
                 NO_FACT,
                 tenToNoon(next),
-                repository.capacityUnderLock(next),
+                repository.readCapacityUnderLock(next),
                 dateOf(n).value(),
                 at(n, 1));
         return order;

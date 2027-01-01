@@ -19,22 +19,22 @@ import java.util.Optional;
  * data row is 2 and an empty line below keeps the next row's number (FR-412). A cell present and
  * blank holds the empty string; a column past the row's cells is absent from {@link #values}.
  *
- * <p>{@link #cells} is the row's cell count, not counting the blank cells a spreadsheet pads past
- * the header, and {@link #headerWidth} is the header's. {@link #widthMatchesHeader()} is {@code
- * false} when they differ — the row has fewer cells than the header, or a filled cell past it — and
- * {@code ImportRowParser} then rejects the row by its number with a {@code RowWidthMismatch(cells,
- * headerWidth)} rather than read a shifted or padded cell as a value (FR-203, ADR-172 decision 11).
- * The reader never pads a short row or drops a filled cell silently.
+ * <p>{@link #cellCount} is the row's cell count, not counting the blank cells a spreadsheet pads
+ * past the header, and {@link #headerWidth} is the header's. {@link #widthMatchesHeader()} is
+ * {@code false} when they differ — the row has fewer cells than the header, or a filled cell past
+ * it — and {@code ImportRowParser} then rejects the row by its number with a {@code
+ * RowWidthMismatch(cellCount, headerWidth)} rather than read a shifted or padded cell as a value
+ * (FR-203, ADR-172 decision 11). The reader never pads a short row or drops a filled cell silently.
  *
  * <p>It holds customers' names, phones, addresses and notes, so it is personal data and prints
  * redacted (NFR-19). No refusal quotes a cell's text.
  *
  * @param number the row's number, as a spreadsheet shows it (FR-412)
  * @param values the text of each column the header names and the row holds, by column
- * @param cells the row's cell count, trailing blanks past the header not counted
+ * @param cellCount the row's cell count, trailing blanks past the header not counted
  * @param headerWidth the header's cell count, trailing blanks not counted
  */
-public record RawRow(RowNumber number, Map<ImportColumn, String> values, int cells, int headerWidth)
+public record RawRow(RowNumber number, Map<ImportColumn, String> values, int cellCount, int headerWidth)
         implements PersonalData {
 
     /** Copies the values into an unmodifiable map, keyed in the columns' declared order. */
@@ -51,7 +51,7 @@ public record RawRow(RowNumber number, Map<ImportColumn, String> values, int cel
      *     false} when they don't, so it rejects the row by its number
      */
     public boolean widthMatchesHeader() {
-        return cells == headerWidth;
+        return cellCount == headerWidth;
     }
 
     /**

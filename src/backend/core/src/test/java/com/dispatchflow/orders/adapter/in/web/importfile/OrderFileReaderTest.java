@@ -323,7 +323,7 @@ class OrderFileReaderTest {
         assertThat(read.rows().stream().map(row -> row.number().value()))
                 .containsExactlyElementsOf(IntStream.rangeClosed(2, 61).boxed().toList());
         assertThat(read.rows())
-                .allSatisfy(row -> assertThat(row.cells()).isEqualTo(row.headerWidth()))
+                .allSatisfy(row -> assertThat(row.cellCount()).isEqualTo(row.headerWidth()))
                 .allSatisfy(row -> assertThat(row.value(ImportColumn.ADDRESS)).isPresent())
                 .allSatisfy(row -> assertThat(row.value(ImportColumn.REFERENCE)).isPresent());
     }
@@ -442,7 +442,7 @@ class OrderFileReaderTest {
         RawRow row =
                 read(utf8(HEADER + "\n" + "Cohen,Herzl 5,0501234567")).rows().getFirst();
 
-        assertThat(row.cells()).isEqualTo(3);
+        assertThat(row.cellCount()).isEqualTo(3);
         assertThat(row.headerWidth()).isEqualTo(12);
         assertThat(row.widthMatchesHeader()).isFalse();
     }
@@ -451,7 +451,7 @@ class OrderFileReaderTest {
     void GivenARowWithAFilledCellPastTheHeader_WhenRead_ThenItCarriesItsCellCount() {
         RawRow row = read(utf8(HEADER + "\n" + ROW + ",extra")).rows().getFirst();
 
-        assertThat(row.cells()).isEqualTo(13);
+        assertThat(row.cellCount()).isEqualTo(13);
         assertThat(row.headerWidth()).isEqualTo(12);
         assertThat(row.widthMatchesHeader()).isFalse();
     }
@@ -461,7 +461,7 @@ class OrderFileReaderTest {
         RawRow row = read(utf8(HEADER + ",\n" + ROW + ",X")).rows().getFirst();
 
         assertThat(row.headerWidth()).isEqualTo(12);
-        assertThat(row.cells()).isEqualTo(13);
+        assertThat(row.cellCount()).isEqualTo(13);
         assertThat(row.widthMatchesHeader()).isFalse();
     }
 
@@ -469,7 +469,7 @@ class OrderFileReaderTest {
     void GivenTrailingEmptyCellsPastTheHeader_WhenRead_ThenTheRowIsRead() {
         RawRow row = read(utf8(HEADER + "\n" + ROW + ", ,")).rows().getFirst();
 
-        assertThat(row.cells()).isEqualTo(12);
+        assertThat(row.cellCount()).isEqualTo(12);
         assertThat(row.widthMatchesHeader()).isTrue();
     }
 

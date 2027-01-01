@@ -151,8 +151,8 @@ class EsriClientTest {
 
         assertThat(found).hasValueSatisfying(answer -> {
             assertThat(answer.match().quality()).isEqualTo(MatchQuality.EXACT);
-            assertThat(answer.match().at().latitude()).isEqualTo(31.5);
-            assertThat(answer.match().at().longitude()).isEqualTo(34.5);
+            assertThat(answer.match().coordinates().latitude()).isEqualTo(31.5);
+            assertThat(answer.match().coordinates().longitude()).isEqualTo(34.5);
             assertThat(answer.answerType()).isEqualTo("PointAddress");
             assertThat(answer.answerScore()).isEqualTo(99.1);
         });
@@ -331,8 +331,8 @@ class EsriClientTest {
                 "\"wkid\": 4326, \"latestWkid\": 4326", "\"wkid\": 102100, \"latestWkid\": 4326")));
 
         assertThat(client().lookUp(QUERY)).hasValueSatisfying(answer -> {
-            assertThat(answer.match().at().latitude()).isEqualTo(31.5);
-            assertThat(answer.match().at().longitude()).isEqualTo(34.5);
+            assertThat(answer.match().coordinates().latitude()).isEqualTo(31.5);
+            assertThat(answer.match().coordinates().longitude()).isEqualTo(34.5);
         });
     }
 

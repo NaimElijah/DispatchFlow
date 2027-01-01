@@ -9,11 +9,11 @@ import java.util.List;
  * (FR-56). Each holds personal data, so the list prints redacted.
  *
  * @param customers the customers, each once, ordered by name
- * @param more whether there are more customers than the list holds: a search was cut at its limit,
- *     and the dispatcher types more to narrow it, or others follow the page, and the next offset
- *     reads them
+ * @param hasMore whether there are more customers than the list holds: a search was cut at its
+ *     limit, and the dispatcher types more to narrow it, or others follow the page, and the next
+ *     offset reads them
  */
-public record CustomerList(List<CustomerSummary> customers, boolean more) implements PersonalData {
+public record CustomerList(List<CustomerSummary> customers, boolean hasMore) implements PersonalData {
 
     /** Copies the customers. */
     public CustomerList {

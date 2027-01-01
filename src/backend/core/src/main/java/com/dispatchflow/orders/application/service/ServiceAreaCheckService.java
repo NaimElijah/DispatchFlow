@@ -26,6 +26,6 @@ public class ServiceAreaCheckService implements ServiceAreaCheck {
 
     @Override
     public boolean contains(GeoPoint point) {
-        return serviceAreas.current().contains(point);
+        return serviceAreas.getCurrent().contains(point);
     }
 }

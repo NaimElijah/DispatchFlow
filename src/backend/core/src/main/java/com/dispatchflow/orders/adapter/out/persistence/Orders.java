@@ -51,7 +51,7 @@ interface Orders extends Repository<Order, UUID> {
             select new com.dispatchflow.orders.adapter.out.persistence.DatedOrderRow(o.id, o.externalReference)
             from Order o where o.date = :date and o.state = ACTIVE
             """)
-    List<DatedOrderRow> uncancelledRowsOn(DeliveryDate date);
+    List<DatedOrderRow> listUncancelledRowsOn(DeliveryDate date);
 
     /**
      * A date's uncancelled orders, whole.
@@ -60,7 +60,7 @@ interface Orders extends Repository<Order, UUID> {
      * @return the orders, in no order
      */
     @Query("select o from Order o where o.date = :date and o.state = ACTIVE")
-    List<Order> uncancelledOn(DeliveryDate date);
+    List<Order> listUncancelledOn(DeliveryDate date);
 
     /**
      * The orders not yet anonymized dated on or before a date.
@@ -69,7 +69,7 @@ interface Orders extends Repository<Order, UUID> {
      * @return the orders' UUIDs, in no order
      */
     @Query("select o.id from Order o where o.anonymized = false and o.date <= :lastDate")
-    List<UUID> notAnonymizedUpTo(DeliveryDate lastDate);
+    List<UUID> listIdsNotAnonymizedUpTo(DeliveryDate lastDate);
 
     /**
      * A customer's orders not yet anonymized, cancelled ones and every date included.
@@ -78,5 +78,5 @@ interface Orders extends Repository<Order, UUID> {
      * @return the orders' UUIDs, in no order
      */
     @Query("select o.id from Order o where o.customer = :customer and o.anonymized = false")
-    List<UUID> notAnonymizedOf(CustomerId customer);
+    List<UUID> listIdsNotAnonymizedOf(CustomerId customer);
 }

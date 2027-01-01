@@ -99,7 +99,7 @@ class PlaceOrderTest {
 
     private Order placedFor(Form form) {
         PlacedOrder placed = placeOrder().place(dispatcher, form.command());
-        return orders.get(placed.order()).orElseThrow();
+        return orders.find(placed.order()).orElseThrow();
     }
 
     private static DateCapacity dateWith(LocalDate date, int count) {
@@ -151,7 +151,7 @@ class PlaceOrderTest {
                 placeOrder().place(dispatcher, Form.bare(customer.id()).command());
 
         assertThat(placed).isEqualTo(new PlacedOrder(FIRST_ORDER, Version.of(0)));
-        Order stored = orders.get(FIRST_ORDER).orElseThrow();
+        Order stored = orders.find(FIRST_ORDER).orElseThrow();
         assertThat(stored.customer()).isEqualTo(customer.id());
         assertThat(stored.date()).isEqualTo(DeliveryDate.of(TOMORROW));
         assertThat(stored.placedAt()).isEqualTo(NOW);

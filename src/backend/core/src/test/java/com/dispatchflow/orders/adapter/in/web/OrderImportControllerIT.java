@@ -426,7 +426,7 @@ class OrderImportControllerIT {
                 upload(file(goodRow(11, 1, dateOf(11)), goodRow(11, 3, dateOf(11)), badRow(11, 5, dateOf(11)))),
                 "$.importId");
         transactions.inTransaction(() -> {
-            Customer customer = customers.get(anonymizedSince).orElseThrow();
+            Customer customer = customers.find(anonymizedSince).orElseThrow();
             customer.anonymize(Optional.empty(), clock.now());
             customers.save(customer);
         });

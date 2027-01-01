@@ -99,7 +99,7 @@ class PlaceOrderIT {
                                 customer,
                                 detailsWithReference(),
                                 DEFAULTS,
-                                orders.capacityUnderLock(date),
+                                orders.readCapacityUnderLock(date),
                                 DATE.minusDays(1),
                                 CREATED);
                         orders.add(first);

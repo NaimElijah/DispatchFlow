@@ -17,7 +17,7 @@ public interface OrderPlacement {
     /**
      * Where the plan of a date holds one attempt of an order. Planning keeps no order's date, so
      * the caller names it, and Planning reads that date's plans only. It reads the same Planning
-     * view as {@link #placementsOn}, so the order screens and a change's answer agree (FR-396,
+     * view as {@link #listPlacementsOn}, so the order screens and a change's answer agree (FR-396,
      * ADR-121).
      *
      * <p>To Be Implemented.
@@ -27,7 +27,7 @@ public interface OrderPlacement {
      * @param attempt the attempt asked about
      * @return the placement, or {@link PlacementFact.NotPlaced} when no plan of the date holds it
      */
-    PlacementFact placementOf(OrderId order, DeliveryDate date, Attempt attempt);
+    PlacementFact getPlacement(OrderId order, DeliveryDate date, Attempt attempt);
 
     /**
      * Where the plans of a date hold its orders, for the order list's statuses (FR-76, BR-33).
@@ -37,5 +37,5 @@ public interface OrderPlacement {
      * @param date the date
      * @return one entry per order a plan of that date holds; an order left out is not placed
      */
-    List<OrderPlacementFact> placementsOn(DeliveryDate date);
+    List<OrderPlacementFact> listPlacementsOn(DeliveryDate date);
 }

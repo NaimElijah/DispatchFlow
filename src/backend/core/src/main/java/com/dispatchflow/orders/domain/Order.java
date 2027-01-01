@@ -186,9 +186,9 @@ public class Order extends AggregateRoot implements PersonalData {
         this.priority = details.priority();
         this.leaveAtDoor = details.leaveAtDoor();
         this.externalReference = details.reference().orElse(null);
-        receiveBy(details.recipient());
+        storeRecipient(details.recipient());
         this.note = details.note().orElse(null);
-        accessBy(details.access());
+        storeAccessDetails(details.access());
         this.attempt = Attempt.FIRST;
         this.state = StateKind.ACTIVE;
         this.placedAt = now;
@@ -223,11 +223,11 @@ public class Order extends AggregateRoot implements PersonalData {
             Instant now) {
         List<DomainError> problems =
                 new ArrayList<>(problemsPlacing(details, Optional.of(defaults), capacity.date(), today));
-        problems.addAll(problemsJoining(capacity, Optional.of(id), details.reference()));
+        problems.addAll(problemsJoiningDate(capacity, Optional.of(id), details.reference()));
         if (!problems.isEmpty()) {
             throw new RuleViolation(problems.get(0));
         }
-        return checked(id, customer, capacity.date(), details, defaults, now);
+        return createFromCheckedDetails(id, customer, capacity.date(), details, defaults, now);
     }
 
     /**
@@ -271,21 +271,23 @@ public class Order extends AggregateRoot implements PersonalData {
      * The rules of an order joining a date through its capacity: its reference is free there
      * (FR-211), and the date has room, unless the order is already one of its orders (BR-113).
      */
-    static List<OrdersError> problemsJoining(
+    static List<OrdersError> problemsJoiningDate(
             DateCapacity capacity, Optional<OrderId> self, Optional<ExternalReference> reference) {
         List<OrdersError> problems = new ArrayList<>();
-        if (reference.filter(ref -> capacity.referenceTakenByAnother(ref, self)).isPresent()) {
+        if (reference
+                .filter(ref -> capacity.isReferenceTakenByAnother(ref, self))
+                .isPresent()) {
             problems.add(new DuplicateOrderReference(capacity.date()));
         }
         boolean alreadyCounted = self.filter(capacity::holds).isPresent();
-        if (!alreadyCounted && capacity.count() >= DateCapacity.LIMIT) {
+        if (!alreadyCounted && capacity.orderCount() >= DateCapacity.LIMIT) {
             problems.add(new DateFull(capacity.date(), DateCapacity.LIMIT));
         }
         return List.copyOf(problems);
     }
 
     /** Builds an order whose rules were checked, by {@link #place} or an import's confirmation. */
-    static Order checked(
+    static Order createFromCheckedDetails(
             OrderId id,
             CustomerId customer,
             DeliveryDate date,
@@ -362,7 +364,7 @@ public class Order extends AggregateRoot implements PersonalData {
      *     StopAlreadyHasFact} (BR-92) or {@link WindowNotOnDate} (BR-35), in that order
      */
     public void change(OrderChange change, StopState progress, Instant now) {
-        refuseUnlessOpen(progress);
+        requireChangeable(progress);
         if (!change.window().date().equals(date)) {
             throw new RuleViolation(new WindowNotOnDate(change.window(), date));
         }
@@ -372,10 +374,10 @@ public class Order extends AggregateRoot implements PersonalData {
         serviceTime = change.serviceTime();
         priority = change.priority();
         leaveAtDoor = change.leaveAtDoor();
-        receiveBy(change.recipient());
+        storeRecipient(change.recipient());
         note = change.note().orElse(null);
-        accessBy(change.access());
-        lastChangedAt = notBeforeJoining(now);
+        storeAccessDetails(change.access());
+        lastChangedAt = laterOfNowAndJoiningTime(now);
         requireInvariants();
     }
 
@@ -395,12 +397,12 @@ public class Order extends AggregateRoot implements PersonalData {
      *     (BR-35), {@link DuplicateOrderReference} (FR-211), {@link DateFull} (BR-101)
      */
     public void reschedule(TimeWindow window, DateCapacity target, StopState progress, LocalDate today, Instant now) {
-        refuseUnlessOpen(progress);
+        requireChangeable(progress);
         DeliveryDate to = target.date();
         if (to.equals(date)) {
             throw new RuleViolation(new AlreadyOnThatDate(date));
         }
-        refuseJoining(window, target, today);
+        requireCanJoinDate(window, target, today);
         DeliveryDate from = date;
         date = to;
         this.window = window;
@@ -423,8 +425,8 @@ public class Order extends AggregateRoot implements PersonalData {
      *     StopAlreadyHasFact} (BR-92), in that order
      */
     public void cancel(StopState progress, Instant now) {
-        refuseUnlessOpen(progress);
-        Instant at = notBeforeJoining(now);
+        requireChangeable(progress);
+        Instant at = laterOfNowAndJoiningTime(now);
         state = StateKind.CANCELLED;
         cancelledAt = at;
         lastChangedAt = at;
@@ -460,12 +462,12 @@ public class Order extends AggregateRoot implements PersonalData {
             DateCapacity target,
             LocalDate today,
             Instant now) {
-        refuseUnlessUncancelled();
+        requireUncancelled();
         OrderStatus status = OrderStatus.derive(this, placement, progress);
         if (status != OrderStatus.FAILED && status != OrderStatus.DROPPED) {
             throw new RuleViolation(new OnlyFailedOrDroppedOrdersArePutBack(status));
         }
-        refuseJoining(window, target, today);
+        requireCanJoinDate(window, target, today);
         DeliveryDate from = date;
         DeliveryDate to = target.date();
         Attempt ended = attempt;
@@ -475,7 +477,7 @@ public class Order extends AggregateRoot implements PersonalData {
         date = to;
         this.window = window;
         attempt = attempt.next();
-        lastChangedAt = notBeforeJoining(now);
+        lastChangedAt = laterOfNowAndJoiningTime(now);
         requireInvariants();
         // On its own date the next solve or re-optimization replaces the old attempt's drop, so only
         // a move leaves another date's plan holding it (ADR-115).
@@ -500,9 +502,9 @@ public class Order extends AggregateRoot implements PersonalData {
         if (today.isBefore(date.value().plusDays(RETENTION_DAYS))) {
             throw new RuleViolation(new RetentionNotOver());
         }
-        receiveBy(Recipient.NONE);
+        storeRecipient(Recipient.NONE);
         note = null;
-        accessBy(AccessDetails.NONE);
+        storeAccessDetails(AccessDetails.NONE);
         externalReference = null;
         anonymized = true;
         requireInvariants();
@@ -512,11 +514,11 @@ public class Order extends AggregateRoot implements PersonalData {
      * The time of a change; one from a clock that stepped back is recorded as the joining's, so the
      * order never changes before it joined its date (ADR-115).
      */
-    private Instant notBeforeJoining(Instant now) {
+    private Instant laterOfNowAndJoiningTime(Instant now) {
         return now.isBefore(placedAt) ? placedAt : now;
     }
 
-    private void refuseUnlessUncancelled() {
+    private void requireUncancelled() {
         if (anonymized) {
             throw new RuleViolation(new OrderAnonymized(id()));
         }
@@ -525,14 +527,14 @@ public class Order extends AggregateRoot implements PersonalData {
         }
     }
 
-    private void refuseUnlessOpen(StopState progress) {
-        refuseUnlessUncancelled();
+    private void requireChangeable(StopState progress) {
+        requireUncancelled();
         if (progress.hasFactFor(attempt)) {
             throw new RuleViolation(new StopAlreadyHasFact(id()));
         }
     }
 
-    private void refuseJoining(TimeWindow newWindow, DateCapacity target, LocalDate today) {
+    private void requireCanJoinDate(TimeWindow newWindow, DateCapacity target, LocalDate today) {
         DeliveryDate to = target.date();
         problemWithDate(to, today).ifPresent(problem -> {
             throw new RuleViolation(problem);
@@ -540,7 +542,8 @@ public class Order extends AggregateRoot implements PersonalData {
         if (!newWindow.date().equals(to)) {
             throw new RuleViolation(new WindowNotOnDate(newWindow, to));
         }
-        List<OrdersError> problems = problemsJoining(target, Optional.of(id()), Optional.ofNullable(externalReference));
+        List<OrdersError> problems =
+                problemsJoiningDate(target, Optional.of(id()), Optional.ofNullable(externalReference));
         if (!problems.isEmpty()) {
             throw new RuleViolation(problems.get(0));
         }
@@ -725,13 +728,13 @@ public class Order extends AggregateRoot implements PersonalData {
     }
 
     /** Sets the recipient's columns, in place. */
-    private void receiveBy(Recipient next) {
+    private void storeRecipient(Recipient next) {
         recipientName = next.name().orElse(null);
         recipientPhone = next.phone().orElse(null);
     }
 
     /** Sets the access details' columns, in place. */
-    private void accessBy(AccessDetails next) {
+    private void storeAccessDetails(AccessDetails next) {
         floor = next.floor().orElse(null);
         apartment = next.apartment().orElse(null);
         entranceCode = next.entranceCode().orElse(null);

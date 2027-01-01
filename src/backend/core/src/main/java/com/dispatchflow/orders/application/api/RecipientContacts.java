@@ -21,5 +21,5 @@ public interface RecipientContacts {
      * @return one answer per order, in the order asked, each with both phones where they exist
      * @throws NotFound when any of the IDs names no order
      */
-    List<RecipientContactFact> of(List<OrderId> orders);
+    List<RecipientContactFact> listForOrders(List<OrderId> orders);
 }

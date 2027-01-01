@@ -103,7 +103,7 @@ public class ConfirmOrderImportChange {
      */
     public ImportOutcome apply(Actor actor, ImportBatchId id, boolean encodingConfirmed, Version expected) {
         imports.lockConfirmations();
-        ImportBatch batch = imports.get(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));
+        ImportBatch batch = imports.find(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));
         StaleVersion.requireCurrent(IMPORT_KIND, id.value(), batch.version(), expected);
         List<ImportRow> rows = batch.rows().stream().map(PreviewRow::row).toList();
         ImportContext context = ImportContextBuilder.from(rows, customers, orders, company);
@@ -113,7 +113,7 @@ public class ConfirmOrderImportChange {
         imports.save(batch);
         customers.addAll(result.customers());
         for (Customer customer : result.customers()) {
-            geocodeRequests.request(customer.id(), customer.normalizedAddress().orElseThrow(), now);
+            geocodeRequests.add(customer.id(), customer.normalizedAddress().orElseThrow(), now);
         }
         orders.addAll(result.orders());
         // The import alone: up to 2,000 new records would pass ADR-114's cap of 500 (ADR-218).

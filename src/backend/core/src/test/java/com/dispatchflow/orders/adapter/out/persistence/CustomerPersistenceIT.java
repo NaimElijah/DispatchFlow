@@ -162,7 +162,7 @@ class CustomerPersistenceIT {
         });
 
         Customer loaded =
-                transactions.inTransaction(() -> repository.get(customer(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(customer(n)).orElseThrow());
 
         assertThat(CustomerDescription.of(loaded)).isEqualTo(CustomerDescription.of(added));
         assertThat(loaded.id()).isEqualTo(customer(n));
@@ -178,7 +178,7 @@ class CustomerPersistenceIT {
 
     @Test
     void GivenNoCustomerWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(customer(8))))
+        assertThat(transactions.inTransaction(() -> repository.find(customer(8))))
                 .isEmpty();
     }
 
@@ -189,7 +189,7 @@ class CustomerPersistenceIT {
         String added = storedNormalizedAddress(n);
 
         transactions.inTransaction(() -> {
-            Customer customer = repository.get(customer(n)).orElseThrow();
+            Customer customer = repository.find(customer(n)).orElseThrow();
             customer.changeAddress(address(100 + n));
             repository.save(customer);
         });
@@ -208,21 +208,21 @@ class CustomerPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            Customer customer = repository.get(customer(n)).orElseThrow();
+            Customer customer = repository.find(customer(n)).orElseThrow();
             // Not found leaves the location missing, so only a flag row changes.
             customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(address(n))), AREA);
             repository.save(customer);
         });
         long flagged = storedVersion(n);
         transactions.inTransaction(() -> {
-            Customer customer = repository.get(customer(n)).orElseThrow();
+            Customer customer = repository.find(customer(n)).orElseThrow();
             customer.changeAddress(address(100 + n));
             repository.save(customer);
         });
 
         assertThat(List.of(added, flagged, storedVersion(n))).containsExactly(0L, 1L, 2L);
         assertThat(transactions.inTransaction(
-                        () -> repository.get(customer(n)).orElseThrow().address()))
+                        () -> repository.find(customer(n)).orElseThrow().address()))
                 .contains(address(100 + n));
     }
 
@@ -232,9 +232,9 @@ class CustomerPersistenceIT {
         transactions.inTransaction(() -> repository.add(registered(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Customer mine = repository.get(customer(n)).orElseThrow();
+                    Customer mine = repository.find(customer(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Customer theirs = repository.get(customer(n)).orElseThrow();
+                        Customer theirs = repository.find(customer(n)).orElseThrow();
                         theirs.changeAddress(address(100 + n));
                         repository.save(theirs);
                     });
@@ -247,7 +247,7 @@ class CustomerPersistenceIT {
                 });
 
         Customer stored =
-                transactions.inTransaction(() -> repository.get(customer(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(customer(n)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.address()).contains(address(100 + n));
         assertThat(stored.location()).isEqualTo(new Location.Missing());
@@ -271,7 +271,7 @@ class CustomerPersistenceIT {
         });
 
         List<CustomerMatch.Candidate> candidates =
-                transactions.inTransaction(() -> repository.candidatesAt(NormalizedAddress.of(typed)));
+                transactions.inTransaction(() -> repository.listMatchCandidatesAt(NormalizedAddress.of(typed)));
 
         assertThat(candidates)
                 .containsExactlyInAnyOrder(
@@ -282,7 +282,8 @@ class CustomerPersistenceIT {
 
     @Test
     void GivenAnAddressNoCustomerHas_WhenTheCandidatesThereAreRead_ThenThereAreNone() {
-        assertThat(transactions.inTransaction(() -> repository.candidatesAt(NormalizedAddress.of(address(21)))))
+        assertThat(transactions.inTransaction(
+                        () -> repository.listMatchCandidatesAt(NormalizedAddress.of(address(21)))))
                 .isEmpty();
     }
 
@@ -302,7 +303,7 @@ class CustomerPersistenceIT {
         });
 
         Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidates =
-                transactions.inTransaction(() -> repository.candidatesAtEach(List.of(
+                transactions.inTransaction(() -> repository.listMatchCandidatesAtEach(List.of(
                         NormalizedAddress.of(first), NormalizedAddress.of(second), NormalizedAddress.of(none))));
 
         assertThat(candidates)
@@ -333,7 +334,7 @@ class CustomerPersistenceIT {
             orders.add(orderFor(100 + n, 3, DeliveryDate.of(LocalDate.of(2031, 3, 1))));
         });
 
-        assertThat(transactions.inTransaction(() -> repository.lastDeliveryDateOf(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLastDeliveryDate(customer(n))))
                 .contains(latest);
     }
 
@@ -342,7 +343,7 @@ class CustomerPersistenceIT {
         int n = 31;
         transactions.inTransaction(() -> repository.add(registered(n)));
 
-        assertThat(transactions.inTransaction(() -> repository.lastDeliveryDateOf(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLastDeliveryDate(customer(n))))
                 .isEmpty();
     }
 
@@ -463,13 +464,13 @@ class CustomerPersistenceIT {
         // connection can join it, and app may update a customer and add its flags (V11).
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage.apply(new Rows(jdbc, n));
-                    return repository.get(customer(n));
+                    return repository.find(customer(n));
                 }))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
                 });
-        assertThat(transactions.inTransaction(() -> repository.get(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(customer(n))))
                 .isPresent();
     }
 
@@ -481,7 +482,7 @@ class CustomerPersistenceIT {
         // As above, the damage shares the load's transaction, on app's connection.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     new Rows(jdbc, n).update("name = ' '");
-                    return repository.get(customer(n));
+                    return repository.find(customer(n));
                 }))
                 .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
                         .hasValueSatisfying(
@@ -533,7 +534,7 @@ class CustomerPersistenceIT {
         transactions.inTransaction(() -> repository.add(base.build(n)));
 
         assertThatThrownBy(() -> damage.apply(new Rows(owner, n))).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(customer(n))))
                 .isPresent();
     }
 
@@ -640,7 +641,7 @@ class CustomerPersistenceIT {
         ImportContext context = ImportContext.of(
                 List.of(new ImportContext.AddressMatch(
                         NormalizedAddress.of(address(n)), new CustomerMatch.NoCustomer())),
-                List.of(orders.capacityUnderLock(date)),
+                List.of(orders.readCapacityUnderLock(date)),
                 DEFAULTS);
         ImportBatch batch = ImportBatch.preview(
                 ImportBatchId.of(new UUID(KEY_PREFIX + 2, n)),
@@ -666,7 +667,7 @@ class CustomerPersistenceIT {
                 customer(n),
                 bareDetails(),
                 DEFAULTS,
-                orders.capacityUnderLock(date),
+                orders.readCapacityUnderLock(date),
                 date.value(),
                 CREATED);
     }
@@ -716,7 +717,7 @@ class CustomerPersistenceIT {
     private List<CustomerId> dueInAUtcSession(Instant now, Set<CustomerId> ours) {
         return transactions.inTransaction(() -> {
             jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
-            return repository.dueForAnonymization(now).stream()
+            return repository.listIdsDueForAnonymization(now).stream()
                     .filter(ours::contains)
                     .toList();
         });

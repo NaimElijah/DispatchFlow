@@ -145,7 +145,7 @@ public final class EsriClient {
      *     be read; its reason holds only a status, Esri's code or a word, never the address or the key
      */
     public Optional<ProviderAnswer> lookUp(GeocodeQuery query) {
-        return EsriCandidates.map(candidatesFor(query));
+        return EsriCandidates.toProviderAnswer(lookUpCandidates(query));
     }
 
     /**
@@ -158,7 +158,7 @@ public final class EsriClient {
      *     none or the text is longer than Esri accepts
      * @throws GeocoderUnavailable as {@link #lookUp} does
      */
-    List<EsriCandidate> candidatesFor(GeocodeQuery query) {
+    List<EsriCandidate> lookUpCandidates(GeocodeQuery query) {
         int characters = query.text().codePointCount(0, query.text().length());
         if (characters > MOST_CHARACTERS) {
             log.atInfo()
@@ -175,7 +175,7 @@ public final class EsriClient {
             throw unreadable(answer.status());
         }
         if (answer.status() != HttpStatus.OK.value()) {
-            Integer code = errorCode(answer.body());
+            Integer code = findErrorCode(answer.body());
             throw unavailable(
                     log.atError(),
                     code == null ? "status " + answer.status() : "esri " + code,
@@ -183,7 +183,7 @@ public final class EsriClient {
                     code,
                     null);
         }
-        return candidates(answer.body());
+        return parseCandidates(answer.body());
     }
 
     /** Sends the call, and reads the status and the whole body. */
@@ -210,7 +210,7 @@ public final class EsriClient {
                     .exchange((request, response) -> new Answer(
                             response.getStatusCode().value(), response.getBody().readNBytes(MOST_BYTES + 1)));
         } catch (RestClientException failed) {
-            String reason = causedBy(failed, HttpTimeoutException.class) ? TIMEOUT : UNREACHABLE;
+            String reason = isCausedBy(failed, HttpTimeoutException.class) ? TIMEOUT : UNREACHABLE;
             throw unavailable(log.atWarn(), reason, null, null, failed);
         }
     }
@@ -222,9 +222,9 @@ public final class EsriClient {
      * @throws GeocoderUnavailable when the body holds an {@code error} object, can't be read, or puts a
      *     point out of range
      */
-    private List<EsriCandidate> candidates(byte[] body) {
+    private List<EsriCandidate> parseCandidates(byte[] body) {
         JsonNode root = parse(body);
-        Integer code = errorCode(root);
+        Integer code = findErrorCode(root);
         if (code != null) {
             throw unavailable(log.atError(), "esri " + code, HttpStatus.OK.value(), code, null);
         }
@@ -254,15 +254,15 @@ public final class EsriClient {
     }
 
     /** Esri's error code, from a body that may not be JSON at all; null when it holds none. */
-    private @Nullable Integer errorCode(byte[] body) {
+    private @Nullable Integer findErrorCode(byte[] body) {
         try {
-            return errorCode(mapper.readTree(body));
+            return findErrorCode(mapper.readTree(body));
         } catch (JacksonException notJson) {
             return null;
         }
     }
 
-    private static @Nullable Integer errorCode(JsonNode root) {
+    private static @Nullable Integer findErrorCode(JsonNode root) {
         JsonNode code = root.path("error").path("code");
         return code.isInt() ? code.intValue() : null;
     }
@@ -309,7 +309,7 @@ public final class EsriClient {
         return new GeocoderUnavailable(reason);
     }
 
-    private static boolean causedBy(Throwable thrown, Class<? extends Throwable> type) {
+    private static boolean isCausedBy(Throwable thrown, Class<? extends Throwable> type) {
         for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
             if (type.isInstance(cause)) {
                 return true;

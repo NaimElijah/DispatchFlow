@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
 /**
  * Keeps the customers in {@code orders.customer}, keyed by their IDs, and their address flags in
  * {@code orders.customer_address_flag}. A customer's normalized address is a column beside its
- * address, so {@link #candidatesAt} is an indexed lookup, and its last delivery date is read from
- * the module's own {@code orders.customer_order}.
+ * address, so {@link #listMatchCandidatesAt} is an indexed lookup, and its last delivery date is
+ * read from the module's own {@code orders.customer_order}.
  */
 @Component
 class JpaCustomerRepository implements CustomerRepository {
@@ -46,7 +46,7 @@ class JpaCustomerRepository implements CustomerRepository {
     }
 
     @Override
-    public Optional<Customer> get(CustomerId id) {
+    public Optional<Customer> find(CustomerId id) {
         return customers.findById(id.value());
     }
 
@@ -67,20 +67,21 @@ class JpaCustomerRepository implements CustomerRepository {
     }
 
     @Override
-    public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
-        return customers.activeAt(address.text()).stream()
+    public List<CustomerMatch.Candidate> listMatchCandidatesAt(NormalizedAddress address) {
+        return customers.listActiveAt(address.text()).stream()
                 .map(JpaCustomerRepository::candidateOf)
                 .toList();
     }
 
     @Override
-    public Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(List<NormalizedAddress> addresses) {
+    public Map<NormalizedAddress, List<CustomerMatch.Candidate>> listMatchCandidatesAtEach(
+            List<NormalizedAddress> addresses) {
         Map<NormalizedAddress, List<CustomerMatch.Candidate>> found = new LinkedHashMap<>();
         addresses.forEach(address -> found.put(address, new ArrayList<>()));
         if (addresses.isEmpty()) {
             return found;
         }
-        for (Customer customer : customers.activeAtAny(
+        for (Customer customer : customers.listActiveAtAny(
                 addresses.stream().map(NormalizedAddress::text).toList())) {
             NormalizedAddress at = customer.normalizedAddress()
                     .orElseThrow(() -> new AssertionError("the lookup reads customers by their address"));
@@ -94,15 +95,17 @@ class JpaCustomerRepository implements CustomerRepository {
     }
 
     @Override
-    public Optional<DeliveryDate> lastDeliveryDateOf(CustomerId customer) {
+    public Optional<DeliveryDate> findLastDeliveryDate(CustomerId customer) {
         return customers
-                .lastDeliveryDateOf(customer.value())
+                .findLastDeliveryDate(customer.value())
                 .map(date -> StoredStateInvalid.whileRestoring(DeliveryDate.class, () -> DeliveryDate.of(date)));
     }
 
     @Override
-    public List<CustomerId> dueForAnonymization(Instant now) {
-        return customers.retentionMayBeOverBy(now, IsraelDateTime.ZONE.getId(), Customer.RETENTION.toString()).stream()
+    public List<CustomerId> listIdsDueForAnonymization(Instant now) {
+        return customers
+                .listIdsDueForAnonymization(now, IsraelDateTime.ZONE.getId(), Customer.RETENTION.toString())
+                .stream()
                 .map(CustomerId::of)
                 .toList();
     }

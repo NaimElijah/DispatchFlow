@@ -26,7 +26,7 @@ public interface StopProgress {
      * @return the stop's fact, or {@link StopProgressFact.NoFact} when the attempt has no stop or
      *     nothing is recorded there
      */
-    StopProgressFact stateOf(OrderId order, Attempt attempt);
+    StopProgressFact getState(OrderId order, Attempt attempt);
 
     /**
      * What has happened at the stops of a date, for the order list's statuses (FR-76, BR-33).
@@ -37,5 +37,5 @@ public interface StopProgress {
      * @param date the date
      * @return one entry per order with a stop on that date's plan; an order left out has no fact
      */
-    List<OrderStopProgress> statesOn(DeliveryDate date);
+    List<OrderStopProgress> listStatesOn(DeliveryDate date);
 }
