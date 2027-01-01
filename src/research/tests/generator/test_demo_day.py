@@ -33,17 +33,17 @@ from dispatchflow_research.generator.demo_day import (
     STUB_PREFIX,
     TYPED_IN,
     TYPED_ORDER,
+    copy_with_new_date,
     generate_demo_day,
     main,
-    order_entries,
-    read_entries,
+    read_location_entries,
     read_places,
-    redate,
     replace_addresses,
+    to_location_entries,
     write_demo_day,
 )
 from dispatchflow_research.generator.demo_day import DOUBTFUL as DOUBTFUL_KEY
-from dispatchflow_research.generator.fake_esri import normalize
+from dispatchflow_research.generator.fake_esri import normalize_address
 from tests.generator.extracts import tagged, write_extract
 
 RESEARCH = Path(__file__).parents[2]
@@ -239,7 +239,7 @@ def test_given_an_extract_when_the_day_is_generated_then_its_files_hold_the_draw
         ],
     }
 
-    assert read_entries(day_folder) == [
+    assert read_location_entries(day_folder) == [
         {
             "reference": order.reference,
             "address": order.address.text,
@@ -429,7 +429,7 @@ def test_given_the_committed_day_and_its_own_date_when_re_dated_then_nothing_cha
 ) -> None:
     own = date.fromisoformat(committed_fleet()["roster"]["date"])
 
-    redate(COMMITTED, tmp_path, own)
+    copy_with_new_date(COMMITTED, tmp_path, own)
 
     for name in (ORDERS_FILE, FIX_FILE, FLEET_FILE, LOCATIONS_FILE, MATRIX_FILE):
         assert (tmp_path / name).read_bytes() == (COMMITTED / name).read_bytes()
@@ -439,10 +439,10 @@ def test_given_a_day_re_dated_in_its_own_folder_when_read_then_only_its_dates_ch
     tmp_path: Path,
 ) -> None:
     folder = tmp_path / "day"
-    redate(COMMITTED, folder, DEMO_DATE)
+    copy_with_new_date(COMMITTED, folder, DEMO_DATE)
     before = (folder / ORDERS_FILE).read_bytes()
 
-    redate(folder, folder, OTHER_DATE)
+    copy_with_new_date(folder, folder, OTHER_DATE)
 
     assert fleet_of(folder)["roster"]["date"] == OTHER_DATE.isoformat()
     old, new = DEMO_DATE.strftime(DATE_FORMAT), OTHER_DATE.strftime(DATE_FORMAT)
@@ -455,8 +455,8 @@ def test_given_two_dates_when_the_day_is_re_dated_then_only_the_date_column_and_
 ) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
 
-    redate(COMMITTED, first, DEMO_DATE)
-    redate(COMMITTED, second, OTHER_DATE)
+    copy_with_new_date(COMMITTED, first, DEMO_DATE)
+    copy_with_new_date(COMMITTED, second, OTHER_DATE)
 
     first_rows, second_rows = lines(first / ORDERS_FILE), lines(second / ORDERS_FILE)
     assert first_rows[0] == second_rows[0]
@@ -595,9 +595,9 @@ def test_given_a_doubtful_address_outside_the_csv_when_run_then_it_alone_is_part
 
     kinds = stub_kinds(mappings)
     assert len(kinds) == DEMO_ORDERS + 1
-    assert kinds.pop(normalize(DOUBTFUL)) == "StreetName"
+    assert kinds.pop(normalize_address(DOUBTFUL)) == "StreetName"
     assert set(kinds.values()) == {"PointAddress"}
-    assert read_entries(out)[-1] == {
+    assert read_location_entries(out)[-1] == {
         "address": DOUBTFUL,
         "latitude": 31.2489,
         "longitude": 34.7921,
@@ -620,9 +620,9 @@ def test_given_a_day_with_a_doubtful_pick_when_re_dated_again_without_one_then_i
         "--mappings", str(mappings),
     )  # fmt: skip
 
-    assert stub_kinds(mappings)[normalize(DOUBTFUL)] == "StreetName"
+    assert stub_kinds(mappings)[normalize_address(DOUBTFUL)] == "StreetName"
     assert len(list(mappings.iterdir())) == DEMO_ORDERS + 1
-    assert read_entries(again) == read_entries(picked)
+    assert read_location_entries(again) == read_location_entries(picked)
 
 
 def test_given_a_new_doubtful_pick_when_run_then_it_replaces_the_old_one(tmp_path: Path) -> None:
@@ -639,7 +639,7 @@ def test_given_a_new_doubtful_pick_when_run_then_it_replaces_the_old_one(tmp_pat
     )  # fmt: skip
 
     assert [place.address for place in read_places(again) if place.doubtful] == [other]
-    assert normalize(DOUBTFUL) not in stub_kinds(mappings)
+    assert normalize_address(DOUBTFUL) not in stub_kinds(mappings)
 
 
 def test_given_a_doubtful_address_that_is_a_csv_row_when_run_then_refused(
@@ -692,7 +692,7 @@ def test_given_the_committed_day_when_re_dated_then_the_fix_file_holds_the_new_d
 ) -> None:
     out = tmp_path / "day"
 
-    redate(COMMITTED, out, OTHER_DATE)
+    copy_with_new_date(COMMITTED, out, OTHER_DATE)
 
     fixed = rows_of(out / FIX_FILE)
     assert [row["ref"] for row in fixed] == [BAD_ORDER]
@@ -806,7 +806,7 @@ def test_given_the_bad_row_with_a_blank_priority_when_written_then_refused_and_n
     blank = replace(demo, blank_priorities=frozenset({BAD_ORDER}))
 
     with pytest.raises(ValueError, match=BAD_ORDER):
-        write_demo_day(blank, tmp_path / "day", order_entries(blank), None)
+        write_demo_day(blank, tmp_path / "day", to_location_entries(blank), None)
 
     assert not (tmp_path / "day").exists()
 
@@ -834,7 +834,9 @@ def replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]
         The extract, and the text of the house the row should get: the nearest of the three, since
         a street no other row stands on may be one Esri doesn't know.
     """
-    old = next(e for e in read_entries(tmp_path / "day") if e.get("reference") == row["ref"])
+    old = next(
+        e for e in read_location_entries(tmp_path / "day") if e.get("reference") == row["ref"]
+    )
     houses = [
         Node(id=n, location=(34.75 + n / 1000, 31.25), tags=tagged("הרימון", str(n), "באר שבע"))
         for n in range(1, HOUSES + 1)
@@ -865,11 +867,11 @@ def test_given_a_row_to_replace_when_run_then_it_alone_gets_the_nearest_house_on
 
     after = rows_of(day_folder / ORDERS_FILE)
     assert after == [{**r, "address": expected} if r["ref"] == row["ref"] else r for r in before]
-    entry = next(e for e in read_entries(day_folder) if e.get("reference") == row["ref"])
+    entry = next(e for e in read_location_entries(day_folder) if e.get("reference") == row["ref"])
     assert entry["address"] == expected
     assert fleet_of(day_folder) == fleet_before
-    assert normalize(expected) in stub_kinds(mappings)
-    assert normalize(row["address"]) not in stub_kinds(mappings)
+    assert normalize_address(expected) in stub_kinds(mappings)
+    assert normalize_address(row["address"]) not in stub_kinds(mappings)
 
 
 def test_given_the_bad_row_to_replace_when_run_then_the_fix_file_gets_the_same_house(
@@ -1101,7 +1103,7 @@ def committed_copy(tmp_path: Path) -> CommittedCopy:
     day, mappings = tmp_path / "day", tmp_path / "mappings"
     shutil.copytree(COMMITTED, day)
     shutil.copytree(COMMITTED_MAPPINGS, mappings)
-    entries = {entry.get("reference"): entry for entry in read_entries(day)}
+    entries = {entry.get("reference"): entry for entry in read_location_entries(day)}
     street, town = "לימונית", "עומר"
     houses, nodes = {}, []
     for number, reference in enumerate(("SYN-179-0001", BAD_ORDER), 901):
@@ -1120,7 +1122,7 @@ def test_given_two_rows_of_the_committed_day_when_replaced_then_only_their_addre
     committed_copy: CommittedCopy,
 ) -> None:
     day, mappings, houses = committed_copy.day, committed_copy.mappings, committed_copy.houses
-    before, entries = files_of(day, mappings), read_entries(day)
+    before, entries = files_of(day, mappings), read_location_entries(day)
 
     committed_copy.replace_rows(*houses)
 
@@ -1136,7 +1138,7 @@ def test_given_two_rows_of_the_committed_day_when_replaced_then_only_their_addre
         expected_entries.append({**entry, **moved})
         for name, text in texts.items():
             texts[name] = text.replace(entry["address"].encode(), house.text.encode())
-    assert read_entries(day) == expected_entries
+    assert read_location_entries(day) == expected_entries
     assert {name: after[f"day/{name}"] for name in texts} == texts
     assert before.keys() == after.keys()
     assert {name for name in before if before[name] != after[name]} == {
@@ -1237,7 +1239,7 @@ def test_given_the_command_as_the_readme_gives_it_when_run_then_the_committed_da
 
     assert finished.returncode == 0, finished.stderr.decode(errors="replace")
     assert rows_of(working_folder / "demo" / ORDERS_FILE)[0]["address"] == new
-    assert normalize(new) in stub_kinds(stubs)
+    assert normalize_address(new) in stub_kinds(stubs)
     assert f"SYN-179-0001: {old} -> {new}" in finished.stdout.decode().splitlines()
 
 

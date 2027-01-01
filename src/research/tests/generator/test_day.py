@@ -17,7 +17,7 @@ from dispatchflow_research.generator.day import (
     DayParameters,
     NotEnoughAddressesError,
     SyntheticDay,
-    generate,
+    generate_day,
 )
 from tests.generator.extracts import addresses_on_a_grid
 
@@ -30,7 +30,7 @@ MOST_DECIMALS = 2
 
 
 def day(seed: int = 7) -> SyntheticDay:
-    return generate(ADDRESSES, PARAMETERS, seed)
+    return generate_day(ADDRESSES, PARAMETERS, seed)
 
 
 def phones(generated: SyntheticDay) -> list[str]:
@@ -72,11 +72,11 @@ def test_given_two_seeds_when_generated_then_no_reference_is_in_both_days() -> N
 
 def test_given_fewer_addresses_than_orders_when_generated_then_refused_with_both_counts() -> None:
     with pytest.raises(NotEnoughAddressesError, match=r"40 orders .* 41 .* 40 addresses"):
-        generate(ADDRESSES[:40], PARAMETERS, 7)
+        generate_day(ADDRESSES[:40], PARAMETERS, 7)
 
 
 def test_given_one_address_more_than_orders_when_generated_then_the_depot_gets_one() -> None:
-    generated = generate(ADDRESSES[:41], PARAMETERS, 7)
+    generated = generate_day(ADDRESSES[:41], PARAMETERS, 7)
 
     assert {generated.depot.address, *(order.address for order in generated.orders)} == set(
         ADDRESSES[:41]
@@ -87,7 +87,7 @@ def test_given_more_people_than_phones_when_generated_then_refused_with_both_cou
     parameters = replace(PARAMETERS, order_count=len(PHONE_RANGE), vehicle_count=1)
 
     with pytest.raises(ValueError, match=r"100001 phones, .* 100000"):
-        generate(ADDRESSES, parameters, 7)
+        generate_day(ADDRESSES, parameters, 7)
 
 
 @pytest.mark.parametrize("field", ["order_count", "vehicle_count"])
@@ -188,7 +188,7 @@ def test_given_a_day_when_generated_then_no_customer_or_driver_shares_a_phone() 
     # 2,000 draws with repeats would share one: the chance that none does is below 1 in 10**8.
     orders, vehicles = 2_000, 15
 
-    generated = generate(
+    generated = generate_day(
         addresses_on_a_grid(orders + 1), DayParameters(DATE, orders, vehicles), seed=7
     )
 

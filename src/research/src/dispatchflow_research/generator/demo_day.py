@@ -94,19 +94,19 @@ from dispatchflow_research.generator.day import (
     SHIFT,
     DayParameters,
     SyntheticDay,
-    generate,
-    phone_text,
+    generate_day,
+    to_phone_text,
 )
 from dispatchflow_research.generator.fake_esri import (
     Place,
-    check_places,
     holds_a_door_detail,
-    normalize,
-    write_stubs,
+    normalize_address,
+    replace_stubs,
+    require_places_can_have_stubs,
 )
 from dispatchflow_research.order_dates import (
     DateRefusedError,
-    refuse_an_out_of_range_date,
+    require_order_date_in_range,
     system_now,
     tomorrow_in_israel,
 )
@@ -254,15 +254,15 @@ def generate_demo_day(addresses: Sequence[Address], day_date: date) -> DemoDay:
     usable: list[Address] = []
     sent: set[str] = set()
     for address in addresses:
-        text = normalize(address.text)
+        text = normalize_address(address.text)
         if text not in sent and not holds_a_door_detail(address.text):
             sent.add(text)
             usable.append(address)
-    day = generate(usable, DayParameters(day_date, DEMO_ORDERS, DEMO_VEHICLES), DEMO_SEED)
+    day = generate_day(usable, DayParameters(day_date, DEMO_ORDERS, DEMO_VEHICLES), DEMO_SEED)
     carried = [order for order in day.orders if order.reference != HEAVY_ORDER]
     weight = sum((o.weight_kg for o in carried), TYPED_ORDER.weight_kg)
     volume = sum((o.volume_l for o in carried), TYPED_ORDER.volume_l)
-    capacity_kg, capacity_l = _capacity(weight), _capacity(volume)
+    capacity_kg, capacity_l = _capacity_per_vehicle(weight), _capacity_per_vehicle(volume)
     orders = tuple(
         replace(order, weight_kg=capacity_kg + HEAVY_EXCESS_KG)
         if order.reference == HEAVY_ORDER
@@ -283,11 +283,11 @@ def generate_demo_day(addresses: Sequence[Address], day_date: date) -> DemoDay:
     draws = random.Random(DEMO_SEED)
     defaults = [order.reference for order in day.orders if order.priority == DEFAULT_PRIORITY]
     blank = frozenset(draws.sample(defaults, min(BLANK_PRIORITIES, len(defaults))))
-    plates = tuple(_plate(number) for number in draws.sample(PLATE_RANGE, len(vehicles)))
+    plates = tuple(_to_plate(number) for number in draws.sample(PLATE_RANGE, len(vehicles)))
     taken = {order.phone for order in day.orders} | {driver.phone for driver in day.drivers}
-    phone = phone_text(draws.choice(PHONE_RANGE))
+    phone = to_phone_text(draws.choice(PHONE_RANGE))
     while phone in taken:
-        phone = phone_text(draws.choice(PHONE_RANGE))
+        phone = to_phone_text(draws.choice(PHONE_RANGE))
     names = Faker(FAKER_LOCALE)
     names.seed_instance(draws.getrandbits(32))
     typed_in = TypedIn(names.name(), phone, TYPED_ORDER)
@@ -295,7 +295,7 @@ def generate_demo_day(addresses: Sequence[Address], day_date: date) -> DemoDay:
     return DemoDay(demo, plates, blank, typed_in)
 
 
-def order_entries(demo: DemoDay) -> list[Entry]:
+def to_location_entries(demo: DemoDay) -> list[Entry]:
     """The day's `locations.json` entries, one per order in the CSV's order, and no doubtful one."""
     return [
         {
@@ -308,7 +308,7 @@ def order_entries(demo: DemoDay) -> list[Entry]:
     ]
 
 
-def with_doubtful(entries: Sequence[Entry], doubtful: Place | None) -> list[Entry]:
+def with_doubtful_place(entries: Sequence[Entry], doubtful: Place | None) -> list[Entry]:
     """The entries with the doubtful address given in place of any they hold; unchanged for None."""
     if doubtful is None:
         return list(entries)
@@ -322,7 +322,7 @@ def with_doubtful(entries: Sequence[Entry], doubtful: Place | None) -> list[Entr
     return [*kept, pick]
 
 
-def places_of(entries: Sequence[Entry]) -> list[Place]:
+def to_places(entries: Sequence[Entry]) -> list[Place]:
     """The places the entries name, the doubtful one marked.
 
     Raises:
@@ -334,7 +334,7 @@ def places_of(entries: Sequence[Entry]) -> list[Place]:
     ]
 
 
-def read_entries(folder: Path) -> list[Entry]:
+def read_location_entries(folder: Path) -> list[Entry]:
     """The folder's `locations.json` entries.
 
     Raises:
@@ -351,7 +351,7 @@ def read_places(folder: Path) -> list[Place]:
         OSError: When the locations file can't be read.
         KeyError: When an entry lacks its address or a coordinate.
     """
-    return places_of(read_entries(folder))
+    return to_places(read_location_entries(folder))
 
 
 def write_demo_day(
@@ -362,7 +362,8 @@ def write_demo_day(
     Args:
         demo: The day.
         folder: Where its files go.
-        entries: Its `locations.json`: `order_entries`, with a doubtful one or not.
+        entries: Its `locations.json` entries, as `to_location_entries` gives them, with a doubtful
+            one or not.
         placed: The typed-in customer's address and where it really stands, as `fleet.json` holds
             them, or None before the doubtful address is picked.
 
@@ -384,11 +385,11 @@ def write_demo_day(
         blank_priorities=demo.blank_priorities,
     )
     write_csv(replace(demo.day, orders=tuple(bad)), folder / FIX_FILE)
-    _write_json(folder / FLEET_FILE, _fleet(demo, placed))
+    _write_json(folder / FLEET_FILE, _to_fleet_json(demo, placed))
     _write_json(folder / LOCATIONS_FILE, entries)
 
 
-def redate(
+def copy_with_new_date(
     source: Path,
     target: Path,
     day_date: date,
@@ -404,8 +405,8 @@ def redate(
         source: The day's folder.
         target: Where the re-dated day goes.
         day_date: The new date.
-        entries: The `locations.json` to write in place of the source's, as `with_doubtful` gives
-            it; the source's is copied as it is for None.
+        entries: The `locations.json` to write in place of the source's, as `with_doubtful_place`
+            gives it; the source's is copied as it is for None.
         placed: The typed-in customer's address and place to write into `fleet.json`, from a new
             pick; the source's are kept for None.
 
@@ -415,7 +416,7 @@ def redate(
             customer.
     """
     written = day_date.strftime(DATE_FORMAT)
-    tables = {name: _redated_csv(source / name, written) for name in (ORDERS_FILE, FIX_FILE)}
+    tables = {name: _read_csv_with_date(source / name, written) for name in (ORDERS_FILE, FIX_FILE)}
     fleet = json.loads((source / FLEET_FILE).read_text(encoding="utf-8"))
     locations = (source / LOCATIONS_FILE).read_text(encoding="utf-8")
     matrix = source / MATRIX_FILE
@@ -436,7 +437,7 @@ def redate(
         (target / MATRIX_FILE).write_text(copied, encoding="utf-8", newline=LF)
 
 
-def placed_customer(pick: Pick | None) -> Entry | None:
+def to_typed_in_address(pick: Pick | None) -> Entry | None:
     """The typed-in customer's address and place as `fleet.json` holds them; None for no pick."""
     if pick is None:
         return None
@@ -476,15 +477,15 @@ def replace_addresses(
     twice = next((r for i, r in enumerate(references) if r in references[:i]), None)
     if twice is not None:
         raise ValueError(f"{twice} is named twice")
-    in_extract = {normalize(address.text) for address in addresses}
-    mistyped = next((text for text in avoided if normalize(text) not in in_extract), None)
+    in_extract = {normalize_address(address.text) for address in addresses}
+    mistyped = next((text for text in avoided if normalize_address(text) not in in_extract), None)
     if mistyped is not None:
         raise ValueError(f"{mistyped} is no address of the extract")
     replaced = [dict(entry) for entry in entries]
     by_reference = {entry.get("reference"): entry for entry in replaced}
-    unusable = {normalize(text) for text in (*(e["address"] for e in replaced), *avoided)}
+    unusable = {normalize_address(text) for text in (*(e["address"] for e in replaced), *avoided)}
     known = {
-        _street_in_town(entry["address"])
+        _street_and_town(entry["address"])
         for entry in replaced
         if "reference" in entry and entry["reference"] not in references
     }
@@ -495,19 +496,19 @@ def replace_addresses(
         candidates = [
             a
             for a in addresses
-            if normalize(a.text) not in unusable
+            if normalize_address(a.text) not in unusable
             and not holds_a_door_detail(a.text)
-            and _street_in_town(a.text) in known
+            and _street_and_town(a.text) in known
         ]
         if not candidates:
             raise ValueError(f"no free house on a street of the day's is left for {reference}")
         house = min(candidates, key=lambda a: (_distance(entry, a), a.text))
-        unusable.add(normalize(house.text))
+        unusable.add(normalize_address(house.text))
         entry.update(address=house.text, latitude=house.latitude, longitude=house.longitude)
     return replaced
 
 
-def write_replaced(folder: Path, entries: Sequence[Entry]) -> None:
+def write_replaced_addresses(folder: Path, entries: Sequence[Entry]) -> None:
     """Writes the entries' addresses into the day's CSVs, by reference, and the entries themselves.
 
     Every other cell stays as it is, the date included. Both CSVs are read before either is
@@ -551,17 +552,17 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     parser = _parser()
     parsed = parser.parse_args(arguments)
     if parsed.replace is not None:
-        _replace(parser, parsed)
+        _run_replace_command(parser, parsed)
         return
     if parsed.avoid is not None:
         parser.error("--avoid goes only with --replace")
     moment = (now or system_now)()
     day_date: date = parsed.date or tomorrow_in_israel(moment)
     try:
-        refuse_an_out_of_range_date(day_date, moment)
+        require_order_date_in_range(day_date, moment)
     except DateRefusedError as error:
         parser.error(str(error))
-    pick = _pick(parser, parsed.doubtful, parsed.doubtful_at, parsed.doubtful_place)
+    pick = _parse_pick(parser, parsed.doubtful, parsed.doubtful_at, parsed.doubtful_place)
     doubtful = None if pick is None else pick.esri
     if parsed.generate and parsed.extract is None:
         parser.error("--generate needs --extract")
@@ -571,32 +572,32 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     if parsed.generate and out.resolve() != parsed.day.resolve() and parsed.mappings is None:
         parser.error("--generate into another folder than --day needs --mappings too")
     mappings: Path = parsed.mappings or DEFAULT_MAPPINGS
-    source = read_entries(parsed.day) if (parsed.day / LOCATIONS_FILE).exists() else []
+    source = read_location_entries(parsed.day) if (parsed.day / LOCATIONS_FILE).exists() else []
     demo = None
-    placed = placed_customer(pick)
+    placed = to_typed_in_address(pick)
     if parsed.generate:
         demo = generate_demo_day(read_addresses(parsed.extract, BEER_SHEVA_BOX), day_date)
         picked = [entry for entry in source if entry.get(DOUBTFUL, False)]
-        entries = with_doubtful([*order_entries(demo), *picked], doubtful)
+        entries = with_doubtful_place([*to_location_entries(demo), *picked], doubtful)
         if placed is None and (parsed.day / FLEET_FILE).exists():
             source_fleet = json.loads((parsed.day / FLEET_FILE).read_text(encoding="utf-8"))
-            placed = _placed_of(source_fleet)
+            placed = _find_typed_in_address(source_fleet)
     else:
-        entries = with_doubtful(source, doubtful)
-    places = places_of(entries)
+        entries = with_doubtful_place(source, doubtful)
+    places = to_places(entries)
     try:
-        check_places(places)
+        require_places_can_have_stubs(places)
     except ValueError as error:
         parser.error(str(error))
     if demo is not None:
         write_demo_day(demo, out, entries, placed)
     else:
-        redate(parsed.day, out, day_date, entries if pick is not None else None, placed)
-    stubs = write_stubs(places, mappings, STUB_PREFIX)
+        copy_with_new_date(parsed.day, out, day_date, entries if pick is not None else None, placed)
+    stubs = replace_stubs(places, mappings, STUB_PREFIX)
     print(f"wrote the demo day for {day_date} to {out}, and {stubs} stubs to {mappings}")
 
 
-def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> None:
+def _run_replace_command(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> None:
     """Moves the named rows to new houses in the day's folder, then its stubs; exits on refusal.
 
     It prints each row's old and new address: a later round's `--avoid` needs them, and no file
@@ -613,19 +614,19 @@ def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> Non
         parser.error("--replace in another folder than demo/ needs --mappings too")
     mappings: Path = parsed.mappings or DEFAULT_MAPPINGS
     try:
-        before = read_entries(parsed.day)
+        before = read_location_entries(parsed.day)
         entries = replace_addresses(
             before,
             parsed.replace,
             read_addresses(parsed.extract, BEER_SHEVA_BOX),
             parsed.avoid or (),
         )
-        places = places_of(entries)
-        check_places(places)
+        places = to_places(entries)
+        require_places_can_have_stubs(places)
     except ValueError as error:
         parser.error(str(error))
-    write_replaced(parsed.day, entries)
-    stubs = write_stubs(places, mappings, STUB_PREFIX)
+    write_replaced_addresses(parsed.day, entries)
+    stubs = replace_stubs(places, mappings, STUB_PREFIX)
     for old, new in zip(before, entries, strict=True):
         if old != new:
             print(f"{old['reference']}: {old['address']} -> {new['address']}")
@@ -635,7 +636,7 @@ def _replace(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> Non
     )
 
 
-def _street_in_town(text: str) -> tuple[str, str]:
+def _street_and_town(text: str) -> tuple[str, str]:
     """An address's street, its first part without the house number, and its town, the rest."""
     street, _, town = text.partition(",")
     return HOUSE_NUMBER.sub("", street).strip(), town.strip()
@@ -647,7 +648,7 @@ def _distance(entry: Entry, address: Address) -> float:
     return math.hypot(across, address.latitude - entry["latitude"])
 
 
-def _pick(
+def _parse_pick(
     parser: argparse.ArgumentParser,
     address: str | None,
     esri_at: str | None,
@@ -658,14 +659,14 @@ def _pick(
         return None
     if address is None or esri_at is None or place is None:
         parser.error("--doubtful, --doubtful-at and --doubtful-place go together")
-    latitude, longitude = _point(parser, "--doubtful-at", esri_at)
-    right_latitude, right_longitude = _point(parser, "--doubtful-place", place)
+    latitude, longitude = _parse_point(parser, "--doubtful-at", esri_at)
+    right_latitude, right_longitude = _parse_point(parser, "--doubtful-place", place)
     if (latitude, longitude) == (right_latitude, right_longitude):
         parser.error("--doubtful-place must differ from --doubtful-at, or there is nothing to drag")
     return Pick(Place(address, longitude, latitude, doubtful=True), right_latitude, right_longitude)
 
 
-def _point(parser: argparse.ArgumentParser, option: str, point: str) -> tuple[float, float]:
+def _parse_point(parser: argparse.ArgumentParser, option: str, point: str) -> tuple[float, float]:
     """The option's LAT,LON inside the OSRM extract's box; exits otherwise."""
     try:
         latitude, longitude = (float(part) for part in point.split(","))
@@ -676,7 +677,7 @@ def _point(parser: argparse.ArgumentParser, option: str, point: str) -> tuple[fl
     return latitude, longitude
 
 
-def _placed_of(fleet: dict[str, Any]) -> Entry | None:
+def _find_typed_in_address(fleet: dict[str, Any]) -> Entry | None:
     """The typed-in customer's address and place a fleet file holds, or None when it holds none."""
     customer = fleet.get(TYPED_IN, {}).get("customer", {})
     if customer.get("address") is None:
@@ -684,25 +685,25 @@ def _placed_of(fleet: dict[str, Any]) -> Entry | None:
     return {"address": customer["address"], "location": customer["location"]}
 
 
-def _redated_csv(path: Path, written: str) -> list[list[str]]:
+def _read_csv_with_date(path: Path, written: str) -> list[list[str]]:
     """A CSV file's header and rows, each row's date cell replaced by the written date."""
     with path.open(encoding=ENCODING, newline="") as file:
         header, *rows = list(csv.reader(file))
     return [header, *([written if i == DATE_COLUMN else c for i, c in enumerate(r)] for r in rows)]
 
 
-def _capacity(load: Decimal) -> Decimal:
+def _capacity_per_vehicle(load: Decimal) -> Decimal:
     """One vehicle's share of the load times the headroom, rounded up to the step."""
     share = load * FLEET_HEADROOM / DEMO_VEHICLES / CAPACITY_STEP
     return share.to_integral_value(rounding=ROUND_CEILING) * CAPACITY_STEP
 
 
-def _plate(number: int) -> str:
+def _to_plate(number: int) -> str:
     digits = str(number)
     return f"{digits[:3]}-{digits[3:5]}-{digits[5:]}"
 
 
-def _fleet(demo: DemoDay, placed: Entry | None) -> dict[str, Any]:
+def _to_fleet_json(demo: DemoDay, placed: Entry | None) -> dict[str, Any]:
     """The fleet as its forms take it, one entry per field, the date's roster, and the typed-in."""
     day = demo.day
     opens, closes = (moment.strftime(TIME_FORMAT) for moment in SHIFT)
@@ -746,11 +747,11 @@ def _fleet(demo: DemoDay, placed: Entry | None) -> dict[str, Any]:
         "vehicles": vehicles,
         "drivers": drivers,
         "roster": {"date": day.date.isoformat(), "entries": roster},
-        TYPED_IN: _typed_in(demo.typed_in, placed),
+        TYPED_IN: _to_typed_in_json(demo.typed_in, placed),
     }
 
 
-def _typed_in(typed_in: TypedIn, placed: Entry | None) -> dict[str, Any]:
+def _to_typed_in_json(typed_in: TypedIn, placed: Entry | None) -> dict[str, Any]:
     """The typed-in customer and order, as #212's and the customer form take them."""
     order = typed_in.order
     return {

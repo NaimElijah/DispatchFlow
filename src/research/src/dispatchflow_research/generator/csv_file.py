@@ -60,12 +60,14 @@ def write_csv(day: SyntheticDay, path: Path, *, blank_priorities: Collection[str
         writer = csv.writer(file)
         writer.writerow(TABLE_A1_COLUMNS)
         writer.writerows(
-            _row(day, order, blank_priority=order.reference in blank_priorities)
+            _to_csv_row(day, order, blank_priority=order.reference in blank_priorities)
             for order in day.orders
         )
 
 
-def _row(day: SyntheticDay, order: SyntheticOrder, *, blank_priority: bool) -> tuple[str, ...]:
+def _to_csv_row(
+    day: SyntheticDay, order: SyntheticOrder, *, blank_priority: bool
+) -> tuple[str, ...]:
     return (
         order.reference,
         order.customer_name,

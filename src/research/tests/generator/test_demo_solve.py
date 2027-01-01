@@ -25,9 +25,9 @@ from dispatchflow_research.generator import demo_solve
 from dispatchflow_research.generator.demo_day import BAD_ORDER, DEMO_ORDERS, MATRIX_FILE
 from dispatchflow_research.generator.demo_solve import (
     StaleMatrixError,
-    daily_request,
-    matrix_of,
-    points_of,
+    build_daily_request,
+    read_day_points,
+    to_matrix_json,
 )
 from tests.generator.test_demo_day import COMMITTED
 
@@ -40,7 +40,7 @@ ANSWER = {
 
 
 def test_given_osrm_values_when_mapped_then_each_is_rounded_up_and_no_road_stays_null() -> None:
-    matrix = matrix_of(POINTS, ANSWER)
+    matrix = to_matrix_json(POINTS, ANSWER)
 
     assert matrix["points"] == [list(point) for point in POINTS]
     assert matrix["durations"] == [[0, 62, None], [60, 0, 91], [None, 89, 0]]
@@ -59,13 +59,13 @@ def test_given_an_answer_that_is_no_table_of_the_points_when_mapped_then_refused
     answer: dict[str, object],
 ) -> None:
     with pytest.raises(ValueError, match="OSRM"):
-        matrix_of(POINTS, answer)
+        to_matrix_json(POINTS, answer)
 
 
 def test_given_the_committed_day_when_its_points_are_read_then_depot_orders_then_typed_in() -> None:
     fleet = json.loads((COMMITTED / "fleet.json").read_text(encoding="utf-8"))
 
-    points = points_of(COMMITTED)
+    points = read_day_points(COMMITTED)
 
     depot, place = fleet["depot"]["location"], fleet["typedIn"]["customer"]["location"]
     assert len(points) == DEMO_ORDERS + 2
@@ -77,7 +77,7 @@ def test_given_a_matrix_over_other_points_when_the_request_is_built_then_refused
     tmp_path: Path,
 ) -> None:
     day = shutil.copytree(COMMITTED, tmp_path / "day")
-    points = points_of(day)
+    points = read_day_points(day)
     moved = [(points[0][0] + 0.001, points[0][1]), *points[1:]]
     size = len(points)
     square = [[0] * size for _ in range(size)]
@@ -86,24 +86,24 @@ def test_given_a_matrix_over_other_points_when_the_request_is_built_then_refused
     )
 
     with pytest.raises(StaleMatrixError):
-        daily_request(day, SolutionLimit(1), 1)
+        build_daily_request(day, SolutionLimit(1), 1)
 
 
 def test_given_a_matrix_with_no_road_when_the_request_is_built_then_nan_where_osrm_said_null(
     tmp_path: Path,
 ) -> None:
     day = shutil.copytree(COMMITTED, tmp_path / "day")
-    size = len(points_of(day))
+    size = len(read_day_points(day))
     square: list[list[int | None]] = [
         [0 if i == j else 60 for j in range(size)] for i in range(size)
     ]
     square[1][2] = None
     (day / MATRIX_FILE).write_text(
-        json.dumps({"points": points_of(day), "durations": square, "distances": square}),
+        json.dumps({"points": read_day_points(day), "durations": square, "distances": square}),
         encoding="utf-8",
     )
 
-    inputs = daily_request(day, SolutionLimit(1), 1).inputs
+    inputs = build_daily_request(day, SolutionLimit(1), 1).inputs
 
     durations, distances = np.asarray(inputs.durations), np.asarray(inputs.distances)
     assert math.isnan(durations[1, 2])
@@ -116,15 +116,15 @@ def test_given_the_bad_row_and_its_fix_when_the_request_is_built_then_the_fixed_
     tmp_path: Path,
 ) -> None:
     day = shutil.copytree(COMMITTED, tmp_path / "day")
-    size = len(points_of(day))
+    size = len(read_day_points(day))
     square = [[0 if i == j else 60 for j in range(size)] for i in range(size)]
     (day / MATRIX_FILE).write_text(
-        json.dumps({"points": points_of(day), "durations": square, "distances": square}),
+        json.dumps({"points": read_day_points(day), "durations": square, "distances": square}),
         encoding="utf-8",
     )
     bad = int(BAD_ORDER.rsplit("-", 1)[1]) - 1
 
-    orders = daily_request(day, SolutionLimit(1), 1).inputs.orders
+    orders = build_daily_request(day, SolutionLimit(1), 1).inputs.orders
 
     assert orders[bad].priority == 2
     assert {order.priority for order in orders} <= {1, 2, 3, 4, 5}
@@ -133,7 +133,7 @@ def test_given_the_bad_row_and_its_fix_when_the_request_is_built_then_the_fixed_
 def test_given_the_committed_day_when_the_request_is_built_then_each_part_is_as_the_files_say() -> (
     None
 ):
-    inputs = daily_request(COMMITTED, SolutionLimit(1), 1).inputs
+    inputs = build_daily_request(COMMITTED, SolutionLimit(1), 1).inputs
 
     assert inputs.orders[0] == OrderSpec(
         location=1, weight_kg=9.24, volume_l=16.6, service_s=300.0,
@@ -151,7 +151,7 @@ def test_given_the_committed_day_when_the_request_is_built_then_each_part_is_as_
 
 
 def test_given_the_committed_day_when_the_request_is_built_then_it_has_the_cores_defaults() -> None:
-    inputs = daily_request(COMMITTED, SolutionLimit(1), 1).inputs
+    inputs = build_daily_request(COMMITTED, SolutionLimit(1), 1).inputs
 
     assert inputs.travel == TravelTimeModel(
         buckets=(
@@ -235,9 +235,9 @@ def test_given_osrm_when_the_matrix_is_written_then_it_was_asked_lon_lat_and_the
     )
 
     assert osrm.path == "/table/v1/driving"
-    assert osrm.body["coordinates"] == [[lon, lat] for lat, lon in points_of(COMMITTED)]
+    assert osrm.body["coordinates"] == [[lon, lat] for lat, lon in read_day_points(COMMITTED)]
     assert osrm.body["annotations"] == ["duration", "distance"]
-    assert np.asarray(daily_request(day, SolutionLimit(1), 1).inputs.durations)[1, 2] == 60
+    assert np.asarray(build_daily_request(day, SolutionLimit(1), 1).inputs.durations)[1, 2] == 60
     assert (day / MATRIX_FILE).read_bytes().endswith(b"}\n")
     assert "over 62 points" in capsys.readouterr().out
 

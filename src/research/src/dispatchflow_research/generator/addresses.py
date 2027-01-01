@@ -109,7 +109,7 @@ class _Town:
     rings: tuple[_Ring, ...]
     bounds: BoundingBox
 
-    def holds(self, longitude: float, latitude: float) -> bool:
+    def contains(self, longitude: float, latitude: float) -> bool:
         """Whether the point is inside the town.
 
         A line east from it then crosses the rings an odd number of times, which counts a hole as
@@ -118,7 +118,7 @@ class _Town:
         """
         if not self.bounds.contains(longitude, latitude):
             return False
-        crossings = sum(_crossings_east(ring, longitude, latitude) for ring in self.rings)
+        crossings = sum(_count_crossings_east(ring, longitude, latitude) for ring in self.rings)
         return crossings % 2 == 1
 
 
@@ -141,8 +141,8 @@ def read_addresses(extract: Path, box: BoundingBox) -> list[Address]:
             file. An extract cut by osmium's `simple` strategy can hold one.
     """
     houses, towns = _read_houses_and_towns(extract, box)
-    found = [address for house in houses if (address := _address(house, towns)) is not None]
-    return _once_per_text(sorted(found, key=lambda a: (a.text, a.longitude, a.latitude)))
+    found = [address for house in houses if (address := _to_address(house, towns)) is not None]
+    return _remove_repeated_texts(sorted(found, key=lambda a: (a.text, a.longitude, a.latitude)))
 
 
 def _read_houses_and_towns(extract: Path, box: BoundingBox) -> tuple[list[_House], list[_Town]]:
@@ -156,7 +156,7 @@ def _read_houses_and_towns(extract: Path, box: BoundingBox) -> tuple[list[_House
     )
     for item in processor:
         if isinstance(item, osmium.osm.Area):
-            town = _town(item)
+            town = _to_town(item)
             if town is not None:
                 towns.append(town)
             continue
@@ -191,7 +191,7 @@ def _middle(way: osmium.osm.Way) -> tuple[float, float]:
     return fmean(lon for lon, _ in corners), fmean(lat for _, lat in corners)
 
 
-def _town(area: osmium.osm.Area) -> _Town | None:
+def _to_town(area: osmium.osm.Area) -> _Town | None:
     """The town an area bounds, or None when it bounds something else, such as a district."""
     tags = area.tags
     if tags.get(BOUNDARY) != ADMINISTRATIVE or tags.get(ADMIN_LEVEL) != TOWN_LEVEL:
@@ -212,23 +212,27 @@ def _town(area: osmium.osm.Area) -> _Town | None:
     return _Town(name, tuple(rings), bounds)
 
 
-def _address(house: _House, towns: Sequence[_Town]) -> Address | None:
+def _to_address(house: _House, towns: Sequence[_Town]) -> Address | None:
     """The house's address with its city, or None when the house is skipped.
 
     It is when its city is missing or contradicted, or a reader of the CSV would refuse or run it.
     """
-    town = next((t.name for t in towns if t.holds(house.longitude, house.latitude)), None)
+    town = next((t.name for t in towns if t.contains(house.longitude, house.latitude)), None)
     tagged = house.tagged_city
-    if town is not None and tagged is not None and _spelling(tagged) != _spelling(town):
+    if (
+        town is not None
+        and tagged is not None
+        and _replace_hyphens(tagged) != _replace_hyphens(town)
+    ):
         return None
     city = town or tagged
     if city is None:
         return None
     text = f"{house.street_and_number}, {city}"
-    return Address(text, house.longitude, house.latitude) if _is_safe(text) else None
+    return Address(text, house.longitude, house.latitude) if _is_safe_in_csv(text) else None
 
 
-def _is_safe(text: str) -> bool:
+def _is_safe_in_csv(text: str) -> bool:
     """Whether the core's import takes the text and Excel shows it as text."""
     return (
         len(text) <= LONGEST_ADDRESS
@@ -237,12 +241,12 @@ def _is_safe(text: str) -> bool:
     )
 
 
-def _spelling(city: str) -> str:
+def _replace_hyphens(city: str) -> str:
     """A city's name with a hyphen read as a space, so `באר-שבע` is `באר שבע`."""
     return city.replace("-", " ")
 
 
-def _crossings_east(ring: _Ring, longitude: float, latitude: float) -> int:
+def _count_crossings_east(ring: _Ring, longitude: float, latitude: float) -> int:
     """How many of the ring's edges a line going east from the point crosses."""
     crossings = 0
     for (from_lon, from_lat), (to_lon, to_lat) in pairwise(ring):
@@ -253,7 +257,7 @@ def _crossings_east(ring: _Ring, longitude: float, latitude: float) -> int:
     return crossings
 
 
-def _once_per_text(addresses: list[Address]) -> list[Address]:
+def _remove_repeated_texts(addresses: list[Address]) -> list[Address]:
     seen: set[str] = set()
     kept: list[Address] = []
     for address in addresses:

@@ -7,9 +7,9 @@ from dispatchflow_research.generator.fake_esri import (
     DOOR_DETAIL_WORDS,
     Place,
     holds_a_door_detail,
-    normalize,
-    stub,
-    write_stubs,
+    normalize_address,
+    replace_stubs,
+    to_stub,
 )
 
 HERZL = Place("הרצל 5, באר שבע", 34.79, 31.24)
@@ -103,29 +103,29 @@ def candidate(mapping: dict[str, object]) -> dict[str, object]:
 def test_given_the_cores_cases_when_normalized_then_each_step_of_fr398_applies(
     typed: str, sent: str
 ) -> None:
-    assert normalize(typed) == sent
-    assert normalize(sent) == sent
+    assert normalize_address(typed) == sent
+    assert normalize_address(sent) == sent
 
 
 @pytest.mark.parametrize("typed", CORE_LEFT_OUT)
 def test_given_an_abbreviation_the_table_leaves_out_when_normalized_then_it_stays(
     typed: str,
 ) -> None:
-    assert normalize(typed) == typed
+    assert normalize_address(typed) == typed
 
 
 @pytest.mark.parametrize(("one", "other"), CORE_SAME)
 def test_given_two_ways_of_typing_one_address_when_normalized_then_they_are_equal(
     one: str, other: str
 ) -> None:
-    assert normalize(one) == normalize(other)
+    assert normalize_address(one) == normalize_address(other)
 
 
 @pytest.mark.parametrize(("one", "other"), CORE_DIFFERENT)
 def test_given_two_different_addresses_when_normalized_then_they_differ(
     one: str, other: str
 ) -> None:
-    assert normalize(one) != normalize(other)
+    assert normalize_address(one) != normalize_address(other)
 
 
 @pytest.mark.parametrize(
@@ -140,7 +140,7 @@ def test_given_two_different_addresses_when_normalized_then_they_differ(
 def test_given_a_typed_address_when_normalized_then_it_is_the_cores_normalized_text(
     typed: str, sent: str
 ) -> None:
-    assert normalize(typed) == sent
+    assert normalize_address(typed) == sent
 
 
 # #179 names these two tests; their names run past the line length.
@@ -149,7 +149,7 @@ def test_given_an_address_with_an_apostrophe_when_its_mapping_is_written_then_th
 ) -> None:
     place = Place("Be'er Sheva 3, Be'er Sheva", 34.79, 31.25)
 
-    write_stubs([place], tmp_path, PREFIX)
+    replace_stubs([place], tmp_path, PREFIX)
 
     (written,) = stubs(tmp_path)
     assert matched(written) == "be׳ er sheva 3 be׳ er sheva"
@@ -159,7 +159,7 @@ def test_given_an_address_with_an_apostrophe_when_its_mapping_is_written_then_th
 def test_given_no_doubtful_address_when_the_mappings_are_written_then_every_address_is_an_exact_match(  # noqa: E501
     tmp_path: Path,
 ) -> None:
-    count = write_stubs([HERZL, RINGER], tmp_path, PREFIX)
+    count = replace_stubs([HERZL, RINGER], tmp_path, PREFIX)
 
     written = stubs(tmp_path)
     assert count == 2
@@ -171,7 +171,7 @@ def test_given_no_doubtful_address_when_the_mappings_are_written_then_every_addr
 
 
 def test_given_a_place_when_its_stub_is_made_then_the_longitude_is_x_and_the_latitude_y() -> None:
-    assert candidate(stub(HERZL))["location"] == {"x": 34.79, "y": 31.24}
+    assert candidate(to_stub(HERZL))["location"] == {"x": 34.79, "y": 31.24}
 
 
 def test_given_a_doubtful_place_when_the_mappings_are_written_then_it_alone_is_a_street_match(
@@ -179,7 +179,7 @@ def test_given_a_doubtful_place_when_the_mappings_are_written_then_it_alone_is_a
 ) -> None:
     doubtful = Place("בית יד לבנים, באר שבע", 34.7921, 31.2489, doubtful=True)
 
-    write_stubs([HERZL, RINGER, doubtful], tmp_path, PREFIX)
+    replace_stubs([HERZL, RINGER, doubtful], tmp_path, PREFIX)
 
     herzl, ringer, street = stubs(tmp_path)
     assert candidate(herzl)["attributes"] == {"Score": 100, "Addr_type": "PointAddress"}
@@ -193,24 +193,24 @@ def test_given_two_doubtful_places_when_written_then_refused(tmp_path: Path) -> 
     second = Place("מרכז הנגב, באר שבע", 34.80, 31.25, doubtful=True)
 
     with pytest.raises(ValueError, match="more than one place is doubtful"):
-        write_stubs([first, second], tmp_path, PREFIX)
+        replace_stubs([first, second], tmp_path, PREFIX)
 
 
 def test_given_two_addresses_sent_as_one_text_when_written_then_refused(tmp_path: Path) -> None:
     alike = Place("הרצל 5 באר שבע", 34.70, 31.20)
 
     with pytest.raises(ValueError, match="sent as one text"):
-        write_stubs([HERZL, alike], tmp_path, PREFIX)
+        replace_stubs([HERZL, alike], tmp_path, PREFIX)
 
 
 def test_given_stubs_from_before_when_written_again_then_only_its_numbered_ones_go(
     tmp_path: Path,
 ) -> None:
-    write_stubs([HERZL, RINGER], tmp_path, PREFIX)
+    replace_stubs([HERZL, RINGER], tmp_path, PREFIX)
     (tmp_path / "default-exact.json").write_text("{}", encoding="utf-8")
     (tmp_path / "demo-day-typed-in.json").write_text("{}", encoding="utf-8")
 
-    write_stubs([HERZL], tmp_path, PREFIX)
+    replace_stubs([HERZL], tmp_path, PREFIX)
 
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         "default-exact.json",
@@ -220,17 +220,17 @@ def test_given_stubs_from_before_when_written_again_then_only_its_numbered_ones_
 
 
 def test_given_stubs_from_before_when_a_write_is_refused_then_they_stay(tmp_path: Path) -> None:
-    write_stubs([HERZL, RINGER], tmp_path, PREFIX)
+    replace_stubs([HERZL, RINGER], tmp_path, PREFIX)
     before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
 
     with pytest.raises(ValueError, match="sent as one text"):
-        write_stubs([HERZL, Place("הרצל 5 באר שבע", 34.70, 31.20)], tmp_path, PREFIX)
+        replace_stubs([HERZL, Place("הרצל 5 באר שבע", 34.70, 31.20)], tmp_path, PREFIX)
 
     assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
 
 
 def test_given_stubs_when_written_then_every_line_ends_with_lf(tmp_path: Path) -> None:
-    write_stubs([HERZL], tmp_path, PREFIX)
+    replace_stubs([HERZL], tmp_path, PREFIX)
 
     assert b"\r" not in (tmp_path / "demo-day-001.json").read_bytes()
 
@@ -257,7 +257,7 @@ def test_given_each_door_detail_word_when_checked_then_its_address_holds_one(wor
 
 def test_given_an_address_with_a_door_detail_when_written_then_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="door detail"):
-        write_stubs([Place("הרצל 5, דירה 3, באר שבע", 34.79, 31.24)], tmp_path, PREFIX)
+        replace_stubs([Place("הרצל 5, דירה 3, באר שבע", 34.79, 31.24)], tmp_path, PREFIX)
 
 
 def test_given_a_plain_address_when_checked_then_it_holds_no_door_detail() -> None:

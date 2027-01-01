@@ -35,7 +35,7 @@ from typing import Final
 
 from dispatchflow_research.order_dates import (
     DateRefusedError,
-    refuse_an_out_of_range_date,
+    require_order_date_in_range,
     system_now,
     tomorrow_in_israel,
 )
@@ -45,9 +45,9 @@ from dispatchflow_research.seed.core_client import (
     CoreCallError,
     JsonObject,
     Send,
-    accepted,
     core_url_from,
     http_sender,
+    require_accepted,
 )
 
 DAY_FILE: Final = Path(__file__).with_name("day.json")
@@ -118,15 +118,15 @@ def load_day(day: SeedDay, day_date: date, send: Send) -> None:
             anything is written; or when a write is refused, which leaves part of the day behind.
         CoreCallError: When a read before the first write fails, so nothing was written.
     """
-    _refuse_a_used_database(day_date, send)
-    accounts = _driver_accounts(len(day.vehicles), send)
+    _require_no_fleet_or_orders(day_date, send)
+    accounts = _list_unlinked_driver_accounts(len(day.vehicles), send)
     try:
         _load_fleet(day, accounts, send)
         _fill_roster(day_date, send)
         customer_ids = [_load_customer(customer, send) for customer in day.customers]
         for customer_id, customer in zip(customer_ids, day.customers, strict=True):
             order = {**customer.order, "customerId": customer_id, "date": day_date.isoformat()}
-            _ask(send, Call("placeOrder", "POST", "/orders", order))
+            _send_and_require_accepted(send, Call("placeOrder", "POST", "/orders", order))
     except CoreCallError as failed:
         raise SeedStoppedError(
             f"{failed}\nThe database may now hold part of the day. {HOW_TO_EMPTY_THE_DATABASE}"
@@ -153,7 +153,7 @@ def main(
     moment = (now or system_now)()
     day_date: date = parsed.date or tomorrow_in_israel(moment)
     try:
-        refuse_an_out_of_range_date(day_date, moment)
+        require_order_date_in_range(day_date, moment)
     except DateRefusedError as refused:
         parser.error(str(refused))
     if send is None:
@@ -173,30 +173,39 @@ def main(
     )
 
 
-def _refuse_a_used_database(day_date: date, send: Send) -> None:
+def _require_no_fleet_or_orders(day_date: date, send: Send) -> None:
     """Stops when the core holds what this would write.
 
     The fleet counts too: a run that failed before its first driver leaves only depot and vehicles.
     """
-    register = _ask(send, Call("getFleetRegister", "GET", "/fleet/register")).body
+    register = _send_and_require_accepted(
+        send, Call("getFleetRegister", "GET", "/fleet/register")
+    ).body
     if register["depots"] or register["vehicles"]:
-        raise _already_holds("a fleet")
-    if _ask(send, Call("listDrivers", "GET", "/fleet/drivers")).body["drivers"]:
-        raise _already_holds("drivers")
-    if _ask(send, Call("listOrdersOnDate", "GET", f"/orders?date={day_date}")).body["orders"]:
-        raise _already_holds(f"orders on {day_date}")
+        raise _already_holds_error("a fleet")
+    if _send_and_require_accepted(send, Call("listDrivers", "GET", "/fleet/drivers")).body[
+        "drivers"
+    ]:
+        raise _already_holds_error("drivers")
+    if _send_and_require_accepted(
+        send, Call("listOrdersOnDate", "GET", f"/orders?date={day_date}")
+    ).body["orders"]:
+        raise _already_holds_error(f"orders on {day_date}")
 
 
-def _already_holds(found: str) -> SeedStoppedError:
+def _already_holds_error(found: str) -> SeedStoppedError:
     return SeedStoppedError(
         f"The database already holds {found}. Nothing was written. {HOW_TO_EMPTY_THE_DATABASE}"
     )
 
 
-def _driver_accounts(count: int, send: Send) -> list[str]:
+def _list_unlinked_driver_accounts(count: int, send: Send) -> list[str]:
     """The first of the seeded Driver accounts, by the address they sign in with, one per driver."""
     unlinked = Call("listUnlinkedDriverAccounts", "GET", "/fleet/unlinked-driver-accounts")
-    accounts = [account["accountId"] for account in _ask(send, unlinked).body["accounts"]]
+    accounts = [
+        account["accountId"]
+        for account in _send_and_require_accepted(send, unlinked).body["accounts"]
+    ]
     if len(accounts) < count:
         raise SeedStoppedError(
             f"The day has {count} drivers, but the core has {len(accounts)} accounts for them. "
@@ -209,8 +218,8 @@ def _load_fleet(day: SeedDay, accounts: Sequence[str], send: Send) -> None:
     """Adds the depot, the vehicles that start and end there, then a driver for each vehicle."""
     # The first depot creates the fleet register, so it sends no version (ADR-157).
     depot = Call("addDepot", "POST", "/fleet/depots", day.depot, {"If-None-Match": "*"})
-    added = _ask(send, depot)
-    depot_id, register_version = added.body["depotId"], _etag_of(depot, added)
+    added = _send_and_require_accepted(send, depot)
+    depot_id, register_version = added.body["depotId"], _require_etag(depot, added)
     vehicle_ids = []
     for entry in day.vehicles:
         vehicle = Call(
@@ -220,18 +229,18 @@ def _load_fleet(day: SeedDay, accounts: Sequence[str], send: Send) -> None:
             {**entry.vehicle, "startDepotId": depot_id, "endDepotId": depot_id},
             {"If-Match": register_version},
         )
-        added = _ask(send, vehicle)
-        register_version = _etag_of(vehicle, added)
+        added = _send_and_require_accepted(send, vehicle)
+        register_version = _require_etag(vehicle, added)
         vehicle_ids.append(added.body["vehicleId"])
     for entry, vehicle_id, account in zip(day.vehicles, vehicle_ids, accounts, strict=True):
         driver = {**entry.driver, "accountId": account, "defaultVehicleId": vehicle_id}
-        _ask(send, Call("registerDriver", "POST", "/fleet/drivers", driver))
+        _send_and_require_accepted(send, Call("registerDriver", "POST", "/fleet/drivers", driver))
 
 
 def _fill_roster(day_date: date, send: Send) -> None:
     """Fills the date's roster from the drivers' defaults, which must leave no driver out."""
     fill = Call("fillDayRoster", "POST", f"/fleet/rosters/{day_date}/fill")
-    skipped = _ask(send, fill).body["skipped"]
+    skipped = _send_and_require_accepted(send, fill).body["skipped"]
     if skipped:
         reasons = ", ".join(sorted({driver["code"] for driver in skipped}))
         raise CoreCallError(f"{fill.operation} left {len(skipped)} drivers out: {reasons}")
@@ -245,31 +254,33 @@ def _load_customer(entry: SeedCustomer, send: Send) -> str:
     is enough: the job answers once, and nobody else knows the customer.
     """
     register = Call("registerCustomer", "POST", "/customers", entry.customer)
-    registered = _ask(send, register)
+    registered = _send_and_require_accepted(send, register)
     customer_id: str = registered.body["customerId"]
     place = Call(
         "placeCustomerLocation",
         "PUT",
         f"/customers/{customer_id}/location",
         entry.location,
-        {"If-Match": _etag_of(register, registered)},
+        {"If-Match": _require_etag(register, registered)},
     )
     placed = send(place)
     if placed.status == HTTPStatus.PRECONDITION_FAILED:
-        version = _version_once_geocoded(customer_id, send)
+        version = _find_flagged_customer_version(customer_id, send)
         if version is not None:
             placed = send(replace(place, headers={"If-Match": version}))
-    accepted(place, placed)
+    require_accepted(place, placed)
     return customer_id
 
 
-def _version_once_geocoded(customer_id: str, send: Send) -> str | None:
+def _find_flagged_customer_version(customer_id: str, send: Send) -> str | None:
     """The customer's `ETag` from the flagged list, the only read that gives one; None when absent.
 
     The fake geocoder knows none of the day's addresses, so it flags every customer it answers for.
     The real one may match an address exactly, which flags nothing, and the seed then stops.
     """
-    flagged = _ask(send, Call("listFlaggedCustomers", "GET", "/customers/flagged")).body
+    flagged = _send_and_require_accepted(
+        send, Call("listFlaggedCustomers", "GET", "/customers/flagged")
+    ).body
     for customer in flagged["customers"]:
         if customer["customerId"] == customer_id:
             etag: str = customer["etag"]
@@ -277,11 +288,11 @@ def _version_once_geocoded(customer_id: str, send: Send) -> str | None:
     return None
 
 
-def _ask(send: Send, call: Call) -> Answer:
-    return accepted(call, send(call))
+def _send_and_require_accepted(send: Send, call: Call) -> Answer:
+    return require_accepted(call, send(call))
 
 
-def _etag_of(call: Call, answer: Answer) -> str:
+def _require_etag(call: Call, answer: Answer) -> str:
     if answer.etag is None:
         raise CoreCallError(f"{call.operation} answered no ETag, which the next change must send")
     return answer.etag

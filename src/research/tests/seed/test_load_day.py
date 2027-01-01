@@ -6,7 +6,7 @@ import pytest
 
 from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX
 from dispatchflow_research.generator.day import PHONE_RANGE
-from dispatchflow_research.generator.fake_esri import holds_a_door_detail, normalize
+from dispatchflow_research.generator.fake_esri import holds_a_door_detail, normalize_address
 from dispatchflow_research.seed.core_client import Answer, Call, CoreCallError, JsonObject
 from dispatchflow_research.seed.load_day import DAY_FILE, main, read_day
 from tests.seed.fake_core import DRIVER_ACCOUNTS, FakeCore, problem
@@ -387,7 +387,7 @@ def test_given_the_committed_day_when_read_then_no_name_plate_or_address_repeats
         [v.vehicle["plate"] for v in DAY.vehicles],
         [v.driver["name"] for v in DAY.vehicles],
         [c.customer["name"] for c in DAY.customers],
-        [normalize(c.customer["address"]) for c in DAY.customers],
+        [normalize_address(c.customer["address"]) for c in DAY.customers],
         [(c.location["latitude"], c.location["longitude"]) for c in DAY.customers],
     ):
         assert len(set(values)) == len(values)

@@ -1,8 +1,8 @@
 r"""Solves the committed demo day as the core would ask the optimizer to, from its files (#222).
 
 Research is a primary adapter over the optimizer's application layer, with no HTTP to it and no core
-(TS §8). `daily_request` builds the `DailyRequest` the core's `DailyRequestMapper` would send for
-the day once the bad row's fix and the typed-in order are in:
+(TS §8). `build_daily_request` builds the `DailyRequest` the core's `DailyRequestMapper` would send
+for the day once the bad row's fix and the typed-in order are in:
 
 - the orders of `orders.csv`, the fix file's row in place of the bad one, then the typed-in order;
 - the depot, its hours, the vehicles and the roster's drivers of `fleet.json`;
@@ -59,7 +59,7 @@ from dispatchflow_research.generator.demo_day import (
     MATRIX_FILE,
     ORDERS_FILE,
     TYPED_IN,
-    read_entries,
+    read_location_entries,
 )
 
 SOLVER: Final = "ortools"
@@ -85,7 +85,7 @@ class StaleMatrixError(ValueError):
     """Raised when `matrix.json` was built over other points than the day's."""
 
 
-def daily_request(folder: Path, budget: Budget, seed: int) -> DailyRequest:
+def build_daily_request(folder: Path, budget: Budget, seed: int) -> DailyRequest:
     """The day's daily solve, as the core would send it once the fix and the typed-in are in.
 
     Args:
@@ -104,12 +104,12 @@ def daily_request(folder: Path, budget: Budget, seed: int) -> DailyRequest:
     """
     fleet = _read_json(folder / FLEET_FILE)
     matrix = _read_json(folder / MATRIX_FILE)
-    if [tuple(point) for point in matrix["points"]] != points_of(folder):
+    if [tuple(point) for point in matrix["points"]] != read_day_points(folder):
         raise StaleMatrixError(
             f"{MATRIX_FILE} was built over other points than the day's: write it again"
         )
-    rows = _orders(folder)
-    orders = [*rows, _typed_order(fleet, len(rows) + 1)]
+    rows = _read_orders(folder)
+    orders = [*rows, _to_typed_in_order_spec(fleet, len(rows) + 1)]
     depot = fleet["depot"]
     roster = {entry["vehicle"]: index for index, entry in enumerate(fleet["roster"]["entries"])}
     inputs = DailyInputs(
@@ -117,8 +117,8 @@ def daily_request(folder: Path, budget: Budget, seed: int) -> DailyRequest:
         depots=(
             DepotSpec(
                 location=0,
-                opens=_seconds(depot["hours"]["opens"]),
-                closes=_seconds(depot["hours"]["closes"]),
+                opens=_parse_time_to_seconds(depot["hours"]["opens"]),
+                closes=_parse_time_to_seconds(depot["hours"]["closes"]),
             ),
         ),
         vehicles=tuple(
@@ -133,16 +133,16 @@ def daily_request(folder: Path, budget: Budget, seed: int) -> DailyRequest:
         ),
         drivers=tuple(
             DriverSpec(
-                shift_start=_seconds(entry["shift"]["start"]),
-                shift_end=_seconds(entry["shift"]["end"]),
+                shift_start=_parse_time_to_seconds(entry["shift"]["start"]),
+                shift_end=_parse_time_to_seconds(entry["shift"]["end"]),
             )
             for entry in fleet["roster"]["entries"]
         ),
-        durations=_with_nan(matrix["durations"]),
-        distances=_with_nan(matrix["distances"]),
+        durations=_replace_null_with_nan(matrix["durations"]),
+        distances=_replace_null_with_nan(matrix["distances"]),
         travel=TravelTimeModel(
             buckets=tuple(
-                TravelBucket(start=_seconds_of(s), end=_seconds_of(e), factor=PEAK_FACTOR)
+                TravelBucket(start=_to_seconds(s), end=_to_seconds(e), factor=PEAK_FACTOR)
                 for s, e in PEAKS
             ),
             off_peak_factor=OFF_PEAK_FACTOR,
@@ -157,7 +157,7 @@ def daily_request(folder: Path, budget: Budget, seed: int) -> DailyRequest:
     return DailyRequest(inputs=inputs, solver=SOLVER, budget=budget, seed=seed)
 
 
-def points_of(folder: Path) -> list[Point]:
+def read_day_points(folder: Path) -> list[Point]:
     """The matrix's points: the depot, each CSV order's in its order, then the typed-in place.
 
     Raises:
@@ -166,7 +166,7 @@ def points_of(folder: Path) -> list[Point]:
     """
     fleet = _read_json(folder / FLEET_FILE)
     depot = fleet["depot"]["location"]
-    orders = [e for e in read_entries(folder) if not e.get(DOUBTFUL, False)]
+    orders = [e for e in read_location_entries(folder) if not e.get(DOUBTFUL, False)]
     place = fleet[TYPED_IN]["customer"]["location"]
     if place is None:
         raise KeyError("the typed-in customer has no place: pick the doubtful address first")
@@ -189,7 +189,7 @@ def write_matrix(folder: Path, osrm: str) -> None:
         ValueError: When OSRM refuses the table, or its answer isn't an `Ok` table of the points'
             size.
     """
-    points = points_of(folder)
+    points = read_day_points(folder)
     body = json.dumps(
         {
             "coordinates": [[longitude, latitude] for latitude, longitude in points],
@@ -209,15 +209,15 @@ def write_matrix(folder: Path, osrm: str) -> None:
     except HTTPError as refusal:
         # OSRM answers a table it refuses with a 400 whose body holds its code, such as `TooBig`.
         raise ValueError(f"OSRM refused the table: {_refusal_code(refusal)}") from refusal
-    text = json.dumps(matrix_of(points, answer), separators=(",", ":")) + LF
+    text = json.dumps(to_matrix_json(points, answer), separators=(",", ":")) + LF
     (folder / MATRIX_FILE).write_text(text, encoding="utf-8", newline=LF)
 
 
-def matrix_of(points: Sequence[Point], answer: dict[str, Any]) -> dict[str, Any]:
+def to_matrix_json(points: Sequence[Point], answer: dict[str, Any]) -> dict[str, Any]:
     """`matrix.json`'s content from OSRM's `table` answer over the points.
 
     Each value is rounded up to a whole second or metre, as the core rounds OSRM's (#178), and
-    `null`, no road, is kept, for `daily_request` to read as NaN.
+    `null`, no road, is kept, for `build_daily_request` to read as NaN.
 
     Args:
         points: The points OSRM was asked about, in order.
@@ -262,13 +262,13 @@ def main(
     parsed = _parser().parse_args(arguments)
     if parsed.command == "matrix":
         write_matrix(parsed.day, parsed.osrm)
-        print(f"wrote {parsed.day / MATRIX_FILE} over {len(points_of(parsed.day))} points")
+        print(f"wrote {parsed.day / MATRIX_FILE} over {len(read_day_points(parsed.day))} points")
         return
     solve = Solve(SolverRegistry([solver or OrToolsSolver()]), MonotonicStopwatch())
     limit = budget or TimeLimit(DAILY_LIMIT_SECONDS)
     unsolved = 0
     for seed in range(1, parsed.runs + 1):
-        outcome = solve.run(daily_request(parsed.day, limit, seed))
+        outcome = solve.run(build_daily_request(parsed.day, limit, seed))
         if not isinstance(outcome, Solved):
             unsolved += 1
             print(f"seed {seed}: {_reason_of(outcome)}")
@@ -298,28 +298,28 @@ def _refusal_code(refusal: HTTPError) -> str:
         return f"HTTP {refusal.code}"
 
 
-def _orders(folder: Path) -> list[OrderSpec]:
+def _read_orders(folder: Path) -> list[OrderSpec]:
     """The CSV's orders, the fix file's row in place of the bad one, located from 1 on."""
-    fixes = {row["ref"]: row for row in _rows(folder / FIX_FILE)}
+    fixes = {row["ref"]: row for row in _read_csv_rows(folder / FIX_FILE)}
     return [
-        _order(fixes.get(row["ref"], row), location)
-        for location, row in enumerate(_rows(folder / ORDERS_FILE), 1)
+        _to_order_spec(fixes.get(row["ref"], row), location)
+        for location, row in enumerate(_read_csv_rows(folder / ORDERS_FILE), 1)
     ]
 
 
-def _order(row: dict[str, str], location: int) -> OrderSpec:
+def _to_order_spec(row: dict[str, str], location: int) -> OrderSpec:
     return OrderSpec(
         location=location,
         weight_kg=float(row["kg"]),
         volume_l=float(row["litres"]),
         service_s=int(row["min"]) * 60.0,
-        window_start=_seconds(row["from"]),
-        window_end=_seconds(row["to"]),
+        window_start=_parse_time_to_seconds(row["from"]),
+        window_end=_parse_time_to_seconds(row["to"]),
         priority=int(row["pri"] or DEFAULT_PRIORITY),
     )
 
 
-def _typed_order(fleet: dict[str, Any], location: int) -> OrderSpec:
+def _to_typed_in_order_spec(fleet: dict[str, Any], location: int) -> OrderSpec:
     """The typed-in order, at the matrix's last point."""
     order = fleet[TYPED_IN]["order"]
     return OrderSpec(
@@ -327,13 +327,13 @@ def _typed_order(fleet: dict[str, Any], location: int) -> OrderSpec:
         weight_kg=float(order["weightKg"]),
         volume_l=float(order["volumeLitres"]),
         service_s=order["serviceMinutes"] * 60.0,
-        window_start=_seconds(order["window"]["start"]),
-        window_end=_seconds(order["window"]["end"]),
+        window_start=_parse_time_to_seconds(order["window"]["start"]),
+        window_end=_parse_time_to_seconds(order["window"]["end"]),
         priority=order["priority"],
     )
 
 
-def _rows(path: Path) -> list[dict[str, str]]:
+def _read_csv_rows(path: Path) -> list[dict[str, str]]:
     with path.open(encoding=ENCODING, newline="") as file:
         return list(csv.DictReader(file))
 
@@ -343,15 +343,15 @@ def _read_json(path: Path) -> dict[str, Any]:
     return value
 
 
-def _seconds(text: str) -> float:
-    return _seconds_of(datetime.strptime(text, TIME_FORMAT).time())
+def _parse_time_to_seconds(text: str) -> float:
+    return _to_seconds(datetime.strptime(text, TIME_FORMAT).time())
 
 
-def _seconds_of(moment: time) -> float:
+def _to_seconds(moment: time) -> float:
     return float(moment.hour * 3600 + moment.minute * 60)
 
 
-def _with_nan(rows: list[list[int | None]]) -> list[list[float]]:
+def _replace_null_with_nan(rows: list[list[int | None]]) -> list[list[float]]:
     """OSRM's `null`, no road, as the NaN the optimizer reads it as."""
     return [[math.nan if value is None else float(value) for value in row] for row in rows]
 
@@ -361,7 +361,7 @@ def _rounded_up(rows: list[list[float | None]]) -> list[list[int | None]]:
     return [[None if value is None else math.ceil(value) for value in row] for row in rows]
 
 
-def _runs(text: str) -> int:
+def _parse_run_count(text: str) -> int:
     """The number of solves, at least one, so that no run can't pass for a success."""
     runs = int(text)
     if runs < 1:
@@ -380,7 +380,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--osrm", default=DEFAULT_OSRM, help=f"OSRM's URL; {DEFAULT_OSRM}")
     parser.add_argument(
-        "--runs", type=_runs, default=DEFAULT_RUNS, help=f"solves, seeds 1 to N; {DEFAULT_RUNS}"
+        "--runs",
+        type=_parse_run_count,
+        default=DEFAULT_RUNS,
+        help=f"solves, seeds 1 to N; {DEFAULT_RUNS}",
     )
     return parser
 

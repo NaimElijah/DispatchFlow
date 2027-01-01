@@ -23,8 +23,8 @@ from dispatchflow_research.generator.demo_day import (
     FLEET_FILE,
     ORDERS_FILE,
 )
-from dispatchflow_research.generator.demo_solve import daily_request
-from dispatchflow_research.generator.fake_esri import normalize
+from dispatchflow_research.generator.demo_solve import build_daily_request
+from dispatchflow_research.generator.fake_esri import normalize_address
 from tests.generator.test_demo_day import COMMITTED, COMMITTED_MAPPINGS, stub_kinds
 
 SOLUTIONS = 10
@@ -49,7 +49,7 @@ def fleet() -> dict[str, Any]:
 def test_given_the_demo_day_under_a_solution_budget_when_solved_then_5_routes_and_one_order_dropped_for_capacity() -> (  # noqa: E501 (#222's name)
     None
 ):
-    request = daily_request(COMMITTED, SolutionLimit(SOLUTIONS), DEMO_SEED)
+    request = build_daily_request(COMMITTED, SolutionLimit(SOLUTIONS), DEMO_SEED)
     solve = Solve(SolverRegistry([OrToolsSolver()]), MonotonicStopwatch())
 
     outcome = solve.run(request)
@@ -99,5 +99,5 @@ def test_given_the_doubtful_address_when_the_mappings_are_written_then_it_alone_
 
     kinds = stub_kinds(COMMITTED_MAPPINGS)
 
-    assert kinds.pop(normalize(doubtful)) != "PointAddress"
+    assert kinds.pop(normalize_address(doubtful)) != "PointAddress"
     assert set(kinds.values()) == {"PointAddress"}
