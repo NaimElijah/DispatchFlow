@@ -40,7 +40,7 @@ export async function fetchFromCore(
   if (
     response.ok &&
     body.byteLength > 0 &&
-    !isAccepted(acceptOf(input, init), response.headers.get('Content-Type'))
+    !isAccepted(acceptHeaderOf(input, init), response.headers.get('Content-Type'))
   ) {
     const type = response.headers.get('Content-Type') ?? 'no media type'
     throw new RequestError(
@@ -64,7 +64,7 @@ async function readWholeBody(response: Response): Promise<ArrayBuffer> {
 }
 
 /** The `Accept` a request sends: an init's headers replace the request's own, as in fetch. */
-function acceptOf(input: RequestInfo | URL, init?: RequestInit): string | null {
+function acceptHeaderOf(input: RequestInfo | URL, init?: RequestInit): string | null {
   if (init?.headers !== undefined) {
     return new Headers(init.headers).get('Accept')
   }
@@ -112,13 +112,13 @@ export interface Answer<TData> {
 /**
  * Reads a call's answer, the one way every screen does, a read or a write: a success gives its data
  * and `ETag`, and anything else throws how the call failed, for TanStack Query to hand the screen.
- * A query keeps the whole answer, `queryFn: async () => answerOf(await client.GET(...))`, so the
+ * A query keeps the whole answer, `queryFn: async () => requireAnswer(await client.GET(...))`, so the
  * screen has the view's `ETag` for its next save.
  *
  * @param result what the call sent back, as openapi-fetch gives it
  * @throws RequestError when the answer was no success
  */
-export function answerOf<TData>({ response, data, error }: SendResult<TData>): Answer<TData> {
+export function requireAnswer<TData>({ response, data, error }: SendResult<TData>): Answer<TData> {
   if (!response.ok) {
     throw new RequestError(toRequestFailure(response, error))
   }
@@ -130,7 +130,7 @@ export function answerOf<TData>({ response, data, error }: SendResult<TData>): A
  *
  * @throws Error when there is none, which is a bug and not a failed call
  */
-export function bodyOf<TData>({ data }: Answer<TData>): TData {
+export function requireBody<TData>({ data }: Answer<TData>): TData {
   if (data === undefined) {
     throw new Error('The core answered with no body where the contract has one')
   }
@@ -174,7 +174,7 @@ const READ_RETRIES = 3
  * @param failureCount how many times the read has failed so far, less one
  * @param error how it failed this time
  */
-export function retryRead(failureCount: number, error: Error): boolean {
+export function shouldRetryRead(failureCount: number, error: Error): boolean {
   if (failureCount >= READ_RETRIES || !(error instanceof RequestError)) {
     return false
   }

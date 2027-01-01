@@ -19,11 +19,11 @@ import {
 import { themeColour } from '../../../../components/map/themeColour.ts'
 import type { DeliveryDate } from '../../../../lib/deliveryDate.ts'
 import {
-  routeLinesSource,
-  routeStopsSource,
+  toRouteLinesGeoJson,
+  toRouteStopsGeoJson,
   type RouteLine,
   type RouteStop,
-} from './routeLinesSource.ts'
+} from './toRouteLinesGeoJson.ts'
 import { MAP_LABEL_FONT } from '../mapFont.ts'
 import { ROUTE_LAYERS } from './routeLayers.ts'
 import { StopPopup } from './StopPopup.tsx'
@@ -58,7 +58,7 @@ function colourByIndex(fallback: string): ExpressionSpecification {
 }
 
 /** The chosen route's value and the others', or `none` for every route when none is chosen. */
-function forChosen(
+function valueByChosenRoute(
   selectedRoute: string | undefined,
   { chosen, other, none }: { chosen: number; other: number; none: number },
 ): ExpressionSpecification | number {
@@ -139,20 +139,20 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
     if (map === undefined) {
       return undefined
     }
-    const orderOf = ({ properties }: MapGeoJSONFeature) =>
+    const drawOrderOf = ({ properties }: MapGeoJSONFeature) =>
       Number(properties['drawOrder']) + (properties['routeId'] === selectedRoute ? stopCount : 0)
-    const clicked = ({ features = [] }: MapLayerMouseEvent) => {
+    const selectClickedStop = ({ features = [] }: MapLayerMouseEvent) => {
       // MapLibre lists what lies under the pointer from the top down only within one of its tiles.
-      const [top] = [...features].sort((one, other) => orderOf(other) - orderOf(one))
+      const [top] = [...features].sort((one, other) => drawOrderOf(other) - drawOrderOf(one))
       const stopId: unknown = top?.properties['stopId']
       if (typeof stopId === 'string') {
         setClickedStopId(stopId)
         onStopClick?.(stopId)
       }
     }
-    map.on('click', ROUTE_LAYERS.stop, clicked)
+    map.on('click', ROUTE_LAYERS.stop, selectClickedStop)
     return () => {
-      map.off('click', ROUTE_LAYERS.stop, clicked)
+      map.off('click', ROUTE_LAYERS.stop, selectClickedStop)
     }
   }, [map, onStopClick, selectedRoute, stopCount])
 
@@ -161,18 +161,18 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
       return undefined
     }
     const { style } = map.getCanvas()
-    const showClickable = () => {
+    const showPointerCursor = () => {
       style.cursor = 'pointer'
     }
-    const showPlain = () => {
+    const showPlainCursor = () => {
       style.cursor = ''
     }
-    map.on('mouseenter', ROUTE_LAYERS.stop, showClickable)
-    map.on('mouseleave', ROUTE_LAYERS.stop, showPlain)
+    map.on('mouseenter', ROUTE_LAYERS.stop, showPointerCursor)
+    map.on('mouseleave', ROUTE_LAYERS.stop, showPlainCursor)
     return () => {
-      map.off('mouseenter', ROUTE_LAYERS.stop, showClickable)
-      map.off('mouseleave', ROUTE_LAYERS.stop, showPlain)
-      showPlain()
+      map.off('mouseenter', ROUTE_LAYERS.stop, showPointerCursor)
+      map.off('mouseleave', ROUTE_LAYERS.stop, showPlainCursor)
+      showPlainCursor()
     }
   }, [map])
 
@@ -186,8 +186,8 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
     }
   }, [map])
 
-  const lines = useMemo(() => routeLinesSource(routes), [routes])
-  const points = useMemo(() => routeStopsSource(stops), [stops])
+  const lines = useMemo(() => toRouteLinesGeoJson(routes), [routes])
+  const points = useMemo(() => toRouteStopsGeoJson(stops), [stops])
   const colours = useMemo(() => {
     const neutral = themeColour('--app-color-field-line')
     return {
@@ -197,18 +197,18 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
       number: themeColour('--app-color-text'),
     }
   }, [])
-  const width = forChosen(selectedRoute, {
+  const width = valueByChosenRoute(selectedRoute, {
     chosen: CHOSEN_LINE_WIDTH,
     other: LINE_WIDTH,
     none: LINE_WIDTH,
   })
-  const opacity = forChosen(selectedRoute, { chosen: 1, other: FADED, none: 1 })
+  const opacity = valueByChosenRoute(selectedRoute, { chosen: 1, other: FADED, none: 1 })
   // On a road that routes share, the chosen one's line and stops draw over the others'.
-  const lineOrder = forChosen(selectedRoute, { chosen: 1, other: 0, none: 0 })
+  const lineOrder = valueByChosenRoute(selectedRoute, { chosen: 1, other: 0, none: 0 })
   const stopOrder: ExpressionSpecification = [
     '+',
     ['get', 'drawOrder'],
-    forChosen(selectedRoute, { chosen: stopCount, other: 0, none: 0 }),
+    valueByChosenRoute(selectedRoute, { chosen: stopCount, other: 0, none: 0 }),
   ]
 
   return (
@@ -221,7 +221,7 @@ export function RouteLines(props: DrawnRoutes & (StopKeptByScreen | StopKeptByLa
           layout={{ 'line-join': 'round', 'line-cap': 'round', 'line-sort-key': lineOrder }}
           paint={{
             'line-color': colours.casing,
-            'line-width': forChosen(selectedRoute, {
+            'line-width': valueByChosenRoute(selectedRoute, {
               chosen: CHOSEN_LINE_WIDTH + 2 * CASING,
               other: LINE_WIDTH + 2 * CASING,
               none: LINE_WIDTH + 2 * CASING,

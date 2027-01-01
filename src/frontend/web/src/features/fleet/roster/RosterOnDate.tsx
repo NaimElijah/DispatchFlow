@@ -9,7 +9,7 @@ import { PageHeader } from '../../../components/PageHeader.tsx'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { StatusBadge } from '../../../components/StatusBadge.tsx'
 import { todayInIsrael, type DeliveryDate } from '../../../lib/deliveryDate.ts'
-import { bodyOf, isRefusedWith, type Answer } from '../../../lib/coreCalls.ts'
+import { requireBody, isRefusedWith, type Answer } from '../../../lib/coreCalls.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import { useDrivers } from '../../../lib/useDrivers.ts'
 import { useFleetRegister } from '../../../lib/useFleetRegister.ts'
@@ -17,7 +17,7 @@ import { FillOutcome } from './FillOutcome.tsx'
 import classes from './RosterOnDate.module.css'
 import { useDayRoster, useFillRoster, type DayRoster, type FilledRoster } from './rosterQueries.ts'
 import type { RosterEditing } from './rosterEditing.ts'
-import { figuresOf, joinRoster, namesUnknown } from './rosterRows.ts'
+import { calculateRosterFigures, joinRoster, hasUnknownDriverOrVehicle } from './rosterRows.ts'
 import { RosterTable } from './RosterTable.tsx'
 import { RosterTiles } from './RosterTiles.tsx'
 import { createRosterVersions } from './rosterVersions.ts'
@@ -69,7 +69,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
     () =>
       roster.data && drivers.data && register.data
         ? {
-            ...joinRoster(bodyOf(roster.data), drivers.data, register.data),
+            ...joinRoster(requireBody(roster.data), drivers.data, register.data),
             read: roster.data,
             register: register.data,
           }
@@ -85,13 +85,13 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const isShown =
     joinedAsRead !== undefined &&
     !isFromBeforeFill &&
-    (areReadsCurrent || !namesUnknown(joinedAsRead))
+    (areReadsCurrent || !hasUnknownDriverOrVehicle(joinedAsRead))
   const joined = isShown ? joinedAsRead : undefined
   const [lastShown, setLastShown] = useState(joined)
   if (joined !== undefined && joined !== lastShown) {
     setLastShown(joined)
   }
-  const figures = useMemo(() => joined && figuresOf(joined.rows), [joined])
+  const figures = useMemo(() => joined && calculateRosterFigures(joined.rows), [joined])
 
   const fillFailure =
     filling.error instanceof RequestError && !isPast ? filling.error.failure : undefined
@@ -101,7 +101,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const readError = isShown && isFillInFront ? undefined : failedRead?.error
 
   // All three, not only what failed: the roster may name what was added since the others were read.
-  const readAgain = () => {
+  const rereadAll = () => {
     for (const read of reads) {
       void read.refetch()
     }
@@ -127,7 +127,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
     onDatePassed: () => setPassedOnSave(true),
   }
 
-  const fill = () => {
+  const fillRoster = () => {
     // The failure's own button goes away as the fill starts, so the focus moves to the one that stays.
     fillButton.current?.focus()
     if (!filling.isPending) {
@@ -169,7 +169,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
               disabled={joinedAsRead === undefined}
               aria-busy={filling.isPending}
               leftSection={filling.isPending ? <Loader size="xs" color="brand" /> : undefined}
-              onClick={fill}
+              onClick={fillRoster}
             >
               {t('roster.fill')}
             </Button>
@@ -188,11 +188,11 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
         <ProblemMessage
           operation="write"
           failure={fillFailure}
-          onRetry={fill}
+          onRetry={fillRoster}
           onReload={() => {
             fillButton.current?.focus()
             filling.reset()
-            readAgain()
+            rereadAll()
           }}
         />
       )}
@@ -216,7 +216,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
               onRetry={() => {
                 // The button goes away with the failure, so the focus moves to what stays.
                 rosterCard.current?.focus()
-                readAgain()
+                rereadAll()
               }}
             />
           )}

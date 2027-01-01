@@ -29,17 +29,17 @@ export interface RowVehicles {
  * Its keys are the row's, not one request's body: a row is saved in up to three requests.
  */
 export function rosterRowSchemaFor({ own, takenByOthers, inUse }: RowVehicles) {
-  const isKept = (vehicleId: string) =>
+  const isAlwaysAllowed = (vehicleId: string) =>
     vehicleId === '' || vehicleId === NO_VEHICLE || vehicleId === own
   return addShiftSchema.extend({
     vehicleId: z
       .string()
-      .refine((vehicleId) => isKept(vehicleId) || !takenByOthers.has(vehicleId), {
+      .refine((vehicleId) => isAlwaysAllowed(vehicleId) || !takenByOthers.has(vehicleId), {
         ...refusal('VEHICLE_ALREADY_ASSIGNED'),
         abort: true,
       })
       .refine(
-        (vehicleId) => isKept(vehicleId) || inUse.has(vehicleId),
+        (vehicleId) => isAlwaysAllowed(vehicleId) || inUse.has(vehicleId),
         refusal('VEHICLE_NOT_ACTIVE'),
       ),
   })

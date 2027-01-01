@@ -16,7 +16,7 @@ export function DeliveryDateControl({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('shell')
   const navigate = useNavigate()
 
-  function open(chosen: string) {
+  function openDate(chosen: string) {
     // A cleared calendar gives an empty text, and the day after the last of the year 9999 no date.
     if (isDeliveryDate(chosen)) {
       void navigate({ to: '.', params: (params) => ({ ...params, date: chosen }) })
@@ -28,14 +28,14 @@ export function DeliveryDateControl({ date }: { readonly date: DeliveryDate }) {
       <ActionIcon
         variant="subtle"
         aria-label={t('deliveryDate.previous')}
-        onClick={() => open(deliveryDateAfter(date, -1))}
+        onClick={() => openDate(deliveryDateAfter(date, -1))}
       >
         <span aria-hidden className={classes.previous} />
       </ActionIcon>
       <CalendarDateInput
         aria-label={t('deliveryDate.shown', { date: formatLocalDate(date) })}
         value={date}
-        onChange={open}
+        onChange={openDate}
         variant="unstyled"
         size="sm"
         buttonClassName={classes.date}
@@ -43,7 +43,7 @@ export function DeliveryDateControl({ date }: { readonly date: DeliveryDate }) {
       <ActionIcon
         variant="subtle"
         aria-label={t('deliveryDate.next')}
-        onClick={() => open(deliveryDateAfter(date, 1))}
+        onClick={() => openDate(deliveryDateAfter(date, 1))}
       >
         <span aria-hidden className={classes.next} />
       </ActionIcon>

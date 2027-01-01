@@ -5,12 +5,12 @@ import { useController, type FieldValues } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import type { FieldProps } from '../../../components/form/fields/fieldProps.ts'
 import { useFieldErrorText } from '../../../components/form/fields/useFieldErrorText.ts'
-import { writtenPhone } from '../../../components/form/fields/writtenPhone.ts'
+import { formatPhoneNumber } from '../../../components/form/fields/formatPhoneNumber.ts'
 import { useSchemaFormState } from '../../../components/form/schemaFormState.ts'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { RequestError } from '../../../lib/problems.ts'
-import { readRefusal } from '../../../lib/problemText.ts'
-import { SEARCH_DELAY_MS, searchTextOf } from '../searchText.ts'
+import { parseRefusalJson } from '../../../lib/problemText.ts'
+import { SEARCH_DELAY_MS, toSearchText } from '../searchText.ts'
 import { useCustomerSearch, type CustomerSummary } from './searchCustomers.ts'
 import classes from './CustomerPicker.module.css'
 
@@ -23,7 +23,7 @@ function CustomerOption({ customer }: { readonly customer: CustomerSummary }) {
         <bdi>{customer.name}</bdi>
       </Text>
       <Text size="xs" className={classes.details}>
-        <bdi dir="ltr">{writtenPhone(customer.phone)}</bdi> · <bdi>{customer.address}</bdi>
+        <bdi dir="ltr">{formatPhoneNumber(customer.phone)}</bdi> · <bdi>{customer.address}</bdi>
       </Text>
       {customer.retired && (
         <Text size="xs" fs="italic">
@@ -116,7 +116,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
   const choice = chosen !== undefined && chosen.customerId === value ? chosen : undefined
 
   // Once a customer is chosen, its name stands in the box, and nothing more is searched for.
-  const text = choice === undefined ? searchTextOf(typed) : ''
+  const text = choice === undefined ? toSearchText(typed) : ''
   const [debounced] = useDebouncedValue(text, SEARCH_DELAY_MS)
   // Until the user pauses, the text is not asked for yet: an earlier one's answer isn't its answer.
   const search = useCustomerSearch(debounced === text ? text : '')
@@ -144,7 +144,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
   const isTextRefusedAsMissing =
     text !== '' &&
     fieldState.error?.message !== undefined &&
-    readRefusal(fieldState.error.message).code === REQUIRED
+    parseRefusalJson(fieldState.error.message).code === REQUIRED
 
   const choose = (customerId: string) => {
     const customer = listed?.customers.find((each) => each.customerId === customerId)
@@ -209,7 +209,8 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
                 description
               ) : (
                 <>
-                  <bdi dir="ltr">{writtenPhone(choice.phone)}</bdi> · <bdi>{choice.address}</bdi>
+                  <bdi dir="ltr">{formatPhoneNumber(choice.phone)}</bdi> ·{' '}
+                  <bdi>{choice.address}</bdi>
                 </>
               )
             }

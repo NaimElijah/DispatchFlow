@@ -5,7 +5,7 @@ import { useController, type FieldValues } from 'react-hook-form'
 import { useSchemaFormState } from '../schemaFormState.ts'
 import type { FieldProps } from './fieldProps.ts'
 import { useFieldErrorText } from './useFieldErrorText.ts'
-import { writtenPhone } from './writtenPhone.ts'
+import { formatPhoneNumber } from './formatPhoneNumber.ts'
 
 /**
  * A phone number bound to the form, written left to right in both languages, so a `+972` keeps its
@@ -44,7 +44,7 @@ export function PhoneField<TValues extends FieldValues, TParsed = TValues>({
   return (
     <TextInput
       {...field}
-      value={editing ? value : writtenPhone(value)}
+      value={editing ? value : formatPhoneNumber(value)}
       onChange={({ currentTarget: box }) => field.onChange(withoutDirectionMarks(box.value))}
       onFocus={({ currentTarget: box }) => {
         const isSelectedWhole = box.selectionStart === 0 && box.selectionEnd === box.value.length

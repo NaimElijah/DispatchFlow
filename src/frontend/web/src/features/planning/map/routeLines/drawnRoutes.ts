@@ -1,4 +1,4 @@
-import type { RouteLine } from './routeLinesSource.ts'
+import type { RouteLine } from './toRouteLinesGeoJson.ts'
 
 /**
  * The name of the global under which a development or test build lists the routes the map draws.
@@ -22,7 +22,7 @@ export interface DrawnRoute {
  * @param routes the routes drawn now, each with its line
  * @returns what takes the list away again, once nothing draws them
  */
-export function publishDrawnRoutes(routes: readonly RouteLine[]): () => void {
+export function exposeDrawnRoutesOnWindow(routes: readonly RouteLine[]): () => void {
   if (!import.meta.env.DEV) {
     return () => {}
   }

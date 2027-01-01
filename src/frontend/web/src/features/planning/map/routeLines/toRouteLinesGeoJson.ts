@@ -59,7 +59,7 @@ type LineString = {
 type Point = { readonly type: 'Point'; readonly coordinates: LongitudeLatitude }
 
 /** The one place a point turns longitude first, as GeoJSON writes it. */
-function longitudeFirst({ latitude, longitude }: GeoPoint): LongitudeLatitude {
+function toLongitudeLatitude({ latitude, longitude }: GeoPoint): LongitudeLatitude {
   return [longitude, latitude]
 }
 
@@ -69,7 +69,7 @@ function longitudeFirst({ latitude, longitude }: GeoPoint): LongitudeLatitude {
  * A route with fewer than two points has no line to draw, so it gives no feature: the server
  * answers an empty line for a route with no stops.
  */
-export function routeLinesSource(
+export function toRouteLinesGeoJson(
   routes: readonly RouteLine[],
 ): FeatureCollection<LineString, RouteLineProperties> {
   return {
@@ -79,13 +79,13 @@ export function routeLinesSource(
       .map(({ routeId, index, label, line }) => ({
         type: 'Feature',
         properties: { routeId, index, label },
-        geometry: { type: 'LineString', coordinates: line.map(longitudeFirst) },
+        geometry: { type: 'LineString', coordinates: line.map(toLongitudeLatitude) },
       })),
   }
 }
 
 /** The GeoJSON of the stops, one `Point` each, carrying its ID, its route and its sequence number. */
-export function routeStopsSource(
+export function toRouteStopsGeoJson(
   stops: readonly RouteStop[],
 ): FeatureCollection<Point, RouteStopProperties> {
   return {
@@ -93,7 +93,7 @@ export function routeStopsSource(
     features: stops.map(({ stopId, routeId, index, sequence, location }, drawOrder) => ({
       type: 'Feature',
       properties: { stopId, routeId, index, sequence, drawOrder },
-      geometry: { type: 'Point', coordinates: longitudeFirst(location) },
+      geometry: { type: 'Point', coordinates: toLongitudeLatitude(location) },
     })),
   }
 }

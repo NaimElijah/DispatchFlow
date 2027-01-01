@@ -14,7 +14,7 @@ export type Placement = components['schemas']['PlaceCustomerLocationRequest']
  *
  * @param lngLat the point as MapLibre gives it
  */
-export function placementOf(lngLat: { readonly lng: number; readonly lat: number }): Placement {
+export function toPlacement(lngLat: { readonly lng: number; readonly lat: number }): Placement {
   return { latitude: lngLat.lat, longitude: lngLat.lng }
 }
 

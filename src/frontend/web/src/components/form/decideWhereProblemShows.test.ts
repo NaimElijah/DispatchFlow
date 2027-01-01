@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { z } from 'zod'
 import type { Problem } from '@dispatchflow/api-client'
-import { planProblem } from './planProblem.ts'
+import { decideWhereProblemShows } from './decideWhereProblemShows.ts'
 
 const schema = z.object({
   name: z.string(),
@@ -29,9 +29,9 @@ function ruleRefusal(code: string, params: Problem['params']): Problem {
   return { ...invalidRequest(undefined), title: 'Unprocessable Content', status: 422, code, params }
 }
 
-describe('planProblem', () => {
-  test('GivenPointersToTheSchemasFields_WhenPlanned_ThenEachLandsOnItsField', () => {
-    const plan = planProblem<Values>(
+describe('decideWhereProblemShows', () => {
+  test('GivenPointersToTheSchemasFields_WhenDecidingWhereItShows_ThenEachLandsOnItsField', () => {
+    const plan = decideWhereProblemShows<Values>(
       invalidRequest([
         { code: 'WRONG_SIZE', pointer: '/name', params: { max: 100 } },
         { code: 'REQUIRED', pointer: '/window/start' },
@@ -52,17 +52,17 @@ describe('planProblem', () => {
     expect(plan.onField).toBe(false)
   })
 
-  test('GivenAPointerToAListAsAWhole_WhenPlanned_ThenItStaysForTheSummary', () => {
+  test('GivenAPointerToAListAsAWhole_WhenDecidingWhereItShows_ThenItStaysForTheSummary', () => {
     const tooMany = { code: 'WRONG_SIZE', pointer: '/stops', params: { max: 500 } }
 
-    const plan = planProblem<Values>(invalidRequest([tooMany]), schema)
+    const plan = decideWhereProblemShows<Values>(invalidRequest([tooMany]), schema)
 
     expect(plan.onFields).toEqual([])
     expect(plan.items).toEqual([tooMany])
   })
 
-  test('GivenAPointerWithEscapedCharacters_WhenPlanned_ThenItIsUnescapedPerRfc6901', () => {
-    const plan = planProblem<Values>(
+  test('GivenAPointerWithEscapedCharacters_WhenDecidingWhereItShows_ThenItIsUnescapedPerRfc6901', () => {
+    const plan = decideWhereProblemShows<Values>(
       invalidRequest([{ code: 'REQUIRED', pointer: '/a~1b~0c' }]),
       schema,
     )
@@ -70,7 +70,7 @@ describe('planProblem', () => {
     expect(plan.onFields.map(({ path }) => path)).toEqual(['a/b~c'])
   })
 
-  test('GivenItemsTheFormHasNoFieldFor_WhenPlanned_ThenTheyStayForTheSummary', () => {
+  test('GivenItemsTheFormHasNoFieldFor_WhenDecidingWhereItShows_ThenTheyStayForTheSummary', () => {
     const items = [
       { code: 'REQUIRED', pointer: '/address' },
       { code: 'UNREADABLE_BODY', pointer: '' },
@@ -79,7 +79,7 @@ describe('planProblem', () => {
       { code: 'DUPLICATE_PROPERTY' },
     ]
 
-    const plan = planProblem<Values>(invalidRequest(items), schema, () => undefined)
+    const plan = decideWhereProblemShows<Values>(invalidRequest(items), schema, () => undefined)
 
     expect(plan.onFields).toEqual([])
     expect(plan.items).toEqual(items)
@@ -91,7 +91,7 @@ describe('planProblem', () => {
       parameter: { name: 'If-Match', in: 'header' as const },
     }
 
-    const plan = planProblem<Values>(
+    const plan = decideWhereProblemShows<Values>(
       invalidRequest([{ code: 'DUPLICATE_PROPERTY' }, parameterItem]),
       schema,
       () => 'name',
@@ -101,8 +101,8 @@ describe('planProblem', () => {
     expect(plan.items).toEqual([parameterItem])
   })
 
-  test('GivenARuleRefusalTheFormMapsToAField_WhenPlanned_ThenItLandsThereAndTheSummaryNeedNotRepeatIt', () => {
-    const plan = planProblem<Values>(
+  test('GivenARuleRefusalTheFormMapsToAField_WhenDecidingWhereItShows_ThenItLandsThereAndTheSummaryNeedNotRepeatIt', () => {
+    const plan = decideWhereProblemShows<Values>(
       ruleRefusal('TEXT_TOO_LONG', { maxLength: 9 }),
       schema,
       (code) => (code === 'TEXT_TOO_LONG' ? 'name' : undefined),
@@ -115,10 +115,13 @@ describe('planProblem', () => {
     })
   })
 
-  test('GivenARuleRefusalThatNamesItsField_WhenPlanned_ThenItLandsThereWithNoMapFromTheForm', () => {
+  test('GivenARuleRefusalThatNamesItsField_WhenDecidingWhereItShows_ThenItLandsThereWithNoMapFromTheForm', () => {
     const params = { kind: 'NAME', field: 'note' }
 
-    const plan = planProblem<Values>(ruleRefusal('TEXT_HAS_FORBIDDEN_CHARACTERS', params), schema)
+    const plan = decideWhereProblemShows<Values>(
+      ruleRefusal('TEXT_HAS_FORBIDDEN_CHARACTERS', params),
+      schema,
+    )
 
     expect(plan).toEqual({
       onFields: [{ path: 'note', code: 'TEXT_HAS_FORBIDDEN_CHARACTERS', params }],
@@ -128,7 +131,7 @@ describe('planProblem', () => {
   })
 
   test('GivenARuleRefusalThatNamesItsField_WhenTheFormMapsItsCodeElsewhere_ThenTheNamedFieldWins', () => {
-    const plan = planProblem<Values>(
+    const plan = decideWhereProblemShows<Values>(
       ruleRefusal('TEXT_TOO_LONG', { field: 'note' }),
       schema,
       () => 'name',
@@ -137,10 +140,13 @@ describe('planProblem', () => {
     expect(plan.onFields.map(({ path }) => path)).toEqual(['note'])
   })
 
-  test('GivenAListedRefusalThatNamesItsField_WhenPlanned_ThenItLandsThereAndNotInTheSummary', () => {
+  test('GivenAListedRefusalThatNamesItsField_WhenDecidingWhereItShows_ThenItLandsThereAndNotInTheSummary', () => {
     const params = { field: 'note' }
 
-    const plan = planProblem<Values>(invalidRequest([{ code: 'TEXT_TOO_LONG', params }]), schema)
+    const plan = decideWhereProblemShows<Values>(
+      invalidRequest([{ code: 'TEXT_TOO_LONG', params }]),
+      schema,
+    )
 
     expect(plan.onFields).toEqual([{ path: 'note', code: 'TEXT_TOO_LONG', params }])
     expect(plan.items).toEqual([])
@@ -152,14 +158,14 @@ describe('planProblem', () => {
     ['a list', 'stops'],
     ['no name at all', 7],
   ])(
-    'GivenARuleRefusalThatNames %s_WhenPlanned_ThenTheFormsMapDecidesAndElseTheSummary',
+    'GivenARuleRefusalThatNames %s_WhenDecidingWhereItShows_ThenTheFormsMapDecidesAndElseTheSummary',
     (_, field) => {
       const refusal = ruleRefusal('TEXT_TOO_LONG', { field })
 
-      expect(planProblem<Values>(refusal, schema, () => 'name').onFields).toEqual([
+      expect(decideWhereProblemShows<Values>(refusal, schema, () => 'name').onFields).toEqual([
         { path: 'name', code: 'TEXT_TOO_LONG', params: { field } },
       ])
-      expect(planProblem<Values>(refusal, schema)).toEqual({
+      expect(decideWhereProblemShows<Values>(refusal, schema)).toEqual({
         onFields: [],
         items: [],
         onField: false,
@@ -167,8 +173,8 @@ describe('planProblem', () => {
     },
   )
 
-  test('GivenARuleRefusalTheFormDoesNotMap_WhenPlanned_ThenTheSummaryShowsItAlone', () => {
-    const plan = planProblem<Values>(ruleRefusal('DATE_FULL', {}), schema)
+  test('GivenARuleRefusalTheFormDoesNotMap_WhenDecidingWhereItShows_ThenTheSummaryShowsItAlone', () => {
+    const plan = decideWhereProblemShows<Values>(ruleRefusal('DATE_FULL', {}), schema)
 
     expect(plan).toEqual({ onFields: [], items: [], onField: false })
   })

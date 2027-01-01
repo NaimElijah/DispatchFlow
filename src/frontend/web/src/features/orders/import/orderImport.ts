@@ -8,7 +8,13 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
-import { answerOf, bodyOf, isBug, type Answer, type ReadOptions } from '../../../lib/coreCalls.ts'
+import {
+  requireAnswer,
+  requireBody,
+  isBug,
+  type Answer,
+  type ReadOptions,
+} from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 import { RequestError, type RequestFailure } from '../../../lib/problems.ts'
 import { preconditionHeaders } from '../../../lib/versionedSave.ts'
@@ -90,7 +96,7 @@ export function useUploadOrderFile() {
         .catch((cause: unknown) => {
           throw new FileChangedError('The file changed after it was chosen', { cause })
         })
-      const answer = answerOf(
+      const answer = requireAnswer(
         await coreClient.POST('/order-imports', {
           body: { file },
           // openapi-fetch drops `Content-Type` for a `FormData`, so the browser sets the boundary.
@@ -102,7 +108,7 @@ export function useUploadOrderFile() {
         }),
       )
       // The contract always gives a preview: one missing is a bug, not a refused file.
-      bodyOf(answer)
+      requireBody(answer)
       return answer
     },
     throwOnError: (error) => !(error instanceof FileChangedError) && isBug(error),
@@ -125,7 +131,7 @@ export function keepOrderImport(
   queryClient: QueryClient,
   answer: Answer<OrderImportPreview>,
 ): string {
-  const { importId } = bodyOf(answer)
+  const { importId } = requireBody(answer)
   queryClient.setQueryData<Answer<OrderImport>>(orderImportKey(importId), answer)
   return importId
 }
@@ -146,13 +152,13 @@ export function useOrderImport(importId: string | undefined, { enabled = true }:
   return useQuery({
     queryKey: orderImportKey(importId ?? ''),
     queryFn: async () => {
-      const answer = answerOf(
+      const answer = requireAnswer(
         await coreClient.GET('/order-imports/{importId}', {
           params: { path: { importId: importId ?? '' } },
         }),
       )
       // The contract always gives an import: one missing is a bug, not a check still running.
-      bodyOf(answer)
+      requireBody(answer)
       return answer
     },
     enabled: enabled && importId !== undefined,
@@ -219,8 +225,8 @@ export function useConfirmOrderImport() {
   return useMutation<OrderImportOutcome, Error, SentConfirmation>({
     mutationKey: CONFIRM_CALL_KEY,
     mutationFn: async ({ importId, etag }) =>
-      bodyOf(
-        answerOf(
+      requireBody(
+        requireAnswer(
           await coreClient.POST('/order-imports/{importId}/confirm', {
             params: { path: { importId }, header: preconditionHeaders(etag) },
             body: { encodingConfirmed: false },
@@ -244,7 +250,7 @@ export function useDiscardOrderImport() {
   return useMutation<void, Error, PreviewAtVersion>({
     mutationKey: IMPORT_CALL_KEY,
     mutationFn: async ({ importId, etag }) => {
-      answerOf(
+      requireAnswer(
         await coreClient.POST('/order-imports/{importId}/discard', {
           params: { path: { importId }, header: preconditionHeaders(etag) },
         }),
@@ -346,7 +352,7 @@ const ENDS: Readonly<Record<string, PreviewEnd>> = {
  *
  * @param failure how a confirmation, a discard or a read failed
  */
-export function previewEndOf(failure: RequestFailure): PreviewEnd | undefined {
+export function findPreviewEndReason(failure: RequestFailure): PreviewEnd | undefined {
   if (failure.kind === 'stale') {
     return 'stale'
   }
@@ -393,12 +399,12 @@ export type ConfirmationRefusal =
  *
  * @param error how the confirmation failed
  */
-export function confirmationRefusalOf(error: Error): ConfirmationRefusal {
+export function explainFailedConfirmation(error: Error): ConfirmationRefusal {
   if (!(error instanceof RequestError)) {
     return { kind: 'unanswered' }
   }
   const { failure } = error
-  const why = previewEndOf(failure)
+  const why = findPreviewEndReason(failure)
   if (why !== undefined) {
     return { kind: 'ended', why }
   }
@@ -420,7 +426,7 @@ export function confirmationRefusalOf(error: Error): ConfirmationRefusal {
  *
  * @param failure how the confirmation or the read failed
  */
-export function offeringTryAgain(failure: RequestFailure): RequestFailure {
+export function toFailureWithTryAgain(failure: RequestFailure): RequestFailure {
   return failure.kind === 'refused' ? { kind: 'unexpected', problem: failure.problem } : failure
 }
 

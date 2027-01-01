@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test, vi } from 'vitest'
 import { server } from '../test/server.ts'
-import { answerOf, bodyOf, fetchFromCore, retryRead } from './coreCalls.ts'
+import { requireAnswer, requireBody, fetchFromCore, shouldRetryRead } from './coreCalls.ts'
 import type { Problem } from '@dispatchflow/api-client'
 import { RequestError } from './problems.ts'
 
@@ -115,22 +115,25 @@ describe('calls to the core', () => {
   test('GivenASuccess_WhenItsAnswerIsRead_ThenItGivesTheDataAndTheETag', () => {
     const response = new Response(null, { status: 200, headers: { ETag: '"7"' } })
 
-    expect(answerOf({ response, data: { id: 'e1' } })).toEqual({ data: { id: 'e1' }, etag: '"7"' })
+    expect(requireAnswer({ response, data: { id: 'e1' } })).toEqual({
+      data: { id: 'e1' },
+      etag: '"7"',
+    })
   })
 
   test('GivenASuccessWithNoETag_WhenItsAnswerIsRead_ThenItsVersionIsNone', () => {
     const response = new Response(null, { status: 204 })
 
-    expect(answerOf({ response })).toEqual({ data: undefined, etag: null })
+    expect(requireAnswer({ response })).toEqual({ data: undefined, etag: null })
   })
 
   test('GivenAnAnswerWithABody_WhenItsBodyIsRead_ThenItIsThatBody', () => {
-    expect(bodyOf({ data: { id: 'e1' }, etag: null })).toEqual({ id: 'e1' })
+    expect(requireBody({ data: { id: 'e1' }, etag: null })).toEqual({ id: 'e1' })
   })
 
   // A bug rather than a failed call, so it reaches the error page and no "try again".
   test('GivenAnAnswerWithNoBody_WhenItsBodyIsRead_ThenItThrowsAnErrorThatIsNoFailedCall', async () => {
-    const thrown = await thrownBy(() => bodyOf({ data: undefined, etag: null }))
+    const thrown = await thrownBy(() => requireBody({ data: undefined, etag: null }))
 
     expect(thrown).toBeInstanceOf(Error)
     expect(thrown).not.toBeInstanceOf(RequestError)
@@ -139,7 +142,7 @@ describe('calls to the core', () => {
   test('GivenARefusal_WhenItsAnswerIsRead_ThenItThrowsHowTheCallFailed', async () => {
     const response = new Response(null, { status: 422 })
 
-    const thrown = await thrownBy(() => answerOf({ response, error: refusal }))
+    const thrown = await thrownBy(() => requireAnswer({ response, error: refusal }))
 
     expect(thrown).toBeInstanceOf(RequestError)
     expect((thrown as RequestError).failure).toEqual({ kind: 'refused', problem: refusal })
@@ -155,10 +158,10 @@ describe('calls to the core', () => {
     ]) {
       const kind = error.failure.kind
       expect(
-        [0, 1, 2].map((failures) => retryRead(failures, error)),
+        [0, 1, 2].map((failures) => shouldRetryRead(failures, error)),
         kind,
       ).toEqual([true, true, true])
-      expect(retryRead(3, error), kind).toBe(false)
+      expect(shouldRetryRead(3, error), kind).toBe(false)
     }
   })
 
@@ -171,7 +174,7 @@ describe('calls to the core', () => {
       new RequestError({ kind: 'unexpected', problem: coreFailure }),
       new Error('A bug in the screen'),
     ]) {
-      expect(retryRead(0, error), error.message).toBe(false)
+      expect(shouldRetryRead(0, error), error.message).toBe(false)
     }
   })
 })

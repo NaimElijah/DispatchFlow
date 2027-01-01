@@ -163,7 +163,7 @@ export function UnrosteredDrivers({ unrostered, editing, onRostered }: Unrostere
       ...open.filter((shift) => !isListed(shift)),
     ]
   }, [unrostered, open, etag])
-  const close = (accountId: string) =>
+  const closeShiftRow = (accountId: string) =>
     setOpen((shifts) => shifts.filter(({ driver }) => driver.accountId !== accountId))
 
   return (
@@ -182,11 +182,11 @@ export function UnrosteredDrivers({ unrostered, editing, onRostered }: Unrostere
             open={shift}
             editing={editing}
             onCancel={() => {
-              close(accountId)
+              closeShiftRow(accountId)
               setCancelled({ accountId })
             }}
             onRostered={(hadFocus) => {
-              close(accountId)
+              closeShiftRow(accountId)
               if (hadFocus) {
                 onRostered(accountId)
               }

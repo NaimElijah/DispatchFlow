@@ -25,7 +25,7 @@ import {
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
 import type { FlaggedCustomer } from '../flagged/flaggedQueries.ts'
-import { placementOf } from './usePlaceLocation.ts'
+import { toPlacement } from './usePlaceLocation.ts'
 
 /** A customer an import created and geocoding placed, flagged only for the import. */
 const IMPORTED: FlaggedCustomer = {
@@ -681,9 +681,9 @@ describe('placing a location', () => {
   })
 })
 
-describe('placementOf', () => {
+describe('toPlacement', () => {
   test('GivenALngLat_WhenBuildingTheBody_ThenLatitudeAndLongitudeAreNotSwapped', () => {
-    expect(placementOf({ lng: 34.7965, lat: 31.2433 })).toEqual({
+    expect(toPlacement({ lng: 34.7965, lat: 31.2433 })).toEqual({
       latitude: 31.2433,
       longitude: 34.7965,
     })

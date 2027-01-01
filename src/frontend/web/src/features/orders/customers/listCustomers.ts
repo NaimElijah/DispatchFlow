@@ -1,8 +1,8 @@
 import type { components } from '@dispatchflow/api-client'
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug } from '../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
-import { nextOffset, oncePerId } from '../offsetPages.ts'
+import { nextOffset, removeDuplicateRows } from '../offsetPages.ts'
 import type { CustomerSummary } from './searchCustomers.ts'
 
 /** One page of the customers, by name, and whether more follow it. */
@@ -12,8 +12,8 @@ export type CustomerPage = components['schemas']['CustomerPage']
 export const CUSTOMER_PAGE_SIZE = 50
 
 /** The customers of the pages read so far, each once. */
-function customersOf({ pages }: InfiniteData<CustomerPage>): readonly CustomerSummary[] {
-  return oncePerId(
+function mergeCustomerPages({ pages }: InfiniteData<CustomerPage>): readonly CustomerSummary[] {
+  return removeDuplicateRows(
     pages.flatMap(({ customers }) => customers),
     (customer) => customer.customerId,
   )
@@ -32,8 +32,8 @@ export function useCustomerPages() {
   return useInfiniteQuery({
     queryKey: ['customers', 'list'],
     queryFn: async ({ pageParam, signal }) =>
-      bodyOf(
-        answerOf(
+      requireBody(
+        requireAnswer(
           await coreClient.GET('/customers', {
             params: { query: { offset: pageParam, limit: CUSTOMER_PAGE_SIZE } },
             signal,
@@ -43,7 +43,7 @@ export function useCustomerPages() {
     initialPageParam: 0,
     getNextPageParam: (last: CustomerPage, pages: CustomerPage[]) =>
       nextOffset(last, pages, (page) => page.customers),
-    select: customersOf,
+    select: mergeCustomerPages,
     gcTime: 0,
     throwOnError: isBug,
   })

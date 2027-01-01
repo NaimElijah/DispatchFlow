@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, type Answer } from '../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
 import { preconditionHeaders } from '../../../lib/versionedSave.ts'
@@ -37,7 +37,7 @@ export function useDayRoster(date: DeliveryDate) {
   return useQuery({
     queryKey: rosterQueryKey(date),
     queryFn: async ({ signal }): Promise<Answer<DayRoster>> =>
-      answerOf(
+      requireAnswer(
         await coreClient.GET('/fleet/rosters/{date}', { params: { path: { date } }, signal }),
       ),
     throwOnError: isBug,
@@ -60,7 +60,7 @@ function useRereadRoster(date: DeliveryDate) {
  * again, so two rows saved one after the other don't make each other stale. After one that failed it
  * is sent at once, and doesn't wait for the roster.
  */
-const inTurn = (date: DeliveryDate) => ({ id: `roster-${date}` })
+const rosterChangeQueue = (date: DeliveryDate) => ({ id: `roster-${date}` })
 
 /**
  * Fills what nobody set on a date's roster from the drivers' defaults (FR-189). It sends no version,
@@ -78,11 +78,11 @@ export function useFillRoster(date: DeliveryDate) {
   const reread = useRereadRoster(date)
   const tellOfFailureAfterLeaving = useTellOfFailureAfterLeaving(date)
   return useMutation({
-    scope: inTurn(date),
+    scope: rosterChangeQueue(date),
     networkMode: 'always',
     mutationFn: async (): Promise<StoredFill> => {
-      const filled = bodyOf(
-        answerOf(
+      const filled = requireBody(
+        requireAnswer(
           await coreClient.POST('/fleet/rosters/{date}/fill', { params: { path: { date } } }),
         ),
       )
@@ -126,7 +126,7 @@ async function sendChange(
         })
     }
   }
-  const { etag: next } = answerOf<unknown>(await send())
+  const { etag: next } = requireAnswer<unknown>(await send())
   if (next === null) {
     throw new Error('The core changed a roster and answered no ETag, where the contract has one')
   }
@@ -165,14 +165,14 @@ export function useSaveRosterRow({ date, versions }: Pick<RosterEditing, 'date' 
   const reread = useRereadRoster(date)
   const tellOfFailureAfterLeaving = useTellOfFailureAfterLeaving(date)
   return useMutation<void, Error, RosterRowSave>({
-    scope: inTurn(date),
+    scope: rosterChangeQueue(date),
     networkMode: 'always',
     retry: false,
     mutationFn: async ({ accountId, changes, etag, onStored }) => {
       let version = versions.latestFrom(etag)
       for (const change of changes) {
         const next = await sendChange(date, accountId, change, version)
-        versions.moved(version, next)
+        versions.recordNextVersion(version, next)
         version = next
         onStored?.(change, next, queryClient.getQueryData(rosterQueryKey(date)))
       }

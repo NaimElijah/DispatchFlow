@@ -19,7 +19,7 @@ import { todayInIsrael, tomorrowInIsrael } from '../../../lib/deliveryDate.ts'
 import { RequestError } from '../../../lib/problems.ts'
 import type { Language } from '@dispatchflow/i18n'
 import { PagedListEnd } from '../PagedListEnd.tsx'
-import { SEARCH_DELAY_MS, searchTextOf } from '../searchText.ts'
+import { SEARCH_DELAY_MS, toSearchText } from '../searchText.ts'
 import { isFiltered, useOrderPages, type ListedOrder, type OrderFilters } from './listOrders.ts'
 import classes from './AllOrdersPage.module.css'
 
@@ -196,12 +196,12 @@ export function AllOrdersPage() {
 
   // A first date after the last, or a last before the first, takes the other along with it, so the
   // range is never upside down.
-  const chooseFrom = (date: string) =>
+  const chooseFromDate = (date: string) =>
     setRange((range) => ({
       fromDate: date,
       toDate: date !== '' && range.toDate !== '' && date > range.toDate ? date : range.toDate,
     }))
-  const chooseTo = (date: string) =>
+  const chooseToDate = (date: string) =>
     setRange((range) => ({
       fromDate:
         date !== '' && range.fromDate !== '' && date < range.fromDate ? date : range.fromDate,
@@ -209,9 +209,9 @@ export function AllOrdersPage() {
     }))
   // The month an empty date's calendar opens on, which would otherwise be the computer's own.
   const today = todayInIsrael(now())
-  const isOneDay = (day: string) => fromDate === day && toDate === day
+  const isOnlyDayInRange = (day: string) => fromDate === day && toDate === day
   const isAnyFilterOn = isFiltered({
-    text: searchTextOf(typed),
+    text: toSearchText(typed),
     fromDate,
     toDate,
     onlyAddressToCheck,
@@ -297,7 +297,7 @@ export function AllOrdersPage() {
               value={typed}
               onChange={(event) => {
                 setTyped(event.currentTarget.value)
-                searchSoon(searchTextOf(event.currentTarget.value))
+                searchSoon(toSearchText(event.currentTarget.value))
               }}
               autoComplete="off"
               spellCheck={false}
@@ -307,14 +307,14 @@ export function AllOrdersPage() {
               label={t('orderList.from')}
               placeholder={t('orderList.anyDate')}
               value={fromDate}
-              onChange={chooseFrom}
+              onChange={chooseFromDate}
               defaultDate={today}
               clearable
               clearButtonProps={{
                 'aria-label': t('orderList.clearFrom'),
                 className: classes.clearDate,
                 onClick: () => {
-                  chooseFrom('')
+                  chooseFromDate('')
                   fromButton.current?.focus()
                 },
               }}
@@ -324,14 +324,14 @@ export function AllOrdersPage() {
               label={t('orderList.to')}
               placeholder={t('orderList.anyDate')}
               value={toDate}
-              onChange={chooseTo}
+              onChange={chooseToDate}
               defaultDate={today}
               clearable
               clearButtonProps={{
                 'aria-label': t('orderList.clearTo'),
                 className: classes.clearDate,
                 onClick: () => {
-                  chooseTo('')
+                  chooseToDate('')
                   toButton.current?.focus()
                 },
               }}
@@ -341,7 +341,7 @@ export function AllOrdersPage() {
                 { dayAt: todayInIsrael, label: t('orderList.today') },
                 { dayAt: tomorrowInIsrael, label: t('orderList.tomorrow') },
               ].map(({ dayAt, label }) => {
-                const isPressed = isOneDay(dayAt(now()))
+                const isPressed = isOnlyDayInRange(dayAt(now()))
                 return (
                   <Button
                     key={label}

@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw/http'
 import { expect, test } from 'vitest'
 import webPackage from '../../package.json?raw'
 import { server } from '../test/server.ts'
-import { answerOf } from './coreCalls.ts'
+import { requireAnswer } from './coreCalls.ts'
 import { coreClient } from './coreClient.ts'
 import { RequestError } from './problems.ts'
 
@@ -26,7 +26,7 @@ test('GivenACall_WhenTheWebAppsClientSendsIt_ThenItNamesTheWebAppAndItsRelease',
     }),
   )
 
-  const answer = answerOf(await openPlan())
+  const answer = requireAnswer(await openPlan())
 
   expect(answer).toEqual({ data: { planId: PLAN_ID }, etag: '"0"' })
   expect(sent).toHaveLength(1)
@@ -54,8 +54,8 @@ test('GivenARefusal_WhenItsAnswerIsRead_ThenItIsARefusedRequestErrorWithTheProbl
 
   const result = await openPlan()
 
-  expect(() => answerOf(result)).toThrow(RequestError)
-  expect(() => answerOf(result)).toThrow(
+  expect(() => requireAnswer(result)).toThrow(RequestError)
+  expect(() => requireAnswer(result)).toThrow(
     expect.objectContaining({ failure: { kind: 'refused', problem } }),
   )
 })
@@ -73,7 +73,7 @@ test('GivenAProxysPageForAnError_WhenItsAnswerIsRead_ThenItIsUnexpectedWithNoPro
 
   const result = await openPlan()
 
-  expect(() => answerOf(result)).toThrow(
+  expect(() => requireAnswer(result)).toThrow(
     expect.objectContaining({ failure: { kind: 'unexpected', problem: undefined } }),
   )
 })
@@ -83,7 +83,7 @@ test('GivenAnEmpty503_WhenItsAnswerIsRead_ThenTheCoreIsBusyWithNoProblem', async
 
   const result = await openPlan()
 
-  expect(() => answerOf(result)).toThrow(
+  expect(() => requireAnswer(result)).toThrow(
     expect.objectContaining({ failure: { kind: 'busy', problem: undefined } }),
   )
 })

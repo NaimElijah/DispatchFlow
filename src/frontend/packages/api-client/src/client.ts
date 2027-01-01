@@ -54,7 +54,7 @@ export type AppName = 'web' | 'phone'
  *
  * The type gives `error` as the contract's `Problem`, but nothing checks it: a proxy's page
  * arrives as text, an empty answer as `''`, or as `undefined` when it says `Content-Length: 0`.
- * Read every answer through the app's own guard, the web app's `answerOf`, never `error` itself.
+ * Read every answer through the app's own guard, the web app's `requireAnswer`, never `error` itself.
  * A success that isn't JSON throws openapi-fetch's bare `SyntaxError`, unless the app's fetch
  * rejects it first, as the web app's `fetchFromCore` does.
  */
@@ -123,13 +123,13 @@ export function createCoreClient(options: CoreClientOptions): CoreClient {
     throw new Error(`An app's release is three numbers, such as 1.4.0, not ${options.version}`)
   }
   const baseUrl = new URL(API_BASE_PATH, options.origin).href
-  const fetchWithin = guardedFetch(`${baseUrl}/`, options)
+  const fetchWithin = buildGuardedFetch(`${baseUrl}/`, options)
   const client = createClient<paths>({
     baseUrl,
     fetch: fetchWithin,
-    pathSerializer: refusingUnsafePathValues,
+    pathSerializer: serializeSafePath,
   })
-  client.use(refusingReplacedOptions(baseUrl, fetchWithin))
+  client.use(buildCallGuard(baseUrl, fetchWithin))
   // The same object, with its answers' lists typed as lists: `CoreCall` says why.
   return client as CoreClient
 }
@@ -151,7 +151,7 @@ function isOrigin(text: string): boolean {
  * @param apiRoot the URL every call must sit under, ending in `/`
  * @param options the app's fetch, name and release
  */
-function guardedFetch(
+function buildGuardedFetch(
   apiRoot: string,
   { fetch, app, version }: CoreClientOptions,
 ): (input: Request) => Promise<Response> {
@@ -178,13 +178,13 @@ function guardedFetch(
     request.headers.set('X-App', app)
     request.headers.set('X-App-Version', version)
     const accept = request.headers.get('Accept')
-    request.headers.set('Accept', accept === null ? ACCEPT : acceptingTheProblem(accept))
+    request.headers.set('Accept', accept === null ? ACCEPT : addProblemType(accept))
     return fetch(request)
   }
 }
 
 /** A call's own `Accept`, with the problem's media type added when the call didn't name it. */
-function acceptingTheProblem(accept: string): string {
+function addProblemType(accept: string): string {
   const named = accept.split(',').map((range) => range.split(';')[0].trim().toLowerCase())
   return named.includes(PROBLEM_TYPE) ? accept : `${accept}, ${PROBLEM_TYPE}`
 }
@@ -207,7 +207,7 @@ function refuseUnsafePathValue(name: string, value: unknown): void {
 }
 
 /** openapi-fetch's own path serializer, after refusing each unsafe value the call lists. */
-const refusingUnsafePathValues: PathSerializer = (pathname, pathParams) => {
+const serializeSafePath: PathSerializer = (pathname, pathParams) => {
   for (const [name, value] of Object.entries(pathParams)) {
     refuseUnsafePathValue(name, value)
   }
@@ -224,7 +224,7 @@ const refusingUnsafePathValues: PathSerializer = (pathname, pathParams) => {
  * @param baseUrl the client's base URL
  * @param fetchWithin the guarded fetch the client hands openapi-fetch
  */
-function refusingReplacedOptions(
+function buildCallGuard(
   baseUrl: string,
   fetchWithin: (input: Request) => Promise<Response>,
 ): Middleware {
@@ -233,7 +233,7 @@ function refusingReplacedOptions(
       if (
         options.baseUrl !== baseUrl ||
         options.fetch !== fetchWithin ||
-        options.pathSerializer !== refusingUnsafePathValues
+        options.pathSerializer !== serializeSafePath
       ) {
         throw new Error("A call may not replace the client's base URL, fetch or path serializer")
       }

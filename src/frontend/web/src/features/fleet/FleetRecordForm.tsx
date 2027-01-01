@@ -6,7 +6,7 @@ import { FormCard } from './FormCard.tsx'
 import { useFormReload } from './useFormReload.ts'
 
 /** What a form over the fleet's records is made of, beside what every form is. */
-export interface RegisterFormProps<TValues extends FieldValues, TParsed> extends Omit<
+export interface FleetRecordFormProps<TValues extends FieldValues, TParsed> extends Omit<
   SchemaFormProps<TValues, TParsed>,
   'onReload'
 > {
@@ -30,7 +30,7 @@ export interface RegisterFormProps<TValues extends FieldValues, TParsed> extends
  * Its reload is {@link useFormReload}'s, and a read that fails is said in the form. One that works
  * moves focus to the first field, since the button that was pressed goes with the refusal (NFR-46).
  */
-export function RegisterForm<TValues extends FieldValues, TParsed>({
+export function FleetRecordForm<TValues extends FieldValues, TParsed>({
   heading,
   firstField,
   onReload,
@@ -40,7 +40,7 @@ export function RegisterForm<TValues extends FieldValues, TParsed>({
   onSubmit,
   children,
   ...others
-}: RegisterFormProps<TValues, TParsed>) {
+}: FleetRecordFormProps<TValues, TParsed>) {
   const reloading = useFormReload(save, async () => (await onReload?.()) ?? true)
   const { setFocus } = form
   // Once it is drawn, and not as the reload ends: React Hook Form finds no field to focus between a
@@ -56,7 +56,7 @@ export function RegisterForm<TValues extends FieldValues, TParsed>({
         form={form}
         save={reloading.save}
         onSubmit={(values) => {
-          reloading.forget()
+          reloading.forgetFailure()
           return onSubmit(values)
         }}
         onReload={onReload === undefined ? undefined : () => void reloading.reload()}

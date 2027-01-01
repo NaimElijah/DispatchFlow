@@ -52,24 +52,24 @@ export function dropReasonWords(reason: DropReason, context: DropReasonContext):
       return {
         key: 'dropped.reasons.TIME_WINDOW',
         values: {
-          windowEnd: limitText(reason.windowEnd, context),
-          earliestArrival: earliestText(reason.earliestArrival, context),
+          windowEnd: timeTextRoundedDown(reason.windowEnd, context),
+          earliestArrival: timeTextRoundedUp(reason.earliestArrival, context),
         },
       }
     case 'SHIFT':
       return {
         key: 'dropped.reasons.SHIFT',
         values: {
-          latestReturn: limitText(reason.latestReturn, context),
-          earliestReturn: earliestText(reason.earliestReturn, context),
+          latestReturn: timeTextRoundedDown(reason.latestReturn, context),
+          earliestReturn: timeTextRoundedUp(reason.earliestReturn, context),
         },
       }
     case 'DEPOT_HOURS':
       return {
         key: 'dropped.reasons.DEPOT_HOURS',
         values: {
-          depotCloses: limitText(reason.depotCloses, context),
-          earliestReturn: earliestText(reason.earliestReturn, context),
+          depotCloses: timeTextRoundedDown(reason.depotCloses, context),
+          earliestReturn: timeTextRoundedUp(reason.earliestReturn, context),
         },
       }
     case 'VEHICLE_LIMIT':
@@ -124,7 +124,7 @@ function capacityWords(
 }
 
 /** A limit's time, without its seconds, so it never reads as later than it is. */
-function limitText(instant: string, context: DropReasonContext): string {
+function timeTextRoundedDown(instant: string, context: DropReasonContext): string {
   return timeText(new Date(instant), context)
 }
 
@@ -132,7 +132,7 @@ function limitText(instant: string, context: DropReasonContext): string {
  * The earliest time something could happen, rounded up to a whole minute: cut down, an arrival 20
  * seconds after a window's end would read as the very minute the window ends.
  */
-function earliestText(instant: string, context: DropReasonContext): string {
+function timeTextRoundedUp(instant: string, context: DropReasonContext): string {
   const roundedUpMs = Math.ceil(Date.parse(instant) / MINUTE_MS) * MINUTE_MS
   return timeText(new Date(roundedUpMs), context)
 }

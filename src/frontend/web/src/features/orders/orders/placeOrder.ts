@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useMutation } from '@tanstack/react-query'
-import { answerOf, type Answer } from '../../../lib/coreCalls.ts'
+import { requireAnswer, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
 type Schemas = components['schemas']
@@ -22,7 +22,7 @@ export type PlacedOrder = Answer<Schemas['PlacedOrder']>
  */
 export function usePlaceOrder() {
   return useMutation<PlacedOrder, Error, PlaceOrderBody>({
-    mutationFn: async (body) => answerOf(await coreClient.POST('/orders', { body })),
+    mutationFn: async (body) => requireAnswer(await coreClient.POST('/orders', { body })),
     retry: false,
     networkMode: 'always',
     // The body and its answer are personal data: nothing is kept once the form lets them go.

@@ -14,7 +14,7 @@ import {
  * Whether a form shows: once it can be filled in, and from then on whatever happens to its choices,
  * so nothing typed is lost.
  */
-function useShownOnce(canBeFilledIn: boolean): boolean {
+function useIsFormShown(canBeFilledIn: boolean): boolean {
   const [isShown, setIsShown] = useState(canBeFilledIn)
   if (canBeFilledIn && !isShown) {
     setIsShown(true)
@@ -43,7 +43,7 @@ export function AddDriver(props: AddDriverFormProps) {
   const { accounts, vehicles, onClose } = props
   const { t } = useTranslation('fleet')
 
-  if (useShownOnce(accounts.length > 0 && vehicles.length > 0)) {
+  if (useIsFormShown(accounts.length > 0 && vehicles.length > 0)) {
     return <AddDriverForm {...props} />
   }
   return (
@@ -61,7 +61,7 @@ export function AddDriver(props: AddDriverFormProps) {
 export function ChangeDriver(props: ChangeDriverFormProps) {
   const { driver, vehicles, onClose } = props
 
-  if (useShownOnce(vehicles.length > 0)) {
+  if (useIsFormShown(vehicles.length > 0)) {
     return <ChangeDriverForm {...props} />
   }
   return (

@@ -30,7 +30,7 @@ import {
 } from './ChooseOnMapControls.tsx'
 import { LocationMarker, OldLocationMarker } from './LocationMarker.tsx'
 import classes from './PlaceLocationPage.module.css'
-import { placementOf, usePlaceLocation, type Placement } from './usePlaceLocation.ts'
+import { toPlacement, usePlaceLocation, type Placement } from './usePlaceLocation.ts'
 
 const routeApi = getRouteApi('/_shell/customers/$customerId/location')
 
@@ -181,7 +181,7 @@ export function PlaceLocationPage() {
   const final = failure !== undefined && isFinal(failure)
   const current = customer.location
   const centre = current ?? CENTRAL_BEER_SHEVA_VIEW
-  const onReload = () => void flagged.refetch()
+  const rereadFlaggedCustomers = () => void flagged.refetch()
   // Until the customer is read again after a 412, a save would send the version just refused.
   const isRereading = ownDraft?.isStale === true && flagged.isFetching
   const isChoosing = choosingFor === customerId
@@ -241,7 +241,7 @@ export function PlaceLocationPage() {
               failure={failure}
               onReload={() => {
                 save.reset()
-                onReload()
+                rereadFlaggedCustomers()
               }}
             />
           )}
@@ -259,7 +259,7 @@ export function PlaceLocationPage() {
             isDisabled={!isChoosing || !canMove || map === null}
             onUse={() => {
               if (map !== null) {
-                moveCandidate(placementOf(map.getCenter()))
+                moveCandidate(toPlacement(map.getCenter()))
               }
             }}
           />
@@ -284,7 +284,7 @@ export function PlaceLocationPage() {
                           // one read now.
                           save.reset()
                           setDraft({ ...ownDraft, etag: undefined, isStale: true })
-                          onReload()
+                          rereadFlaggedCustomers()
                         }
                       },
                     },
@@ -315,7 +315,7 @@ export function PlaceLocationPage() {
           ref={setMap}
           onClick={({ lngLat }) => {
             if (isChoosing) {
-              moveCandidate(placementOf(lngLat))
+              moveCandidate(toPlacement(lngLat))
             }
           }}
           // A double click places the location, as a click does, and leaves the map as it is.

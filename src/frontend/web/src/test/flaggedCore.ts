@@ -70,7 +70,7 @@ export function locationPath(customer: FlaggedCustomer): string {
 /** A read of the flagged list that never reaches the core, as a lost connection fails. */
 export const UNREACHABLE = 'unreachable'
 
-/** A read that fails for good: the read and the three times the app tries it again (`retryRead`). */
+/** A read that fails for good: the read and the three times the app tries it again (`shouldRetryRead`). */
 export const FAILED_READ = [UNREACHABLE, UNREACHABLE, UNREACHABLE, UNREACHABLE] as const
 
 /**

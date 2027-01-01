@@ -16,7 +16,7 @@ import type { RosterEditing } from './rosterEditing.ts'
 import classes from './RosterOnDate.module.css'
 import type { RosterEntry } from './rosterQueries.ts'
 import { RosterRow } from './row/RosterRow.tsx'
-import { rosterVehicles, type RosteredDriver, type RosterVehicle } from './rosterRows.ts'
+import { joinVehiclesWithDepots, type RosteredDriver, type RosterVehicle } from './rosterRows.ts'
 import { useRosterRow } from './row/rosterRowState.ts'
 import { RowFormElement } from './row/RowForm.tsx'
 
@@ -250,7 +250,7 @@ export function RosterTable({ rows, editing, added, onNothingLeft }: RosterTable
   const { t } = useTranslation('fleet')
   const { isPast, register } = editing
   const columns = useMemo(() => columnsFor(t, isPast), [t, isPast])
-  const vehiclesById = useMemo(() => rosterVehicles(register), [register])
+  const vehiclesById = useMemo(() => joinVehiclesWithDepots(register), [register])
   return (
     <DataTable
       caption={t('roster.caption')}

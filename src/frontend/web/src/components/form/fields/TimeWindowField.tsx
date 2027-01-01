@@ -53,7 +53,8 @@ export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>(
   const windowError: FieldError | undefined = get(errors, name)
   const error = useFieldErrorText(windowError)
   // The window's own path joined with an end's key is that end's path in the same form.
-  const end = (key: keyof TimeWindowValue) => `${name}.${key}` as FieldPathByValue<TValues, string>
+  const toFieldName = (key: keyof TimeWindowValue) =>
+    `${name}.${key}` as FieldPathByValue<TValues, string>
   const group = { name, errorId: error === undefined ? undefined : errorId }
   // The group is described by its hint and its refusal, each while it shows.
   const describers = [description === undefined ? undefined : descriptionId, group.errorId].filter(
@@ -80,7 +81,7 @@ export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>(
       >
         <TimeField
           control={control}
-          name={end('start')}
+          name={toFieldName('start')}
           label={t('timeWindow.start')}
           required={required}
           group={group}
@@ -89,7 +90,7 @@ export function TimeWindowField<TValues extends FieldValues, TParsed = TValues>(
         {isInCell && <span aria-hidden>–</span>}
         <TimeField
           control={control}
-          name={end('end')}
+          name={toFieldName('end')}
           label={t('timeWindow.end')}
           required={required}
           group={group}

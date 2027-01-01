@@ -109,12 +109,12 @@ export function DepotsPage() {
   // The version comes with the row, not through the columns: new columns make every button anew, and
   // a read in the background would drop the focus that is on one.
   const columns = useMemo(() => {
-    const onChange = ({ depot, etag: readWith }: DepotRow) => {
+    const openChangeForm = ({ depot, etag: readWith }: DepotRow) => {
       if (readWith !== null) {
         setOpen({ kind: 'change', id: depot.depotId, record: depot, etag: readWith })
       }
     }
-    return columnsFor(t, changeButtonId, isFormOpen ? undefined : onChange)
+    return columnsFor(t, changeButtonId, isFormOpen ? undefined : openChangeForm)
   }, [t, changeButtonId, setOpen, isFormOpen])
   const rows = useMemo(
     () => read.data?.register.depots.map((depot) => ({ depot, etag: read.data.etag })),

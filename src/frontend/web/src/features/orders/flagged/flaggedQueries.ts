@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useQuery } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug, isRefused } from '../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug, isRefused } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
 /** One flagged customer as the core lists it, with its `etag` for placing its location. */
@@ -43,8 +43,8 @@ export const flaggedCustomersQueryKey = ['customers', 'flagged'] as const
 export function useFlaggedCustomers() {
   return useQuery({
     queryKey: flaggedCustomersQueryKey,
-    queryFn: async () => answerOf(await coreClient.GET('/customers/flagged')),
-    select: (answer): readonly FlaggedCustomer[] => bodyOf(answer).customers,
+    queryFn: async () => requireAnswer(await coreClient.GET('/customers/flagged')),
+    select: (answer): readonly FlaggedCustomer[] => requireBody(answer).customers,
   })
 }
 
@@ -64,8 +64,8 @@ export function useGeocodingBacklog() {
   return useQuery({
     queryKey: geocodingBacklogQueryKey,
     queryFn: async ({ client, signal }): Promise<GeocodingBacklog> => {
-      const backlog = bodyOf(
-        answerOf(await coreClient.GET('/customers/geocoding-backlog', { signal })),
+      const backlog = requireBody(
+        requireAnswer(await coreClient.GET('/customers/geocoding-backlog', { signal })),
       )
       const shown = client.getQueryData<GeocodingBacklog>(geocodingBacklogQueryKey)
       const list = client.getQueryState(flaggedCustomersQueryKey)

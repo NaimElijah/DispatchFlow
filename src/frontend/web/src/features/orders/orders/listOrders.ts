@@ -1,8 +1,8 @@
 import type { components } from '@dispatchflow/api-client'
 import { keepPreviousData, useInfiniteQuery, type InfiniteData } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug } from '../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
-import { nextOffset, oncePerId } from '../offsetPages.ts'
+import { nextOffset, removeDuplicateRows } from '../offsetPages.ts'
 
 /** One order of the list: its date, customer, window, demand, priority and address's state. */
 export type ListedOrder = components['schemas']['ListedOrder']
@@ -15,7 +15,7 @@ export const ORDER_PAGE_SIZE = 50
 
 /** What narrows the list, as the page holds it. An empty text or date narrows nothing. */
 export interface OrderFilters {
-  /** What the dispatcher typed, as `searchTextOf` gives it, once they paused. */
+  /** What the dispatcher typed, as `toSearchText` gives it, once they paused. */
   readonly text: string
   /** The first delivery date listed, `YYYY-MM-DD`, or empty for none. */
   readonly fromDate: string
@@ -31,8 +31,8 @@ export function isFiltered({ text, fromDate, toDate, onlyAddressToCheck }: Order
 }
 
 /** The orders of the pages read so far, each once. */
-function ordersOf({ pages }: InfiniteData<OrderPage>): readonly ListedOrder[] {
-  return oncePerId(
+function mergeOrderPages({ pages }: InfiniteData<OrderPage>): readonly ListedOrder[] {
+  return removeDuplicateRows(
     pages.flatMap(({ orders }) => orders),
     (order) => order.orderId,
   )
@@ -53,8 +53,8 @@ export function useOrderPages(filters: OrderFilters) {
   return useInfiniteQuery({
     queryKey: ['orders', 'list', filters],
     queryFn: async ({ pageParam, signal }) =>
-      bodyOf(
-        answerOf(
+      requireBody(
+        requireAnswer(
           await coreClient.POST('/orders/search', {
             body: {
               ...(filters.text === '' ? {} : { text: filters.text }),
@@ -71,7 +71,7 @@ export function useOrderPages(filters: OrderFilters) {
     initialPageParam: 0,
     getNextPageParam: (last: OrderPage, pages: OrderPage[]) =>
       nextOffset(last, pages, (page) => page.orders),
-    select: ordersOf,
+    select: mergeOrderPages,
     placeholderData: keepPreviousData,
     gcTime: 0,
     throwOnError: isBug,

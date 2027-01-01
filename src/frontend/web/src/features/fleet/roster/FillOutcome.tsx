@@ -2,7 +2,7 @@ import { List, Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { TextLink } from '../../../components/TextLink.tsx'
-import { problemText, shownParams } from '../../../lib/problemText.ts'
+import { problemText, formatParams } from '../../../lib/problemText.ts'
 import type { Drivers } from '../../../lib/useDrivers.ts'
 import type { FleetRegister } from '../../../lib/useFleetRegister.ts'
 import { driverName } from './driverName.ts'
@@ -40,20 +40,20 @@ export function FillOutcome({ outcome, drivers, vehicles, areRecordsCurrent }: F
   const { t } = useTranslation('fleet')
   const { t: tProblems } = useTranslation('problems')
   const { filled, skipped } = outcome
-  const driverOf = (accountId: string) => drivers.find((each) => each.accountId === accountId)
-  const vehicleOf = (vehicleId: unknown) => vehicles.find((each) => each.vehicleId === vehicleId)
-  const nameOf = (accountId: string) => driverName(t, driverOf(accountId))
+  const findDriver = (accountId: string) => drivers.find((each) => each.accountId === accountId)
+  const findVehicle = (vehicleId: unknown) => vehicles.find((each) => each.vehicleId === vehicleId)
+  const nameOf = (accountId: string) => driverName(t, findDriver(accountId))
   /** What the reason is about: the default vehicle, or the time the clock skips. */
-  const subjectOf = (params: FilledRoster['skipped'][number]['params']) =>
+  const vehicleNameOrTime = (params: FilledRoster['skipped'][number]['params']) =>
     params.vehicle === undefined
-      ? shownParams(params).localTime
-      : (vehicleOf(params.vehicle)?.name ?? t('drivers.unknownVehicle'))
+      ? formatParams(params).localTime
+      : (findVehicle(params.vehicle)?.name ?? t('drivers.unknownVehicle'))
   const canNameAll =
     areRecordsCurrent ||
     skipped.every(
       ({ accountId, params }) =>
-        driverOf(accountId) !== undefined &&
-        (params.vehicle === undefined || vehicleOf(params.vehicle) !== undefined),
+        findDriver(accountId) !== undefined &&
+        (params.vehicle === undefined || findVehicle(params.vehicle) !== undefined),
     )
 
   if (filled.length === 0 && skipped.length === 0 && !drivers.some(({ active }) => active)) {
@@ -79,7 +79,7 @@ export function FillOutcome({ outcome, drivers, vehicles, areRecordsCurrent }: F
             {canNameAll && (
               <List size="sm">
                 {skipped.map(({ accountId, code, params }) => {
-                  const subject = subjectOf(params)
+                  const subject = vehicleNameOrTime(params)
                   return (
                     <List.Item key={accountId}>
                       <strong>

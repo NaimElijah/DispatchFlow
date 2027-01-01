@@ -11,7 +11,7 @@ import { PhoneField } from '../../../components/form/fields/PhoneField.tsx'
 import { TextAreaField } from '../../../components/form/fields/TextAreaField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
-import type { FieldFor } from '../../../components/form/planProblem.ts'
+import type { FieldFor } from '../../../components/form/decideWhereProblemShows.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { SchemaForm } from '../../../components/form/SchemaForm.tsx'
 import type { FormSave } from '../../../components/form/useFormSending.ts'
@@ -35,7 +35,7 @@ const EMPTY: RegisterCustomerFormValues = {
  * The refusals the core names no field for, which belong on one all the same. A refused text or
  * phone names its own field (ADR-215), so the name, phone, address and note need no entry.
  */
-const fieldFor: FieldFor<RegisterCustomerFormValues> = (code) =>
+const findFieldForRefusal: FieldFor<RegisterCustomerFormValues> = (code) =>
   code === 'INVALID_DAILY_WINDOW' ? 'defaults.window' : undefined
 
 /**
@@ -121,7 +121,7 @@ export function CustomerForm() {
         form={form}
         schema={registerCustomerSchema}
         save={sending}
-        fieldFor={fieldFor}
+        fieldFor={findFieldForRefusal}
         operation={check.error === null ? 'create' : 'read'}
         onSubmit={async (body) => {
           // Compared with what is sent: an edit takes the warning away a moment later, and a quick press

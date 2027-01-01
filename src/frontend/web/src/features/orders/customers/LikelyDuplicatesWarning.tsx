@@ -5,14 +5,14 @@ import { useTranslation } from 'react-i18next'
 import { Card } from '../../../components/Card.tsx'
 import { DataTable } from '../../../components/DataTable.tsx'
 import { createDataTableColumns } from '../../../components/dataTableColumns.ts'
-import { writtenPhone } from '../../../components/form/fields/writtenPhone.ts'
+import { formatPhoneNumber } from '../../../components/form/fields/formatPhoneNumber.ts'
 import type { LikelyDuplicate } from './likelyDuplicates.ts'
 import classes from './LikelyDuplicatesWarning.module.css'
 
 const columnHelper = createDataTableColumns<LikelyDuplicate>()
 
 /** What a likely duplicate shares with the customer being saved, in words (NFR-46). */
-function sharedText(duplicate: LikelyDuplicate, t: TFunction<'orders'>): string {
+function samePhoneOrAddressText(duplicate: LikelyDuplicate, t: TFunction<'orders'>): string {
   if (duplicate.samePhone && duplicate.sameAddress) {
     return t('customerForm.duplicates.sameBoth')
   }
@@ -34,7 +34,7 @@ function columnsFor(t: TFunction<'orders'>) {
       header: t('customerForm.duplicates.phone'),
       cell: ({ getValue }) => (
         <bdi dir="ltr" className={classes.phone}>
-          {writtenPhone(getValue())}
+          {formatPhoneNumber(getValue())}
         </bdi>
       ),
     }),
@@ -46,7 +46,7 @@ function columnsFor(t: TFunction<'orders'>) {
     columnHelper.display({
       id: 'shared',
       header: t('customerForm.duplicates.shared'),
-      cell: ({ row }) => sharedText(row.original, t),
+      cell: ({ row }) => samePhoneOrAddressText(row.original, t),
     }),
   ])
 }

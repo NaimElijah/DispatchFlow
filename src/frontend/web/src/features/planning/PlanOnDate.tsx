@@ -28,8 +28,15 @@ import { useKeptFocus } from './useKeptFocus.ts'
 export function PlanOnDate({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('planning')
   const { plans, plan: listed } = usePlanOnDate(date)
-  const { planRead, progress, lastEnd, planChanged, follow, forgetChange, readChangedPlan } =
-    useFollowedSolve(listed?.planId)
+  const {
+    planRead,
+    progress,
+    lastEnd,
+    planChanged,
+    follow,
+    hidePlanChangedNotice,
+    readChangedPlan,
+  } = useFollowedSolve(listed?.planId)
   const barFocus = useKeptFocus<HTMLElement>()
   const panelFocus = useKeptFocus<HTMLElement>()
 
@@ -58,7 +65,7 @@ export function PlanOnDate({ date }: { readonly date: DeliveryDate }) {
               planId={plan.planId}
               etag={etag}
               isSolved={holdsAResult(plan)}
-              onSubmitted={forgetChange}
+              onSubmitted={hidePlanChangedNotice}
               onRequested={follow}
               onPlanChanged={readChangedPlan}
               onPlanOutdated={() => void planRead.refetch()}

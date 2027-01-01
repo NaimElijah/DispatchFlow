@@ -10,7 +10,7 @@ const PHONE_REGION = 'IL'
  *
  * @param phone a number as typed, or as the core stores it, such as `+972501234567`
  */
-export function writtenPhone(phone: string): string {
+export function formatPhoneNumber(phone: string): string {
   // Never a number found inside a longer text, such as a pasted label with it: the schema refuses the
   // whole text, so showing the number alone would hide why.
   const parsed = parsePhoneNumberFromString(phone, {

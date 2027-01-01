@@ -29,7 +29,7 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{
 const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?$/
 
 /** A value as a code's text shows it: Israel's dates and times as every screen writes them. */
-function shownValue(value: unknown): string | number | undefined {
+function formatParam(value: unknown): string | number | undefined {
   if (typeof value === 'number') {
     return value
   }
@@ -64,12 +64,12 @@ function shownValue(value: unknown): string | number | undefined {
  *
  * @param params the values the server or a schema gave
  */
-export function shownParams(
+export function formatParams(
   params: Readonly<Record<string, unknown>>,
 ): Record<string, string | number> {
   const shown: Record<string, string | number> = {}
   for (const [name, value] of Object.entries(params)) {
-    const text = shownValue(value)
+    const text = formatParam(value)
     if (text !== undefined) {
       shown[name] = text
     }
@@ -101,7 +101,7 @@ export function problemText(
   }
   // The values go under `replace`, never as the options themselves: a param named like one of
   // i18next's options, such as `lng` or `returnDetails`, would otherwise change the lookup.
-  const replace = shownParams(params)
+  const replace = formatParams(params)
   return {
     text: t(`codes.${code}.text`, { replace }),
     nextStep: t(`codes.${code}.nextStep`, { replace }),
@@ -116,14 +116,14 @@ export interface KeptRefusal {
 
 /**
  * Writes a refusal as the one text that Zod and React Hook Form carry with an error. It is never
- * shown: a field reads it back with {@link readRefusal} and words it in the language on screen.
+ * shown: a field reads it back with {@link parseRefusalJson} and words it in the language on screen.
  */
-export function refusalAsText(code: string, params: KeptRefusal['params'] = {}): string {
+export function toRefusalJson(code: string, params: KeptRefusal['params'] = {}): string {
   return JSON.stringify({ code, params } satisfies KeptRefusal)
 }
 
-/** Reads back what {@link refusalAsText} wrote. */
-export function readRefusal(text: string): KeptRefusal {
+/** Reads back what {@link toRefusalJson} wrote. */
+export function parseRefusalJson(text: string): KeptRefusal {
   return JSON.parse(text) as KeptRefusal
 }
 

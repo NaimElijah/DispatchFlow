@@ -14,7 +14,7 @@ import { PhoneField } from '../../../components/form/fields/PhoneField.tsx'
 import { TextAreaField } from '../../../components/form/fields/TextAreaField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
-import type { FieldFor } from '../../../components/form/planProblem.ts'
+import type { FieldFor } from '../../../components/form/decideWhereProblemShows.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import { SchemaForm } from '../../../components/form/SchemaForm.tsx'
 import { useSchemaForm } from '../../../components/form/useSchemaForm.ts'
@@ -102,7 +102,7 @@ export function OrderForm({ today, addCustomer }: OrderFormProps) {
   // The core names a field only for a refused text or phone (ADR-215); these belong on one too.
   // A skipped hour goes on the window even when it is the customer's default window's: entering a
   // window of the order's own is how the dispatcher puts it right.
-  const fieldFor = useCallback<FieldFor<PlaceOrderFormValues>>((code, params) => {
+  const findFieldForRefusal = useCallback<FieldFor<PlaceOrderFormValues>>((code, params) => {
     if (DATE_CODES.has(code)) {
       return 'date'
     }
@@ -130,7 +130,7 @@ export function OrderForm({ today, addCustomer }: OrderFormProps) {
         form={form}
         schema={placeOrderSchema}
         save={save}
-        fieldFor={fieldFor}
+        fieldFor={findFieldForRefusal}
         operation="create"
         onSubmit={async (body) => {
           await save.mutateAsync(body)

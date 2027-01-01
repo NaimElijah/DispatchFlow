@@ -7,12 +7,12 @@ import { RequestError, type RequestFailure } from '../../../lib/problems.ts'
 import { AskingStatus } from './AwaitedConfirmation.tsx'
 import classes from './ImportScreen.module.css'
 import {
-  confirmationRefusalOf,
+  explainFailedConfirmation,
   isUnanswered,
   mayBeImportedText,
   NOTHING_TO_IMPORT,
-  offeringTryAgain,
-  previewEndOf,
+  toFailureWithTryAgain,
+  findPreviewEndReason,
   useConfirmOrderImport,
   useDiscardOrderImport,
   useImportCallPending,
@@ -29,8 +29,8 @@ import { forgetSeenConfirmations } from './unseenConfirmation.ts'
  * A failure the screen shows beside the button: one that leaves the preview as it was, such as a
  * lost connection. A refusal that ends the preview, or one that lists rows, the screen shows itself.
  */
-function shownFailure(error: Error | null): RequestFailure | undefined {
-  if (!(error instanceof RequestError) || previewEndOf(error.failure) !== undefined) {
+function findFailureToShow(error: Error | null): RequestFailure | undefined {
+  if (!(error instanceof RequestError) || findPreviewEndReason(error.failure) !== undefined) {
     return undefined
   }
   const { failure } = error
@@ -66,7 +66,7 @@ export interface ConfirmationHandlers {
  *
  * @param confirmation the preview to confirm, at the version the screen read
  * @param handlers what the screen does with the answer
- * @returns the call, and `send`, which sends it
+ * @returns the call, and `sendConfirmation`, which sends it
  */
 function useSendConfirmation(
   confirmation: SentConfirmation,
@@ -74,7 +74,7 @@ function useSendConfirmation(
 ) {
   const confirm = useConfirmOrderImport()
   const callSent = useImportCallSent()
-  const send = () => {
+  const sendConfirmation = () => {
     if (callSent()) {
       return
     }
@@ -84,7 +84,7 @@ function useSendConfirmation(
         if (!(error instanceof RequestError)) {
           return
         }
-        const refusal = confirmationRefusalOf(error)
+        const refusal = explainFailedConfirmation(error)
         if (refusal.kind === 'ended') {
           onEnded(refusal.why)
         } else if (refusal.kind === 'nothingToImport') {
@@ -97,7 +97,7 @@ function useSendConfirmation(
       },
     })
   }
-  return { confirm, send }
+  return { confirm, sendConfirmation }
 }
 
 /** What confirming does with the preview on screen, and what the screen does with its answer. */
@@ -155,7 +155,7 @@ export function ConfirmImport({
 }: ConfirmImportProps) {
   const { t } = useTranslation('orders')
   const queryClient = useQueryClient()
-  const { confirm, send } = useSendConfirmation(
+  const { confirm, sendConfirmation } = useSendConfirmation(
     { importId: preview.importId, etag, endsAtMs },
     handlers,
   )
@@ -165,7 +165,7 @@ export function ConfirmImport({
     ? undefined
     : confirm.isIdle
       ? failureWhileAway
-      : shownFailure(confirm.error)
+      : findFailureToShow(confirm.error)
   const isEndSeen = failure !== undefined && !mayBeImported && !isUnanswered(failure)
   const shouldImport = preview.rows.length - preview.rejectedRows
   const failureShown = useRef<HTMLDivElement>(null)
@@ -207,7 +207,7 @@ export function ConfirmImport({
       <Button
         fullWidth
         size="md"
-        onClick={send}
+        onClick={sendConfirmation}
         disabled={
           shouldImport === 0 ||
           hasNothingToImport ||
@@ -234,7 +234,7 @@ export function ConfirmImport({
           operation="read"
           failure={failure}
           warning={mayBeImported ? mayBeImportedText(t, failure) : undefined}
-          onRetry={send}
+          onRetry={sendConfirmation}
         />
       )}
     </Stack>
@@ -259,11 +259,11 @@ export interface LostConfirmationProps extends ConfirmationHandlers {
  */
 export function LostConfirmation({ confirmation, failure, ...handlers }: LostConfirmationProps) {
   const { t } = useTranslation('orders')
-  const { confirm, send } = useSendConfirmation(confirmation, handlers)
+  const { confirm, sendConfirmation } = useSendConfirmation(confirmation, handlers)
   const message = useRef<HTMLDivElement>(null)
-  const lastFailure = shownFailure(confirm.error) ?? failure
+  const lastFailure = findFailureToShow(confirm.error) ?? failure
   // After coming back no rows show, and so no Discard: without Try again only a reload would lead on.
-  const shown = useMemo(() => offeringTryAgain(lastFailure), [lastFailure])
+  const shown = useMemo(() => toFailureWithTryAgain(lastFailure), [lastFailure])
 
   useEffect(() => {
     message.current?.focus()
@@ -277,7 +277,7 @@ export function LostConfirmation({ confirmation, failure, ...handlers }: LostCon
       operation="read"
       failure={shown}
       warning={mayBeImportedText(t, shown)}
-      onRetry={send}
+      onRetry={sendConfirmation}
     />
   )
 }
@@ -310,7 +310,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
   const returnFocus = useRef(false)
   const failureShown = useRef<HTMLDivElement>(null)
   const callSent = useImportCallSent()
-  const failure = shownFailure(discard.error)
+  const failure = findFailureToShow(discard.error)
 
   useEffect(() => {
     if (isAsking) {
@@ -327,7 +327,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
     }
   }, [failure])
 
-  const send = () => {
+  const sendDiscard = () => {
     if (callSent()) {
       return
     }
@@ -336,7 +336,8 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
       {
         onSuccess: onDiscarded,
         onError: (error) => {
-          const end = error instanceof RequestError ? previewEndOf(error.failure) : undefined
+          const end =
+            error instanceof RequestError ? findPreviewEndReason(error.failure) : undefined
           if (end !== undefined) {
             onEnded(end)
           }
@@ -370,7 +371,7 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
         <Group gap="xs">
           <Button
             color="red"
-            onClick={send}
+            onClick={sendDiscard}
             loading={discard.isPending}
             disabled={callPending && !discard.isPending}
           >
@@ -389,7 +390,12 @@ export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardI
           </Button>
         </Group>
         {failure !== undefined && (
-          <ProblemMessage ref={failureShown} operation="read" failure={failure} onRetry={send} />
+          <ProblemMessage
+            ref={failureShown}
+            operation="read"
+            failure={failure}
+            onRetry={sendDiscard}
+          />
         )}
       </Stack>
     </Alert>

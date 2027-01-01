@@ -1,4 +1,4 @@
-import type { RouteLine, RouteStop } from './routeLinesSource.ts'
+import type { RouteLine, RouteStop } from './toRouteLinesGeoJson.ts'
 
 /**
  * Sample routes in Be'er Sheva, with no customer data: straight lines between invented points near the

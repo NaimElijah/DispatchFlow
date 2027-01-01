@@ -7,15 +7,15 @@ import { PhoneField } from '../../../components/form/fields/PhoneField.tsx'
 import { SelectField } from '../../../components/form/fields/SelectField.tsx'
 import { TextField } from '../../../components/form/fields/TextField.tsx'
 import { TimeWindowField } from '../../../components/form/fields/TimeWindowField.tsx'
-import type { FieldFor } from '../../../components/form/planProblem.ts'
+import type { FieldFor } from '../../../components/form/decideWhereProblemShows.ts'
 import { SaveButton } from '../../../components/form/SaveButton.tsx'
 import type { FormSave } from '../../../components/form/useFormSending.ts'
 import { useSchemaForm, type SchemaFormApi } from '../../../components/form/useSchemaForm.ts'
 import { driversQueryKey, type Drivers } from '../../../lib/useDrivers.ts'
 import { fleetRegisterQueryKey, type FleetRegister } from '../../../lib/useFleetRegister.ts'
 import { CancelButton } from '../CancelButton.tsx'
-import { RegisterForm } from '../RegisterForm.tsx'
-import { useRegisterSave } from '../useRegisterSave.ts'
+import { FleetRecordForm } from '../FleetRecordForm.tsx'
+import { useSaveFleetRecord } from '../useSaveFleetRecord.ts'
 import {
   driverAccountsQueryKey,
   useChangeDriver,
@@ -64,7 +64,7 @@ function hasVehicleInUse({ defaultVehicleId }: Driver, vehicles: readonly Vehicl
  * the dispatcher to choose another: the core stores any vehicle, and a date's fill then skips the
  * driver (FR-189).
  */
-function valuesOf(driver: Driver, vehicles: readonly Vehicle[]): DriverFormValues {
+function toFormValues(driver: Driver, vehicles: readonly Vehicle[]): DriverFormValues {
   const { accountId, name, phone, defaultShift, defaultVehicleId } = driver
   return {
     accountId,
@@ -91,11 +91,11 @@ function isUnchanged(driver: Driver, values: ParsedDriver): boolean {
  * The fields of the refusals the core names no field for. A refused name or phone names its own
  * (ADR-215), so it needs no entry.
  */
-const fieldForChange: FieldFor<DriverFormValues> = (code) =>
+const findFieldForChangeRefusal: FieldFor<DriverFormValues> = (code) =>
   code === 'INVALID_SHIFT' ? 'defaultShift' : undefined
 
-/** As {@link fieldForChange}, with the refusals of the account, which only a registration chooses. */
-const fieldForRegistration: FieldFor<DriverFormValues> = (code, params) => {
+/** As {@link findFieldForChangeRefusal}, with the refusals of the account, which only a registration chooses. */
+const findFieldForRegistrationRefusal: FieldFor<DriverFormValues> = (code, params) => {
   switch (code) {
     // An account that is not found is the one sent: a registration looks up nothing else.
     case 'NOT_FOUND':
@@ -103,7 +103,7 @@ const fieldForRegistration: FieldFor<DriverFormValues> = (code, params) => {
     case 'NOT_AN_ACTIVE_DRIVER':
       return 'accountId'
     default:
-      return fieldForChange(code, params)
+      return findFieldForChangeRefusal(code, params)
   }
 }
 
@@ -132,7 +132,7 @@ export function AddDriverForm({ accounts, vehicles, onClose }: AddDriverFormProp
   const schema = useDriverSchema(vehicles)
   const form = useSchemaForm(schema, { defaultValues: EMPTY })
   const save = useRegisterDriver()
-  const saveDriver = useRegisterSave(onClose, REREAD_AFTER_A_REGISTRATION)
+  const saveDriver = useSaveFleetRecord(onClose, REREAD_AFTER_A_REGISTRATION)
 
   return (
     <DriverFields
@@ -141,7 +141,7 @@ export function AddDriverForm({ accounts, vehicles, onClose }: AddDriverFormProp
       schema={schema}
       vehicles={vehicles}
       save={save}
-      fieldFor={fieldForRegistration}
+      fieldFor={findFieldForRegistrationRefusal}
       operation="create"
       firstField="accountId"
       onSubmit={(driver) => saveDriver(t('driverForm.saved'), () => save.mutateAsync(driver))}
@@ -202,14 +202,14 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
   // The driver the form's values are compared with, whose version a save of them sends.
   const [basis, setBasis] = useState(driver)
   const schema = useDriverSchema(vehicles)
-  const form = useSchemaForm(schema, { defaultValues: valuesOf(driver, vehicles) })
+  const form = useSchemaForm(schema, { defaultValues: toFormValues(driver, vehicles) })
   const chosenVehicleId = useWatch({ control: form.control, name: 'defaultVehicleId' })
   // Nothing chosen yet in its place: once another vehicle is, the hint would speak of the wrong one.
   const isVehicleNotInUse =
     !hasVehicleInUse(basis, vehicles) &&
     (chosenVehicleId === '' || chosenVehicleId === basis.defaultVehicleId)
   const save = useChangeDriver()
-  const saveDriver = useRegisterSave(onClose, REREAD_AFTER_A_CHANGE)
+  const saveDriver = useSaveFleetRecord(onClose, REREAD_AFTER_A_CHANGE)
 
   return (
     <DriverFields
@@ -219,7 +219,7 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
       vehicles={vehicles}
       vehicleHint={isVehicleNotInUse ? t('driverForm.vehicleNotInUse') : undefined}
       save={save}
-      fieldFor={fieldForChange}
+      fieldFor={findFieldForChangeRefusal}
       operation="write"
       firstField="name"
       onSubmit={async (values) => {
@@ -246,7 +246,7 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
           return true
         }
         setBasis(current)
-        form.reset(valuesOf(current, reread.vehicles))
+        form.reset(toFormValues(current, reread.vehicles))
         return true
       }}
       onCancel={onClose}
@@ -296,7 +296,7 @@ function DriverFields({
   )
 
   return (
-    <RegisterForm
+    <FleetRecordForm
       heading={title}
       firstField={firstField}
       reloadTexts={{ reading: t('drivers.loading'), failed: t('driverForm.reloadFailed') }}
@@ -330,6 +330,6 @@ function DriverFields({
         <SaveButton>{t('driverForm.save')}</SaveButton>
         <CancelButton onCancel={onCancel} />
       </Group>
-    </RegisterForm>
+    </FleetRecordForm>
   )
 }

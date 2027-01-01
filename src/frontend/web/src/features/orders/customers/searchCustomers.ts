@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useQuery } from '@tanstack/react-query'
-import { answerOf, bodyOf, isBug } from '../../../lib/coreCalls.ts'
+import { requireAnswer, requireBody, isBug } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 
 /**
@@ -27,19 +27,19 @@ export const CUSTOMER_SEARCH_LIMIT = 20
  * The answer is personal data: it stays in TanStack Query's memory only while a screen searches for
  * this text (NFR-230), and is never logged.
  *
- * @param text what to search for, as `searchTextOf` gives it
+ * @param text what to search for, as `toSearchText` gives it
  */
 export function useCustomerSearch(text: string) {
   return useQuery({
     queryKey: ['customers', 'search', text],
     queryFn: async ({ signal }) =>
-      answerOf(
+      requireAnswer(
         await coreClient.POST('/customers/search', {
           body: { text, limit: CUSTOMER_SEARCH_LIMIT },
           signal,
         }),
       ),
-    select: (answer): CustomerSearchResult => bodyOf(answer),
+    select: (answer): CustomerSearchResult => requireBody(answer),
     enabled: text !== '',
     gcTime: 0,
     throwOnError: isBug,

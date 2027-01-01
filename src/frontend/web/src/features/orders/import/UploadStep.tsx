@@ -3,7 +3,7 @@ import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProblemMessage } from '../../../components/ProblemMessage.tsx'
 import { useLanguage } from '../../../components/useLanguage.ts'
-import { shownFileRefusal } from './fileRefusal.ts'
+import { formatFileRefusal } from './fileRefusal.ts'
 import { BODY_TOO_LARGE, useImportCallPending } from './orderImport.ts'
 import type { FileUpload } from './useFileUpload.ts'
 
@@ -60,7 +60,8 @@ export function UploadStep({
   const language = useLanguage()
   const emptyBox = useRef<() => void>(null)
   const callPending = useImportCallPending()
-  const { file, isTooLarge, isPending, failure, hasChanged, choose, send, answerShown } = upload
+  const { file, isTooLarge, isPending, failure, hasChanged, chooseFile, uploadFile, answerShown } =
+    upload
   const refusedAsTooLarge = failure?.kind === 'refused' && failure.problem.code === BODY_TOO_LARGE
 
   return (
@@ -74,7 +75,7 @@ export function UploadStep({
         value={file}
         resetRef={emptyBox}
         onChange={(chosen) => {
-          choose(chosen)
+          chooseFile(chosen)
           // The state holds the file, so the box can be empty: a browser tells of no change when the
           // path already in it is chosen again.
           emptyBox.current?.()
@@ -107,14 +108,14 @@ export function UploadStep({
         <ProblemMessage
           ref={answerShown}
           operation="read"
-          failure={shownFileRefusal(failure, t, language)}
-          onRetry={isHeld ? undefined : send}
+          failure={formatFileRefusal(failure, t, language)}
+          onRetry={isHeld ? undefined : uploadFile}
         />
       )}
       <Group>
         <Button
           variant={replacing ? 'default' : 'filled'}
-          onClick={send}
+          onClick={uploadFile}
           disabled={file === null || isTooLarge || isHeld || (callPending && !isPending)}
           loading={isPending}
         >

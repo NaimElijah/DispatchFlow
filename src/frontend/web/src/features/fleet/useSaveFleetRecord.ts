@@ -23,7 +23,7 @@ const REREAD_AFTER_A_DEPOT_OR_VEHICLE: readonly QueryKey[] = [
  *   `send` sends the save. It rejects with what `send` rejected with, and then neither says anything
  *   nor closes the form.
  */
-export function useRegisterSave(
+export function useSaveFleetRecord(
   onClose: () => void,
   changed: readonly QueryKey[] = REREAD_AFTER_A_DEPOT_OR_VEHICLE,
 ) {

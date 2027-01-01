@@ -28,7 +28,7 @@ export interface GeocodingBacklogLineProps {
 export function GeocodingBacklogLine({ backlog }: GeocodingBacklogLineProps) {
   const { t } = useTranslation('orders')
   const { data, error } = backlog
-  const failure = unreadFailure(backlog)
+  const failure = findLastingReadFailure(backlog)
 
   if (failure !== undefined) {
     return (
@@ -76,7 +76,7 @@ export function GeocodingBacklogAnnouncement({
 
 function announcedText(t: TFunction<'orders'>, backlog: BacklogRead): string {
   const { data, error, errorUpdateCount } = backlog
-  if (unreadFailure(backlog) !== undefined) {
+  if (findLastingReadFailure(backlog) !== undefined) {
     return t('flagged.backlog.unread')
   }
   if (data === undefined) {
@@ -96,7 +96,7 @@ function announcedText(t: TFunction<'orders'>, backlog: BacklogRead): string {
 }
 
 /** Why there is no count to show and no read will mend it by itself, if that is so. */
-function unreadFailure({ data, error }: BacklogRead): RequestFailure | undefined {
+function findLastingReadFailure({ data, error }: BacklogRead): RequestFailure | undefined {
   return error instanceof RequestError && (data === undefined || isRefused(error))
     ? error.failure
     : undefined

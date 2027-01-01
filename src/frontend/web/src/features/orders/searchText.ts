@@ -13,6 +13,6 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
  * and what runs past the address's length is cut off, so a search never answers 400 for its text.
  * Empty when there is nothing to search for.
  */
-export function searchTextOf(typed: string): string {
+export function toSearchText(typed: string): string {
   return typed.replace(CONTROL_CHARACTERS, ' ').trim().slice(0, SEARCH_TEXT_LENGTH)
 }

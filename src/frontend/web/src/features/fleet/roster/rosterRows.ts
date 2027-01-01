@@ -37,7 +37,7 @@ export interface JoinedRoster {
 }
 
 /** The register's vehicles with their depots, by the vehicle's ID, retired ones included. */
-export function rosterVehicles({
+export function joinVehiclesWithDepots({
   depots,
   vehicles,
 }: FleetRegister): ReadonlyMap<string, RosterVehicle> {
@@ -60,18 +60,18 @@ export function joinRoster(
   { drivers }: Drivers,
   register: FleetRegister,
 ): JoinedRoster {
-  const vehiclesById = rosterVehicles(register)
+  const vehiclesById = joinVehiclesWithDepots(register)
   const driversById = new Map(drivers.map((driver) => [driver.accountId, driver]))
   const rostered = new Set(entries.map(({ accountId }) => accountId))
 
-  const assignedTo = ({ vehicle }: RosterEntry): RosterVehicle | undefined =>
+  const findAssignedVehicle = ({ vehicle }: RosterEntry): RosterVehicle | undefined =>
     vehicle.kind === 'ASSIGNED' ? vehiclesById.get(vehicle.vehicleId) : undefined
 
   return {
     rows: entries.map((entry) => ({
       entry,
       driver: driversById.get(entry.accountId),
-      assigned: assignedTo(entry),
+      assigned: findAssignedVehicle(entry),
     })),
     unrostered: drivers
       .filter(({ active, accountId }) => active && !rostered.has(accountId))
@@ -80,7 +80,7 @@ export function joinRoster(
 }
 
 /** Whether a joined roster names a driver or a vehicle that the reads it was joined from don't have. */
-export function namesUnknown({ rows, unrostered }: JoinedRoster): boolean {
+export function hasUnknownDriverOrVehicle({ rows, unrostered }: JoinedRoster): boolean {
   return (
     rows.some(
       ({ entry, driver, assigned }) =>
@@ -109,7 +109,7 @@ function isUsable({ vehicle, startDepot, endDepot }: RosterVehicle): boolean {
  * Sums up the drivers on shift, those whose status is `ACTIVE` (ADR-062), with a vehicle or without
  * one, and of their vehicles the ones a solve could use.
  */
-export function figuresOf(rows: readonly RosteredDriver[]): RosterFigures {
+export function calculateRosterFigures(rows: readonly RosteredDriver[]): RosterFigures {
   const onShift = rows.filter(({ entry }) => entry.status === 'ACTIVE')
   const vehicles = onShift.flatMap(({ assigned }) =>
     assigned !== undefined && isUsable(assigned) ? [assigned] : [],

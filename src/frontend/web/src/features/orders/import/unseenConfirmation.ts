@@ -2,7 +2,7 @@ import { useQueryClient, type Mutation, type QueryClient } from '@tanstack/react
 import { useCallback, useState, useSyncExternalStore } from 'react'
 import {
   CONFIRM_CALL_KEY,
-  confirmationRefusalOf,
+  explainFailedConfirmation,
   type OrderImportOutcome,
   type SentConfirmation,
 } from './orderImport.ts'
@@ -88,7 +88,7 @@ export function hasUnansweredConfirmation(queryClient: QueryClient): boolean {
     if (state.error === null) {
       return state.status === 'pending'
     }
-    const { kind } = confirmationRefusalOf(state.error)
+    const { kind } = explainFailedConfirmation(state.error)
     return kind === 'unanswered' || (kind === 'notDone' && isUnanswered)
   }, false)
 }

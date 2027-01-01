@@ -1,6 +1,6 @@
 import type { components } from '@dispatchflow/api-client'
 import { useMutation } from '@tanstack/react-query'
-import { answerOf, type Answer } from '../../../lib/coreCalls.ts'
+import { requireAnswer, type Answer } from '../../../lib/coreCalls.ts'
 import { coreClient } from '../../../lib/coreClient.ts'
 import { RequestError } from '../../../lib/problems.ts'
 
@@ -34,7 +34,7 @@ export function mayBeRegistered(error: Error): boolean {
  */
 export function useRegisterCustomer() {
   return useMutation<RegisteredCustomer, Error, RegisterCustomerBody>({
-    mutationFn: async (body) => answerOf(await coreClient.POST('/customers', { body })),
+    mutationFn: async (body) => requireAnswer(await coreClient.POST('/customers', { body })),
     retry: false,
     networkMode: 'always',
     // The body and its answer are personal data: nothing is kept once the form lets them go.
