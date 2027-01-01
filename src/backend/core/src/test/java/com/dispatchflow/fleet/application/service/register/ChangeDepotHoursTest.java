@@ -32,8 +32,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Changing a depot's opening hours (FR-129, BR-46), against an in-memory fake of Fleet's register
  * repository and the real audit log over an in-memory store: a successful change is saved at the
- * next version and recorded, and a refusal names the depot (or, with no register, the register) and
- * leaves no change.
+ * next version and recorded, and a refusal is recorded under the depot and leaves no change. With
+ * no register, the {@code NotFound} thrown names the register instead.
  */
 class ChangeDepotHoursTest {
 

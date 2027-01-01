@@ -44,15 +44,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * each whole with its location, hours, capacity and active flag, and a damaged row is a {@code
  * StoredStateInvalid} incident.
  *
- * <p>There is one register for the whole database, and this class and the controller ITs write it,
- * so each test starts by deleting it.
+ * <p>There is one register for the whole database, and other test classes write it too, so each
+ * test starts by deleting it.
  */
 @IntegrationTest
 class FleetViewsPersistenceIT {
 
     private static final Instant RETIRED_AT = Instant.parse("2027-06-01T08:00:00Z");
     private static final LocalDate RETIRED_ON = LocalDate.of(2027, 6, 1);
-    // IDs whose order is the reverse of the add order, so a read in ID order would fail.
+    // FIRST is added before SECOND but sorts after it by ID, so a read in ID order would fail.
     private static final DepotId FIRST = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-0000000000bb"));
     private static final DepotId SECOND = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-0000000000aa"));
     private static final DepotId RETIRED = DepotId.of(UUID.fromString("0190a5e2-0000-7000-8000-0000000000cc"));

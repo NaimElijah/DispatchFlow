@@ -7,13 +7,17 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Where a driver is in their lifecycle (DL §9.7): active, retired, then anonymized, either a year
- * after retirement (BR-98, NFR-184) or with their account (NFR-258, ADR-103). The record stays in
- * every state, because plans refer to it (BR-43).
+ * Where a driver is in their lifecycle (DL §9.7): active, retired or anonymized. A driver is
+ * anonymized either a year after retirement (BR-98, NFR-184) or with their account, even while
+ * still active (NFR-258, ADR-103). The record stays in every state, because plans refer to it
+ * (BR-43).
  */
 public sealed interface DriverStatus {
 
-    /** The driver may be rostered and changed. */
+    /**
+     * Neither retired nor anonymized. The record can be changed, and the driver can be rostered
+     * while their account is active and holds the Driver role (ADR-062).
+     */
     record Active() implements DriverStatus {}
 
     /**
@@ -54,7 +58,7 @@ public sealed interface DriverStatus {
      * @param anonymizedAt when their personal fields were removed, if they were
      * @return the status, with the times it keeps
      * @throws StoredStateInvalid when no status has the name, the times are not the ones that status
-     *     keeps, or the driver was anonymized before being retired
+     *     keeps, or the anonymization is dated before the retirement
      */
     static DriverStatus ofStored(String kind, @Nullable Instant retiredAt, @Nullable Instant anonymizedAt) {
         return switch (kind) {

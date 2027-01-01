@@ -146,7 +146,11 @@ class DayRosterTest {
         assertThat(RosterDescription.of(roster)).isNotEqualTo(before);
     }
 
-    /** Each command with another rule broken too: NOA has no shift, and nobody and nothing is active. */
+    /**
+     * The dispatcher's commands that have a rule besides the past date, each called so that it
+     * breaks that rule too: it names NOA, who has no shift, or says that the driver or the vehicle
+     * is not active.
+     */
     static Stream<Arguments> commandsBreakingAnotherRule() {
         ActiveState inactive = ActiveState.NOT_ACTIVE;
         return Stream.of(
@@ -160,7 +164,11 @@ class DayRosterTest {
                         (roster, today) -> roster.markVehicleUnavailable(V1, inactive, today)));
     }
 
-    /** The contract lists the past date before the roster's other rules, so it is the one answered. */
+    /**
+     * A past date is refused before the roster's other rules, the order the contract lists for
+     * setting a shift and for giving or taking a vehicle. Marking availability, which the contract
+     * doesn't have yet, follows the same order.
+     */
     @ParameterizedTest(name = "{0}")
     @MethodSource("commandsBreakingAnotherRule")
     void GivenYesterdaysRosterAndAnotherRuleBroken_WhenADispatcherChangesIt_ThenDateInPast(

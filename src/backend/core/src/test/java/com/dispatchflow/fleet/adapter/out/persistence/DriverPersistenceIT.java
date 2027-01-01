@@ -57,9 +57,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * loads as, the version and its events, the registration order, the drivers due for anonymization,
  * and the stored states the load check and the schema refuse.
  *
- * <p>The database is shared and never cleaned, and two of the port's lookups read every driver. So
- * test {@code n} keys its own drivers ({@code accountId(n)}, {@code accountId(100 + n)}, …) and
- * reads only its own drivers out of a lookup's answer.
+ * <p>This class never cleans the database, which other test classes share, and two of the port's
+ * lookups read every driver. So each test keys drivers of its own, and reads only those out of a
+ * lookup's answer.
  */
 @IntegrationTest
 class DriverPersistenceIT {

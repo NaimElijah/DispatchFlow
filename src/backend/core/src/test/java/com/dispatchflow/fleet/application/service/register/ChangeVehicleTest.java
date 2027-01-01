@@ -48,7 +48,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Changing a vehicle (FR-05, FR-56, BR-40, BR-48), against an in-memory fake of Fleet's register
  * repository and the real audit log over an in-memory store: a change replaces every detail and is
- * saved at the next version, and a refusal names the vehicle and leaves no change.
+ * saved at the next version, and a rule's refusal is recorded under the vehicle and leaves no
+ * change. With no register, the {@code NotFound} thrown names the register instead.
  */
 class ChangeVehicleTest {
 

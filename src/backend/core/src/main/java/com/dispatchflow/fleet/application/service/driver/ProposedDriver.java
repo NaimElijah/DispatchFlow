@@ -21,7 +21,8 @@ import java.util.Objects;
  * @param phone their contact phone, as typed (FR-377)
  * @param shiftStart when their default shift starts, a wall-clock time in Israel
  * @param shiftEnd when it ends
- * @param defaultVehicle the vehicle a date gets by default, which nothing checks is active
+ * @param defaultVehicle the vehicle a date gets by default; registering and changing a driver don't
+ *     check that it is active, and a fill skips a driver whose default vehicle is not
  */
 public record ProposedDriver(
         String name, String phone, LocalTime shiftStart, LocalTime shiftEnd, VehicleId defaultVehicle)
@@ -37,7 +38,8 @@ public record ProposedDriver(
     }
 
     /**
-     * Builds the domain's contact, the name before the phone, so the first refused one answers.
+     * Builds the domain's contact from the name and the phone. The name is checked first, so when
+     * both are refused, the name's refusal is thrown.
      *
      * @return the name and the phone, in E.164 form
      * @throws RuleViolation with Fleet's {@code BlankDriverName}, or the kernel's {@code

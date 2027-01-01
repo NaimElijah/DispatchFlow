@@ -52,13 +52,13 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The roster operations of the generated {@code FleetRostersApi}, as the stand-in Dispatcher, against
- * PostgreSQL (#210): the statuses and headers, the roster's entity tag, and what the calls store.
+ * PostgreSQL: the statuses and headers, the roster's entity tag, and what the calls store.
  *
- * <p>The fleet register is one record the register's tests empty before each test, and a fill reads
- * every driver record, which the driver tests share, so each test empties the register and deletes
- * every driver record, as the driver tests do, before registering the two seeded Driver accounts it
- * uses, {@code driver-4} and {@code driver-5}. Each test rosters its own date of 2034, or the shared
- * clock's own day, which no other class rosters, and the calls commit.
+ * <p>Other test classes share the one fleet register and the driver records, and a fill reads every
+ * driver record. So each test starts by emptying the register and deleting every driver record. The
+ * tests that need drivers register the seeded accounts {@code driver-4} and {@code driver-5}. A
+ * test that stores a roster uses its own date of 2034, or the shared clock's own day, which no
+ * other class rosters, and the calls commit.
  */
 @IntegrationTest
 class FleetRosterControllerIT {
@@ -408,7 +408,8 @@ class FleetRosterControllerIT {
 
     /**
      * Today is the day in Israel (ADR-088): a minute before midnight there the date's roster still
-     * changes, and at midnight, while UTC is still on the same day, no change is taken any more (BR-142).
+     * changes, and at midnight, while UTC is still on the same day, no dispatcher's change is taken
+     * any more (BR-142).
      */
     @Test
     void GivenTodaysRoster_WhenMidnightPassesInIsrael_ThenEveryChangeAnswers422DateInPastAndTheRosterStillReads() {
@@ -502,7 +503,7 @@ class FleetRosterControllerIT {
         return new FleetDesk(addDepot, addVehicle, registerDriver, fillDayRoster, fleetQueries);
     }
 
-    /** A date of 2034 that this class alone rosters. */
+    /** A date of 2034, which no other class rosters. */
     private static LocalDate day(int n) {
         return LocalDate.of(2034, 2, 1).plusDays(n);
     }

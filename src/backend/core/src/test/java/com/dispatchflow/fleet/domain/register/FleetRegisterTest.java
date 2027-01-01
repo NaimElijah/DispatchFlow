@@ -319,8 +319,8 @@ class FleetRegisterTest {
 
     /**
      * Pairs of names that look alike, so BR-48 matches them as one name: each is a name the kernel
-     * keeps as entered, which only Fleet's matching form folds. Every character outside ASCII and
-     * the Hebrew letters is built from its code point, so none of them hides in the source.
+     * keeps as entered, which only Fleet's matching form folds. Every character of a name outside
+     * ASCII and the Hebrew letters is built from its code point, so none hides in the source.
      */
     static Stream<Arguments> lookalikeNames() {
         String truck = toText(0x1F69A);

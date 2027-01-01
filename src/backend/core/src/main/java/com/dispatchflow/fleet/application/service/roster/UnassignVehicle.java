@@ -17,7 +17,7 @@ import java.util.Optional;
 /**
  * A dispatcher records that a rostered driver drives no vehicle on a date; they still work their
  * shift (FR-54). The choice counts as set, so a fill leaves it alone (FR-79). A date with no roster
- * yet is opened empty, never saved, so the domain answers a driver who is not on it.
+ * yet has nobody on it, so the change is refused and no roster is stored.
  *
  * <p>{@link UnassignVehicleChange} holds the transaction, which stores the roster and writes the
  * audit record of its success (ADR-129). A refused change rolls back, and the use case then records

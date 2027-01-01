@@ -30,9 +30,9 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 /**
- * Giving a rostered driver a vehicle on a date (FR-54, FR-190), against in-memory fakes and the real
- * audit log: the driver drives it once stored, and a vehicle another driver has, or one the register
- * retired, is refused and recorded, naming the driver and the vehicle.
+ * Giving a rostered driver a vehicle on a date (FR-54, DL §4.2), against in-memory fakes and the
+ * real audit log: the driver drives it once stored, and a vehicle another driver has, or one the
+ * register retired, is refused and recorded, naming the driver and the vehicle.
  */
 class AssignVehicleTest {
 
@@ -141,7 +141,7 @@ class AssignVehicleTest {
         assertThat(fixtures.rosters.storedVersion(yesterday)).contains(Version.of(0));
     }
 
-    /** The contract answers a stale version and a missing account before it reads the date. */
+    /** The contract answers a stale version and a missing account before it refuses a past date. */
     @Test
     void GivenYesterdaysRosterAndAStaleIfMatch_WhenAssignVehicle_ThenStaleVersion() {
         addActiveDriver(DANA);

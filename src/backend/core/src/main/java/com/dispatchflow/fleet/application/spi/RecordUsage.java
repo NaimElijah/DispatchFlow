@@ -7,10 +7,10 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Which plans use a depot, a vehicle or a driver, which Fleet asks before it retires one (FR-305,
- * DL §4.2). Planning implements it as its {@code FleetUsageService} (DL §2.1's dashed arrow,
- * placement P9). Only an uncancelled plan for today or a later date blocks a retirement, which
- * Fleet's {@code PlanUses} decides.
+ * The port through which Fleet asks which plans use a depot, a vehicle or a driver, before it
+ * retires that record (FR-305, DL §4.2). Planning implements it, as {@code FleetUsageService}, so
+ * Fleet never depends on Planning (DL §2.1). Of a record's plans, only an uncancelled one for today
+ * or a later date blocks retiring it, which Fleet's {@code PlanUses} decides.
  *
  * <p>To Be Implemented.
  */

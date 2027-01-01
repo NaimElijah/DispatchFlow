@@ -12,7 +12,7 @@ public final class ShiftHoursInstantiator extends StoredEmbeddableInstantiator<S
     private static final int END = 0;
     private static final int START = 1;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public ShiftHoursInstantiator() {
         super(ShiftHours.class);
     }

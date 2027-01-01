@@ -19,11 +19,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The test builder of {@link FleetRegister}: {@code aRegister()} is a saved register with two
- * active depots and no vehicles.
+ * The test builder of {@link FleetRegister}: {@code aRegister().build()} is a saved register with
+ * two active depots and no vehicles.
  *
  * <p>The builder lists the depots and vehicles it wants, in order; {@link #build} reaches that state
- * through the register's commands alone (ADR-127 decision 2), then saves it. It adds every depot,
+ * through the register's commands alone (ADR-127 decision 1), then saves it. It adds every depot,
  * then each vehicle in turn, retiring a retired one at once, and retires the retired depots last. A
  * state no command reaches, such as an active vehicle at a retired depot, fails the build. {@link
  * #description} is the state the builder describes, for a test to compare a register with.
@@ -44,6 +44,7 @@ public final class FleetRegisterBuilder {
 
     private FleetRegisterBuilder() {}
 
+    /** Starts a builder with two active depots, North and South, and no vehicles. */
     public static FleetRegisterBuilder aRegister() {
         return new FleetRegisterBuilder().withDepot(activeDepot(NORTH, "North")).withDepot(activeDepot(SOUTH, "South"));
     }
@@ -57,6 +58,7 @@ public final class FleetRegisterBuilder {
                 id, DepotName.of(name), Optional.of(NORTH_POINT), Optional.of(DAY_HOURS), Optional.empty());
     }
 
+    /** Returns the ID of the test vehicle number {@code n}, the same on every call. */
     public static VehicleId vehicleId(int n) {
         return VehicleId.of(new UUID(0x0190a5e2_0000_7000L, 0x9000_0000_0000_0000L + n));
     }
@@ -69,6 +71,7 @@ public final class FleetRegisterBuilder {
         return new VehicleDescription(vehicleId(n), details(n), Optional.empty());
     }
 
+    /** Describes test vehicle number {@code n} as retired, based at the North depot. */
     public static VehicleDescription retiredVehicle(int n) {
         return new VehicleDescription(vehicleId(n), details(n), Optional.of(RETIRED_AT));
     }
@@ -78,18 +81,23 @@ public final class FleetRegisterBuilder {
         return this;
     }
 
+    /** Lists a retired depot with no coordinates and no opening hours. */
     public FleetRegisterBuilder withRetiredDepot(DepotId id, String name) {
         depots.add(new DepotDescription(
                 id, DepotName.of(name), Optional.empty(), Optional.empty(), Optional.of(RETIRED_AT)));
         return this;
     }
 
+    /** Lists a vehicle; {@link #build} adds the vehicles in the order they are listed. */
     public FleetRegisterBuilder withVehicle(VehicleDescription vehicle) {
         vehicles.add(vehicle);
         return this;
     }
 
-    /** Active vehicles numbered from 1, each with its own name and plate, at the North depot. */
+    /**
+     * Lists {@code count} active vehicles, numbered from 1, each with its own name and plate, at
+     * the North depot.
+     */
     public FleetRegisterBuilder withActiveVehicles(int count) {
         for (int n = 1; n <= count; n++) {
             vehicles.add(activeVehicle(n));
@@ -111,6 +119,7 @@ public final class FleetRegisterBuilder {
      *
      * @return the register, saved at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the builder describes
+     * @throws com.dispatchflow.shared.RuleViolation when the register refuses one of the commands
      */
     public FleetRegister build() {
         FleetRegister register = FleetRegister.empty();
@@ -118,8 +127,8 @@ public final class FleetRegisterBuilder {
         for (VehicleDescription vehicle : vehicles) {
             if (vehicle.retiredAt().isPresent()
                     && register.activeVehicleIds().size() == FleetRegister.MAX_ACTIVE_VEHICLES) {
-                // A retired vehicle listed after a full fleet was added while one of the fleet stood
-                // aside; that one comes back at once, so the state is the same.
+                // The fleet is full, so there is no room to add this vehicle before retiring it.
+                // One active vehicle is retired for a moment and reactivated at once: same state.
                 VehicleId asideForAMoment = register.activeVehicleIds().getFirst();
                 retire(register, asideForAMoment, RETIRED_AT);
                 addRetired(register, vehicle);

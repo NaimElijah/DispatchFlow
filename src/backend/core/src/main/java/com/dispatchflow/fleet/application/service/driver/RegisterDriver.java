@@ -13,9 +13,9 @@ import java.util.List;
 
 /**
  * A dispatcher registers a driver for an account that is active and holds the Driver role, with
- * their name and phone, their default shift and their default vehicle, which are the default for a
- * date (FR-06, FR-132, FR-189). Whether the vehicle is active is not checked here: a fill skips a
- * driver whose default vehicle is not.
+ * their name and phone, and the shift and vehicle a date gets by default (FR-06, FR-132, FR-189).
+ * Whether the vehicle is active is not checked here: a fill skips a driver whose default vehicle is
+ * not.
  *
  * <p>{@link RegisterDriverChange} holds the transaction, which stores the driver and writes the
  * audit record of its success (ADR-129). A refused registration rolls the change back, and the use

@@ -43,8 +43,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * stores and loads as, with its entries and unavailable vehicles in order, its version, the first
  * save another call wins for a date, and the stored states the load check and the schema refuse.
  *
- * <p>The database is shared and never cleaned, and a date has one roster. So test {@code n} works
- * on its own dates ({@code dayOf(n)}, {@code dayOf(100 + n)}, …) and keys its own rosters.
+ * <p>Test classes share the database, none deletes a roster, and a date has only one. So test
+ * {@code n} rosters dates no other test of this class does ({@code dayOf(n)}, the day after it, or
+ * a clock-change day) and keys its own rosters ({@code rosterId(n)}, {@code rosterId(100 + n)}).
  */
 @IntegrationTest
 class DayRosterPersistenceIT {

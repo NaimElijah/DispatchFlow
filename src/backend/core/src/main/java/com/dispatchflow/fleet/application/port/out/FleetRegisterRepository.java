@@ -11,7 +11,7 @@ import java.util.Optional;
 public interface FleetRegisterRepository {
 
     /**
-     * The fleet register.
+     * Returns the fleet register.
      *
      * @return the register, or empty before it is first stored
      */

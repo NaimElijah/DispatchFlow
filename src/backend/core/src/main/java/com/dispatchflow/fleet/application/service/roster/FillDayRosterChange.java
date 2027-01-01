@@ -60,8 +60,8 @@ public class FillDayRosterChange {
      * @param registers where the fleet register is kept, for its active vehicles
      * @param accounts Access's answer on which accounts are active drivers (ADR-062)
      * @param ids where a new roster's ID comes from (ADR-127 decision 5)
-     * @param clock the time, read before the day the past-date rule compares with, so that no
-     *     success is recorded at a time after the roster's date (BR-142)
+     * @param clock the clock. The time is read before today's date, which the past-date rule
+     *     compares with, so that no success is recorded at a time after the roster's date (BR-142)
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public FillDayRosterChange(
@@ -86,7 +86,8 @@ public class FillDayRosterChange {
      *
      * @param actor the dispatcher
      * @param date the date to fill
-     * @return the drivers filled and skipped, and the roster's version once stored
+     * @return the drivers filled and skipped, and the roster's version after the fill, which is
+     *     empty when the date still has no stored roster
      * @throws NotFound when the account of an active driver record no longer exists
      * @throws RuleViolation with Fleet's {@code DateInPast} for a past date (BR-142)
      * @throws StaleVersion when another call stored or changed the date's roster first

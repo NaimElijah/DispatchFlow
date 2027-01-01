@@ -54,8 +54,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * version, the first save another call wins, the stored states the load check and the schema
  * refuse, and the check that keeps it to one row.
  *
- * <p>There is one register for the whole database, and only this class writes it, so each test
- * starts with none.
+ * <p>There is one register for the whole database, and other test classes write it too, so each
+ * test starts by deleting it.
  */
 @IntegrationTest
 class FleetRegisterPersistenceIT {
@@ -434,8 +434,9 @@ class FleetRegisterPersistenceIT {
     }
 
     /**
-     * {@link #registerWithTwoDepots()} and {@code count} active vehicles, numbered from 1 and each
-     * with its own name and plate, retiring the earliest ones once the register is full.
+     * {@link #registerWithTwoDepots()} and {@code count} vehicles, numbered from 1, each with its
+     * own name and plate. Once the register is full it retires the earliest ones, so no more than
+     * {@code FleetRegister.MAX_ACTIVE_VEHICLES} are active.
      */
     private static FleetRegister registerWithActiveVehicles(int count) {
         FleetRegister register = registerWithTwoDepots();

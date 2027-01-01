@@ -4,7 +4,7 @@
  * schema, with the auto-applied converters of Fleet's single-column values.
  *
  * <p>{@code JpaFleetViews} implements {@code FleetViews}'s register, drivers and roster reads
- * (ADR-178, #210).
+ * (ADR-178).
  *
  * <p>Hibernate reads the registrations below when it scans this package, so {@code ShiftHours} and
  * {@code DepotHours}, whose constructors check a rule, are rebuilt through {@code

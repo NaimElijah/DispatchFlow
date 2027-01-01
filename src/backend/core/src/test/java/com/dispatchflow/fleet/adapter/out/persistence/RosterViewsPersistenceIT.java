@@ -44,14 +44,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link JpaFleetViews#getRoster} against PostgreSQL (ADR-178): a date's entries, selected by path
- * as their stored form, come back in the order the drivers were rostered, each with its driver
- * record's own status, beside the vehicles marked unavailable in the order they were marked and the
- * roster's version; a date nobody rostered reads empty, with no version.
+ * as their stored form, come back in the order the drivers were rostered, each with a status from
+ * its driver record alone ({@code NOT_A_DRIVER} with none), beside the vehicles marked unavailable
+ * in the order they were marked and the roster's version; a date nobody rostered reads empty, with
+ * no version.
  *
- * <p>Each test rosters a date of 2033, which no other class rosters. The driver records are shared
- * with the driver ITs and the ones that fill a roster, which delete every one before their tests, so
- * this class does the same; its drivers' accounts don't exist, so it deletes them after each test
- * too, before a fill could ask Access about them.
+ * <p>The tests use dates of 2033, which no other class rosters. Other test classes share the
+ * driver records, and some delete every one before their tests, so this class does the same. Its
+ * drivers' accounts don't exist, so it deletes them after each test too, before a fill in another
+ * class could ask Access about them.
  */
 @IntegrationTest
 class RosterViewsPersistenceIT {

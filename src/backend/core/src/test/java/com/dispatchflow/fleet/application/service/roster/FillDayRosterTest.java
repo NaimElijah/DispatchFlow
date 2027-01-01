@@ -33,8 +33,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Filling a date's roster from the drivers' defaults (FR-54, FR-79, FR-189, ADR-103), against
  * in-memory fakes of Fleet's repositories and Access's accounts, and the real audit log over an
- * in-memory store: each active driver gets their default shift and vehicle, a driver whose default
- * can't be used is skipped with the reason, and filling again changes nothing.
+ * in-memory store: each active driver gets their default shift and vehicle where nobody set one, a
+ * driver whose default can't be used is skipped with the reason, and filling again changes nothing.
  */
 class FillDayRosterTest {
 
@@ -116,7 +116,7 @@ class FillDayRosterTest {
                 .containsExactly(new SkippedDriver(DANA, new NotAnActiveDriver(DANA)));
     }
 
-    /** Access doesn't know the retired driver's account, so asking about it would fail the fill. */
+    /** The retired driver has no account set up here, so asking Access about them would fail. */
     @Test
     void
             GivenARetiredDriverBesideAnActiveOne_WhenFilled_ThenOnlyTheActiveOneIsFilledAndAccessIsNotAskedAboutTheOther() {
@@ -165,7 +165,7 @@ class FillDayRosterTest {
         });
     }
 
-    /** Access may not know an anonymized driver's account, so asking about it would fail the fill. */
+    /** The anonymized driver has no account set up here, so asking Access would fail the fill. */
     @Test
     void GivenAnAnonymizedDriverAccessDoesNotKnow_WhenFilled_ThenNobodyIsFilledAndItsSuccessIsStillRecorded() {
         saveRegisterWithTwoVehicles();

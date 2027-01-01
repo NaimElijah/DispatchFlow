@@ -36,7 +36,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The vehicle operations of the generated {@code FleetVehiclesApi}, as the stand-in Dispatcher,
- * against PostgreSQL (#200): the contract's validation, the statuses, headers and {@code params},
+ * against PostgreSQL: the contract's validation, the statuses, headers and {@code params},
  * and what the calls store.
  *
  * <p>There is one fleet register for the whole database, so each test starts by deleting it, as

@@ -14,12 +14,13 @@ import java.util.Objects;
  * printouts (FR-131, FR-198). BR-48 keeps it unique among active vehicles.
  *
  * <p>It is read through the kernel's text rule as a {@link TextKind#NAME} (ADR-106): Unicode NFC,
- * trimmed of whitespace, no-break spaces and format characters at both ends, at most 100 code
- * points, and without control or bidi characters. The name keeps that text for display. BR-48
- * compares two names in a matching form that also drops variation selectors and format characters,
- * folds the apostrophe, quote and dash variants to one geresh, gershayim and hyphen, and makes
- * every run of whitespace one space, so a lookalike name is the same name; the comparison is
- * case-sensitive (ADR-111).
+ * trimmed at both ends of whatever renders as nothing (spaces, format characters and the like), at
+ * most 100 code points, and with no character that {@link PlainText} refuses, such as a control
+ * character or a bidi embedding, override or isolate control. The name keeps that text for display.
+ * BR-48 compares two names in a matching form that also drops variation selectors and format
+ * characters, folds the apostrophe, quote and dash variants to one geresh, gershayim and hyphen,
+ * and makes every run of whitespace one space, so a name that differs only in these is the
+ * same name; the comparison is case-sensitive (ADR-111).
  *
  * @param value the normalized name
  */
@@ -40,7 +41,7 @@ public record VehicleName(String value) {
     }
 
     /**
-     * Reads a name as entered or imported.
+     * Reads a name as a user typed it.
      *
      * @param text the name as typed
      * @return the normalized name

@@ -17,9 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
  * A dispatcher marks a rostered driver unavailable for the rest of a date, so a re-optimization
  * redistributes their stops and they count as no driver when the plan is published (FR-82, FR-194);
  * or available again, effective from the next solve or re-optimization (FR-300). Only a person then
- * starts a re-optimization (FR-332). A date with no roster yet is opened empty, never saved, so the
- * domain answers a driver who is not on it. Like every changing call it writes its audit record, which
- * names the roster first (ADR-220), a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * starts a re-optimization (FR-332). A date with no roster yet has nobody on it, so the change is
+ * refused and no roster is stored.
+ *
+ * <p>Like every changing call it writes its audit record (NFR-23, ADR-110). A success names the
+ * roster and the driver. A rule's refusal names the driver, and its record is written in a
+ * transaction of its own. A stale version's refusal names the roster (ADR-220).
  *
  * <p>To Be Implemented.
  */

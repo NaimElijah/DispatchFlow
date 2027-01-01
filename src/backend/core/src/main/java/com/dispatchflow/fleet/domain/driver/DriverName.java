@@ -15,9 +15,10 @@ import java.util.Objects;
  * and no error or event carries it; it is removed when the driver is anonymized (BR-98).
  *
  * <p>It is read through the kernel's text rule as a {@link TextKind#NAME} (ADR-106): Unicode NFC,
- * trimmed of whitespace, no-break spaces and format characters at both ends, at most 100 code
- * points, and without control or bidi characters. Two names are the same when their normalized
- * text is equal, which is case-sensitive.
+ * trimmed at both ends of whatever renders as nothing (spaces, format characters and the like), at
+ * most 100 code points, and with no character that {@link PlainText} refuses, such as a control
+ * character or a bidi embedding, override or isolate control. Two names are the same when their
+ * normalized text is equal, which is case-sensitive.
  *
  * @param value the normalized name
  */
@@ -38,7 +39,7 @@ public record DriverName(String value) implements PersonalData {
     }
 
     /**
-     * Reads a name as entered or imported.
+     * Reads a name as a user typed it.
      *
      * @param text the name as typed
      * @return the normalized name

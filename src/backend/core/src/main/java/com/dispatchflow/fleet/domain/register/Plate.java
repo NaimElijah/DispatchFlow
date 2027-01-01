@@ -32,7 +32,7 @@ public record Plate(String value) {
     }
 
     /**
-     * Reads a plate as typed or imported.
+     * Reads a plate, whether a user typed it or it was read from the database.
      *
      * @param text the plate, with or without spaces and hyphens, in either case
      * @return the normalized plate

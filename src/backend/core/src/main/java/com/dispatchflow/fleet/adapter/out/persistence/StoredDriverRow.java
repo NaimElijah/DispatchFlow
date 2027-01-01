@@ -46,7 +46,9 @@ record StoredDriverRow(
      *
      * @param weeklyShifts their weekly template, which a query of its own reads
      * @return the view
-     * @throws StoredStateInvalid when the stored columns are not a driver's, as the load check says
+     * @throws StoredStateInvalid when the status has no known name or doesn't fit its times, the
+     *     anonymization is dated before the retirement, or the name and phone are missing before
+     *     anonymization or still there after it
      */
     DriverView toView(WeeklyShifts weeklyShifts) {
         DriverStatus rebuilt = DriverStatus.ofStored(status, retiredAt, anonymizedAt);

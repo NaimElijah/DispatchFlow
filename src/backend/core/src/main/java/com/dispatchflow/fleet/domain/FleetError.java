@@ -26,7 +26,7 @@ public sealed interface FleetError extends DomainError {
     record FleetFull(int limit) implements FleetError {}
 
     /**
-     * Another active vehicle already has this display name, or one that looks the same: names are
+     * Another active vehicle already has this display name, or one that matches it: names are
      * compared without variation selectors or format characters, with one geresh, one gershayim
      * and one hyphen, and with each run of whitespace as one space (BR-48, ADR-111).
      *
@@ -110,7 +110,8 @@ public sealed interface FleetError extends DomainError {
 
     /**
      * The person is not an active driver: their account is not active or lacks the Driver role, or
-     * their driver record is retired. The same code means the same in Planning.
+     * their driver record is retired, anonymized or missing. The same code means the same in
+     * Planning.
      *
      * @param driver the driver's account
      */
@@ -125,8 +126,9 @@ public sealed interface FleetError extends DomainError {
     record DriverAlreadyRegistered(AccountId driver) implements FleetError {}
 
     /**
-     * A driver is anonymized only a year after retirement (BR-98, NFR-184, ADR-075). The same code
-     * means the same in the other contexts that anonymize.
+     * It is too early to anonymize the driver: they are still active, or were retired less than a
+     * year ago (BR-98, NFR-184, ADR-075). {@code Driver.anonymize} throws it. The same code means
+     * the same in the other contexts that anonymize.
      */
     record RetentionNotOver() implements FleetError {}
 

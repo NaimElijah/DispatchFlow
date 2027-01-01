@@ -9,13 +9,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Where the driver records are kept, each keyed by its account's ID (DL §3.6, §4.2), and published
- * with their {@code DriverRetired} events.
+ * Where the driver records are kept, each keyed by its account's ID (DL §3.6, §4.2). Saving a
+ * record also publishes the {@code DriverRetired} event it raised.
  */
 public interface DriverRepository {
 
     /**
-     * The driver record of an account.
+     * Returns the driver record of an account.
      *
      * @param id the driver's account
      * @return the record, or empty when the account has none
@@ -23,8 +23,8 @@ public interface DriverRepository {
     Optional<Driver> find(AccountId id);
 
     /**
-     * The driver records of several accounts, read at once, so a roster's drivers cost one query
-     * whatever their number.
+     * Returns the driver records of several accounts, read at once, so a roster's drivers cost at
+     * most one query whatever their number.
      *
      * @param ids the accounts
      * @return the records of those that have one, in no order
@@ -32,18 +32,18 @@ public interface DriverRepository {
     List<Driver> listByIds(Collection<AccountId> ids);
 
     /**
-     * Every driver record, in any state, whose defaults a roster fill reads (FR-79, FR-189); {@code
-     * Driver.rosterDefaultOn} answers empty for one retired or anonymized.
+     * Returns every driver record, in any state. A roster fill reads their defaults (FR-79,
+     * FR-189); {@code Driver.rosterDefaultOn} answers empty for one retired or anonymized.
      *
      * @return the records, in the order they were registered
      */
     List<Driver> listAll();
 
     /**
-     * The retired drivers whose retention may be over at an instant: retired at least a year before
-     * it, and not yet anonymized (BR-98, NFR-184, ADR-075). {@code Driver.anonymize} decides each
-     * one, in Israel's calendar. It answers IDs, so each record is loaded, changed and saved in its
-     * own transaction.
+     * Returns the retired drivers whose retention may be over at an instant: retired at least a
+     * year before it, and not yet anonymized (BR-98, NFR-184, ADR-075). {@code Driver.anonymize}
+     * decides each one, in Israel's calendar. It answers IDs, so that each record can be loaded,
+     * changed and saved in its own transaction.
      *
      * @param now the time of the retention job
      * @return their IDs, in any order; an anonymized driver is never among them

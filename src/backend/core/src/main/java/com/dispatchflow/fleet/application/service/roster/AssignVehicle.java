@@ -18,9 +18,10 @@ import java.util.Optional;
 
 /**
  * A dispatcher gives a rostered driver a vehicle for a date (FR-54). On the date a driver drives at
- * most one vehicle and a vehicle has at most one driver; both are active (FR-190). Giving the
- * vehicle they already drive changes nothing in the roster. A date with no roster yet is opened
- * empty, never saved, so the domain answers a driver who is not on it.
+ * most one vehicle and a vehicle has at most one driver, and the driver and the vehicle must both
+ * be active when it is given (DL §4.2). Giving the vehicle they already drive changes nothing in
+ * the roster but its version, which still moves (BR-76). A date with no roster yet has nobody on
+ * it, so the assignment is refused and no roster is stored.
  *
  * <p>{@link AssignVehicleChange} holds the transaction, which stores the roster and writes the
  * audit record of its success (ADR-129). A refused assignment rolls back, and the use case then

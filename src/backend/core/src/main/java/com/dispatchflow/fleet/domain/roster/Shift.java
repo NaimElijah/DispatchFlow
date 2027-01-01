@@ -10,9 +10,9 @@ import java.util.Objects;
 
 /**
  * When a driver works on one delivery date (DL §17): shift hours placed on that date, so the shift
- * ends after it starts and lies on its date (FR-190). Both ends are Israel times (BR-31): an end in
- * the hour the clock skips is refused, and an end in the hour it repeats reads as its first
- * occurrence (BR-111).
+ * ends after it starts and lies on its date (FR-190). Its start and its end are Israel times
+ * (BR-31): one in the hour the clock skips is refused, and one in the hour it repeats reads as its
+ * first occurrence (BR-111).
  *
  * @param date the date the shift lies on
  * @param hours its wall-clock hours
@@ -65,7 +65,8 @@ public record Shift(DeliveryDate date, ShiftHours hours) {
 
     /**
      * The start in elapsed seconds since the date's midnight, the unit a solve works in (DL §10.1).
-     * On a clock-change day it differs from the wall-clock time by an hour.
+     * On a clock-change day, a start after the clocks move differs from its wall-clock time by an
+     * hour.
      *
      * @return the start's seconds within the day
      */

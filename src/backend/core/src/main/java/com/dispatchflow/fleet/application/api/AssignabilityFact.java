@@ -5,8 +5,9 @@ import java.util.Objects;
 
 /**
  * The roster's answer to whether a driver can take a vehicle on a date, which Planning asks before
- * it hands a route over (FR-302, DL §4.2). Fleet builds it from {@code DayRoster.checkAssignable},
- * given whether the driver is active, and changes nothing (DL §2.3 rule 1).
+ * it hands a route over (FR-302, DL §4.2). Fleet translates it from the answer of {@code
+ * DayRoster.checkAssignable}, given whether the driver is active (DL §2.3 rule 1). Asking changes
+ * nothing.
  *
  * <p>To Be Implemented.
  */
@@ -22,9 +23,9 @@ public sealed interface AssignabilityFact {
         NOT_AN_ACTIVE_DRIVER,
         /** The driver has no shift on the date's roster. */
         DRIVER_NOT_ROSTERED,
-        /** The driver is marked unavailable that date (FR-300). */
+        /** The driver is marked unavailable that date (FR-82). */
         DRIVER_MARKED_UNAVAILABLE,
-        /** The driver drives another vehicle that date (FR-54, FR-190). */
+        /** The driver drives another vehicle that date (FR-302, DL §4.2). */
         DRIVER_ALREADY_HAS_VEHICLE
     }
 

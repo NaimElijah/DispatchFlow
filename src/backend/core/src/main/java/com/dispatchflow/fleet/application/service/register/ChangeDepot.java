@@ -17,12 +17,14 @@ import java.util.Optional;
 
 /**
  * A dispatcher renames an active depot and sets or clears its location (FR-04, FR-130, FR-197).
- * Setting a location by address waits for geocoding (FR-130); here a location is a point on the map.
+ * Here a location is a point on the map; once setting a depot's location by address is built, an
+ * address can give it too (FR-130).
  *
  * <p>{@link ChangeDepotChange} holds the transaction, which changes the depot, saves the register
  * and writes the audit record of its success (ADR-129). A refused change rolls the change back, and
  * the use case then records the refusal in a transaction of its own, through {@link Refusals},
- * naming the depot (NFR-23, ADR-110, ADR-149, ADR-150).
+ * naming the depot (NFR-23, ADR-110, ADR-149, ADR-150). A stale version's refusal is instead
+ * recorded by the call wrapper, and names no record (ADR-162).
  *
  * <p>The name goes in as a plain value and becomes a {@link DepotName} inside the recorded attempt,
  * so a name the domain refuses leaves an audit record; a location is a {@link GeoPoint}, whose
