@@ -21,7 +21,7 @@ from pathlib import Path
 
 from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX, BoundingBox, read_addresses
 from dispatchflow_research.generator.csv_file import write_csv
-from dispatchflow_research.generator.day import DayParameters, generate
+from dispatchflow_research.generator.day import DayParameters, generate_day
 
 
 def main(arguments: Sequence[str] | None = None) -> None:
@@ -37,7 +37,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
     parsed = _parser().parse_args(arguments)
     box = BoundingBox(*parsed.box) if parsed.box else BEER_SHEVA_BOX
     addresses = read_addresses(parsed.extract, box)
-    day = generate(
+    day = generate_day(
         addresses, DayParameters(parsed.date, parsed.orders, parsed.vehicles), parsed.seed
     )
     write_csv(day, parsed.out)
@@ -47,7 +47,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
     )
 
 
-def _positive(text: str) -> int:
+def _parse_positive_count(text: str) -> int:
     """A count of at least 1, or the error argparse shows beside the argument's name."""
     count = int(text)
     if count < 1:
@@ -68,13 +68,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--orders",
-        type=_positive,
+        type=_parse_positive_count,
         required=True,
         help="how many orders; the import takes 200 on one date, and 1,000 rows in a file",
     )
     parser.add_argument(
         "--vehicles",
-        type=_positive,
+        type=_parse_positive_count,
         required=True,
         help="how many vehicles, each with a driver; the CSV holds neither",
     )

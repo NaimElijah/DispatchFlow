@@ -27,7 +27,7 @@ API_ROOT: Final = "/api/v1"
 TIMEOUT_SECONDS: Final = 30
 """Longer than the core waits for a lock before it answers 503, so its answer always arrives."""
 PROBLEM_KEYS: Final = frozenset({"title", "code", "params", "traceId"})
-"""What `accepted` reads of a refusal; the contract's `Problem` always holds them."""
+"""What `require_accepted` reads of a refusal; the contract's `Problem` always holds them."""
 
 type JsonObject = dict[str, Any]
 
@@ -121,12 +121,12 @@ def http_sender(core_url: str, network: HTTPHandler | None = None) -> Send:
                 f"{call.operation}: no core answers at {core_url} ({reason}). "
                 "Start it with just dev or just core-run."
             ) from unreachable
-        return Answer(status, etag, _json_object(call, status, text))
+        return Answer(status, etag, _parse_json_object(call, status, text))
 
     return send
 
 
-def accepted(call: Call, answer: Answer) -> Answer:
+def require_accepted(call: Call, answer: Answer) -> Answer:
     """The answer, once it is known not to be a refusal.
 
     Raises:
@@ -139,34 +139,34 @@ def accepted(call: Call, answer: Answer) -> Answer:
         return answer
     problem = answer.body
     if not PROBLEM_KEYS.issubset(problem):
-        raise _not_the_core(call, answer.status)
-    failing = "".join(f"\n  {_failing_item(item)}" for item in problem.get("errors", []))
+        raise _answer_not_from_core_error(call, answer.status)
+    failing = "".join(f"\n  {_to_failing_item_text(item)}" for item in problem.get("errors", []))
     raise CoreCallError(
         f"{call.operation} was refused: {answer.status} {problem['title']}, {problem['code']}"
-        f"{_params_of(problem)} (trace {problem['traceId']}){failing}"
+        f"{_to_params_text(problem)} (trace {problem['traceId']}){failing}"
     )
 
 
-def _failing_item(item: JsonObject) -> str:
+def _to_failing_item_text(item: JsonObject) -> str:
     """One entry of a problem's `errors`: its code, where it failed if it says so, its `params`."""
     place = item.get("pointer") or item.get("parameter", {}).get("name")
-    return f"{item['code']}{f' at {place}' if place else ''}{_params_of(item)}"
+    return f"{item['code']}{f' at {place}' if place else ''}{_to_params_text(item)}"
 
 
-def _params_of(problem: JsonObject) -> str:
+def _to_params_text(problem: JsonObject) -> str:
     """The values a code's text needs, such as a limit, after a space; empty when it has none."""
     params = problem.get("params")
     return f" {json.dumps(params, ensure_ascii=False)}" if params else ""
 
 
-def _not_the_core(call: Call, status: int) -> CoreCallError:
+def _answer_not_from_core_error(call: Call, status: int) -> CoreCallError:
     return CoreCallError(
         f"{call.operation}: what answered {status} doesn't speak the core's client API. "
         f"Is something other than the core listening there? {CORE_URL_VARIABLE} moves the address."
     )
 
 
-def _json_object(call: Call, status: int, text: bytes) -> JsonObject:
+def _parse_json_object(call: Call, status: int, text: bytes) -> JsonObject:
     if status == HTTPStatus.NO_CONTENT:
         return {}
     try:
@@ -174,5 +174,5 @@ def _json_object(call: Call, status: int, text: bytes) -> JsonObject:
     except ValueError:
         body = None
     if not isinstance(body, dict):
-        raise _not_the_core(call, status)
+        raise _answer_not_from_core_error(call, status)
     return body

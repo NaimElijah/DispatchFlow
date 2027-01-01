@@ -40,7 +40,7 @@ def latest_order_date(now: datetime) -> date:
         return today.replace(year=today.year + MOST_YEARS_AHEAD, day=28)
 
 
-def refuse_an_out_of_range_date(order_date: date, now: datetime) -> None:
+def require_order_date_in_range(order_date: date, now: datetime) -> None:
     """Refuses a date before today in Israel, or more than a year after it.
 
     Raises:

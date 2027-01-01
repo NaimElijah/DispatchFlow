@@ -158,7 +158,9 @@ class NotEnoughAddressesError(ValueError):
     """Raised when there are too few distinct addresses for a day's orders and its depot."""
 
 
-def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int) -> SyntheticDay:
+def generate_day(
+    addresses: Sequence[Address], parameters: DayParameters, seed: int
+) -> SyntheticDay:
     """Builds a day, its orders and its depot each at a different one of the addresses.
 
     Args:
@@ -193,7 +195,7 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
     customer_phones = phones[: parameters.order_count]
     driver_phones = phones[parameters.order_count :]
     orders = tuple(
-        _order(f"{REFERENCE_PREFIX}-{seed}-{number:04d}", address, phone, draws, name_faker)
+        _draw_order(f"{REFERENCE_PREFIX}-{seed}-{number:04d}", address, phone, draws, name_faker)
         for number, (address, phone) in enumerate(zip(places, customer_phones, strict=True), 1)
     )
     depot = SyntheticDepot(DEPOT_NAME, depot_address)
@@ -209,13 +211,13 @@ def generate(addresses: Sequence[Address], parameters: DayParameters, seed: int)
     )
     shift = SyntheticShift(parameters.date, *SHIFT)
     drivers = tuple(
-        SyntheticDriver(name_faker.name(), phone_text(phone), shift, vehicle)
+        SyntheticDriver(name_faker.name(), to_phone_text(phone), shift, vehicle)
         for vehicle, phone in zip(vehicles, driver_phones, strict=True)
     )
     return SyntheticDay(parameters.date, orders, depot, vehicles, drivers)
 
 
-def _order(
+def _draw_order(
     reference: str, address: Address, phone: int, draws: random.Random, name_faker: Faker
 ) -> SyntheticOrder:
     window_start, window_end = draws.choice(WINDOW_TEMPLATES)
@@ -223,21 +225,21 @@ def _order(
         reference=reference,
         customer_name=name_faker.name(),
         address=address,
-        phone=phone_text(phone),
+        phone=to_phone_text(phone),
         window_start=window_start,
         window_end=window_end,
-        weight_kg=_hundredths(draws.randint(*WEIGHT_HUNDREDTHS_KG)),
-        volume_l=_hundredths(draws.randint(*VOLUME_HUNDREDTHS_L)),
+        weight_kg=_from_hundredths(draws.randint(*WEIGHT_HUNDREDTHS_KG)),
+        volume_l=_from_hundredths(draws.randint(*VOLUME_HUNDREDTHS_L)),
         service_minutes=draws.randint(*SERVICE_MINUTES),
         priority=draws.choices(list(PRIORITY_WEIGHTS), weights=list(PRIORITY_WEIGHTS.values()))[0],
     )
 
 
-def phone_text(number: int) -> str:
+def to_phone_text(number: int) -> str:
     """A national significant number from `PHONE_RANGE` as a local mobile number, `050-0012345`."""
     digits = f"{number:0{LOCAL_PHONE_DIGITS}d}"
     return f"{digits[:3]}-{digits[3:]}"
 
 
-def _hundredths(count: int) -> Decimal:
+def _from_hundredths(count: int) -> Decimal:
     return Decimal(count).scaleb(-DECIMAL_PLACES)

@@ -2,12 +2,12 @@
 
 The core never sends an address as typed: it sends `NormalizedAddress.text()` (FR-398) with the
 apartment, floor, entrance and code details cut (ADR-173 decision 1, ADR-205). So a stub matches
-that form, which `normalize` computes here as the core's `NormalizedAddress.normalize` does, through
-the same steps. It differs on a few rare characters no generated address holds: the core lower-cases
-`İ`, full-width Latin letters and Roman numerals such as `Ⅳ`, and this leaves them as they are. The
-cut isn't copied: `holds_a_door_detail` turns away any address the cut could touch, so a day's
-address is sent as its normalized text whole. `test_fake_esri.py` holds the core's own cases of the
-normalization, and the core's `FakeEsriStubsTest` runs every demo address through the core's
+that form, which `normalize_address` computes here as the core's `NormalizedAddress.normalize` does,
+through the same steps. It differs on a few rare characters no generated address holds: the core
+lower-cases `İ`, full-width Latin letters and Roman numerals such as `Ⅳ`, and this leaves them as
+they are. The cut isn't copied: `holds_a_door_detail` turns away any address the cut could touch, so
+a day's address is sent as its normalized text whole. `test_fake_esri.py` holds the core's own cases
+of the normalization, and the core's `FakeEsriStubsTest` runs every demo address through the core's
 normalizer and cutter against these stubs, so a drift between the two fails for the demo's
 addresses.
 
@@ -89,7 +89,7 @@ class Place:
     doubtful: bool = False
 
 
-def normalize(typed: str) -> str:
+def normalize_address(typed: str) -> str:
     """The text the core matches and sends an address by (FR-398), as `NormalizedAddress` makes it.
 
     Format characters go, then NFC; combining marks go, then NFC again; every geresh and gershayim
@@ -117,7 +117,7 @@ def holds_a_door_detail(typed: str) -> bool:
     prefix letters. That turns away more than the cut takes, such as a street named for a floor,
     which is safe: a day needs only some of the houses.
     """
-    for word in normalize(typed).split(" "):
+    for word in normalize_address(typed).split(" "):
         for skipped in range(MOST_PREFIX_LETTERS + 1):
             prefix, rest = word[:skipped], word[skipped:]
             if all(letter in CODE_PREFIX_LETTERS for letter in prefix) and rest.startswith(
@@ -127,7 +127,7 @@ def holds_a_door_detail(typed: str) -> bool:
     return False
 
 
-def stub(place: Place) -> dict[str, Any]:
+def to_stub(place: Place) -> dict[str, Any]:
     """The WireMock mapping that answers the place's normalized address with its location.
 
     It answers a house, or the street alone when the place is doubtful.
@@ -149,7 +149,7 @@ def stub(place: Place) -> dict[str, Any]:
         "request": {
             "method": "POST",
             "urlPath": SERVER_PATH,
-            "formParameters": {"SingleLine": {"equalTo": normalize(place.address)}},
+            "formParameters": {"SingleLine": {"equalTo": normalize_address(place.address)}},
         },
         "response": {
             "status": 200,
@@ -162,14 +162,14 @@ def stub(place: Place) -> dict[str, Any]:
     }
 
 
-def check_places(places: Sequence[Place]) -> None:
+def require_places_can_have_stubs(places: Sequence[Place]) -> None:
     """Refuses places that can't each have a stub of their own.
 
     Raises:
         ValueError: When two places are sent as one text, more than one is doubtful, or an address
             holds a door detail the core would cut.
     """
-    texts = [normalize(place.address) for place in places]
+    texts = [normalize_address(place.address) for place in places]
     if len(set(texts)) != len(texts):
         raise ValueError("two of the places' addresses are sent as one text")
     if sum(place.doubtful for place in places) > 1:
@@ -179,7 +179,7 @@ def check_places(places: Sequence[Place]) -> None:
         raise ValueError(f"the core would cut a door detail from {detailed[0]!r}")
 
 
-def write_stubs(places: Sequence[Place], folder: Path, prefix: str) -> int:
+def replace_stubs(places: Sequence[Place], folder: Path, prefix: str) -> int:
     """Writes one stub per place into the folder, after deleting the stubs it wrote there before.
 
     The files are `<prefix>-001.json` and on, in the places' order. Only files of that form, the
@@ -195,15 +195,15 @@ def write_stubs(places: Sequence[Place], folder: Path, prefix: str) -> int:
         How many stubs were written.
 
     Raises:
-        ValueError: From `check_places`, before any file is deleted or written.
+        ValueError: From `require_places_can_have_stubs`, before any file is deleted or written.
         OSError: When a file can't be written or deleted.
     """
-    check_places(places)
+    require_places_can_have_stubs(places)
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob(f"{prefix}-{STUB_NUMBER_PATTERN}.json"):
         old.unlink()
     for number, place in enumerate(places, 1):
-        text = json.dumps(stub(place), ensure_ascii=False, indent=2) + "\n"
+        text = json.dumps(to_stub(place), ensure_ascii=False, indent=2) + "\n"
         (folder / f"{prefix}-{number:03d}.json").write_text(text, encoding="utf-8", newline="\n")
     return len(places)
 

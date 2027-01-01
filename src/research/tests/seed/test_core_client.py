@@ -17,9 +17,9 @@ from dispatchflow_research.seed.core_client import (
     CoreCallError,
     JsonObject,
     Send,
-    accepted,
     core_url_from,
     http_sender,
+    require_accepted,
 )
 
 CALL = Call("placeOrder", "POST", "/orders", {"date": "2026-12-30"}, {"If-Match": '"3"'})
@@ -137,7 +137,7 @@ def test_given_no_core_when_sent_then_it_names_the_operation_the_address_and_the
 def test_given_an_accepted_answer_when_checked_then_it_comes_back() -> None:
     answer = Answer(201, None, {})
 
-    assert accepted(CALL, answer) is answer
+    assert require_accepted(CALL, answer) is answer
 
 
 def test_given_a_400_when_checked_then_each_failing_field_and_parameter_is_named() -> None:
@@ -155,7 +155,7 @@ def test_given_a_400_when_checked_then_each_failing_field_and_parameter_is_named
     }
 
     with pytest.raises(CoreCallError) as refused:
-        accepted(CALL, Answer(400, None, body))
+        require_accepted(CALL, Answer(400, None, body))
 
     assert str(refused.value) == (
         "placeOrder was refused: 400 Bad Request, INVALID_REQUEST "
@@ -178,7 +178,7 @@ def test_given_a_refusal_that_is_no_problem_when_checked_then_it_asks_whether_th
     body: JsonObject,
 ) -> None:
     with pytest.raises(CoreCallError, match="placeOrder: .*answered 404.*other than the core"):
-        accepted(CALL, Answer(404, None, body))
+        require_accepted(CALL, Answer(404, None, body))
 
 
 @pytest.mark.parametrize("environment", [{}, {"DISPATCHFLOW_CORE_URL": ""}])
