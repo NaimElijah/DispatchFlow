@@ -439,8 +439,14 @@ describe('all orders', () => {
       limit: 50,
     })
     expect(screen.getByRole('button', { name: 'To delivery date' }).textContent).toBe('Any date')
-    await user.click(screen.getByRole('button', { name: 'To delivery date' }))
-    const toCalendar = await screen.findByRole('dialog', { name: 'To delivery date' })
+    // The first calendar fades out, and the search for the second would find it too.
+    await waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull())
+    const toButton = screen.getByRole('button', { name: 'To delivery date' })
+    await user.click(toButton)
+    // Mantine hides a calendar whose button is scrolled out of view. jsdom lays nothing out, so here
+    // that happens a moment after the calendar opens, and a hidden calendar has no name to ask for.
+    const toCalendar = await screen.findByRole('dialog', { hidden: true })
+    expect(toCalendar.getAttribute('aria-labelledby')).toBe(toButton.id)
     await user.click(within(toCalendar).getByLabelText('12 November 2026'))
     // Neither date moved the other: they stand in order.
     await waitFor(() =>
