@@ -57,7 +57,7 @@ public final class ValidationReport {
      *
      * @return {@code true} when there is no violation
      */
-    public boolean accepted() {
+    public boolean isAccepted() {
         return violations.isEmpty();
     }
 
@@ -93,7 +93,7 @@ public final class ValidationReport {
      *
      * @return an unmodifiable list, in the optimizer's order
      */
-    public List<ExcludedVehicle> excluded() {
+    public List<ExcludedVehicle> excludedVehicles() {
         return excluded;
     }
 }

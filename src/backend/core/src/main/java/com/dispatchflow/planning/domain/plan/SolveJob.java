@@ -211,18 +211,22 @@ public class SolveJob extends AggregateRoot {
             }
             if (!violations.isEmpty()
                     && stats.isPresent()
-                    && stats.get().reached().isEmpty()) {
+                    && stats.get().reachedCount().isEmpty()) {
                 throw invalid(SOLUTION_KEEPS_ITS_REPLAY_COUNT);
             }
             Phase phase = switch (phaseKind) {
                 case QUEUED -> new Queued();
-                case BUILDING_MATRIX -> new BuildingMatrix(stored(claimedAt));
-                case RUNNING -> new Running(stored(claimedAt), stored(searchStartedAt));
-                case SUCCEEDED -> new Succeeded(stored(claimedAt), stored(searchStartedAt), stored(endedAt));
+                case BUILDING_MATRIX -> new BuildingMatrix(requireStored(claimedAt));
+                case RUNNING -> new Running(requireStored(claimedAt), requireStored(searchStartedAt));
+                case SUCCEEDED ->
+                    new Succeeded(requireStored(claimedAt), requireStored(searchStartedAt), requireStored(endedAt));
                 case FAILED ->
-                    new Failed(SolveFailure.ofStored(stored(failureReason), violations), stats, stored(endedAt));
+                    new Failed(
+                            SolveFailure.ofStored(requireStored(failureReason), violations),
+                            stats,
+                            requireStored(endedAt));
             };
-            if (!timesInOrder(requestedAt, phase)) {
+            if (!areTimesInOrder(requestedAt, phase)) {
                 throw invalid(TIMES_IN_ORDER);
             }
             return phase;
@@ -333,11 +337,11 @@ public class SolveJob extends AggregateRoot {
     private @Nullable StoredStats stats;
 
     /**
-     * The columns a job's {@link SolveStats} are stored in. The stats' replay count is optional, which
-     * an embeddable record can't hold, so its two parts are nullable columns, set together or not at
-     * all (V18), and {@link #stats()} builds the record every caller sees. It is public only for the
-     * module's read side, which selects it and calls that getter; only Hibernate and this job make one
-     * (ADR-178 decision 2).
+     * The columns a job's {@link SolveStats} are stored in. The stats' replay count is optional,
+     * which an embeddable record can't hold, so its two parts are nullable columns, set together or
+     * not at all (V18), and {@link #toSolveStats()} builds the record every caller sees. It is
+     * public only for the module's read side, which selects it and calls that getter; only
+     * Hibernate and this job make one (ADR-178 decision 2).
      */
     @Embeddable
     public static class StoredStats {
@@ -361,8 +365,9 @@ public class SolveJob extends AggregateRoot {
         private StoredStats(SolveStats stats) {
             this.solverVersion = stats.solverVersion();
             this.reachedCounted =
-                    stats.reached().map(SolveStats.Reached::counted).orElse(null);
-            this.reachedCount = stats.reached().map(SolveStats.Reached::count).orElse(null);
+                    stats.reachedCount().map(SolveStats.Reached::counted).orElse(null);
+            this.reachedCount =
+                    stats.reachedCount().map(SolveStats.Reached::count).orElse(null);
             this.searchTime = stats.searchTime();
         }
 
@@ -373,7 +378,7 @@ public class SolveJob extends AggregateRoot {
          * @throws StoredStateInvalid when only one part of the replay count is stored, or a stored value
          *     is refused by its own rules
          */
-        public SolveStats stats() {
+        public SolveStats toSolveStats() {
             if ((reachedCounted == null) != (reachedCount == null)) {
                 throw new StoredStateInvalid(SolveStats.class, "a replay count is stored whole or not at all");
             }
@@ -480,7 +485,7 @@ public class SolveJob extends AggregateRoot {
         if (phase != PhaseKind.QUEUED) {
             throw new RuleViolation(new JobNotQueued(id()));
         }
-        storePhase(new Phase.BuildingMatrix(atOrAfterLatest(now)));
+        storePhase(new Phase.BuildingMatrix(laterOfNowAndLastRecordedTime(now)));
         requireInvariants();
     }
 
@@ -491,12 +496,12 @@ public class SolveJob extends AggregateRoot {
      * @throws RuleViolation with {@link JobAlreadyEnded} once ended, or {@link JobNotBuildingMatrix}
      *     when it is not building its matrix
      */
-    public void searchStarted(Instant now) {
+    public void startSearch(Instant now) {
         requireNotEnded();
         if (!(phase() instanceof Phase.BuildingMatrix building)) {
             throw new RuleViolation(new JobNotBuildingMatrix(id()));
         }
-        storePhase(new Phase.Running(building.claimedAt(), atOrAfterLatest(now)));
+        storePhase(new Phase.Running(building.claimedAt(), laterOfNowAndLastRecordedTime(now)));
         requireInvariants();
     }
 
@@ -524,15 +529,16 @@ public class SolveJob extends AggregateRoot {
         requireNotEnded();
         requireLane(Lane.DAILY);
         Phase.Running running = requireRunning();
-        if (stats.reached().isEmpty()) {
+        if (stats.reachedCount().isEmpty()) {
             throw new RuleViolation(new InvalidSolveStats());
         }
-        Optional<PlanningError> broken = SolutionShape.brokenBy(solution.routes(), solution.dropped(), List.of());
+        Optional<PlanningError> broken = SolutionShape.ruleBrokenBy(solution.routes(), solution.dropped(), List.of());
         if (broken.isPresent()) {
             throw new RuleViolation(broken.get());
         }
-        Instant ended = atOrAfterLatest(now);
-        storeResult(new SolveResult(solution.routes(), solution.dropped(), solution.excluded(), objective, stats));
+        Instant ended = laterOfNowAndLastRecordedTime(now);
+        storeResult(
+                new SolveResult(solution.routes(), solution.dropped(), solution.excludedVehicles(), objective, stats));
         endSucceeded(running, ended);
         requireInvariants();
     }
@@ -554,7 +560,7 @@ public class SolveJob extends AggregateRoot {
         requireLane(Lane.REOPTIMIZATION);
         Phase.Running running = requireRunning();
         RevisionNo revision = Objects.requireNonNull(basisRevision, "a re-optimization has a basis revision");
-        Instant ended = atOrAfterLatest(now);
+        Instant ended = laterOfNowAndLastRecordedTime(now);
         ReoptimizationProposal proposal = ReoptimizationProposal.create(
                 proposalId, plan, id(), new ProposalBasis(revision, reoptimization.factsAt()), reoptimization, ended);
         endSucceeded(running, ended);
@@ -593,10 +599,10 @@ public class SolveJob extends AggregateRoot {
         // A failure that lists violations refused a solution, which the count replays (NFR-13).
         if (!failure.violations().isEmpty()
                 && stats.isPresent()
-                && stats.get().reached().isEmpty()) {
+                && stats.get().reachedCount().isEmpty()) {
             throw new RuleViolation(new InvalidSolveStats());
         }
-        endFailed(failure, stats, atOrAfterLatest(now));
+        endFailed(failure, stats, laterOfNowAndLastRecordedTime(now));
         requireInvariants();
     }
 
@@ -658,11 +664,11 @@ public class SolveJob extends AggregateRoot {
         }
         return Optional.of(new SolveResult(
                 StoredSolvedRoute.assemble(resultRoutes, resultStops),
-                resultDropped.stream().map(StoredDroppedOrder::droppedOrder).toList(),
+                resultDropped.stream().map(StoredDroppedOrder::toDroppedOrder).toList(),
                 resultExcluded,
                 Objects.requireNonNull(resultObjective, "a succeeded daily job keeps its objective"),
                 Objects.requireNonNull(stats, "a succeeded daily job keeps its stats")
-                        .stats()));
+                        .toSolveStats()));
     }
 
     /**
@@ -732,8 +738,8 @@ public class SolveJob extends AggregateRoot {
                 searchStartedAt,
                 endedAt,
                 failureReason,
-                failureViolations.stream().map(StoredViolation::violation).toList(),
-                Optional.ofNullable(stats).map(StoredStats::stats));
+                failureViolations.stream().map(StoredViolation::toViolation).toList(),
+                Optional.ofNullable(stats).map(StoredStats::toSolveStats));
     }
 
     /**
@@ -783,7 +789,7 @@ public class SolveJob extends AggregateRoot {
     private void storeResult(SolveResult kept) {
         StoredSolvedRoute.flatten(kept.routes(), resultRoutes, resultStops);
         kept.dropped().stream().map(StoredDroppedOrder::new).forEach(resultDropped::add);
-        resultExcluded.addAll(kept.excluded());
+        resultExcluded.addAll(kept.excludedVehicles());
         resultObjective = kept.objective();
         stats = new StoredStats(kept.stats());
     }
@@ -800,7 +806,7 @@ public class SolveJob extends AggregateRoot {
     }
 
     /** The time a command records: {@code now}, or the job's latest recorded time if that is later. */
-    private Instant atOrAfterLatest(Instant now) {
+    private Instant laterOfNowAndLastRecordedTime(Instant now) {
         Instant latest = switch (phase()) {
             case Phase.BuildingMatrix building -> building.claimedAt();
             case Phase.Running running -> running.searchStartedAt();
@@ -808,7 +814,7 @@ public class SolveJob extends AggregateRoot {
             case Phase.Failed failed -> failed.endedAt();
             case Phase.Queued queued -> requestedAt;
         };
-        return TimeOrder.notBefore(now, latest);
+        return TimeOrder.laterOf(now, latest);
     }
 
     private void requireNotEnded() {
@@ -893,11 +899,11 @@ public class SolveJob extends AggregateRoot {
         return Optional.empty();
     }
 
-    private static <T> T stored(@Nullable T part) {
+    private static <T> T requireStored(@Nullable T part) {
         return Objects.requireNonNull(part, "the phase keeps this part");
     }
 
-    private static boolean timesInOrder(Instant requestedAt, Phase phase) {
+    private static boolean areTimesInOrder(Instant requestedAt, Phase phase) {
         return switch (phase) {
             case Phase.Queued queued -> true;
             case Phase.BuildingMatrix building -> !building.claimedAt().isBefore(requestedAt);

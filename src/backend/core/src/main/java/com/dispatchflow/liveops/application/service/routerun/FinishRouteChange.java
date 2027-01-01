@@ -24,12 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link FinishRoute} (FR-68, FR-329, ADR-107): it corrects the finish's time
- * (BR-114), reads the route's drivers then and now from Planning's {@link RouteMembership#driversAt}
- * (ADR-114) and its stops from {@link PublishedRoutes}, and calls {@code RouteRun.finish}, with the
- * <em>route finished with stops pending</em> alert when any are, the receipt {@link
- * com.dispatchflow.liveops.application.port.out.RecordedReport.Finished} and the audit record
- * (NFR-23). A resend with the same key and body gets the stored receipt and changes nothing (BR-28,
- * NFR-65).
+ * (BR-114), reads the route's drivers then and now from Planning's {@link
+ * RouteMembership#findDriversAt} (ADR-114) and its stops from {@link PublishedRoutes}, and calls
+ * {@code RouteRun.finish}, with the <em>route finished with stops pending</em> alert when any are,
+ * the receipt {@link com.dispatchflow.liveops.application.port.out.RecordedReport.Finished} and the
+ * audit record (NFR-23). A resend with the same key and body gets the stored receipt and changes
+ * nothing (BR-28, NFR-65).
  *
  * <p>To Be Implemented.
  */

@@ -37,7 +37,7 @@ public final class StoredPlans implements PlanningFixtures.Saves {
     @Override
     public Plan changed(Plan plan, Consumer<Plan> command) {
         transactions.inTransaction(() -> {
-            Plan stored = plans.get(plan.id()).orElseThrow();
+            Plan stored = plans.find(plan.id()).orElseThrow();
             command.accept(stored);
             plans.save(stored);
         });
@@ -45,6 +45,6 @@ public final class StoredPlans implements PlanningFixtures.Saves {
     }
 
     private Plan loaded(PlanId plan) {
-        return transactions.inTransaction(() -> plans.get(plan).orElseThrow());
+        return transactions.inTransaction(() -> plans.find(plan).orElseThrow());
     }
 }

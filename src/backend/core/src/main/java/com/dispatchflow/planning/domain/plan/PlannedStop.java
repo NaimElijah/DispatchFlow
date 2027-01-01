@@ -84,11 +84,11 @@ class PlannedStop {
      * @throws com.dispatchflow.shared.StoredStateInvalid when its stored times are refused by their
      *     own rules
      */
-    Optional<StopPlan> plan() {
-        return Optional.ofNullable(plan).map(StoredStopPlan::stopPlan);
+    Optional<StopPlan> stopPlan() {
+        return Optional.ofNullable(plan).map(StoredStopPlan::toStopPlan);
     }
 
-    Optional<LateOutcome> late() {
+    Optional<LateOutcome> lateOutcome() {
         return Optional.ofNullable(late);
     }
 
@@ -97,12 +97,12 @@ class PlannedStop {
     }
 
     /** Gives the stop the times a judged route has for it, or none when the validator couldn't time it. */
-    void timeAs(Optional<StopPlan> next) {
+    void changeStopPlan(Optional<StopPlan> next) {
         this.plan = next.map(StoredStopPlan::new).orElse(null);
     }
 
     /** Marks how the stop joined its route after a late fact, or that it didn't. */
-    void markLate(Optional<LateOutcome> next) {
+    void markLateOutcome(Optional<LateOutcome> next) {
         this.late = next.orElse(null);
     }
 }

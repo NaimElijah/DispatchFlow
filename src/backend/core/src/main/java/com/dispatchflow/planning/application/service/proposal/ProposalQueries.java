@@ -41,7 +41,7 @@ public class ProposalQueries {
      *     proposal's and the plan's versions that a decline and an accept send (BR-76)
      * @throws NotFound when no proposal has the ID
      */
-    public ProposalPreviewView preview(Actor actor, ProposalId proposal) {
+    public ProposalPreviewView getPreview(Actor actor, ProposalId proposal) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

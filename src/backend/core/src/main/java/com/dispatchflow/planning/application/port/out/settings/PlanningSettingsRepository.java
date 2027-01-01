@@ -16,7 +16,7 @@ public interface PlanningSettingsRepository {
      *
      * @return the stored settings, or {@code PlanningSettings.startingValues()} when none are stored
      */
-    PlanningSettings current();
+    PlanningSettings getCurrent();
 
     /**
      * Saves changed settings with their version check, in the caller's transaction (BR-76). Settings

@@ -859,14 +859,14 @@ erDiagram
   the hash at 32 bytes, and `plan_matrix_locations_are_a_list` the locations a JSON array. The
   locations are personal data; retention is to empty them 90 days after the plan's date and keep
   the hash and the numbers ([ADR-121][ADR-121] decision 8). `plan_matrix_parts_are_not_empty` refuses
-  an empty part, which no matrix has. `dropLocationsDatedBefore`, which would do that, throws until retention is built.
+  an empty part, which no matrix has. `eraseLocationsDatedBefore`, which would do that, throws until retention is built.
 - **Lookups.** `plan_by_date` and `solve_job_by_plan` serve the midnight job,
   `planned_stop_order_once`'s index, which leads with `plan_id`, the plan's load of its stops, and
   `route_not_yet_checked` the re-check job (FR-395). `V15` dropped `planned_stop_by_plan`, which
   only duplicated it.
 - **Not built yet.** The watchdog, the midnight job and the re-check job, which the indexes above are
-  for. `SolveJobRepository`'s two blanking methods throw `UnsupportedOperationException`
-  until M13, because nothing stores a job's input yet. `unfinishedOn` reads a job's date through its
+  for. `SolveJobRepository`'s two erasing methods throw `UnsupportedOperationException`
+  until M13, because nothing stores a job's input yet. `listUnfinishedOn` reads a job's date through its
   plan, in the plan table, since a job keeps no date of its own.
 
 ### `reporting` (V9)

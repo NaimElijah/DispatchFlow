@@ -157,7 +157,7 @@ class RunSolveJobTest {
     }
 
     private SolveJob job() {
-        return jobs.get(JOB).orElseThrow();
+        return jobs.find(JOB).orElseThrow();
     }
 
     private SolveJob.Phase.Failed failed() {
@@ -236,9 +236,9 @@ class RunSolveJobTest {
         runSolveJob.runNext(Lane.DAILY, CALL);
 
         assertThat(job().phase()).isInstanceOf(SolveJob.Phase.Succeeded.class);
-        assertThat(jobs.get(second).orElseThrow().phase()).isInstanceOf(SolveJob.Phase.Queued.class);
+        assertThat(jobs.find(second).orElseThrow().phase()).isInstanceOf(SolveJob.Phase.Queued.class);
         runSolveJob.runNext(Lane.DAILY, CALL);
-        assertThat(jobs.get(second).orElseThrow().phase()).isInstanceOf(SolveJob.Phase.Succeeded.class);
+        assertThat(jobs.find(second).orElseThrow().phase()).isInstanceOf(SolveJob.Phase.Succeeded.class);
     }
 
     @Test
@@ -440,7 +440,7 @@ class RunSolveJobTest {
                         TODAY,
                         NOW.minusSeconds(5));
         theirs.claim(NOW);
-        theirs.searchStarted(NOW);
+        theirs.startSearch(NOW);
         optimizer.meanwhile(() -> jobs.loseTheNextSaveTo(theirs));
 
         assertThatThrownBy(() -> runSolveJob().runNext(Lane.DAILY, CALL))
@@ -598,13 +598,13 @@ class RunSolveJobTest {
         }
 
         @Override
-        public Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations) {
-            return kept.matching(plan, locations);
+        public Optional<TravelMatrix> findMatching(PlanId plan, List<GeoPoint> locations) {
+            return kept.findMatching(plan, locations);
         }
 
         @Override
-        public int dropLocationsDatedBefore(DeliveryDate cutoff) {
-            return kept.dropLocationsDatedBefore(cutoff);
+        public int eraseLocationsDatedBefore(DeliveryDate cutoff) {
+            return kept.eraseLocationsDatedBefore(cutoff);
         }
     }
 
@@ -626,17 +626,17 @@ class RunSolveJobTest {
     private static final class NoExecutionFacts implements ExecutionFacts {
 
         @Override
-        public StartedRoutesFact startedAmong(List<RouteId> routes, List<StopId> stops) {
+        public StartedRoutesFact getStartedAmong(List<RouteId> routes, List<StopId> stops) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
 
         @Override
-        public List<StopId> changesSince(List<StopId> stops, Instant since) {
+        public List<StopId> stopsReportedSince(List<StopId> stops, Instant since) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
 
         @Override
-        public LiveStateFact liveStateOf(List<RouteId> routes, List<StopId> stops, Instant now) {
+        public LiveStateFact getLiveState(List<RouteId> routes, List<StopId> stops, Instant now) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
     }
@@ -645,7 +645,7 @@ class RunSolveJobTest {
     private static final class NoProposals implements ProposalRepository {
 
         @Override
-        public Optional<ReoptimizationProposal> get(ProposalId id) {
+        public Optional<ReoptimizationProposal> find(ProposalId id) {
             throw new AssertionError("a daily solve reads no proposal");
         }
 

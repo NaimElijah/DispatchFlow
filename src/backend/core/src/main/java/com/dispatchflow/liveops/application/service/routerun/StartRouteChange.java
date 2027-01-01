@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link StartRoute} (FR-68, FR-244, FR-327): it corrects the start's time from
  * the {@link DeviceClock} and the server's {@link Clock} (BR-114), reads the route's driver then and
- * now from Planning's {@link RouteMembership#driversAt} (ADR-114) and its date from {@link
+ * now from Planning's {@link RouteMembership#findDriversAt} (ADR-114) and its date from {@link
  * PublishedRoutes}, and creates the {@code RouteRun} through {@code RouteRun.start}, with the
  * receipt {@link com.dispatchflow.liveops.application.port.out.RecordedReport.Started} and the audit
  * record (NFR-23). A resend with the same key and body gets the stored receipt and changes nothing

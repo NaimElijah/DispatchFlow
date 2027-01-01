@@ -14,13 +14,14 @@ import com.dispatchflow.planning.application.service.SolveRequestAssembler;
  * plan that changed in between refuses with {@code StaleEvaluation} or {@code StaleVersion}, and is
  * left for the next run, which evaluates it again; an optimizer still down leaves it unchecked the
  * same way. So does a road network that can't be reached for a plan's matrix: the assembler throws
- * {@code RoadNetworkUnavailable}, the job asks {@code FeasibilityChecker.unavailableFor} for the
- * plan's version, and the plan's routes stay <em>not yet checked</em> (FR-395).
+ * {@code RoadNetworkUnavailable}, the job asks {@code
+ * FeasibilityChecker.createUnavailableEvaluation} for the plan's version, and the plan's routes
+ * stay <em>not yet checked</em> (FR-395).
  *
- * <p>It loops over the plans {@link RecheckRoutesChange#due} lists. For each it reads the plan
- * through {@link RecheckRoutesChange#layoutOf}, builds the evaluation request and asks the
- * validator; {@link RecheckRoutesChange#apply} then holds the plan's transaction, and after it
- * commits, the dispatchers' open screens are told (ADR-129).
+ * <p>It loops over the plans {@link RecheckRoutesChange#listPlansToRecheck} lists. For each it
+ * reads the plan through {@link RecheckRoutesChange#currentLayout}, builds the evaluation request
+ * and asks the validator; {@link RecheckRoutesChange#apply} then holds the plan's transaction, and
+ * after it commits, the dispatchers' open screens are told (ADR-129).
  *
  * <p>The check changes no times, so a route that lost a stop is checked again with its other stops' old
  * legs, and {@code RouteView.travel} would sum them: #457 comes with this job.

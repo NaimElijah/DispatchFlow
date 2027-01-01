@@ -13,11 +13,11 @@ import java.time.Duration;
  * date its departure and return count from, each one's seconds, and the leg into the route's end.
  * {@link RoutePlan} keeps both times on one date, so the date is stored once. A route with no plan
  * stores none of these columns, which Hibernate reads back as no embedded value, and the table's
- * {@code CHECK} keeps them all or none. Its values check rules, so {@link #routePlan()} rebuilds them
- * through {@link StoredStateInvalid#whileRestoring}. A plan's route and a solved route are stored
- * this way, so it is not nested in one of them. It is public only for the module's read side, which
- * selects it and calls that getter; only Hibernate and this package's aggregates make one (ADR-178
- * decision 2).
+ * {@code CHECK} keeps them all or none. Its values check rules, so {@link #toRoutePlan()} rebuilds
+ * them through {@link StoredStateInvalid#whileRestoring}. A plan's route and a solved route are
+ * stored this way, so it is not nested in one of them. It is public only for the module's read
+ * side, which selects it and calls that getter; only Hibernate and this package's aggregates make
+ * one (ADR-178 decision 2).
  */
 @Embeddable
 public class StoredRoutePlan {
@@ -55,7 +55,7 @@ public class StoredRoutePlan {
      * @throws StoredStateInvalid when its times are before the day or out of order, or its leg is
      *     negative
      */
-    public RoutePlan routePlan() {
+    public RoutePlan toRoutePlan() {
         return StoredStateInvalid.whileRestoring(
                 RoutePlan.class,
                 () -> new RoutePlan(

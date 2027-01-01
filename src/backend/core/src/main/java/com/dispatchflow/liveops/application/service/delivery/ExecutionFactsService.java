@@ -50,7 +50,7 @@ public class ExecutionFactsService implements ExecutionFacts {
      * <p>To Be Implemented.
      */
     @Override
-    public StartedRoutesFact startedAmong(List<RouteId> routes, List<StopId> stops) {
+    public StartedRoutesFact getStartedAmong(List<RouteId> routes, List<StopId> stops) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -60,7 +60,7 @@ public class ExecutionFactsService implements ExecutionFacts {
      * <p>To Be Implemented.
      */
     @Override
-    public List<StopId> changesSince(List<StopId> stops, Instant since) {
+    public List<StopId> stopsReportedSince(List<StopId> stops, Instant since) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -70,7 +70,7 @@ public class ExecutionFactsService implements ExecutionFacts {
      * <p>To Be Implemented.
      */
     @Override
-    public LiveStateFact liveStateOf(List<RouteId> routes, List<StopId> stops, Instant now) {
+    public LiveStateFact getLiveState(List<RouteId> routes, List<StopId> stops, Instant now) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

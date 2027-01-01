@@ -32,7 +32,7 @@ public class PlanningSettingsFactsService implements PlanningSettingsFacts {
      * <p>To Be Implemented.
      */
     @Override
-    public Duration departureAllowance() {
+    public Duration getDepartureAllowance() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

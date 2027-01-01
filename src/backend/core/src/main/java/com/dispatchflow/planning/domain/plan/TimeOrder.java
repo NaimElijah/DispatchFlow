@@ -13,7 +13,7 @@ final class TimeOrder {
     private TimeOrder() {}
 
     /** The time a command records: {@code now}, or {@code earliest} when {@code now} is before it. */
-    static Instant notBefore(Instant now, Instant earliest) {
+    static Instant laterOf(Instant now, Instant earliest) {
         return now.isBefore(earliest) ? earliest : now;
     }
 }

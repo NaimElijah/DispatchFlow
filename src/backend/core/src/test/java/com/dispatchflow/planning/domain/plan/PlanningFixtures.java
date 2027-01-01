@@ -420,7 +420,7 @@ public final class PlanningFixtures {
                         today(),
                         LATER);
                 job.claim(LATER);
-                job.searchStarted(LATER);
+                job.startSearch(LATER);
                 ValidatedSolution reoptimized = ValidatedSolution.of(ValidationReport.of(
                         List.of(),
                         List.of(solved(V1, D1), solved(V2, D2, O3, O2)),
@@ -496,7 +496,7 @@ public final class PlanningFixtures {
                 roomIn(Lane.DAILY),
                 NOW);
         job.claim(NOW);
-        job.searchStarted(NOW);
+        job.startSearch(NOW);
         job.succeed(solution, anObjective(), someStats(), NOW);
         return asSaved(job);
     }
@@ -543,7 +543,7 @@ public final class PlanningFixtures {
 
         SolveJob running() {
             SolveJob job = buildingMatrix();
-            job.searchStarted(NOW.plusSeconds(20));
+            job.startSearch(NOW.plusSeconds(20));
             return asSaved(job);
         }
 
@@ -611,7 +611,7 @@ public final class PlanningFixtures {
         SolveJob job = plan.requestReoptimization(
                 JobId.of(uuid(14)), SolverName.OR_TOOLS, Seed.of(1), roomIn(Lane.REOPTIMIZATION), TODAY, LATER);
         job.claim(LATER);
-        job.searchStarted(LATER);
+        job.startSearch(LATER);
         ValidatedSolution solution = ValidatedSolution.of(ValidationReport.of(List.of(), routes, List.of(), List.of()));
         return job.succeed(PROPOSAL, reoptimizationResult(solution, withdrawn), LATER);
     }

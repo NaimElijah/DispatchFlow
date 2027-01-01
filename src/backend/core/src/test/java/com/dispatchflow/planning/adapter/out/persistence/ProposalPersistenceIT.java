@@ -82,7 +82,7 @@ class ProposalPersistenceIT {
         ReoptimizationProposal build(int n) {
             SolveJob running = QueuedJobs.queue(job(n), plan(n), Lane.REOPTIMIZATION, REQUESTED);
             running.claim(REQUESTED.plusSeconds(5));
-            running.searchStarted(REQUESTED.plusSeconds(10));
+            running.startSearch(REQUESTED.plusSeconds(10));
             ReoptimizationProposal proposal = running.succeed(
                     proposal(n),
                     this == READY_WITH_EMPTY_LISTS
@@ -108,7 +108,7 @@ class ProposalPersistenceIT {
         });
 
         ReoptimizationProposal loaded =
-                transactions.inTransaction(() -> repository.get(proposal(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(proposal(n)).orElseThrow());
 
         // Read outside the transaction, so a collection the load left unfetched fails here.
         assertThat(ProposalDescription.of(loaded)).isEqualTo(added.at(Version.of(0)));
@@ -118,8 +118,8 @@ class ProposalPersistenceIT {
         assertThat(loaded.state()).isEqualTo(added.state());
         assertThat(loaded.routes()).isEqualTo(added.routes());
         assertThat(loaded.dropped()).isEqualTo(added.dropped());
-        assertThat(loaded.excluded()).isEqualTo(added.excluded());
-        assertThat(loaded.withdrawn()).isEqualTo(added.withdrawn());
+        assertThat(loaded.excludedVehicles()).isEqualTo(added.excluded());
+        assertThat(loaded.vehicleWithdrawals()).isEqualTo(added.withdrawn());
         assertThat(loaded.withdraws(V3)).isEqualTo(scenario != Scenario.READY_WITH_EMPTY_LISTS);
         assertThat(loaded.withdraws(V1)).isFalse();
         assertThat(loaded.pendingEvents()).isEmpty();
@@ -127,7 +127,7 @@ class ProposalPersistenceIT {
 
     @Test
     void GivenNoProposalWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(proposal(9))))
+        assertThat(transactions.inTransaction(() -> repository.find(proposal(9))))
                 .isEmpty();
     }
 
@@ -140,14 +140,14 @@ class ProposalPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            ReoptimizationProposal proposal = repository.get(proposal(n)).orElseThrow();
+            ReoptimizationProposal proposal = repository.find(proposal(n)).orElseThrow();
             proposal.decline(DISPATCHER, DECLINED_AT);
             repository.save(proposal);
         });
 
         assertThat(List.of(added, storedVersion(n))).containsExactly(0L, 1L);
         assertThat(transactions.inTransaction(
-                        () -> repository.get(proposal(n)).orElseThrow().state()))
+                        () -> repository.find(proposal(n)).orElseThrow().state()))
                 .isEqualTo(new ReoptimizationProposal.State.Declined(DISPATCHER, DECLINED_AT));
     }
 
@@ -158,10 +158,10 @@ class ProposalPersistenceIT {
         transactions.inTransaction(() -> repository.add(Scenario.READY_WITH_EVERY_LIST.build(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    ReoptimizationProposal mine = repository.get(proposal(n)).orElseThrow();
+                    ReoptimizationProposal mine = repository.find(proposal(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
                         ReoptimizationProposal theirs =
-                                repository.get(proposal(n)).orElseThrow();
+                                repository.find(proposal(n)).orElseThrow();
                         theirs.decline(other, DECLINED_AT);
                         repository.save(theirs);
                     });
@@ -175,7 +175,7 @@ class ProposalPersistenceIT {
 
         assertThat(storedVersion(n)).isEqualTo(1L);
         assertThat(transactions.inTransaction(
-                        () -> repository.get(proposal(n)).orElseThrow().state()))
+                        () -> repository.find(proposal(n)).orElseThrow().state()))
                 .isEqualTo(new ReoptimizationProposal.State.Declined(other, DECLINED_AT));
     }
 
@@ -191,7 +191,7 @@ class ProposalPersistenceIT {
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(transactions.inTransaction(
-                        () -> repository.get(proposal(n)).orElseThrow().routes()))
+                        () -> repository.find(proposal(n)).orElseThrow().routes()))
                 .hasSize(3);
     }
 
@@ -305,7 +305,7 @@ class ProposalPersistenceIT {
 
         damage.apply(new Rows(owner, proposal(n)));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(proposal(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(proposal(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -320,7 +320,7 @@ class ProposalPersistenceIT {
         new Rows(owner, proposal(n)).update("reoptimization_proposal", "basis_revision = 0");
 
         // Hibernate wraps a converter's exception, and Spring wraps Hibernate's.
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.get(proposal(n))));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.find(proposal(n))));
         assertThat(Stream.iterate(thrown, cause -> cause != null, Throwable::getCause))
                 .anyMatch(cause -> cause instanceof StoredStateInvalid invalid
                         && invalid.subject().equals("RevisionNo"));
@@ -358,7 +358,7 @@ class ProposalPersistenceIT {
         Rows rows = new Rows(owner, proposal(n));
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(proposal(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(proposal(n))))
                 .isPresent();
     }
 

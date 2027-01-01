@@ -127,7 +127,7 @@ class Route {
         return Optional.ofNullable(lock);
     }
 
-    CheckState check() {
+    CheckState checkState() {
         return check;
     }
 
@@ -156,8 +156,8 @@ class Route {
      * @return the times, or empty when the validator couldn't time it
      * @throws StoredStateInvalid when its stored times are refused by their own rules
      */
-    Optional<RoutePlan> plan() {
-        return Optional.ofNullable(plan).map(StoredRoutePlan::routePlan);
+    Optional<RoutePlan> routePlan() {
+        return Optional.ofNullable(plan).map(StoredRoutePlan::toRoutePlan);
     }
 
     /**
@@ -169,7 +169,7 @@ class Route {
         return Collections.unmodifiableList(stops);
     }
 
-    boolean withdrawn() {
+    boolean isWithdrawn() {
         return withdrawalCause != null;
     }
 
@@ -177,36 +177,36 @@ class Route {
         return stops.stream().map(PlannedStop::id).toList();
     }
 
-    List<StopKey> keys() {
+    List<StopKey> stopKeys() {
         return stops.stream().map(PlannedStop::key).toList();
     }
 
-    void reindexAs(RouteIndex next) {
+    void changeIndex(RouteIndex next) {
         this.index = next;
     }
 
-    void driveBy(AccountId next) {
+    void changeDriver(AccountId next) {
         this.driver = next;
     }
 
-    void lockAs(Optional<RouteLock> next) {
+    void changeLock(Optional<RouteLock> next) {
         this.lock = next.orElse(null);
     }
 
-    void checkAs(CheckState next) {
+    void changeCheckState(CheckState next) {
         this.check = next;
     }
 
-    void withdrawAs(Optional<Withdrawal> next) {
+    void changeWithdrawal(Optional<Withdrawal> next) {
         this.withdrawalCause = next.map(Withdrawal::cause).orElse(null);
     }
 
-    void confirmReturnAt(Optional<SolveTime> next) {
+    void changeConfirmedReturn(Optional<SolveTime> next) {
         this.confirmedReturnDate = next.map(SolveTime::date).orElse(null);
         this.confirmedReturnSeconds = next.map(SolveTime::seconds).orElse(null);
     }
 
-    void timeAs(Optional<RoutePlan> next) {
+    void changeRoutePlan(Optional<RoutePlan> next) {
         this.plan = next.map(StoredRoutePlan::new).orElse(null);
     }
 
@@ -226,13 +226,13 @@ class Route {
     }
 
     /** Replaces the stops in the list Hibernate loaded, which a command never swaps for a new one. */
-    void holdStops(List<PlannedStop> next) {
+    void replaceStops(List<PlannedStop> next) {
         stops.clear();
         stops.addAll(next);
     }
 
     /** The route as a revision records it, with each stop's planned arrival (ADR-059). */
-    RevisionRoute revision() {
+    RevisionRoute toRevisionRoute() {
         return new RevisionRoute(
                 id(),
                 vehicle,
@@ -242,7 +242,7 @@ class Route {
                                 stop.id(),
                                 stop.order(),
                                 stop.attempt(),
-                                stop.plan().map(stopPlan -> stopPlan.times().arrival())))
+                                stop.stopPlan().map(stopPlan -> stopPlan.times().arrival())))
                         .toList());
     }
 }

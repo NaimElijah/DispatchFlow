@@ -27,7 +27,7 @@ public final class OptimizerRefusedRequest extends RuntimeException {
      *     digits and underscores; the value is not repeated
      */
     public OptimizerRefusedRequest(String code) {
-        super("the optimizer refused the request with " + checked(code));
+        super("the optimizer refused the request with " + requireCode(code));
         this.code = code;
     }
 
@@ -41,7 +41,7 @@ public final class OptimizerRefusedRequest extends RuntimeException {
         return CODE.matcher(text).matches();
     }
 
-    private static String checked(String code) {
+    private static String requireCode(String code) {
         if (!isCode(Objects.requireNonNull(code, "code"))) {
             throw new IllegalArgumentException("the optimizer's refusal code is not a code");
         }

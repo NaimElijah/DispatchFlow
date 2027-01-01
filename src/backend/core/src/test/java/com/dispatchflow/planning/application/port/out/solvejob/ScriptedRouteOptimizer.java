@@ -85,7 +85,7 @@ public final class ScriptedRouteOptimizer implements RouteOptimizer {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<SolverName> solvers() {
+    public List<SolverName> listSolvers() {
         throw new UnsupportedOperationException("no test lists the solvers yet");
     }
 }

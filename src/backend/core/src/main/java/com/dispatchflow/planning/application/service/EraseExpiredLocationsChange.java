@@ -47,7 +47,7 @@ public class EraseExpiredLocationsChange {
      * @param call the job's server step
      * @return how many plans' lists were dropped
      */
-    public int dropLocations(CallContext call) {
+    public int eraseMatrixLocations(CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -60,7 +60,7 @@ public class EraseExpiredLocationsChange {
      * @param call the job's server step
      * @return how many jobs' inputs were blanked
      */
-    public int blankCoordinates(CallContext call) {
+    public int eraseSolveInputCoordinates(CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -73,7 +73,7 @@ public class EraseExpiredLocationsChange {
      * @param call the job's server step
      * @return how many jobs' inputs were blanked
      */
-    public int blankPositions(CallContext call) {
+    public int eraseSolveInputPositions(CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

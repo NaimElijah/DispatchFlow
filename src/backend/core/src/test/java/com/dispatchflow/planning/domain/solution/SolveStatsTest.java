@@ -36,7 +36,7 @@ class SolveStatsTest {
 
     @Test
     void GivenAFailedSearchWithNoCountToReplay_WhenTheStatsAreBuilt_ThenTheyHaveNoReachedCount() {
-        assertThat(new SolveStats("9.15", Optional.empty(), Duration.ofSeconds(3)).reached())
+        assertThat(new SolveStats("9.15", Optional.empty(), Duration.ofSeconds(3)).reachedCount())
                 .isEmpty();
     }
 }

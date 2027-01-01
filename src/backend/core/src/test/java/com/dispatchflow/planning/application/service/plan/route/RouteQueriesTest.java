@@ -75,71 +75,71 @@ class RouteQueriesTest {
     // --- the points and the line
 
     @Test
-    void GivenARoute_WhenShape_ThenTheWaypointsRunStartDepotStopsEndDepot() {
+    void GivenARoute_WhenTheShapeIsRead_ThenTheWaypointsRunStartDepotStopsEndDepot() {
         store(READY, O2, O1);
 
-        RouteShapeView shape = queries().shape(dispatcher, ROUTE);
+        RouteShapeView shape = queries().getShape(dispatcher, ROUTE);
 
         assertThat(roads.asked).containsExactly(List.of(DEPOT_AT, SECOND_PLACE, FIRST_PLACE, END_DEPOT_AT));
         assertThat(shape).isEqualTo(new RouteShapeView(ROUTE, RouteIndex.of(3), new RouteShape(ROAD)));
     }
 
     @Test
-    void GivenARouteWithNoStops_WhenShape_ThenTheLineIsEmptyAndTheRoadNetworkIsNotAsked() {
+    void GivenARouteWithNoStops_WhenTheShapeIsRead_ThenTheLineIsEmptyAndTheRoadNetworkIsNotAsked() {
         store(READY);
 
-        RouteShapeView shape = queries().shape(dispatcher, ROUTE);
+        RouteShapeView shape = queries().getShape(dispatcher, ROUTE);
 
         assertThat(shape.shape().line()).isEmpty();
         assertThat(roads.asked).isEmpty();
     }
 
     @Test
-    void GivenAStopWhoseOrderIsCancelledOrHasNoPlace_WhenShape_ThenTheLineJoinsTheOtherPoints() {
+    void GivenAStopWhoseOrderIsCancelledOrHasNoPlace_WhenTheShapeIsRead_ThenTheLineJoinsTheOtherPoints() {
         orders = List.of(order(O1, FIRST_PLACE), orderAt(O2, Optional.empty()));
         store(READY, O3, O1, O2);
 
-        queries().shape(dispatcher, ROUTE);
+        queries().getShape(dispatcher, ROUTE);
 
         assertThat(roads.asked).containsExactly(List.of(DEPOT_AT, FIRST_PLACE, END_DEPOT_AT));
     }
 
     @Test
-    void GivenAnEndDepotWithNoPlace_WhenShape_ThenTheLineEndsAtTheLastStop() {
+    void GivenAnEndDepotWithNoPlace_WhenTheShapeIsRead_ThenTheLineEndsAtTheLastStop() {
         register = registerEndingAt(Optional.empty());
         store(READY, O1);
 
-        queries().shape(dispatcher, ROUTE);
+        queries().getShape(dispatcher, ROUTE);
 
         assertThat(roads.asked).containsExactly(List.of(DEPOT_AT, FIRST_PLACE));
     }
 
     @Test
-    void GivenOnlyOnePlaceIsKnown_WhenShape_ThenTheLineIsEmptyAndTheRoadNetworkIsNotAsked() {
+    void GivenOnlyOnePlaceIsKnown_WhenTheShapeIsRead_ThenTheLineIsEmptyAndTheRoadNetworkIsNotAsked() {
         register = new RegisterFacts(List.of(), register.vehicles());
         store(READY, O1);
 
-        assertThat(queries().shape(dispatcher, ROUTE).shape().line()).isEmpty();
+        assertThat(queries().getShape(dispatcher, ROUTE).shape().line()).isEmpty();
         assertThat(roads.asked).isEmpty();
     }
 
     @Test
-    void GivenTheRoadNetworkIsDown_WhenShape_ThenRoadNetworkUnavailable() {
+    void GivenTheRoadNetworkIsDown_WhenTheShapeIsRead_ThenRoadNetworkUnavailable() {
         store(READY, O1);
         roads.down = true;
 
-        assertThatThrownBy(() -> queries().shape(dispatcher, ROUTE)).isInstanceOf(RoadNetworkUnavailable.class);
+        assertThatThrownBy(() -> queries().getShape(dispatcher, ROUTE)).isInstanceOf(RoadNetworkUnavailable.class);
     }
 
     @Test
-    void GivenAnUnknownRoute_WhenShape_ThenNotFound() {
+    void GivenAnUnknownRoute_WhenTheShapeIsRead_ThenNotFound() {
         assertNotFound(dispatcher);
     }
 
     // --- who sees it (BR-02, BR-41)
 
     @Test
-    void GivenADriverOnlyAndAnUnpublishedPlansRoute_WhenShape_ThenNotFound() {
+    void GivenADriverOnlyAndAnUnpublishedPlansRoute_WhenTheShapeIsRead_ThenNotFound() {
         store(READY, O1);
 
         assertNotFound(driver);
@@ -155,7 +155,7 @@ class RouteQueriesTest {
 
     @ParameterizedTest
     @MethodSource("notInForce")
-    void GivenADriversOwnRouteOfAPlanNotInForce_WhenShape_ThenNotFound(Plan.Status status) {
+    void GivenADriversOwnRouteOfAPlanNotInForce_WhenTheShapeIsRead_ThenNotFound(Plan.Status status) {
         store(status, O1);
 
         assertNotFound(driver);
@@ -167,22 +167,22 @@ class RouteQueriesTest {
 
     @ParameterizedTest
     @MethodSource("inForce")
-    void GivenADriversOwnRouteOfAPlanInForce_WhenShape_ThenTheySeeTheLine(Plan.Status status) {
+    void GivenADriversOwnRouteOfAPlanInForce_WhenTheShapeIsRead_ThenTheySeeTheLine(Plan.Status status) {
         store(status, O1);
 
-        assertThat(queries().shape(driver, ROUTE).shape().line()).isEqualTo(ROAD);
+        assertThat(queries().getShape(driver, ROUTE).shape().line()).isEqualTo(ROAD);
     }
 
     /** A published route keeps its driver after they lose the role (ADR-062), but they no longer see it. */
     @Test
-    void GivenAnAccountWithNoRoleAndItsOwnPublishedRoute_WhenShape_ThenNotFound() {
+    void GivenAnAccountWithNoRoleAndItsOwnPublishedRoute_WhenTheShapeIsRead_ThenNotFound() {
         store(PUBLISHED, O1);
 
         assertNotFound(new Actor(driver.account(), Set.of(), driver.call()));
     }
 
     @Test
-    void GivenAnotherDriversPublishedRoute_WhenShape_ThenNotFound() {
+    void GivenAnotherDriversPublishedRoute_WhenTheShapeIsRead_ThenNotFound() {
         store(PUBLISHED, O1);
 
         assertNotFound(TestActors.of("driver-2"));
@@ -208,7 +208,7 @@ class RouteQueriesTest {
     }
 
     private void assertNotFound(Actor actor) {
-        assertThatThrownBy(() -> queries().shape(actor, ROUTE)).isInstanceOfSatisfying(NotFound.class, missing -> {
+        assertThatThrownBy(() -> queries().getShape(actor, ROUTE)).isInstanceOfSatisfying(NotFound.class, missing -> {
             assertThat(missing.kind()).isEqualTo("Route");
             assertThat(missing.id()).isEqualTo(ROUTE.value());
         });

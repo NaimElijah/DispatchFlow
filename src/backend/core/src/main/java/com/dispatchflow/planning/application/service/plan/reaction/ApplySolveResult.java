@@ -52,7 +52,7 @@ public final class ApplySolveResult {
      */
     public void on(SolveSucceeded event, CallContext call) {
         if (event.lane() == Lane.DAILY && change.apply(event, call)) {
-            liveUpdates.planChanged(event.plan());
+            liveUpdates.sendPlanChanged(event.plan());
         }
     }
 }

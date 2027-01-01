@@ -68,7 +68,7 @@ final class PlanMapper {
                 toDto(view.status()),
                 view.routes().stream().map(PlanMapper::toDto).toList(),
                 view.dropped().stream().map(PlanMapper::toDto).toList(),
-                view.excluded().stream().map(PlanMapper::toDto).toList(),
+                view.excludedVehicles().stream().map(PlanMapper::toDto).toList(),
                 view.ruleCheck().map(PlanMapper::toDto).orElse(null));
     }
 
@@ -106,7 +106,9 @@ final class PlanMapper {
                 new DropRemovedByDispatcherDto(DropRemovedByDispatcherDto.KindEnum.REMOVED_BY_DISPATCHER);
             case DropReason.PinNotHonoured pinned ->
                 new DropPinNotHonouredDto(
-                        DropPinNotHonouredDto.KindEnum.PIN_NOT_HONOURED, toDto(pinned.pin()), pinned.targetOut());
+                        DropPinNotHonouredDto.KindEnum.PIN_NOT_HONOURED,
+                        toDto(pinned.pin()),
+                        pinned.targetDrivesNoRoute());
             case DropReason.Capacity capacity ->
                 new DropCapacityDto(
                         DropCapacityDto.KindEnum.CAPACITY,
@@ -165,7 +167,7 @@ final class PlanMapper {
                 stop.stop().value(),
                 stop.order().value(),
                 stop.attempt().number(),
-                stop.plan()
+                stop.stopPlan()
                         .map(planned -> ContractTimes.of(planned.times().arrival()))
                         .orElse(null));
     }

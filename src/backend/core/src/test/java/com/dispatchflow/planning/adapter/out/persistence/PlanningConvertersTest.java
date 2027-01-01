@@ -34,7 +34,7 @@ class PlanningConvertersTest {
                 Arguments.of(new SeedConverter(), Seed.of(7), 7L),
                 Arguments.of(new RevisionNoConverter(), RevisionNo.of(3), 3),
                 Arguments.of(new RuleCodeConverter(), RuleCode.LOCKS, "FR-147"),
-                Arguments.of(new BufferConverter(), Buffer.percent(new BigDecimal("12.5")), new BigDecimal("12.5")),
+                Arguments.of(new BufferConverter(), Buffer.ofPercent(new BigDecimal("12.5")), new BigDecimal("12.5")),
                 Arguments.of(
                         new TravelFactorConverter(), TravelFactor.of(new BigDecimal("1.3")), new BigDecimal("1.3")),
                 Arguments.of(new DepartureAllowanceConverter(), DepartureAllowance.ofMinutes(15), 15),

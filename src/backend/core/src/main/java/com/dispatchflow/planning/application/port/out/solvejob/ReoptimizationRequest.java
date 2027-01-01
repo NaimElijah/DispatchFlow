@@ -25,7 +25,7 @@ import java.util.Optional;
 /**
  * A re-optimization of a published plan's remaining stops, as the optimizer is asked for it: the raw
  * facts only, because the Python {@code ProblemFactory.reoptimization} applies every convention
- * (FR-35, BR-84, ADR-050). {@code SolveRequestAssembler.reoptimization} builds it.
+ * (FR-35, BR-84, ADR-050). {@code SolveRequestAssembler.assembleReoptimizationRequest} builds it.
  *
  * <p>To Be Implemented.
  *
@@ -45,8 +45,8 @@ import java.util.Optional;
  *     SolveConfiguration} (BR-115, ADR-121)
  * @param routes the routes of the plan's current revision, each with what happened on it
  * @param dropped the plan's dropped orders
- * @param putBack the orders on {@code routes} whose failed stop a dispatcher put back for today
- *     (FR-75), which the adapter sends as {@code put_back}
+ * @param putBackOrders the orders on {@code routes} whose failed stop a dispatcher put back for
+ *     today (FR-75), which the adapter sends as {@code put_back}
  * @param positionRows the base travel times and distances from each vehicle's latest position, one
  *     row exactly where a position exists, to every location of {@code facts}' matrix, depots
  *     included: the extra source rows ADR-050 and ADR-052 ask for. Whether a position is usable is
@@ -66,7 +66,7 @@ public record ReoptimizationRequest(
         Duration movedStopCost,
         List<LiveRoute> routes,
         List<DroppedOrder> dropped,
-        List<OrderId> putBack,
+        List<OrderId> putBackOrders,
         TravelRows positionRows) {
 
     /** Checks every part is present, and copies the lists. */
@@ -83,7 +83,7 @@ public record ReoptimizationRequest(
         Objects.requireNonNull(movedStopCost, "movedStopCost");
         routes = List.copyOf(routes);
         dropped = List.copyOf(dropped);
-        putBack = List.copyOf(putBack);
+        putBackOrders = List.copyOf(putBackOrders);
         Objects.requireNonNull(positionRows, "positionRows");
     }
 
@@ -135,14 +135,14 @@ public record ReoptimizationRequest(
      * @param state where its vehicle stands
      * @param confirmedReturn the return time a confirmed hand-over set, which the optimizer applies
      *     and may not stretch (FR-394, ADR-121)
-     * @param reported its reported stops, in the order reported
+     * @param reportedStops its reported stops, in the order reported
      * @param lastPositions its vehicle's last two positions, the latest last (BR-79, BR-80)
      */
     public record LiveRoute(
             PlanLayout.LaidOutRoute route,
             VehicleState state,
             Optional<SolveTime> confirmedReturn,
-            List<ReportedStop> reported,
+            List<ReportedStop> reportedStops,
             List<Position> lastPositions) {
 
         /** Checks every part is present, possibly empty, and copies the lists. */
@@ -150,7 +150,7 @@ public record ReoptimizationRequest(
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(confirmedReturn, "confirmedReturn");
-            reported = List.copyOf(reported);
+            reportedStops = List.copyOf(reportedStops);
             lastPositions = List.copyOf(lastPositions);
         }
     }
@@ -186,15 +186,15 @@ public record ReoptimizationRequest(
      *
      * <p>To Be Implemented.
      *
-     * @param at where the phone was
+     * @param coordinates where the phone was
      * @param receivedAt when the server received it
-     * @param inServiceArea whether the service area contains it
+     * @param isInServiceArea whether the service area contains it
      */
-    public record Position(GeoPoint at, Instant receivedAt, boolean inServiceArea) implements PersonalData {
+    public record Position(GeoPoint coordinates, Instant receivedAt, boolean isInServiceArea) implements PersonalData {
 
         /** Checks both parts are present. */
         public Position {
-            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(coordinates, "coordinates");
             Objects.requireNonNull(receivedAt, "receivedAt");
         }
 

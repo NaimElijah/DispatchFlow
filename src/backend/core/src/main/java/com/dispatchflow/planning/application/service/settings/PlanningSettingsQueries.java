@@ -14,7 +14,7 @@ import com.dispatchflow.planning.application.port.out.solvejob.RouteOptimizer;
  * <p>The settings are Admin and Dispatcher only (FR-183). The permission matrix's <em>Read the
  * company's settings</em> row grants a Driver only the company's name and dispatch phone. That grant
  * is limited, not empty, so the web adapter's role check lets a Driver through (ADR-068), and {@link
- * #settings(Actor)} refuses a Driver itself with {@link GrantLimitExceeded}.
+ * #getSettings(Actor)} refuses a Driver itself with {@link GrantLimitExceeded}.
  *
  * <p>{@link PlanningSettingsQueriesChange} holds the read-only transaction of each answer. The
  * solvers on offer are asked of {@link RouteOptimizer} before it (ADR-129).
@@ -48,7 +48,7 @@ public final class PlanningSettingsQueries {
      * @throws GrantLimitExceeded when the actor's roles give only the Driver's limited grant, which
      *     covers the company's name and dispatch phone and not these settings
      */
-    public PlanningSettingsView settings(Actor actor) {
+    public PlanningSettingsView getSettings(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -63,7 +63,7 @@ public final class PlanningSettingsQueries {
      * @throws com.dispatchflow.planning.application.port.out.OptimizerUnavailable when the optimizer
      *     can't be reached
      */
-    public SolversView solvers(Actor actor) {
+    public SolversView listSolvers(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

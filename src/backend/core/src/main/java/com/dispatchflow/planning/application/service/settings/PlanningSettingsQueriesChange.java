@@ -41,7 +41,7 @@ public class PlanningSettingsQueriesChange {
      * @throws GrantLimitExceeded when the actor's roles give only the Driver's limited grant, which
      *     covers the company's name and dispatch phone and not these settings
      */
-    public PlanningSettingsView settings(Actor actor) {
+    public PlanningSettingsView getSettings(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -55,7 +55,7 @@ public class PlanningSettingsQueriesChange {
      * @param offered the solvers the optimizer offers, asked before the transaction
      * @return the solvers' names and the two defaults
      */
-    public SolversView solvers(Actor actor, List<SolverName> offered) {
+    public SolversView listSolvers(Actor actor, List<SolverName> offered) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

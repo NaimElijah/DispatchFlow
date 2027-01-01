@@ -70,7 +70,7 @@ class PlanningSettingsPersistenceIT {
 
     @Test
     void GivenNoAdminChangedTheSettings_WhenTheCurrentOnesAreRead_ThenTheyAreTheStartingValuesNeverSaved() {
-        PlanningSettings current = transactions.inTransaction(() -> repository.current());
+        PlanningSettings current = transactions.inTransaction(() -> repository.getCurrent());
 
         assertThat(PlanningSettingsDescription.of(current))
                 .isEqualTo(PlanningSettingsDescription.of(PlanningSettings.startingValues()));
@@ -80,14 +80,14 @@ class PlanningSettingsPersistenceIT {
     @Test
     void GivenEverySettingChanged_WhenSavedAndLoadedInAnotherTransaction_ThenEveryValueComesBackUnderTheConstantKey() {
         PlanningSettingsDescription saved = transactions.inTransaction(() -> {
-            PlanningSettings settings = repository.current();
+            PlanningSettings settings = repository.getCurrent();
             changeEverySetting(settings);
             PlanningSettingsDescription before = PlanningSettingsDescription.of(settings);
             repository.save(settings);
             return before;
         });
 
-        PlanningSettings loaded = transactions.inTransaction(() -> repository.current());
+        PlanningSettings loaded = transactions.inTransaction(() -> repository.getCurrent());
 
         assertThat(PlanningSettingsDescription.of(loaded)).isEqualTo(saved.at(Version.of(0)));
         assertThat(loaded.pendingEvents()).isEmpty();
@@ -99,25 +99,25 @@ class PlanningSettingsPersistenceIT {
 
     @Test
     void GivenTheStartingValuesSavedUnchanged_WhenLoaded_ThenTheyComeBackWithNoFixedVehicleCost() {
-        transactions.inTransaction(() -> repository.save(repository.current()));
+        transactions.inTransaction(() -> repository.save(repository.getCurrent()));
 
-        assertThat(PlanningSettingsDescription.of(transactions.inTransaction(() -> repository.current())))
+        assertThat(PlanningSettingsDescription.of(transactions.inTransaction(() -> repository.getCurrent())))
                 .isEqualTo(PlanningSettingsDescription.of(PlanningSettings.startingValues())
                         .at(Version.of(0)));
     }
 
     @Test
     void GivenSettingsNeverSaved_WhenSavedThenChangedAndSavedTwice_ThenTheVersionIsZeroThenOneThenTwo() {
-        transactions.inTransaction(() -> repository.save(repository.current()));
+        transactions.inTransaction(() -> repository.save(repository.getCurrent()));
         long first = storedVersion();
         transactions.inTransaction(() -> {
-            PlanningSettings settings = repository.current();
+            PlanningSettings settings = repository.getCurrent();
             settings.changeFixedVehicleCost(new FixedVehicleCost.On(Duration.ofMinutes(20)));
             repository.save(settings);
         });
         long changed = storedVersion();
         transactions.inTransaction(() -> {
-            PlanningSettings settings = repository.current();
+            PlanningSettings settings = repository.getCurrent();
             settings.changeFixedVehicleCost(new FixedVehicleCost.Off());
             repository.save(settings);
         });
@@ -131,13 +131,13 @@ class PlanningSettingsPersistenceIT {
 
     @Test
     void GivenTwoAdminsChangingTheSettings_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstChangeStands() {
-        transactions.inTransaction(() -> repository.save(repository.current()));
+        transactions.inTransaction(() -> repository.save(repository.getCurrent()));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    PlanningSettings mine = repository.current();
+                    PlanningSettings mine = repository.getCurrent();
                     transactions.inANewTransaction(() -> {
-                        PlanningSettings theirs = repository.current();
-                        theirs.changeBuffer(Buffer.percent(new BigDecimal("12.5")));
+                        PlanningSettings theirs = repository.getCurrent();
+                        theirs.changeBuffer(Buffer.ofPercent(new BigDecimal("12.5")));
                         repository.save(theirs);
                     });
                     mine.changeDepartureAllowance(DepartureAllowance.ofMinutes(10));
@@ -149,18 +149,18 @@ class PlanningSettingsPersistenceIT {
                 });
 
         PlanningSettingsDescription stored =
-                transactions.inTransaction(() -> PlanningSettingsDescription.of(repository.current()));
+                transactions.inTransaction(() -> PlanningSettingsDescription.of(repository.getCurrent()));
         assertThat(stored.version()).contains(Version.of(1));
-        assertThat(stored.buffer()).isEqualTo(Buffer.percent(new BigDecimal("12.5")));
+        assertThat(stored.buffer()).isEqualTo(Buffer.ofPercent(new BigDecimal("12.5")));
         assertThat(stored.departureAllowance()).isEqualTo(DepartureAllowance.STARTING);
     }
 
     @Test
     void GivenAnotherAdminSavedTheFirstSettings_WhenTheyAreSavedFirst_ThenStaleVersionAndTheFirstStand() {
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    PlanningSettings mine = repository.current();
+                    PlanningSettings mine = repository.getCurrent();
                     transactions.inANewTransaction(() -> {
-                        PlanningSettings theirs = repository.current();
+                        PlanningSettings theirs = repository.getCurrent();
                         theirs.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(30)));
                         repository.save(theirs);
                     });
@@ -171,7 +171,7 @@ class PlanningSettingsPersistenceIT {
                     assertThat(stale.id()).isEqualTo(PlanningSettings.KEY);
                 });
 
-        assertThat(transactions.inTransaction(() -> repository.current().defaultSolveLimit()))
+        assertThat(transactions.inTransaction(() -> repository.getCurrent().defaultSolveLimit()))
                 .isEqualTo(SolveLimit.daily(Duration.ofSeconds(30)));
     }
 
@@ -203,7 +203,7 @@ class PlanningSettingsPersistenceIT {
             String broken, String assignments, String subject, String detail) {
         storeStartingValuesWith(assignments);
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.current()))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.getCurrent()))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -226,7 +226,7 @@ class PlanningSettingsPersistenceIT {
         storeStartingValuesWith(assignments);
 
         // Hibernate wraps a converter's exception, and Spring wraps Hibernate's.
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.current()));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.getCurrent()));
         assertThat(Stream.iterate(thrown, cause -> cause != null, Throwable::getCause))
                 .anyMatch(cause -> cause instanceof StoredStateInvalid invalid
                         && invalid.subject().equals(subject));
@@ -245,12 +245,12 @@ class PlanningSettingsPersistenceIT {
     @MethodSource("damageTheSchemaForbids")
     void GivenStoredSettings_WhenTheirRowIsDamagedAsTheSchemaForbids_ThenTheDatabaseRefusesTheWrite(
             String broken, String assignments) {
-        transactions.inTransaction(() -> repository.save(repository.current()));
+        transactions.inTransaction(() -> repository.save(repository.getCurrent()));
 
         assertThatThrownBy(() -> owner.sql("UPDATE planning.planning_settings SET " + assignments)
                         .update())
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.current()).savedVersion())
+        assertThat(transactions.inTransaction(() -> repository.getCurrent()).savedVersion())
                 .isEqualTo(Optional.of(Version.of(0)));
     }
 
@@ -258,7 +258,7 @@ class PlanningSettingsPersistenceIT {
 
     private static void changeEverySetting(PlanningSettings settings) {
         settings.changeTravelBuckets(CHANGED_BUCKETS);
-        settings.changeBuffer(Buffer.percent(new BigDecimal("7.25")));
+        settings.changeBuffer(Buffer.ofPercent(new BigDecimal("7.25")));
         settings.changeDefaultSolveLimit(SolveLimit.daily(Duration.ofSeconds(30)));
         settings.changeFixedVehicleCost(
                 new FixedVehicleCost.On(Duration.ofMinutes(30).plusNanos(1)));
@@ -267,7 +267,7 @@ class PlanningSettingsPersistenceIT {
 
     /** Saves the starting values, then changes their row with SQL: the test's own constant assignments. */
     private void storeStartingValuesWith(String assignments) {
-        transactions.inTransaction(() -> repository.save(repository.current()));
+        transactions.inTransaction(() -> repository.save(repository.getCurrent()));
         owner.sql("UPDATE planning.planning_settings SET " + assignments).update();
     }
 

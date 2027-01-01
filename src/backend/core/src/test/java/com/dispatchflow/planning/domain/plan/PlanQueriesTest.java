@@ -70,7 +70,7 @@ class PlanQueriesTest {
                 .containsExactly(tuple(V1, D1), tuple(V2, D2));
         assertThat(ordersIn(layout, V1)).containsExactly(O1, O2);
         assertThat(ordersIn(layout, V2)).containsExactly(O3);
-        assertThat(layout.routes()).noneMatch(PlanLayout.LaidOutRoute::withdrawn);
+        assertThat(layout.routes()).noneMatch(PlanLayout.LaidOutRoute::isWithdrawn);
         assertThat(layout.dropped()).extracting(DroppedOrder::order).containsExactly(O4, O5);
         assertThat(layout.pins()).isEmpty();
     }
@@ -83,7 +83,7 @@ class PlanQueriesTest {
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterMove(o1, v2, 1);
+        PlanLayout after = plan.layoutAfterMove(o1, v2, 1);
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(ordersIn(after, V1)).containsExactly(O2);
@@ -99,7 +99,7 @@ class PlanQueriesTest {
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterTakeOff(o3);
+        PlanLayout after = plan.layoutAfterTakeOff(o3);
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(ordersIn(after, V2)).isEmpty();
@@ -115,7 +115,7 @@ class PlanQueriesTest {
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterPlacing(O4, FIRST, v1, 0, NEW_STOP);
+        PlanLayout after = plan.layoutAfterPlacing(O4, FIRST, v1, 0, NEW_STOP);
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(ordersIn(after, V1)).containsExactly(O4, O1, O2);
@@ -131,7 +131,7 @@ class PlanQueriesTest {
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterUndo();
+        PlanLayout after = plan.layoutAfterUndo();
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(ordersIn(after, V1)).containsExactly(O1, O2);
@@ -143,12 +143,12 @@ class PlanQueriesTest {
     @Test
     void GivenAnUndoneMove_WhenARedoIsQueriedAndThenMade_ThenThePlanHoldsTheQueriedLayout() {
         Plan plan = movedO1ToV2();
-        plan.undo(evaluationOf(plan, plan.afterUndo()).build(), TODAY);
+        plan.undo(evaluationOf(plan, plan.layoutAfterUndo()).build(), TODAY);
         plan = asSaved(plan);
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterRedo();
+        PlanLayout after = plan.layoutAfterRedo();
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(ordersIn(after, V2)).containsExactly(O3, O1);
@@ -163,7 +163,7 @@ class PlanQueriesTest {
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterHandOver(v1, D3);
+        PlanLayout after = plan.layoutAfterHandOver(v1, D3);
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(after.routes().get(0).driver()).isEqualTo(D3);
@@ -178,7 +178,7 @@ class PlanQueriesTest {
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterPin(O4, TO_V2);
+        PlanLayout after = plan.layoutAfterPin(O4, TO_V2);
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(after.pins()).containsExactly(new Pin(O4, TO_V2));
@@ -193,7 +193,7 @@ class PlanQueriesTest {
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
-        PlanLayout after = plan.afterPin(O1, TO_V2);
+        PlanLayout after = plan.layoutAfterPin(O1, TO_V2);
 
         assertLeftAsItWas(plan, before, pending);
         assertThat(after.pins()).containsExactly(new Pin(O1, TO_V2));
@@ -204,12 +204,12 @@ class PlanQueriesTest {
     @Test
     void GivenAPinnedOrder_WhenAnUnpinIsQueriedAndThenMade_ThenThePlanHoldsTheQueriedLayout() {
         Plan plan = aPlan().ready();
-        plan.pin(O4, TO_V2, evaluationOf(plan, plan.afterPin(O4, TO_V2)).build(), TODAY);
+        plan.pin(O4, TO_V2, evaluationOf(plan, plan.layoutAfterPin(O4, TO_V2)).build(), TODAY);
         Plan pinned = asSaved(plan);
         PlanDescription before = PlanDescription.of(pinned);
         Optional<PlanRevision> pending = pinned.pendingRevision();
 
-        PlanLayout after = pinned.afterUnpin(O4);
+        PlanLayout after = pinned.layoutAfterUnpin(O4);
 
         assertLeftAsItWas(pinned, before, pending);
         assertThat(after.pins()).isEmpty();
@@ -221,35 +221,35 @@ class PlanQueriesTest {
     void GivenAPublishedPlan_WhenAPinIsQueried_ThenPlanNotDraftOrReady() {
         Plan plan = aPlan().published();
 
-        assertPlanRefused(plan, () -> plan.afterPin(O4, TO_V2), new PlanNotDraftOrReady(PLAN));
+        assertPlanRefused(plan, () -> plan.layoutAfterPin(O4, TO_V2), new PlanNotDraftOrReady(PLAN));
     }
 
     @Test
     void GivenAPublishedPlan_WhenAnUnpinIsQueried_ThenPlanNotDraftOrReady() {
         Plan plan = aPlan().published();
 
-        assertPlanRefused(plan, () -> plan.afterUnpin(O4), new PlanNotDraftOrReady(PLAN));
+        assertPlanRefused(plan, () -> plan.layoutAfterUnpin(O4), new PlanNotDraftOrReady(PLAN));
     }
 
     @Test
     void GivenAnOrderWithNoPin_WhenAnUnpinIsQueried_ThenOrderNotPinned() {
         Plan plan = aPlan().ready();
 
-        assertPlanRefused(plan, () -> plan.afterUnpin(O4), new OrderNotPinned(O4));
+        assertPlanRefused(plan, () -> plan.layoutAfterUnpin(O4), new OrderNotPinned(O4));
     }
 
     @Test
     void GivenADraft_WhenAMoveIsQueried_ThenPlanNotReady() {
         Plan plan = aPlan().draft();
 
-        assertPlanRefused(plan, () -> plan.afterMove(NEW_STOP, RouteId.of(uuid(778)), 0), new PlanNotReady(PLAN));
+        assertPlanRefused(plan, () -> plan.layoutAfterMove(NEW_STOP, RouteId.of(uuid(778)), 0), new PlanNotReady(PLAN));
     }
 
     @Test
     void GivenAStopThePlanDoesntHold_WhenATakeOffIsQueried_ThenStopNotInPlan() {
         Plan plan = aPlan().ready();
 
-        assertPlanRefused(plan, () -> plan.afterTakeOff(NEW_STOP), new StopNotInPlan(NEW_STOP));
+        assertPlanRefused(plan, () -> plan.layoutAfterTakeOff(NEW_STOP), new StopNotInPlan(NEW_STOP));
     }
 
     @Test
@@ -260,7 +260,7 @@ class PlanQueriesTest {
         Plan locked = asSaved(plan);
         StopId o1 = stopId(locked, O1);
 
-        assertPlanRefused(locked, () -> locked.afterMove(o1, v2, 0), new RouteLocked(v2));
+        assertPlanRefused(locked, () -> locked.layoutAfterMove(o1, v2, 0), new RouteLocked(v2));
     }
 
     @Test
@@ -269,7 +269,7 @@ class PlanQueriesTest {
         StopId o1 = stopId(plan, O1);
         RouteId v2 = routeId(plan, V2);
 
-        assertPlanRefused(plan, () -> plan.afterMove(o1, v2, 2), new PositionOutOfRange(v2, 2));
+        assertPlanRefused(plan, () -> plan.layoutAfterMove(o1, v2, 2), new PositionOutOfRange(v2, 2));
     }
 
     @Test
@@ -277,21 +277,21 @@ class PlanQueriesTest {
         Plan plan = aPlan().ready();
         RouteId v1 = routeId(plan, V1);
 
-        assertPlanRefused(plan, () -> plan.afterPlacing(O5, FIRST, v1, 0, NEW_STOP), new OrderNotRoutable(O5));
+        assertPlanRefused(plan, () -> plan.layoutAfterPlacing(O5, FIRST, v1, 0, NEW_STOP), new OrderNotRoutable(O5));
     }
 
     @Test
     void GivenAReadyPlanWithNoEdit_WhenAnUndoIsQueried_ThenNothingToUndo() {
         Plan plan = aPlan().ready();
 
-        assertPlanRefused(plan, plan::afterUndo, new NothingToUndo());
+        assertPlanRefused(plan, plan::layoutAfterUndo, new NothingToUndo());
     }
 
     @Test
     void GivenAReadyPlanWithNothingUndone_WhenARedoIsQueried_ThenNothingToRedo() {
         Plan plan = aPlan().ready();
 
-        assertPlanRefused(plan, plan::afterRedo, new NothingToRedo());
+        assertPlanRefused(plan, plan::layoutAfterRedo, new NothingToRedo());
     }
 
     @Test
@@ -299,7 +299,7 @@ class PlanQueriesTest {
         Plan plan = aPlan().ready();
         RouteId v1 = routeId(plan, V1);
 
-        assertPlanRefused(plan, () -> plan.afterHandOver(v1, D3), new PlanNotPublished(PLAN));
+        assertPlanRefused(plan, () -> plan.layoutAfterHandOver(v1, D3), new PlanNotPublished(PLAN));
     }
 
     @Test
@@ -308,14 +308,15 @@ class PlanQueriesTest {
         RouteId v1 = routeId(plan, V1);
         RouteId v2 = routeId(plan, V2);
 
-        assertPlanRefused(plan, () -> plan.afterHandOver(v1, D2), new DriverAlreadyHasRoute(D2, v2));
+        assertPlanRefused(plan, () -> plan.layoutAfterHandOver(v1, D2), new DriverAlreadyHasRoute(D2, v2));
     }
 
     private static Plan movedO1ToV2() {
         Plan plan = aPlan().ready();
         StopId o1 = stopId(plan, O1);
         RouteId v2 = routeId(plan, V2);
-        plan.moveStop(o1, v2, 1, evaluationOf(plan, plan.afterMove(o1, v2, 1)).build(), TODAY);
+        plan.moveStop(
+                o1, v2, 1, evaluationOf(plan, plan.layoutAfterMove(o1, v2, 1)).build(), TODAY);
         return asSaved(plan);
     }
 

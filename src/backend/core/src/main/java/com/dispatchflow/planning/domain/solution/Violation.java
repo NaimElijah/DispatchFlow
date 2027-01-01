@@ -20,7 +20,7 @@ import java.util.Optional;
  * @param order the order it concerns, if one
  * @param vehicle the vehicle it concerns, if one
  * @param driver the driver it concerns, if one
- * @param by by how much a time limit is passed, for a time rule
+ * @param exceededBy by how much a time limit is passed, for a time rule
  * @param kilograms by how many kilograms the weight capacity is passed (BR-05)
  * @param litres by how many litres the volume capacity is passed (BR-05)
  */
@@ -30,7 +30,7 @@ public record Violation(
         Optional<OrderId> order,
         Optional<VehicleId> vehicle,
         Optional<AccountId> driver,
-        Optional<Duration> by,
+        Optional<Duration> exceededBy,
         Optional<BigDecimal> kilograms,
         Optional<BigDecimal> litres) {
 
@@ -41,7 +41,7 @@ public record Violation(
         Objects.requireNonNull(order, "order");
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(driver, "driver");
-        Objects.requireNonNull(by, "by");
+        Objects.requireNonNull(exceededBy, "exceededBy");
         Objects.requireNonNull(kilograms, "kilograms");
         Objects.requireNonNull(litres, "litres");
     }

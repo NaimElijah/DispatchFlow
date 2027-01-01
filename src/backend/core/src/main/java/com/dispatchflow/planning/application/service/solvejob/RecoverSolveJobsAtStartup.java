@@ -10,8 +10,8 @@ import com.dispatchflow.audit.application.api.CallContext;
  * of the recovery: it reloads the job, finds it ended ({@code JobAlreadyEnded}), and moves on to the
  * next job, never retrying its change (DL §11).
  *
- * <p>It loops over the jobs {@link RecoverSolveJobsAtStartupChange#unfinished} lists, and {@link
- * RecoverSolveJobsAtStartupChange} holds each job's transaction (ADR-129).
+ * <p>It loops over the jobs {@link RecoverSolveJobsAtStartupChange#listUnfinished} lists, and
+ * {@link RecoverSolveJobsAtStartupChange} holds each job's transaction (ADR-129).
  *
  * <p>To Be Implemented.
  */

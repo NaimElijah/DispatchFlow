@@ -62,7 +62,7 @@ public final class OpenPlan {
     public OpenedPlan open(Actor actor, LocalDate date) {
         OpenedPlan opened = Refusals.recordedBy(
                 auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, DeliveryDate.of(date)));
-        liveUpdates.planChanged(opened.plan());
+        liveUpdates.sendPlanChanged(opened.plan());
         return opened;
     }
 }

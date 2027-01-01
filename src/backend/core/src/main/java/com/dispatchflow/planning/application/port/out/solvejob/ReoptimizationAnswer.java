@@ -29,7 +29,7 @@ public sealed interface ReoptimizationAnswer {
      * The validator accepted the solution under the re-optimization conventions (BR-15, ADR-050).
      * The adapter builds the report's excluded vehicles from the optimizer's {@code
      * Solved.excluded}, as for a daily solve; a vehicle excluded as withdrawn is one the worker
-     * lists in the result's {@code withdrawn} (FR-197, FR-267).
+     * lists in the result's {@code vehicleWithdrawals} (FR-197, FR-267).
      *
      * <p>To Be Implemented.
      *
@@ -38,15 +38,15 @@ public sealed interface ReoptimizationAnswer {
      *     FR-103)
      * @param lateStops the stops it keeps past their window end, from the validator's report
      *     (BR-107)
-     * @param withoutUsablePosition the vehicles with no usable position, which the optimizer judged
-     *     (BR-80, BR-81)
+     * @param vehiclesWithoutUsablePosition the vehicles with no usable position, which the
+     *     optimizer judged (BR-80, BR-81)
      * @param stats how the search ran (NFR-11, NFR-13)
      */
     record Solved(
             ValidatedSolution solution,
             ObjectiveTerms objective,
             List<LateStop> lateStops,
-            List<VehicleId> withoutUsablePosition,
+            List<VehicleId> vehiclesWithoutUsablePosition,
             SolveStats stats)
             implements ReoptimizationAnswer {
 
@@ -55,7 +55,7 @@ public sealed interface ReoptimizationAnswer {
             Objects.requireNonNull(solution, "solution");
             Objects.requireNonNull(objective, "objective");
             lateStops = List.copyOf(lateStops);
-            withoutUsablePosition = List.copyOf(withoutUsablePosition);
+            vehiclesWithoutUsablePosition = List.copyOf(vehiclesWithoutUsablePosition);
             Objects.requireNonNull(stats, "stats");
         }
     }

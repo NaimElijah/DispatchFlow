@@ -154,38 +154,39 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
         ResponseEntity<SolveOutcome> answer;
         long askedAt = System.nanoTime();
         try {
-            answer = solveApi(timeout).solveWithHttpInfo(mapped.body());
+            answer = buildSolveApi(timeout).solveWithHttpInfo(mapped.body());
         } catch (RestClientException failed) {
             // The core is shutting down, whatever part of an answer had come. Spring keeps the
             // InterruptedException as the cause, or drops it, and interrupts the thread again.
-            if (causedBy(failed, InterruptedException.class)
+            if (isCausedBy(failed, InterruptedException.class)
                     || Thread.currentThread().isInterrupted()) {
                 throw failed;
             }
             // Past the timeout Spring closes a body's stream, which then fails as a lost connection
             // does, with no HttpTimeoutException: only the time the call took tells them apart.
             boolean timedOut =
-                    causedBy(failed, HttpTimeoutException.class) || System.nanoTime() - askedAt >= timeout.toNanos();
-            return withoutOutcome(request, failed, timedOut);
+                    isCausedBy(failed, HttpTimeoutException.class) || System.nanoTime() - askedAt >= timeout.toNanos();
+            return toAnswerForFailedCall(request, failed, timedOut);
         } catch (InvalidMediaTypeException | NumberFormatException unreadableHeader) {
             // Spring reads the Content-Type and Content-Length outside its own error handling.
-            return unknown(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "headers"), unreadableHeader);
+            return logUnreadableAnswerAndFail(
+                    request, new UnknownAnswer(UnknownAnswer.MALFORMED, "headers"), unreadableHeader);
         }
         // A redirect or another 2xx is no answer to a solve: the client follows no redirect.
         int status = answer.getStatusCode().value();
         if (status != HttpStatus.OK.value()) {
-            return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, NOT_SERVED, status, null);
+            return logNoAnswerAndFail(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, NOT_SERVED, status, null);
         }
         SolveOutcome outcome = answer.getBody();
         if (outcome == null) {
             UnknownAnswer noBody = new UnknownAnswer(UnknownAnswer.MALFORMED, "body");
-            return unknown(request, noBody, noBody);
+            return logUnreadableAnswerAndFail(request, noBody, noBody);
         }
         try {
             return DailyAnswerMapper.map(
                     outcome, mapped.positions(), request.facts().date());
         } catch (UnknownAnswer unknownAnswer) {
-            return unknown(request, unknownAnswer, unknownAnswer);
+            return logUnreadableAnswerAndFail(request, unknownAnswer, unknownAnswer);
         }
     }
 
@@ -208,26 +209,27 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<SolverName> solvers() {
+    public List<SolverName> listSolvers() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /** A call that gave no outcome: another status, no whole answer, or one that can't be read. */
-    private static DailyAnswer withoutOutcome(SolveRequest request, RestClientException failed, boolean timedOut) {
+    private static DailyAnswer toAnswerForFailedCall(
+            SolveRequest request, RestClientException failed, boolean timedOut) {
         if (failed instanceof RestClientResponseException answered) {
-            return answeredWith(request, answered);
+            return toAnswerForErrorStatus(request, answered);
         }
-        if (causedBy(failed, AnswerSizeLimit.AnswerTooLarge.class)) {
-            return unknown(request, new UnknownAnswer(UnknownAnswer.TOO_LARGE, "body"), failed);
+        if (isCausedBy(failed, AnswerSizeLimit.AnswerTooLarge.class)) {
+            return logUnreadableAnswerAndFail(request, new UnknownAnswer(UnknownAnswer.TOO_LARGE, "body"), failed);
         }
-        if (causedBy(failed, IOException.class)) {
-            return noWholeAnswer(request, failed, timedOut);
+        if (isCausedBy(failed, IOException.class)) {
+            return toAnswerForConnectionFailure(request, failed, timedOut);
         }
-        return unknown(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "body"), failed);
+        return logUnreadableAnswerAndFail(request, new UnknownAnswer(UnknownAnswer.MALFORMED, "body"), failed);
     }
 
     /** A status other than 200: a refusal, or an optimizer that didn't solve. */
-    private static DailyAnswer answeredWith(SolveRequest request, RestClientResponseException answered) {
+    private static DailyAnswer toAnswerForErrorStatus(SolveRequest request, RestClientResponseException answered) {
         int status = answered.getStatusCode().value();
         if (REFUSALS.contains(status)) {
             Optional<String> code = refusalCode(answered);
@@ -235,28 +237,29 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
                 throw new OptimizerRefusedRequest(code.get());
             }
             UnknownAnswer noCode = new UnknownAnswer(UnknownAnswer.MALFORMED, "code");
-            return unknown(request, noCode, answered);
+            return logUnreadableAnswerAndFail(request, noCode, answered);
         }
         if (status == HttpStatus.GATEWAY_TIMEOUT.value()) {
-            return withoutAnswer(request, SolveFailureReason.OVERRAN, SOLVE_TIMEOUT, status, null);
+            return logNoAnswerAndFail(request, SolveFailureReason.OVERRAN, SOLVE_TIMEOUT, status, null);
         }
-        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, NOT_SERVED, status, null);
+        return logNoAnswerAndFail(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, NOT_SERVED, status, null);
     }
 
     /** No whole answer: no connection, past the timeout, or a connection that broke. */
-    private static DailyAnswer noWholeAnswer(SolveRequest request, RestClientException cutShort, boolean timedOut) {
+    private static DailyAnswer toAnswerForConnectionFailure(
+            SolveRequest request, RestClientException cutShort, boolean timedOut) {
         // A connect timeout is an HttpTimeoutException too, so it is asked for first.
-        if (causedBy(cutShort, HttpConnectTimeoutException.class) || causedBy(cutShort, ConnectException.class)) {
-            return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, UNREACHABLE, null, cutShort);
+        if (isCausedBy(cutShort, HttpConnectTimeoutException.class) || isCausedBy(cutShort, ConnectException.class)) {
+            return logNoAnswerAndFail(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, UNREACHABLE, null, cutShort);
         }
         if (timedOut) {
-            return withoutAnswer(request, SolveFailureReason.OVERRAN, PAST_THE_TIMEOUT, null, cutShort);
+            return logNoAnswerAndFail(request, SolveFailureReason.OVERRAN, PAST_THE_TIMEOUT, null, cutShort);
         }
-        return withoutAnswer(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, CONNECTION_LOST, null, cutShort);
+        return logNoAnswerAndFail(request, SolveFailureReason.OPTIMIZER_UNAVAILABLE, CONNECTION_LOST, null, cutShort);
     }
 
     /** The optimizer gave no answer, so the job keeps no stats (FR-65, NFR-11). */
-    private static DailyAnswer withoutAnswer(
+    private static DailyAnswer logNoAnswerAndFail(
             SolveRequest request,
             SolveFailureReason reason,
             String why,
@@ -274,7 +277,8 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
         return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.empty());
     }
 
-    private static DailyAnswer unknown(SolveRequest request, UnknownAnswer unknownAnswer, Throwable thrown) {
+    private static DailyAnswer logUnreadableAnswerAndFail(
+            SolveRequest request, UnknownAnswer unknownAnswer, Throwable thrown) {
         LoggingEventBuilder line = log.atError()
                 .addKeyValue(JOB, request.job().value())
                 .addKeyValue(REASON, unknownAnswer.reason())
@@ -298,7 +302,7 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
         return Optional.ofNullable(problem).map(Problem::getCode).filter(OptimizerRefusedRequest::isCode);
     }
 
-    private SolveApi solveApi(Duration timeout) {
+    private SolveApi buildSolveApi(Duration timeout) {
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(httpClient);
         requests.setReadTimeout(timeout);
         requests.enableCompression(false);
@@ -308,7 +312,7 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
                 .build();
         ApiClient client = new ApiClient(restClient, mapper, ApiClient.createDefaultDateFormat());
         client.setBasePath(connection.baseUrl().toString());
-        traceparent().ifPresent(value -> client.addDefaultHeader(TRACEPARENT, value));
+        buildTraceparent().ifPresent(value -> client.addDefaultHeader(TRACEPARENT, value));
         return new SolveApi(client);
     }
 
@@ -316,7 +320,7 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
      * The worker step's trace ID, which the worker put in the MDC, as a {@code traceparent} with a
      * fresh parent ID; none when the MDC holds no valid one, so the optimizer starts its own.
      */
-    private static Optional<String> traceparent() {
+    private static Optional<String> buildTraceparent() {
         String traceId = MDC.get(Problems.TRACE_ID);
         if (traceId == null || !TRACE_ID.matcher(traceId).matches() || traceId.equals(ALL_ZERO_TRACE_ID)) {
             return Optional.empty();
@@ -329,7 +333,7 @@ final class OptimizerRouteOptimizer implements RouteOptimizer {
                 "-", TRACEPARENT_VERSION, traceId, HexFormat.of().toHexDigits(parentId), TRACEPARENT_SAMPLED));
     }
 
-    private static boolean causedBy(Throwable thrown, Class<? extends Throwable> type) {
+    private static boolean isCausedBy(Throwable thrown, Class<? extends Throwable> type) {
         for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
             if (type.isInstance(cause)) {
                 return true;

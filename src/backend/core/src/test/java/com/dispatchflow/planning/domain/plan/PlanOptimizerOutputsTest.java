@@ -82,14 +82,19 @@ class PlanOptimizerOutputsTest {
         RouteId v1 = routeId(plan, V1);
         RouteId v2 = routeId(plan, V2);
 
-        plan.moveStop(o3, v1, 2, evaluationOf(plan, plan.afterMove(o3, v1, 2)).build(), TODAY);
+        plan.moveStop(
+                o3, v1, 2, evaluationOf(plan, plan.layoutAfterMove(o3, v1, 2)).build(), TODAY);
         Plan emptied = asSaved(plan);
 
         assertThat(routeOf(emptied, V2).stops()).isEmpty();
         assertThat(routeOf(emptied, V2).plan()).isEmpty();
         StopId o1 = stopId(emptied, O1);
         emptied.moveStop(
-                o1, v2, 0, evaluationOf(emptied, emptied.afterMove(o1, v2, 0)).build(), TODAY);
+                o1,
+                v2,
+                0,
+                evaluationOf(emptied, emptied.layoutAfterMove(o1, v2, 0)).build(),
+                TODAY);
         assertThat(routeOf(emptied, V2).plan()).isPresent();
     }
 
@@ -98,7 +103,7 @@ class PlanOptimizerOutputsTest {
         Plan plan = aPlan().ready();
         StopId o1 = stopId(plan, O1);
         RouteId v2 = routeId(plan, V2);
-        Evaluation evaluation = evaluationOf(plan, plan.afterMove(o1, v2, 1))
+        Evaluation evaluation = evaluationOf(plan, plan.layoutAfterMove(o1, v2, 1))
                 .untimed(o1)
                 .withViolation(violation("BR-14", v2))
                 .build();
@@ -115,7 +120,7 @@ class PlanOptimizerOutputsTest {
         Plan plan = aPlan().ready();
         StopId o1 = stopId(plan, O1);
         RouteId v2 = routeId(plan, V2);
-        Evaluation evaluation = evaluationOf(plan, plan.afterMove(o1, v2, 1))
+        Evaluation evaluation = evaluationOf(plan, plan.layoutAfterMove(o1, v2, 1))
                 .returningAt(88_200)
                 .withViolation(violation("BR-06", v2))
                 .build();
@@ -124,14 +129,14 @@ class PlanOptimizerOutputsTest {
 
         SolveTime returnsAt = routeOf(plan, V2).plan().orElseThrow().returnsAt();
         assertThat(returnsAt).isEqualTo(at(88_200));
-        assertThat(returnsAt.pastTheDay()).isTrue();
+        assertThat(returnsAt.isPastTheDay()).isTrue();
     }
 
     @Test
     void GivenAShiftBrokenPastMidnight_WhenAHandOverIsConfirmed_ThenTheConfirmedReturnIsPastTheDay() {
         Plan plan = aPlan().published();
         RouteId v1 = routeId(plan, V1);
-        Evaluation breaks = evaluationOf(plan, plan.afterHandOver(v1, D3))
+        Evaluation breaks = evaluationOf(plan, plan.layoutAfterHandOver(v1, D3))
                 .withViolation(violation("BR-06", v1))
                 .returningAt(88_200)
                 .build();
@@ -173,14 +178,14 @@ class PlanOptimizerOutputsTest {
     void GivenADailySolveThatLeftAVehicleOut_WhenItsJobSucceeds_ThenItsResultNamesTheVehicle() {
         SolveJob job = succeededJob(JOB, standardSolutionWithout(V3_HAS_NO_DEPOT));
 
-        assertThat(job.result().orElseThrow().excluded()).isEqualTo(V3_HAS_NO_DEPOT);
+        assertThat(job.result().orElseThrow().excludedVehicles()).isEqualTo(V3_HAS_NO_DEPOT);
     }
 
     @Test
     void GivenADailyResultThatLeftAVehicleOut_WhenApplied_ThenThePlanNamesItWithItsCause() {
         Plan plan = aPlan().solvedAs(standardSolutionWithout(V3_HAS_NO_DEPOT)).ready();
 
-        assertThat(plan.excluded()).isEqualTo(V3_HAS_NO_DEPOT);
+        assertThat(plan.excludedVehicles()).isEqualTo(V3_HAS_NO_DEPOT);
     }
 
     @Test
@@ -194,8 +199,8 @@ class PlanOptimizerOutputsTest {
 
         plan.accept(proposal, noChanges(V1, V2), freshIds(700), DISPATCHER, TODAY, LATER);
 
-        assertThat(proposal.excluded()).isEqualTo(excluded);
-        assertThat(plan.excluded()).isEqualTo(excluded);
+        assertThat(proposal.excludedVehicles()).isEqualTo(excluded);
+        assertThat(plan.excludedVehicles()).isEqualTo(excluded);
     }
 
     // ---- what a revision tells Reporting -----------------------------------------------------------

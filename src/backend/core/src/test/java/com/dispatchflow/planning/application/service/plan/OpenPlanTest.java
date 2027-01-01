@@ -73,7 +73,7 @@ class OpenPlanTest {
 
         OpenedPlan opened = openPlan().open(dispatcher, TODAY);
 
-        assertThat(plans.get(opened.plan()))
+        assertThat(plans.find(opened.plan()))
                 .hasValueSatisfying(plan -> assertThat(plan.date()).isEqualTo(today));
     }
 
@@ -81,7 +81,7 @@ class OpenPlanTest {
     void GivenANewPlan_WhenOpen_ThenItAnswersTheVersionItsAddStored() {
         OpenedPlan opened = openPlan().open(dispatcher, TOMORROW.value());
 
-        assertThat(plans.get(opened.plan()))
+        assertThat(plans.find(opened.plan()))
                 .hasValueSatisfying(plan -> assertThat(opened.version()).isEqualTo(plan.version()));
     }
 
@@ -143,7 +143,7 @@ class OpenPlanTest {
 
         OpenedPlan opened = openPlan().open(dispatcher, cancelled.date().value());
 
-        assertThat(plans.get(opened.plan()))
+        assertThat(plans.find(opened.plan()))
                 .hasValueSatisfying(plan -> assertThat(plan.status()).isEqualTo(new Plan.Status.Draft()));
     }
 

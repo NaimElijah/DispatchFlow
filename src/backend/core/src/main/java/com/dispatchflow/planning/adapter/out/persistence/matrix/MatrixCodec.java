@@ -120,7 +120,7 @@ final class MatrixCodec {
      * @param locations the list
      * @return a JSON array of {@code [latitude, longitude]} pairs
      */
-    static String locationsJson(List<GeoPoint> locations) {
+    static String toLocationsJson(List<GeoPoint> locations) {
         ArrayNode pairs = JSON.createArrayNode();
         locations.forEach(point -> pairs.addArray().add(point.latitude()).add(point.longitude()));
         return JSON.writeValueAsString(pairs);
@@ -133,7 +133,7 @@ final class MatrixCodec {
      * @return the list
      * @throws StoredStateInvalid when the text is no such array, or a point is out of range
      */
-    static List<GeoPoint> locations(String stored) {
+    static List<GeoPoint> parseLocations(String stored) {
         JsonNode pairs = parse(stored);
         if (!pairs.isArray()) {
             throw new StoredStateInvalid(TravelMatrix.class, NOT_WELL_FORMED);
@@ -146,15 +146,15 @@ final class MatrixCodec {
                     || !pair.get(1).isNumber()) {
                 throw new StoredStateInvalid(TravelMatrix.class, NOT_WELL_FORMED);
             }
-            double latitude = degrees(pair.get(0));
-            double longitude = degrees(pair.get(1));
+            double latitude = parseDegrees(pair.get(0));
+            double longitude = parseDegrees(pair.get(1));
             locations.add(
                     StoredStateInvalid.whileRestoring(TravelMatrix.class, () -> GeoPoint.of(latitude, longitude)));
         }
         return locations;
     }
 
-    private static double degrees(JsonNode number) {
+    private static double parseDegrees(JsonNode number) {
         try {
             return number.doubleValue();
         } catch (JacksonException beyondADouble) {

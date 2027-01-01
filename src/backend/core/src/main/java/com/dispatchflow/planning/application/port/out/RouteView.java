@@ -42,7 +42,7 @@ import java.util.Optional;
  * @param vehicle its vehicle
  * @param driver its driver
  * @param lock its lock, if it has one (FR-147)
- * @param check whether the validator checked it since its last change (FR-395)
+ * @param checkState whether the validator checked it since its last change (FR-395)
  * @param withdrawal why it was withdrawn mid-route, if it was (FR-267)
  * @param times when it leaves and returns, and its last leg, when the validator timed it
  * @param confirmedReturn the return time a confirmed hand-over set, if one did (FR-394)
@@ -57,7 +57,7 @@ public record RouteView(
         VehicleId vehicle,
         AccountId driver,
         Optional<RouteLock> lock,
-        CheckState check,
+        CheckState checkState,
         Optional<Withdrawal> withdrawal,
         Optional<RoutePlan> times,
         Optional<SolveTime> confirmedReturn,
@@ -73,7 +73,7 @@ public record RouteView(
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(driver, "driver");
         Objects.requireNonNull(lock, "lock");
-        Objects.requireNonNull(check, "check");
+        Objects.requireNonNull(checkState, "checkState");
         Objects.requireNonNull(withdrawal, "withdrawal");
         Objects.requireNonNull(times, "times");
         Objects.requireNonNull(confirmedReturn, "confirmedReturn");
@@ -93,15 +93,15 @@ public record RouteView(
      *     stops, which isn't driven
      */
     public Optional<Travel> travel() {
-        if (check != CheckState.CHECKED || times.isEmpty() || stops.isEmpty()) {
+        if (checkState != CheckState.CHECKED || times.isEmpty() || stops.isEmpty()) {
             return Optional.empty();
         }
         List<TravelLeg> legs = new ArrayList<>();
         for (Stop stop : stops) {
-            if (stop.plan().isEmpty()) {
+            if (stop.stopPlan().isEmpty()) {
                 return Optional.empty();
             }
-            legs.add(stop.plan().get().legIn());
+            legs.add(stop.stopPlan().get().legIn());
         }
         legs.add(times.get().legToEnd());
         return Optional.of(new Travel(
@@ -129,18 +129,22 @@ public record RouteView(
      * @param stop the stop
      * @param order its order
      * @param attempt its attempt
-     * @param plan its planned times and the leg into it, when the validator timed it (BR-14)
+     * @param stopPlan its planned times and the leg into it, when the validator timed it (BR-14)
      * @param lateOutcome how a late fact put it here, if one did (DL §8)
      */
     public record Stop(
-            StopId stop, OrderId order, Attempt attempt, Optional<StopPlan> plan, Optional<LateOutcome> lateOutcome) {
+            StopId stop,
+            OrderId order,
+            Attempt attempt,
+            Optional<StopPlan> stopPlan,
+            Optional<LateOutcome> lateOutcome) {
 
         /** Checks every part is present, possibly empty. */
         public Stop {
             Objects.requireNonNull(stop, "stop");
             Objects.requireNonNull(order, "order");
             Objects.requireNonNull(attempt, "attempt");
-            Objects.requireNonNull(plan, "plan");
+            Objects.requireNonNull(stopPlan, "stopPlan");
             Objects.requireNonNull(lateOutcome, "lateOutcome");
         }
     }

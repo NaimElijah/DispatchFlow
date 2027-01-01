@@ -45,13 +45,13 @@ final class BoundSolveConfiguration implements SolveConfiguration {
      */
     BoundSolveConfiguration(Environment environment) {
         Binder binder = Binder.get(environment);
-        BigDecimal doorWindowRate = required(binder, DOOR_WINDOW_RATE, BigDecimal.class);
-        BigDecimal latenessRate = required(binder, LATENESS_RATE, BigDecimal.class);
-        requireUnit(required(binder, MOVED_STOP_COST, String.class));
-        Duration movedStopCost = required(binder, MOVED_STOP_COST, Duration.class);
-        boolean breaksReserved = required(binder, BREAKS_RESERVED, Boolean.class);
-        Factor door = factor(DOOR_WINDOW_RATE, doorWindowRate);
-        Factor lateness = factor(LATENESS_RATE, latenessRate);
+        BigDecimal doorWindowRate = requireSetting(binder, DOOR_WINDOW_RATE, BigDecimal.class);
+        BigDecimal latenessRate = requireSetting(binder, LATENESS_RATE, BigDecimal.class);
+        requireUnit(requireSetting(binder, MOVED_STOP_COST, String.class));
+        Duration movedStopCost = requireSetting(binder, MOVED_STOP_COST, Duration.class);
+        boolean breaksReserved = requireSetting(binder, BREAKS_RESERVED, Boolean.class);
+        Factor door = toFactor(DOOR_WINDOW_RATE, doorWindowRate);
+        Factor lateness = toFactor(LATENESS_RATE, latenessRate);
         try {
             this.values = new Values(door, lateness, movedStopCost, breaksReserved);
         } catch (IllegalArgumentException refused) {
@@ -65,7 +65,7 @@ final class BoundSolveConfiguration implements SolveConfiguration {
         return values;
     }
 
-    private static <T> T required(Binder binder, String key, Class<T> type) {
+    private static <T> T requireSetting(Binder binder, String key, Class<T> type) {
         return binder.bind(key, Bindable.of(type))
                 .orElseThrow(() -> new IllegalStateException("The solve's configured value " + key
                         + " is missing or set empty; application.properties gives its default (ADR-187)"));
@@ -82,7 +82,7 @@ final class BoundSolveConfiguration implements SolveConfiguration {
         }
     }
 
-    private static Factor factor(String key, BigDecimal value) {
+    private static Factor toFactor(String key, BigDecimal value) {
         try {
             return new Factor(value);
         } catch (IllegalArgumentException refused) {

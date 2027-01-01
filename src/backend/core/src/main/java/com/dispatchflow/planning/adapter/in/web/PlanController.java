@@ -62,13 +62,13 @@ class PlanController implements PlanningPlansApi {
     @Override
     public ResponseEntity<DatePlansDto> listPlansOnDate(
             LocalDate date, @Nullable String xApp, @Nullable String xAppVersion) {
-        return ResponseEntity.ok(PlanMapper.toDto(planQueries.ofDate(CurrentActor.get(), date)));
+        return ResponseEntity.ok(PlanMapper.toDto(planQueries.listForDate(CurrentActor.get(), date)));
     }
 
     @Override
     public ResponseEntity<PlanWorkspaceDto> getPlan(UUID planId, @Nullable String xApp, @Nullable String xAppVersion) {
-        PlanWorkspaceView plan = planQueries.workspace(CurrentActor.get(), PlanId.of(planId));
-        return ResponseEntity.ok().eTag(entityTag(plan.version())).body(PlanMapper.toDto(plan));
+        PlanWorkspaceView plan = planQueries.getWorkspace(CurrentActor.get(), PlanId.of(planId));
+        return ResponseEntity.ok().eTag(toEntityTag(plan.version())).body(PlanMapper.toDto(plan));
     }
 
     @Override
@@ -76,8 +76,8 @@ class PlanController implements PlanningPlansApi {
             OpenPlanRequestDto openPlanRequestDto, @Nullable String xApp, @Nullable String xAppVersion) {
         OpenedPlan opened = openPlan.open(CurrentActor.get(), openPlanRequestDto.date());
         UUID plan = opened.plan().value();
-        return ResponseEntity.created(path(PLAN_PATH, plan))
-                .eTag(entityTag(opened.version()))
+        return ResponseEntity.created(toUri(PLAN_PATH, plan))
+                .eTag(toEntityTag(opened.version()))
                 .body(new OpenedPlanDto(plan));
     }
 
@@ -95,23 +95,23 @@ class PlanController implements PlanningPlansApi {
                 .map(RequestSolveRequestDto::limitSeconds)
                 .map(seconds -> SolveLimit.daily(Duration.ofSeconds(seconds)));
         JobId job = requestSolve.request(
-                CurrentActor.get(), PlanId.of(planId), Optional.empty(), limit, versionOf(ifMatch));
+                CurrentActor.get(), PlanId.of(planId), Optional.empty(), limit, parseVersion(ifMatch));
         return ResponseEntity.accepted()
-                .location(path(SOLVE_JOB_PATH, job.value()))
+                .location(toUri(SOLVE_JOB_PATH, job.value()))
                 .body(new RequestedSolveDto(job.value()));
     }
 
     /** A record's path under the client API, as a relative reference, never with a host. */
-    private static URI path(String template, UUID id) {
+    private static URI toUri(String template, UUID id) {
         return UriComponentsBuilder.fromPath(template).buildAndExpand(id).toUri();
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 
     /** The version an {@code If-Match} names, its form already checked by the contract's pattern. */
-    private static Version versionOf(String ifMatch) {
+    private static Version parseVersion(String ifMatch) {
         return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
     }
 }

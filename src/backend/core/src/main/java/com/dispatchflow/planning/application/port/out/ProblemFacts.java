@@ -81,8 +81,8 @@ public record ProblemFacts(
      * @param attempt its current attempt
      * @param location its customer's coordinates, or empty, so it drops as <em>missing
      *     location</em> (BR-14, FR-223)
-     * @param outsideServiceArea whether Customers &amp; Orders flagged its location as outside the
-     *     service area, so it drops as <em>unreachable location</em> (FR-320, FR-66, ADR-139);
+     * @param isOutsideServiceArea whether Customers &amp; Orders flagged its location as outside
+     *     the service area, so it drops as <em>unreachable location</em> (FR-320, FR-66, ADR-139);
      *     never for a location placed by hand or a missing location
      * @param window its time window on the date
      * @param weight its weight demand
@@ -95,7 +95,7 @@ public record ProblemFacts(
             OrderId order,
             Attempt attempt,
             Optional<GeoPoint> location,
-            boolean outsideServiceArea,
+            boolean isOutsideServiceArea,
             TimeWindow window,
             Weight weight,
             Volume volume,

@@ -29,7 +29,7 @@ class RouteController implements PlanningRoutesApi {
     @Override
     public ResponseEntity<RouteShapeDto> getRouteShape(
             UUID routeId, @Nullable String xApp, @Nullable String xAppVersion) {
-        RouteShapeView route = routeQueries.shape(CurrentActor.get(), RouteId.of(routeId));
+        RouteShapeView route = routeQueries.getShape(CurrentActor.get(), RouteId.of(routeId));
         return ResponseEntity.ok(new RouteShapeDto(
                 route.route().value(),
                 route.index().value(),

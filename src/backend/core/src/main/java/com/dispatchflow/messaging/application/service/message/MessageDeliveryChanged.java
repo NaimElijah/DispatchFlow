@@ -27,8 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link RecipientContacts}, asked for the event's one order.
  *
  * <p>Planning's own listener takes the stop off the plan on the same event, so the stop may already
- * be gone from the plan when this runs; {@code RouteMembership.stopOf} finds it, and the route that
- * held it, in the stored revisions. {@code progressOf} reads that route's run and the stop's
+ * be gone from the plan when this runs; {@code RouteMembership.findStop} finds it, and the route
+ * that held it, in the stored revisions. {@code progressOf} reads that route's run and the stop's
  * delivery, whatever the plan holds now, so it answers for a stop already taken off.
  *
  * <p>Delivery is at least once (ADR-064); the message goes at most once per stop (NFR-191), so it

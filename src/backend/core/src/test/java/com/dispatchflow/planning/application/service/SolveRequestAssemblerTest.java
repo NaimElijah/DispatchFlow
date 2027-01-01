@@ -76,9 +76,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link SolveRequestAssembler#daily}: the request a claimed daily job sends, built from the date's
- * orders, Fleet's register and roster, the plan, the settings and the configured values, over a
- * matrix it reuses or asks the road network for (FR-15, FR-19, FR-91, FR-146, ADR-052, ADR-105).
+ * {@link SolveRequestAssembler#assembleDailySolveRequest}: the request a claimed daily job sends,
+ * built from the date's orders, Fleet's register and roster, the plan, the settings and the
+ * configured values, over a matrix it reuses or asks the road network for (FR-15, FR-19, FR-91,
+ * FR-146, ADR-052, ADR-105).
  */
 class SolveRequestAssemblerTest {
 
@@ -140,10 +141,10 @@ class SolveRequestAssemblerTest {
     // ---- the matrix (ADR-052)
 
     @Test
-    void GivenNoStoredMatrix_WhenDaily_ThenTravelTimesBuildsOne() {
+    void GivenNoStoredMatrix_WhenTheDailyRequestIsAssembled_ThenTravelTimesBuildsOne() {
         Plan plan = aSolvingPlan();
 
-        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+        SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         List<GeoPoint> locations = List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE);
         assertThat(travelTimes.asked()).containsExactly(locations);
@@ -157,34 +158,35 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenAMatchingStoredMatrix_WhenDaily_ThenTravelTimesIsNotAsked() {
+    void GivenAMatchingStoredMatrix_WhenTheDailyRequestIsAssembled_ThenTravelTimesIsNotAsked() {
         Plan plan = aSolvingPlan();
         TravelMatrix stored = RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE));
         storedMatrices.holding(plan.id(), stored);
 
-        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+        SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(travelTimes.asked()).isEmpty();
         assertThat(request.facts().matrix()).isEqualTo(stored);
     }
 
     @Test
-    void GivenAStoredMatrixOverOtherLocations_WhenDaily_ThenTravelTimesBuildsANewOne() {
+    void GivenAStoredMatrixOverOtherLocations_WhenTheDailyRequestIsAssembled_ThenTravelTimesBuildsANewOne() {
         Plan plan = aSolvingPlan();
         storedMatrices.holding(plan.id(), RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE)));
 
-        assembler(DayToSolve.orders()).daily(DATE, JOB);
+        assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(travelTimes.asked()).hasSize(1);
     }
 
     @Test
-    void GivenOrdersInAnyOrder_WhenDaily_ThenTheLocationsFollowTheDepotsAndThenTheOrdersByTheirIds() {
+    void
+            GivenOrdersInAnyOrder_WhenTheDailyRequestIsAssembled_ThenTheLocationsFollowTheDepotsAndThenTheOrdersByTheirIds() {
         aSolvingPlan();
         List<OrderFact> shuffled = List.of(
                 order(O3, THIRD_PLACE), order(O1, FIRST_PLACE), order(O2, FIRST_PLACE), order(O4, SECOND_PLACE));
 
-        SolveRequest request = assembler(shuffled).daily(DATE, JOB);
+        SolveRequest request = assembler(shuffled).assembleDailySolveRequest(DATE, JOB);
 
         // O1 and O2 share the first place, O3 is at the third and O4 at the second.
         assertThat(request.facts().matrix().locations())
@@ -195,11 +197,11 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenAnOrderWithoutALocation_WhenDaily_ThenItIsSentWithoutOneAndTheMatrixLeavesItOut() {
+    void GivenAnOrderWithoutALocation_WhenTheDailyRequestIsAssembled_ThenItIsSentWithoutOneAndTheMatrixLeavesItOut() {
         aSolvingPlan();
 
         SolveRequest request = assembler(List.of(order(O1, FIRST_PLACE), orderAt(O2, Optional.empty())))
-                .daily(DATE, JOB);
+                .assembleDailySolveRequest(DATE, JOB);
 
         assertThat(request.facts().matrix().locations()).containsExactly(DEPOT_AT, FIRST_PLACE);
         assertThat(request.facts().orders())
@@ -208,12 +210,12 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenAnOrderAddedWhileTheMatrixWasBuilt_WhenDaily_ThenTheNeedIsReadAgain() {
+    void GivenAnOrderAddedWhileTheMatrixWasBuilt_WhenTheDailyRequestIsAssembled_ThenTheNeedIsReadAgain() {
         aSolvingPlan();
         List<OrderFact> before = List.of(order(O1, FIRST_PLACE));
         List<OrderFact> after = List.of(order(O1, FIRST_PLACE), order(O2, SECOND_PLACE));
 
-        SolveRequest request = assembler(new FixedOrdersForDate(before, after)).daily(DATE, JOB);
+        SolveRequest request = assembler(new FixedOrdersForDate(before, after)).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(travelTimes.asked())
                 .containsExactly(List.of(DEPOT_AT, FIRST_PLACE), List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE));
@@ -224,12 +226,12 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenAnOrderCancelledWhileTheMatrixWasBuilt_WhenDaily_ThenTheMatrixServesAsItIs() {
+    void GivenAnOrderCancelledWhileTheMatrixWasBuilt_WhenTheDailyRequestIsAssembled_ThenTheMatrixServesAsItIs() {
         aSolvingPlan();
         List<OrderFact> before = List.of(order(O1, FIRST_PLACE), order(O2, SECOND_PLACE));
         List<OrderFact> after = List.of(order(O1, FIRST_PLACE));
 
-        SolveRequest request = assembler(new FixedOrdersForDate(before, after)).daily(DATE, JOB);
+        SolveRequest request = assembler(new FixedOrdersForDate(before, after)).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(travelTimes.asked()).hasSize(1);
         assertThat(request.facts().orders())
@@ -239,7 +241,7 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenTheFactsKeepChanging_WhenDaily_ThenStaleVersionAfterThreeReads() {
+    void GivenTheFactsKeepChanging_WhenTheDailyRequestIsAssembled_ThenStaleVersionAfterThreeReads() {
         aSolvingPlan();
         FixedOrdersForDate growing = new FixedOrdersForDate(
                 List.of(order(O1, FIRST_PLACE)),
@@ -263,33 +265,34 @@ class SolveRequestAssemblerTest {
                         order(OrderId.of(uuid(399)), GeoPoint.of(31.3, 34.84))));
         SolveRequestAssembler assembler = assembler(growing);
 
-        assertThatThrownBy(() -> assembler.daily(DATE, JOB)).isInstanceOf(StaleVersion.class);
+        assertThatThrownBy(() -> assembler.assembleDailySolveRequest(DATE, JOB)).isInstanceOf(StaleVersion.class);
 
         // Three reads, as SolveRequestAssembler.MATRIX_NEED_READS says.
         assertThat(travelTimes.asked()).hasSize(3);
     }
 
     @Test
-    void GivenTheRoadNetworkIsDown_WhenDaily_ThenRoadNetworkUnavailable() {
+    void GivenTheRoadNetworkIsDown_WhenTheDailyRequestIsAssembled_ThenRoadNetworkUnavailable() {
         aSolvingPlan();
         travelTimes.goDown();
 
-        assertThatThrownBy(() -> assembler(DayToSolve.orders()).daily(DATE, JOB))
+        assertThatThrownBy(() -> assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB))
                 .isInstanceOf(RoadNetworkUnavailable.class);
     }
 
     @Test
-    void GivenADateWithNoOrders_WhenDaily_ThenNoOrdersToSolveAndTheRoadNetworkIsNotAsked() {
+    void GivenADateWithNoOrders_WhenTheDailyRequestIsAssembled_ThenNoOrdersToSolveAndTheRoadNetworkIsNotAsked() {
         aSolvingPlan();
 
-        assertThatThrownBy(() -> assembler(List.of()).daily(DATE, JOB)).isInstanceOf(NoOrdersToSolve.class);
+        assertThatThrownBy(() -> assembler(List.of()).assembleDailySolveRequest(DATE, JOB))
+                .isInstanceOf(NoOrdersToSolve.class);
 
         assertThat(travelTimes.asked()).isEmpty();
     }
 
     @Test
-    void GivenNoJobWithTheId_WhenDaily_ThenNotFound() {
-        assertThatThrownBy(() -> assembler(DayToSolve.orders()).daily(DATE, JOB))
+    void GivenNoJobWithTheId_WhenTheDailyRequestIsAssembled_ThenNotFound() {
+        assertThatThrownBy(() -> assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB))
                 .isInstanceOfSatisfying(
                         NotFound.class, missing -> assertThat(missing.id()).isEqualTo(JOB.value()));
     }
@@ -297,10 +300,10 @@ class SolveRequestAssemblerTest {
     // ---- the fleet (ADR-105)
 
     @Test
-    void GivenAnUnavailableDriver_WhenDaily_ThenTheirVehicleIsLeftOut() {
+    void GivenAnUnavailableDriver_WhenTheDailyRequestIsAssembled_ThenTheirVehicleIsLeftOut() {
         aSolvingPlan();
 
-        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+        SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(request.facts().vehicles())
                 .extracting(ProblemFacts.Vehicle::vehicle)
@@ -314,7 +317,8 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenAnInactiveVehicleAndAnUnavailableOne_WhenDaily_ThenBothAreLeftOutAndTheirDriversDriveNothing() {
+    void
+            GivenAnInactiveVehicleAndAnUnavailableOne_WhenTheDailyRequestIsAssembled_ThenBothAreLeftOutAndTheirDriversDriveNothing() {
         aSolvingPlan();
         VehicleFact inactive = new VehicleFact(
                 V2,
@@ -328,7 +332,7 @@ class SolveRequestAssemblerTest {
         roster = DayToSolve.rosterWith(
                 List.of(V3), rostered(D1, V1, true), rostered(D2, V2, true), rostered(DayToSolve.D3, V3, true));
 
-        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+        SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(request.facts().vehicles())
                 .extracting(ProblemFacts.Vehicle::vehicle)
@@ -344,7 +348,7 @@ class SolveRequestAssemblerTest {
     // ---- the travel model (FR-321, BR-120, FR-81, ADR-121)
 
     @Test
-    void GivenTheConfiguredValues_WhenDaily_ThenTheTravelModelCarriesThemWithTheSettings() {
+    void GivenTheConfiguredValues_WhenTheDailyRequestIsAssembled_ThenTheTravelModelCarriesThemWithTheSettings() {
         aSolvingPlan();
         configured = new SolveConfiguration.Values(
                 new SolveConfiguration.Factor(BigDecimal.valueOf(3)),
@@ -352,7 +356,7 @@ class SolveRequestAssemblerTest {
                 Duration.ofMinutes(2),
                 true);
 
-        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+        SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         ProblemFacts.TravelModel travel = request.facts().travel();
         assertThat(travel.doorWindowRate()).isEqualTo(new SolveConfiguration.Factor(BigDecimal.valueOf(3)));
@@ -365,13 +369,14 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenTheStoredMatrixGoneBetweenTheTwoReads_WhenDaily_ThenTheNeedIsReadAgainAndAMatrixBuilt() {
+    void
+            GivenTheStoredMatrixGoneBetweenTheTwoReads_WhenTheDailyRequestIsAssembled_ThenTheNeedIsReadAgainAndAMatrixBuilt() {
         Plan plan = aSolvingPlan();
         storedMatrices.holding(
                 plan.id(), RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE)));
         matrices = new GoneAfterItsFirstMatch(storedMatrices);
 
-        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+        SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(travelTimes.asked()).containsExactly(List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE));
         assertThat(request.facts().matrix().locations())
@@ -379,18 +384,20 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenTheDatesLastOrderCancelledWhileTheMatrixWasBuilt_WhenDaily_ThenNoOrdersToSolve() {
+    void GivenTheDatesLastOrderCancelledWhileTheMatrixWasBuilt_WhenTheDailyRequestIsAssembled_ThenNoOrdersToSolve() {
         aSolvingPlan();
         FixedOrdersForDate emptied = new FixedOrdersForDate(List.of(order(O1, FIRST_PLACE)), List.of());
 
-        assertThatThrownBy(() -> assembler(emptied).daily(DATE, JOB)).isInstanceOf(NoOrdersToSolve.class);
+        assertThatThrownBy(() -> assembler(emptied).assembleDailySolveRequest(DATE, JOB))
+                .isInstanceOf(NoOrdersToSolve.class);
         assertThat(travelTimes.asked()).hasSize(1);
     }
 
     // ---- the plan's pins and drops (FR-91, FR-146, BR-95)
 
     @Test
-    void GivenADispatchersDropOfAnEarlierAttempt_WhenDaily_ThenItIsNotSentForTheOrdersNextAttempt() {
+    void
+            GivenADispatchersDropOfAnEarlierAttempt_WhenTheDailyRequestIsAssembled_ThenItIsNotSentForTheOrdersNextAttempt() {
         Plan ready = aPlan().ready();
         StopId o2 = stopId(ready, O2);
         ready.takeOffRoute(o2, evaluationOf(ready).removing(o2).build(), TODAY);
@@ -411,7 +418,7 @@ class SolveRequestAssemblerTest {
                 first.lastChangedAt());
 
         SolveRequest request = assembler(List.of(order(O1, FIRST_PLACE), second, order(O3, THIRD_PLACE)))
-                .daily(DATE, JOB);
+                .assembleDailySolveRequest(DATE, JOB);
 
         assertThat(request.removedByDispatcher()).isEmpty();
         assertThat(request.facts().orders())
@@ -420,14 +427,14 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenADispatchersDropAndAPin_WhenDaily_ThenTheyAreSentWithTheOrdersTheyConcern() {
+    void GivenADispatchersDropAndAPin_WhenTheDailyRequestIsAssembled_ThenTheyAreSentWithTheOrdersTheyConcern() {
         Plan ready = aPlan().ready();
         StopId o2 = stopId(ready, O2);
         ready.takeOffRoute(o2, evaluationOf(ready).removing(o2).build(), TODAY);
         ready.pin(O3, new PinTarget.ToVehicle(V1), evaluationOf(ready).build(), TODAY);
         solving(ready);
 
-        SolveRequest request = assembler(DayToSolve.orders()).daily(DATE, JOB);
+        SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
         assertThat(request.removedByDispatcher()).containsExactly(O2);
         assertThat(request.pins()).containsExactly(new Pin(O3, new PinTarget.ToVehicle(V1)));
@@ -435,13 +442,13 @@ class SolveRequestAssemblerTest {
     }
 
     @Test
-    void GivenAPinOfAnOrderNoLongerOnTheDate_WhenDaily_ThenThePinIsLeftOut() {
+    void GivenAPinOfAnOrderNoLongerOnTheDate_WhenTheDailyRequestIsAssembled_ThenThePinIsLeftOut() {
         Plan ready = aPlan().ready();
         ready.pin(O3, new PinTarget.ToVehicle(V1), evaluationOf(ready).build(), TODAY);
         solving(ready);
 
         SolveRequest request = assembler(List.of(order(O1, FIRST_PLACE), order(O2, SECOND_PLACE)))
-                .daily(DATE, JOB);
+                .assembleDailySolveRequest(DATE, JOB);
 
         assertThat(request.pins()).isEmpty();
     }
@@ -470,18 +477,18 @@ class SolveRequestAssemblerTest {
         }
 
         @Override
-        public Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations) {
+        public Optional<TravelMatrix> findMatching(PlanId plan, List<GeoPoint> locations) {
             if (found) {
                 return Optional.empty();
             }
-            Optional<TravelMatrix> match = kept.matching(plan, locations);
+            Optional<TravelMatrix> match = kept.findMatching(plan, locations);
             found = match.isPresent();
             return match;
         }
 
         @Override
-        public int dropLocationsDatedBefore(DeliveryDate cutoff) {
-            return kept.dropLocationsDatedBefore(cutoff);
+        public int eraseLocationsDatedBefore(DeliveryDate cutoff) {
+            return kept.eraseLocationsDatedBefore(cutoff);
         }
     }
 
@@ -489,17 +496,17 @@ class SolveRequestAssemblerTest {
     private static final class NoExecutionFacts implements ExecutionFacts {
 
         @Override
-        public StartedRoutesFact startedAmong(List<RouteId> routes, List<StopId> stops) {
+        public StartedRoutesFact getStartedAmong(List<RouteId> routes, List<StopId> stops) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
 
         @Override
-        public List<StopId> changesSince(List<StopId> stops, Instant since) {
+        public List<StopId> stopsReportedSince(List<StopId> stops, Instant since) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
 
         @Override
-        public LiveStateFact liveStateOf(List<RouteId> routes, List<StopId> stops, Instant now) {
+        public LiveStateFact getLiveState(List<RouteId> routes, List<StopId> stops, Instant now) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
     }

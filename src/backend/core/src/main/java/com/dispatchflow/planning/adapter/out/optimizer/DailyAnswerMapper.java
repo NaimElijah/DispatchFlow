@@ -123,9 +123,9 @@ final class DailyAnswerMapper {
     static DailyAnswer map(SolveOutcome outcome, Positions positions, DeliveryDate date) {
         try {
             return switch (outcome) {
-                case Solved solved -> solved(solved, positions, date);
-                case Rejected rejected -> rejected(rejected, positions);
-                case Failed failed -> failed(failed);
+                case Solved solved -> toDailyAnswer(solved, positions, date);
+                case Rejected rejected -> toDailyAnswer(rejected, positions);
+                case Failed failed -> toDailyAnswer(failed);
                 default -> throw new UnknownAnswer(UnknownAnswer.UNKNOWN_VALUE, "kind");
             };
         } catch (RuleViolation refused) {
@@ -133,23 +133,27 @@ final class DailyAnswerMapper {
         }
     }
 
-    private static DailyAnswer solved(Solved solved, Positions positions, DeliveryDate date) {
-        List<Route> answeredRoutes = elements(solved.getRoutes(), "routes");
-        List<Drop> drops = elements(solved.getDrops(), "drops");
+    private static DailyAnswer toDailyAnswer(Solved solved, Positions positions, DeliveryDate date) {
+        List<Route> answeredRoutes = requireListWithoutNulls(solved.getRoutes(), "routes");
+        List<Drop> drops = requireListWithoutNulls(solved.getDrops(), "drops");
         requireEveryOrderOnce(answeredRoutes, drops, positions);
         List<SolvedRoute> routes = answeredRoutes.stream()
-                .map(route -> route(route, positions, date))
+                .map(route -> toSolvedRoute(route, positions, date))
                 .toList();
-        List<DroppedOrder> dropped =
-                drops.stream().map(drop -> dropped(drop, positions, date)).toList();
-        List<ExcludedVehicle> excluded = elements(solved.getExcludedVehicles(), "excludedVehicles").stream()
-                .map(vehicle -> new ExcludedVehicle(
-                        positions.vehicle(vehicle.getVehicleIndex()),
-                        known(ExclusionCause.values(), vehicle.getCause(), "cause")))
+        List<DroppedOrder> dropped = drops.stream()
+                .map(drop -> toDroppedOrder(drop, positions, date))
                 .toList();
+        List<ExcludedVehicle> excluded =
+                requireListWithoutNulls(solved.getExcludedVehicles(), "excludedVehicles").stream()
+                        .map(vehicle -> new ExcludedVehicle(
+                                positions.requireVehicleAt(vehicle.getVehicleIndex()),
+                                requireKnownConstant(ExclusionCause.values(), vehicle.getCause(), "cause")))
+                        .toList();
         ValidatedSolution solution = ValidatedSolution.of(ValidationReport.of(List.of(), routes, dropped, excluded));
         return new DailyAnswer.Solved(
-                solution, objective(present(solved.getCost(), "cost")), replayableStats(solved.getStats()));
+                solution,
+                toObjectiveTerms(requirePresent(solved.getCost(), "cost")),
+                toReplayableStats(solved.getStats()));
     }
 
     /**
@@ -160,55 +164,55 @@ final class DailyAnswerMapper {
     private static void requireEveryOrderOnce(List<Route> routes, List<Drop> drops, Positions positions) {
         Set<Integer> accounted = new HashSet<>();
         for (Route route : routes) {
-            for (Stop stop : elements(route.getStops(), "stops")) {
-                accounted.add(present(stop.getOrderIndex(), "orderIndex"));
+            for (Stop stop : requireListWithoutNulls(route.getStops(), "stops")) {
+                accounted.add(requirePresent(stop.getOrderIndex(), "orderIndex"));
             }
         }
         for (Drop drop : drops) {
-            accounted.add(present(drop.getOrderIndex(), "orderIndex"));
+            accounted.add(requirePresent(drop.getOrderIndex(), "orderIndex"));
         }
         for (Integer index : accounted) {
-            positions.order(index);
+            positions.requireOrderAt(index);
         }
         if (accounted.size() != positions.orders().size()) {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, "drops");
         }
     }
 
-    private static DailyAnswer rejected(Rejected rejected, Positions positions) {
-        List<Violation> violations = elements(rejected.getViolations(), "violations").stream()
-                .map(violation -> violation(violation, positions))
+    private static DailyAnswer toDailyAnswer(Rejected rejected, Positions positions) {
+        List<Violation> violations = requireListWithoutNulls(rejected.getViolations(), "violations").stream()
+                .map(violation -> toViolation(violation, positions))
                 .toList();
         if (violations.isEmpty()) {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, "violations");
         }
         return new DailyAnswer.Failed(
-                SolveFailure.rejected(violations), Optional.of(replayableStats(rejected.getStats())));
+                SolveFailure.rejected(violations), Optional.of(toReplayableStats(rejected.getStats())));
     }
 
-    private static DailyAnswer failed(Failed failed) {
-        SolveFailureReason reason = switch (present(failed.getFailureReason(), "failureReason")) {
+    private static DailyAnswer toDailyAnswer(Failed failed) {
+        SolveFailureReason reason = switch (requirePresent(failed.getFailureReason(), "failureReason")) {
             case "SOLVER_FAILED" -> SolveFailureReason.SOLVER_FAILED;
             case "NO_SOLUTION_WITHIN_BUDGET" -> SolveFailureReason.NO_SOLUTION_WITHIN_BUDGET;
             default -> throw UnknownAnswer.unknownValue(failed.getFailureReason());
         };
-        return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.of(stats(failed.getStats())));
+        return new DailyAnswer.Failed(SolveFailure.of(reason), Optional.of(toSolveStats(failed.getStats())));
     }
 
     /** A route, with a plan exactly when it has stops, as the contract sends it (#156 item 13). */
-    private static SolvedRoute route(Route route, Positions positions, DeliveryDate date) {
-        List<Stop> stops = elements(route.getStops(), "stops");
+    private static SolvedRoute toSolvedRoute(Route route, Positions positions, DeliveryDate date) {
+        List<Stop> stops = requireListWithoutNulls(route.getStops(), "stops");
         List<SolvedStop> solvedStops = stops.stream()
                 .map(stop -> {
-                    Positions.OrderAt order = positions.order(stop.getOrderIndex());
+                    Positions.OrderAt order = positions.requireOrderAt(stop.getOrderIndex());
                     StopTimes times = StopTimes.of(
-                            time(date, stop.getArrival(), "arrival"),
-                            time(date, stop.getStart(), "start"),
-                            time(date, stop.getDeparture(), "departure"));
+                            toSolveTime(date, stop.getArrival(), "arrival"),
+                            toSolveTime(date, stop.getStart(), "start"),
+                            toSolveTime(date, stop.getDeparture(), "departure"));
                     return new SolvedStop(
                             order.order(),
                             order.attempt(),
-                            new StopPlan(times, leg(present(stop.getLegIn(), "legIn"))));
+                            new StopPlan(times, toTravelLeg(requirePresent(stop.getLegIn(), "legIn"))));
                 })
                 .toList();
         boolean timed = route.getLeavesAt() != null || route.getReturnsAt() != null || route.getLegToEnd() != null;
@@ -218,47 +222,47 @@ final class DailyAnswerMapper {
         Optional<RoutePlan> plan = stops.isEmpty()
                 ? Optional.empty()
                 : Optional.of(new RoutePlan(
-                        time(date, route.getLeavesAt(), "leavesAt"),
-                        time(date, route.getReturnsAt(), "returnsAt"),
-                        leg(present(route.getLegToEnd(), "legToEnd"))));
+                        toSolveTime(date, route.getLeavesAt(), "leavesAt"),
+                        toSolveTime(date, route.getReturnsAt(), "returnsAt"),
+                        toTravelLeg(requirePresent(route.getLegToEnd(), "legToEnd"))));
         return new SolvedRoute(
-                positions.vehicle(route.getVehicleIndex()),
-                positions.driver(route.getDriverIndex()),
+                positions.requireVehicleAt(route.getVehicleIndex()),
+                positions.requireDriverAt(route.getDriverIndex()),
                 plan,
                 solvedStops);
     }
 
-    private static DroppedOrder dropped(Drop drop, Positions positions, DeliveryDate date) {
-        Positions.OrderAt order = positions.order(drop.getOrderIndex());
-        DropReason reason = switch (present(drop.getReason(), "reason")) {
+    private static DroppedOrder toDroppedOrder(Drop drop, Positions positions, DeliveryDate date) {
+        Positions.OrderAt order = positions.requireOrderAt(drop.getOrderIndex());
+        DropReason reason = switch (requirePresent(drop.getReason(), "reason")) {
             case DropMissingLocation missing -> new DropReason.MissingLocation();
             case DropNoVehicleAvailable none -> new DropReason.NoVehicleAvailable();
             case DropUnreachableLocation unreachable -> new DropReason.UnreachableLocation();
             case DropRemovedByDispatcher removed -> new DropReason.RemovedByDispatcher();
             case DropPinNotHonoured pin ->
                 new DropReason.PinNotHonoured(
-                        pinTarget(present(pin.getPin(), "pin"), order, positions),
-                        present(pin.getTargetOut(), "targetOut"));
+                        toPinTarget(requirePresent(pin.getPin(), "pin"), order, positions),
+                        requirePresent(pin.getTargetOut(), "targetOut"));
             case DropCapacity capacity ->
                 new DropReason.Capacity(
-                        Weight.kilograms(present(capacity.getWeightKilograms(), "weightKilograms")),
-                        Volume.litres(present(capacity.getVolumeLitres(), "volumeLitres")),
-                        Weight.kilograms(present(
+                        Weight.kilograms(requirePresent(capacity.getWeightKilograms(), "weightKilograms")),
+                        Volume.litres(requirePresent(capacity.getVolumeLitres(), "volumeLitres")),
+                        Weight.kilograms(requirePresent(
                                 capacity.getLargestWeightCapacityKilograms(), "largestWeightCapacityKilograms")),
-                        Volume.litres(
-                                present(capacity.getLargestVolumeCapacityLitres(), "largestVolumeCapacityLitres")));
+                        Volume.litres(requirePresent(
+                                capacity.getLargestVolumeCapacityLitres(), "largestVolumeCapacityLitres")));
             case DropTimeWindow window ->
                 new DropReason.TimeWindow(
-                        DaySeconds.of(date, present(window.getWindowEnd(), "windowEnd")),
-                        time(date, window.getEarliestArrival(), "earliestArrival"));
+                        DaySeconds.of(date, requirePresent(window.getWindowEnd(), "windowEnd")),
+                        toSolveTime(date, window.getEarliestArrival(), "earliestArrival"));
             case DropShift shift ->
                 new DropReason.Shift(
-                        DaySeconds.of(date, present(shift.getLatestReturn(), "latestReturn")),
-                        time(date, shift.getEarliestReturn(), "earliestReturn"));
+                        DaySeconds.of(date, requirePresent(shift.getLatestReturn(), "latestReturn")),
+                        toSolveTime(date, shift.getEarliestReturn(), "earliestReturn"));
             case DropDepotHours hours ->
                 new DropReason.DepotHours(
-                        DaySeconds.of(date, present(hours.getDepotCloses(), "depotCloses")),
-                        time(date, hours.getEarliestReturn(), "earliestReturn"));
+                        DaySeconds.of(date, requirePresent(hours.getDepotCloses(), "depotCloses")),
+                        toSolveTime(date, hours.getEarliestReturn(), "earliestReturn"));
             case DropVehicleLimit limit -> new DropReason.VehicleLimit();
             case DropDisplaced displaced -> new DropReason.Displaced();
             default -> throw new UnknownAnswer(UnknownAnswer.UNKNOWN_VALUE, "reason");
@@ -267,56 +271,58 @@ final class DailyAnswerMapper {
     }
 
     /** The pin an order was dropped under; one sent as not sent takes the request's own target. */
-    private static PinTarget pinTarget(DroppedPin pin, Positions.OrderAt order, Positions positions) {
+    private static PinTarget toPinTarget(DroppedPin pin, Positions.OrderAt order, Positions positions) {
         return switch (pin) {
             case DroppedPinToVehicle toVehicle ->
-                new PinTarget.ToVehicle(positions.vehicle(toVehicle.getVehicleIndex()));
-            case DroppedPinToDriver toDriver -> new PinTarget.ToDriver(positions.driver(toDriver.getDriverIndex()));
-            case DroppedPinTargetNotSent notSent -> positions.pinOf(order.order());
+                new PinTarget.ToVehicle(positions.requireVehicleAt(toVehicle.getVehicleIndex()));
+            case DroppedPinToDriver toDriver ->
+                new PinTarget.ToDriver(positions.requireDriverAt(toDriver.getDriverIndex()));
+            case DroppedPinTargetNotSent notSent -> positions.requirePin(order.order());
             default -> throw new UnknownAnswer(UnknownAnswer.UNKNOWN_VALUE, "pin");
         };
     }
 
-    private static Violation violation(
+    private static Violation toViolation(
             com.dispatchflow.shared.adapter.out.optimizer.model.Violation violation, Positions positions) {
         return new Violation(
-                RuleCode.of(present(violation.getRule(), "rule")),
+                RuleCode.of(requirePresent(violation.getRule(), "rule")),
                 // The solve's violations name no route: its routes have no IDs yet (#156 item 15).
                 Optional.empty(),
                 Optional.ofNullable(violation.getOrderIndex())
-                        .map(index -> positions.order(index).order()),
-                Optional.ofNullable(violation.getVehicleIndex()).map(positions::vehicle),
-                Optional.ofNullable(violation.getDriverIndex()).map(positions::driver),
+                        .map(index -> positions.requireOrderAt(index).order()),
+                Optional.ofNullable(violation.getVehicleIndex()).map(positions::requireVehicleAt),
+                Optional.ofNullable(violation.getDriverIndex()).map(positions::requireDriverAt),
                 Optional.ofNullable(violation.getSeconds()).map(Duration::ofSeconds),
                 Optional.ofNullable(violation.getKilograms())
-                        .map(kilograms -> bounded(kilograms, MOST_WHOLE_QUANTITY_DIGITS, "kilograms")),
+                        .map(kilograms -> requireFewEnoughDigits(kilograms, MOST_WHOLE_QUANTITY_DIGITS, "kilograms")),
                 Optional.ofNullable(violation.getLitres())
-                        .map(litres -> bounded(litres, MOST_WHOLE_QUANTITY_DIGITS, "litres")));
+                        .map(litres -> requireFewEnoughDigits(litres, MOST_WHOLE_QUANTITY_DIGITS, "litres")));
     }
 
-    private static ObjectiveTerms objective(Cost cost) {
+    private static ObjectiveTerms toObjectiveTerms(Cost cost) {
         return new ObjectiveTerms(
-                duration(cost.getTravel(), "travel"),
-                duration(cost.getDrops(), "drops"),
-                duration(cost.getDoorWindow(), "doorWindow"),
-                duration(cost.getFixedVehicles(), "fixedVehicles"),
-                duration(cost.getLateness(), "lateness"),
-                duration(cost.getOrphanedStops(), "orphanedStops"),
-                duration(cost.getMovedStops(), "movedStops"));
+                toDuration(cost.getTravel(), "travel"),
+                toDuration(cost.getDrops(), "drops"),
+                toDuration(cost.getDoorWindow(), "doorWindow"),
+                toDuration(cost.getFixedVehicles(), "fixedVehicles"),
+                toDuration(cost.getLateness(), "lateness"),
+                toDuration(cost.getOrphanedStops(), "orphanedStops"),
+                toDuration(cost.getMovedStops(), "movedStops"));
     }
 
     /** A solved or rejected answer's stats, which always carry the count that replays the search. */
-    private static SolveStats replayableStats(
+    private static SolveStats toReplayableStats(
             com.dispatchflow.shared.adapter.out.optimizer.model.@Nullable SolveStats answered) {
-        SolveStats stats = stats(answered);
-        if (stats.reached().isEmpty()) {
+        SolveStats stats = toSolveStats(answered);
+        if (stats.reachedCount().isEmpty()) {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, "reached");
         }
         return stats;
     }
 
-    private static SolveStats stats(com.dispatchflow.shared.adapter.out.optimizer.model.@Nullable SolveStats answered) {
-        com.dispatchflow.shared.adapter.out.optimizer.model.SolveStats stats = present(answered, "stats");
+    private static SolveStats toSolveStats(
+            com.dispatchflow.shared.adapter.out.optimizer.model.@Nullable SolveStats answered) {
+        com.dispatchflow.shared.adapter.out.optimizer.model.SolveStats stats = requirePresent(answered, "stats");
         @Nullable SolveStatsReached reached = stats.getReached();
         Optional<SolveStats.Reached> count = Optional.empty();
         if (reached != null) {
@@ -324,32 +330,35 @@ final class DailyAnswerMapper {
                     switch (reached) {
                         case IterationLimitUsed iterations ->
                             new SolveStats.Reached(
-                                    SolveStats.Counted.ITERATIONS, present(iterations.getIterations(), "iterations"));
+                                    SolveStats.Counted.ITERATIONS,
+                                    requirePresent(iterations.getIterations(), "iterations"));
                         case SolutionLimitUsed solutions ->
                             new SolveStats.Reached(
-                                    SolveStats.Counted.SOLUTIONS, present(solutions.getSolutions(), "solutions"));
+                                    SolveStats.Counted.SOLUTIONS,
+                                    requirePresent(solutions.getSolutions(), "solutions"));
                         default -> throw new UnknownAnswer(UnknownAnswer.UNKNOWN_VALUE, "reached");
                     });
         }
-        String version = present(stats.getVersion(), "version");
+        String version = requirePresent(stats.getVersion(), "version");
         if (version.length() > LONGEST_SOLVER_VERSION) {
             throw new UnknownAnswer(UnknownAnswer.VALUE_REFUSED, "version");
         }
-        return new SolveStats(version, count, duration(stats.getSearchSeconds(), "searchSeconds"));
+        return new SolveStats(version, count, toDuration(stats.getSearchSeconds(), "searchSeconds"));
     }
 
-    private static TravelLeg leg(Leg leg) {
+    private static TravelLeg toTravelLeg(Leg leg) {
         return TravelLeg.of(
-                Duration.ofSeconds(present(leg.getSeconds(), "seconds")), present(leg.getMetres(), "metres"));
+                Duration.ofSeconds(requirePresent(leg.getSeconds(), "seconds")),
+                requirePresent(leg.getMetres(), "metres"));
     }
 
-    private static SolveTime time(DeliveryDate date, @Nullable Long seconds, String field) {
-        return SolveTime.of(date, present(seconds, field));
+    private static SolveTime toSolveTime(DeliveryDate date, @Nullable Long seconds, String field) {
+        return SolveTime.of(date, requirePresent(seconds, field));
     }
 
     /** Seconds, which may hold a fraction, as a duration to the nanosecond. */
-    private static Duration duration(@Nullable BigDecimal seconds, String field) {
-        BigDecimal nanos = bounded(present(seconds, field), MOST_WHOLE_SECOND_DIGITS, field)
+    private static Duration toDuration(@Nullable BigDecimal seconds, String field) {
+        BigDecimal nanos = requireFewEnoughDigits(requirePresent(seconds, field), MOST_WHOLE_SECOND_DIGITS, field)
                 .movePointRight(NANOSECOND_DIGITS)
                 .setScale(0, RoundingMode.HALF_EVEN);
         try {
@@ -363,7 +372,7 @@ final class DailyAnswerMapper {
      * A number with at most the given whole digits and {@link #MOST_DECIMALS} decimals, read from its
      * precision and scale before anything expands it, in long arithmetic so no scale overflows.
      */
-    private static BigDecimal bounded(BigDecimal value, int mostWholeDigits, String field) {
+    private static BigDecimal requireFewEnoughDigits(BigDecimal value, int mostWholeDigits, String field) {
         long wholeDigits = (long) value.precision() - value.scale();
         if (wholeDigits > mostWholeDigits || value.scale() > MOST_DECIMALS) {
             throw new UnknownAnswer(UnknownAnswer.VALUE_REFUSED, field);
@@ -372,8 +381,8 @@ final class DailyAnswerMapper {
     }
 
     /** The constant of a closed list of the core's that the answer's code names. */
-    private static <E extends Enum<E>> E known(E[] constants, @Nullable String code, String field) {
-        String named = present(code, field);
+    private static <E extends Enum<E>> E requireKnownConstant(E[] constants, @Nullable String code, String field) {
+        String named = requirePresent(code, field);
         return Arrays.stream(constants)
                 .filter(constant -> constant.name().equals(named))
                 .findFirst()
@@ -384,7 +393,7 @@ final class DailyAnswerMapper {
      * A part the contract requires. The generated models don't refuse a missing one, so an answer
      * that lacks it would otherwise fail later, as a null.
      */
-    private static <T> T present(@Nullable T value, String field) {
+    private static <T> T requirePresent(@Nullable T value, String field) {
         if (value == null) {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, field);
         }
@@ -392,8 +401,8 @@ final class DailyAnswerMapper {
     }
 
     /** A list the contract requires, none of whose elements is null, which JSON may still send. */
-    private static <T> List<T> elements(@Nullable List<T> list, String field) {
-        List<T> elements = present(list, field);
+    private static <T> List<T> requireListWithoutNulls(@Nullable List<T> list, String field) {
+        List<T> elements = requirePresent(list, field);
         if (elements.stream().anyMatch(Objects::isNull)) {
             throw new UnknownAnswer(UnknownAnswer.MALFORMED, field);
         }

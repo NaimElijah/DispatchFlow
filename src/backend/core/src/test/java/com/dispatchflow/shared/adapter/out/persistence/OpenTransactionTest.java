@@ -40,6 +40,6 @@ class OpenTransactionTest {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
 
-        assertThatCode(() -> OpenTransaction.require("claimNext")).doesNotThrowAnyException();
+        assertThatCode(() -> OpenTransaction.require("lockOldestQueued")).doesNotThrowAnyException();
     }
 }

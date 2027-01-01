@@ -13,13 +13,13 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * Takes a stop of a ready plan off its route into the drops, with the reason <em>removed by
  * dispatcher</em>, an exception to BR-08 (FR-146, FR-236). It asks the validator about {@code
- * Plan.afterTakeOff} before its transaction (DL §6.3, ADR-112).
+ * Plan.layoutAfterTakeOff} before its transaction (DL §6.3, ADR-112).
  *
  * <p>When the road network can't be reached for the evaluation's matrix, the assembler throws
- * {@code RoadNetworkUnavailable}, and the use case asks {@code FeasibilityChecker.unavailableFor}
- * for the plan's version. It then refuses with {@code ValidatorUnavailable}, as for an unreachable
- * optimizer. An edit checks no roster: BR-20 binds when the plan is published, where {@code
- * PublishPlan} checks it.
+ * {@code RoadNetworkUnavailable}, and the use case asks {@code
+ * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. It then refuses with
+ * {@code ValidatorUnavailable}, as for an unreachable optimizer. An edit checks no roster: BR-20
+ * binds when the plan is published, where {@code PublishPlan} checks it.
  *
  * <p>Before its transaction it reads the plan as the change would leave it through {@link
  * TakeStopOffRouteChange#layoutAfter}, builds the evaluation request and asks the validator; {@link

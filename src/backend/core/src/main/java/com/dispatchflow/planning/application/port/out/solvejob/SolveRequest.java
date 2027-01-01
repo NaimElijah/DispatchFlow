@@ -15,8 +15,9 @@ import java.util.Objects;
 
 /**
  * A daily solve, as the optimizer is asked for it (FR-15, FR-17, FR-19, FR-20, FR-91, FR-147,
- * NFR-13, ADR-044): the job's solver, limit and seed, the date's facts, the plan's pins, the orders a
- * dispatcher took off, and the routes a lock keeps. {@code SolveRequestAssembler.daily} builds it.
+ * NFR-13, ADR-044): the job's solver, limit and seed, the date's facts, the plan's pins, the orders
+ * a dispatcher took off, and the routes a lock keeps. {@code
+ * SolveRequestAssembler.assembleDailySolveRequest} builds it.
  *
  * <p>The optimizer has no lock rule yet, so the adapter doesn't send {@code locks} until it has one
  * (ADR-112, ADR-121). Until then {@code RunSolveJob} checks the validated result with {@code

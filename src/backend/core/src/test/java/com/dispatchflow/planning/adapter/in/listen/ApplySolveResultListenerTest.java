@@ -187,7 +187,7 @@ class ApplySolveResultListenerTest {
     }
 
     private Plan.Status statusOf(PlanId plan) {
-        return plans.get(plan).orElseThrow().status();
+        return plans.find(plan).orElseThrow().status();
     }
 
     private void assertRetriedAs(Integer... tries) {

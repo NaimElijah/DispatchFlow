@@ -129,9 +129,9 @@ public class SolveRequestAssemblerChange {
      * @throws NoOrdersToSolve when the date has no uncancelled order, so no matrix is asked for
      */
     public MatrixNeed dailyMatrixNeed(DeliveryDate date, JobId job) {
-        DailyFacts day = readDaily(date, job);
+        DailyFacts day = readDailyFacts(date, job);
         boolean storedServes =
-                storedMatrices.matching(day.plan().id(), day.locations()).isPresent();
+                storedMatrices.findMatching(day.plan().id(), day.locations()).isPresent();
         return new MatrixNeed(day.locations(), storedServes, List.of());
     }
 
@@ -193,15 +193,16 @@ public class SolveRequestAssemblerChange {
      *     stored matrix it was to reuse is gone
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public SolveRequest daily(DeliveryDate date, JobId job, MatrixNeed need, Optional<TravelMatrix> newMatrix) {
-        DailyFacts day = readDaily(date, job);
+    public SolveRequest assembleDailySolveRequest(
+            DeliveryDate date, JobId job, MatrixNeed need, Optional<TravelMatrix> newMatrix) {
+        DailyFacts day = readDailyFacts(date, job);
         if (!need.locations().containsAll(day.locations())) {
             throw new StaleVersion(JOB_KIND, job.value());
         }
         TravelMatrix matrix = newMatrix
-                .or(() -> storedMatrices.matching(day.plan().id(), need.locations()))
+                .or(() -> storedMatrices.findMatching(day.plan().id(), need.locations()))
                 .orElseThrow(() -> new StaleVersion(JOB_KIND, job.value()));
-        PlanningSettings current = settings.current();
+        PlanningSettings current = settings.getCurrent();
         SolveConfiguration.Values configured = configuration.values();
         ProblemFacts.TravelModel travel = new ProblemFacts.TravelModel(
                 current.travelBuckets(),
@@ -255,7 +256,7 @@ public class SolveRequestAssemblerChange {
      * @throws NotFound when no job has the ID
      * @throws StaleVersion when the facts read now need a location {@code need} doesn't hold
      */
-    public ReoptimizationRequest reoptimization(
+    public ReoptimizationRequest assembleReoptimizationRequest(
             DeliveryDate date,
             JobId job,
             Instant factsAt,
@@ -281,7 +282,7 @@ public class SolveRequestAssemblerChange {
      * @throws NotFound when the date has no uncancelled plan
      * @throws StaleVersion when the facts read now need a location {@code need} doesn't hold
      */
-    public EvaluationRequest evaluation(
+    public EvaluationRequest assembleEvaluationRequest(
             DeliveryDate date,
             PlanLayout layout,
             Version planVersion,
@@ -296,9 +297,9 @@ public class SolveRequestAssemblerChange {
      * depots and the available drivers (ADR-105). {@code FleetFacts.getRosterOn} gives only active
      * drivers (ADR-062).
      */
-    private DailyFacts readDaily(DeliveryDate date, JobId job) {
-        SolveJob solveJob = jobs.get(job).orElseThrow(() -> new NotFound(JOB_KIND, job.value()));
-        Plan plan = plans.get(solveJob.plan())
+    private DailyFacts readDailyFacts(DeliveryDate date, JobId job) {
+        SolveJob solveJob = jobs.find(job).orElseThrow(() -> new NotFound(JOB_KIND, job.value()));
+        Plan plan = plans.find(solveJob.plan())
                 .orElseThrow(() -> new NotFound(PLAN_KIND, solveJob.plan().value()));
         List<OrderFact> orderFacts = ordersForDate.uncancelledOn(date).stream()
                 .sorted(Comparator.comparing((OrderFact fact) -> fact.order().value()))
@@ -327,7 +328,7 @@ public class SolveRequestAssemblerChange {
         });
         List<ProblemFacts.Depot> depots = register.depots().stream()
                 .filter(depot -> usedDepots.contains(depot.depot()))
-                .map(SolveRequestAssemblerChange::depotOf)
+                .map(SolveRequestAssemblerChange::toDepot)
                 .toList();
         List<ProblemFacts.Vehicle> vehicles = sentVehicles.stream()
                 .map(vehicle -> new ProblemFacts.Vehicle(
@@ -342,21 +343,21 @@ public class SolveRequestAssemblerChange {
                         driver.driver(), driver.shift(), driver.vehicle().filter(sentVehicleIds::contains)))
                 .toList();
         List<ProblemFacts.Order> orders =
-                orderFacts.stream().map(SolveRequestAssemblerChange::orderOf).toList();
+                orderFacts.stream().map(SolveRequestAssemblerChange::toOrder).toList();
         Set<GeoPoint> locations = new LinkedHashSet<>();
         depots.forEach(depot -> depot.location().ifPresent(locations::add));
         orders.forEach(order -> order.location().ifPresent(locations::add));
         return new DailyFacts(solveJob, plan, orders, depots, vehicles, drivers, List.copyOf(locations));
     }
 
-    private static ProblemFacts.Depot depotOf(DepotFact depot) {
+    private static ProblemFacts.Depot toDepot(DepotFact depot) {
         return new ProblemFacts.Depot(
                 depot.depot(),
                 depot.location(),
                 depot.hours().map(hours -> new ProblemFacts.Hours(hours.opens(), hours.closes())));
     }
 
-    private static ProblemFacts.Order orderOf(OrderFact order) {
+    private static ProblemFacts.Order toOrder(OrderFact order) {
         return new ProblemFacts.Order(
                 order.order(),
                 order.attempt(),
@@ -398,12 +399,12 @@ public class SolveRequestAssemblerChange {
      * places and the positions vehicles' places, so it prints redacted.
      *
      * @param locations every location the request's matrix must span, depots included
-     * @param storedMatrixServes whether the plan's stored matrix already spans them, so no new one
+     * @param canUseStoredMatrix whether the plan's stored matrix already spans them, so no new one
      *     is asked
      * @param positions each vehicle's latest position, the sources of a re-optimization's position
      *     rows; empty for a daily solve and an evaluation
      */
-    public record MatrixNeed(List<GeoPoint> locations, boolean storedMatrixServes, List<GeoPoint> positions)
+    public record MatrixNeed(List<GeoPoint> locations, boolean canUseStoredMatrix, List<GeoPoint> positions)
             implements PersonalData {
 
         /** Copies the lists. */

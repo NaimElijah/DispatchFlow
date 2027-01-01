@@ -27,6 +27,7 @@ class SolveJobController implements PlanningSolveJobsApi {
     @Override
     public ResponseEntity<SolveProgressDto> getSolveProgress(
             UUID jobId, @Nullable String xApp, @Nullable String xAppVersion) {
-        return ResponseEntity.ok(SolveProgressMapper.toDto(solveQueries.progress(CurrentActor.get(), JobId.of(jobId))));
+        return ResponseEntity.ok(
+                SolveProgressMapper.toDto(solveQueries.getProgress(CurrentActor.get(), JobId.of(jobId))));
     }
 }

@@ -34,17 +34,17 @@ final class PlanInvariants {
      * @throws com.dispatchflow.shared.StoredStateInvalid when a stored value it reads is refused by
      *     its own rules
      */
-    static Optional<String> brokenBy(Plan plan) {
+    static Optional<String> ruleBrokenBy(Plan plan) {
         List<Route> routes = plan.routes();
         List<DroppedOrder> dropped = plan.dropped();
-        List<Edit> undo = plan.undo();
-        List<Edit> redo = plan.redo();
-        Optional<String> state = stateFields(plan, routes, dropped, undo, redo);
+        List<Edit> undo = plan.editsToUndo();
+        List<Edit> redo = plan.editsToRedo();
+        Optional<String> state = findBrokenStatusRule(plan, routes, dropped, undo, redo);
         if (state.isPresent()) {
             return state;
         }
         List<StopKey> keys = new ArrayList<>();
-        routes.forEach(route -> keys.addAll(route.keys()));
+        routes.forEach(route -> keys.addAll(route.stopKeys()));
         dropped.forEach(drop -> keys.add(new StopKey(drop.order(), drop.attempt())));
         if (new HashSet<>(keys).size() != keys.size()) {
             return Optional.of("an order and attempt is served or dropped at most once");
@@ -52,7 +52,7 @@ final class PlanInvariants {
         Set<VehicleId> vehicles = new HashSet<>();
         Set<AccountId> drivers = new HashSet<>();
         for (Route route : routes) {
-            if (!route.withdrawn() && (!vehicles.add(route.vehicle()) || !drivers.add(route.driver()))) {
+            if (!route.isWithdrawn() && (!vehicles.add(route.vehicle()) || !drivers.add(route.driver()))) {
                 return Optional.of("a vehicle or driver drives at most one route");
             }
         }
@@ -71,10 +71,10 @@ final class PlanInvariants {
         }
         // The commands insert into these lists in place, where the layout queries' sort puts each
         // entry, so a list stored out of order would make every later edit leave another layout.
-        if (!inOrder(dropped, PlanLayout.DROP_ORDER)) {
+        if (!isInOrder(dropped, PlanLayout.DROP_ORDER)) {
             return Optional.of("drops are in drop order");
         }
-        if (!inOrder(pins, PlanLayout.PIN_ORDER)) {
+        if (!isInOrder(pins, PlanLayout.PIN_ORDER)) {
             return Optional.of("pins are in pin order");
         }
         Set<RouteId> known = new HashSet<>(routeIds);
@@ -85,7 +85,7 @@ final class PlanInvariants {
         if (!violationsKnown || !editsKnown) {
             return Optional.of("violations and edits name only routes of the plan");
         }
-        Optional<String> tops = journalTops(routes, dropped, undo, redo, new HashSet<>(stopIds));
+        Optional<String> tops = findBrokenJournalRule(routes, dropped, undo, redo, new HashSet<>(stopIds));
         if (tops.isPresent()) {
             return tops;
         }
@@ -93,19 +93,20 @@ final class PlanInvariants {
         // route, and no other; on load the migration's foreign key already keeps it so.
         Set<PlannedStop> onRoutes = new HashSet<>();
         routes.forEach(route -> onRoutes.addAll(route.stops()));
-        if (!onRoutes.equals(plan.keptStops())) {
+        if (!onRoutes.equals(plan.allStops())) {
             return Optional.of("the plan keeps exactly the stops on its routes");
         }
         return Optional.empty();
     }
 
-    private static Optional<String> stateFields(
+    private static Optional<String> findBrokenStatusRule(
             Plan plan, List<Route> routes, List<DroppedOrder> dropped, List<Edit> undo, List<Edit> redo) {
         List<Violation> violations = plan.violations();
-        boolean hasLayout =
-                !routes.isEmpty() || !dropped.isEmpty() || !plan.excluded().isEmpty();
+        boolean hasLayout = !routes.isEmpty()
+                || !dropped.isEmpty()
+                || !plan.excludedVehicles().isEmpty();
         boolean hasJournal = !undo.isEmpty() || !redo.isEmpty();
-        Optional<AppliedSolve> solved = plan.applied();
+        Optional<AppliedSolve> solved = plan.appliedSolve();
         boolean applied = solved.isPresent();
         Plan.Status status = plan.status();
         boolean afterPublishing = status instanceof Plan.Status.Published
@@ -150,9 +151,10 @@ final class PlanInvariants {
             }
         }
         boolean factsOnRoutes = routes.stream()
-                .anyMatch(route -> route.withdrawn()
+                .anyMatch(route -> route.isWithdrawn()
                         || route.confirmedReturn().isPresent()
-                        || route.stops().stream().anyMatch(stop -> stop.late().isPresent()));
+                        || route.stops().stream()
+                                .anyMatch(stop -> stop.lateOutcome().isPresent()));
         if (factsOnRoutes && !afterPublishing) {
             return Optional.of("withdrawals, late outcomes and confirmed returns belong to a published plan");
         }
@@ -177,14 +179,14 @@ final class PlanInvariants {
      * and the position undoing or redoing it returns the stop to is in range. Only the last entries
      * are determined: an earlier edit's stop may have been moved, taken off or placed again since.
      */
-    private static Optional<String> journalTops(
+    private static Optional<String> findBrokenJournalRule(
             List<Route> routes, List<DroppedOrder> drops, List<Edit> undo, List<Edit> redo, Set<StopId> present) {
         Map<RouteId, List<StopId>> stopsOf = new HashMap<>();
         routes.forEach(route -> stopsOf.put(route.id(), route.stopIds()));
         Set<StopKey> dropped = new HashSet<>();
         drops.forEach(drop -> dropped.add(new StopKey(drop.order(), drop.attempt())));
-        boolean undoHolds = undo.isEmpty() || leftAsDone(undo.get(undo.size() - 1), stopsOf, present, dropped);
-        boolean redoHolds = redo.isEmpty() || leftAsUndone(redo.get(redo.size() - 1), stopsOf, present, dropped);
+        boolean undoHolds = undo.isEmpty() || canUndo(undo.get(undo.size() - 1), stopsOf, present, dropped);
+        boolean redoHolds = redo.isEmpty() || canRedo(redo.get(redo.size() - 1), stopsOf, present, dropped);
         if (!undoHolds || !redoHolds) {
             return Optional.of("the last journal entries name stops where they left them");
         }
@@ -192,29 +194,29 @@ final class PlanInvariants {
     }
 
     /** The undo stack's last entry: the plan is as the edit left it, and undoing it fits. */
-    private static boolean leftAsDone(
+    private static boolean canUndo(
             Edit edit, Map<RouteId, List<StopId>> routes, Set<StopId> present, Set<StopKey> dropped) {
         return switch (edit) {
             case Edit.MovedStop moved ->
-                at(routes, moved.toRoute(), moved.toPosition(), moved.stop())
+                isStopAtPosition(routes, moved.toRoute(), moved.toPosition(), moved.stop())
                         && fitsAfterLeaving(routes, moved.toRoute(), moved.fromRoute(), moved.fromPosition());
             case Edit.TookOff took ->
                 !present.contains(took.stop())
                         && dropped.contains(new StopKey(took.order(), took.attempt()))
                         && fits(routes, took.route(), took.position());
-            case Edit.Placed placed -> at(routes, placed.route(), placed.position(), placed.stop());
+            case Edit.Placed placed -> isStopAtPosition(routes, placed.route(), placed.position(), placed.stop());
             default -> true;
         };
     }
 
     /** The redo stack's last entry: the plan is as undoing the edit left it, and redoing it fits. */
-    private static boolean leftAsUndone(
+    private static boolean canRedo(
             Edit edit, Map<RouteId, List<StopId>> routes, Set<StopId> present, Set<StopKey> dropped) {
         return switch (edit) {
             case Edit.MovedStop moved ->
-                at(routes, moved.fromRoute(), moved.fromPosition(), moved.stop())
+                isStopAtPosition(routes, moved.fromRoute(), moved.fromPosition(), moved.stop())
                         && fitsAfterLeaving(routes, moved.fromRoute(), moved.toRoute(), moved.toPosition());
-            case Edit.TookOff took -> at(routes, took.route(), took.position(), took.stop());
+            case Edit.TookOff took -> isStopAtPosition(routes, took.route(), took.position(), took.stop());
             case Edit.Placed placed ->
                 !present.contains(placed.stop())
                         && dropped.contains(new StopKey(placed.order(), placed.attempt()))
@@ -224,7 +226,8 @@ final class PlanInvariants {
     }
 
     /** Whether a stop is on a route at a position. */
-    private static boolean at(Map<RouteId, List<StopId>> routes, RouteId route, int position, StopId stop) {
+    private static boolean isStopAtPosition(
+            Map<RouteId, List<StopId>> routes, RouteId route, int position, StopId stop) {
         List<StopId> stops = routes.get(route);
         return stops != null
                 && position >= 0
@@ -246,7 +249,7 @@ final class PlanInvariants {
         return stops != null && position >= 0 && position <= size;
     }
 
-    private static <T> boolean inOrder(List<T> list, Comparator<? super T> order) {
+    private static <T> boolean isInOrder(List<T> list, Comparator<? super T> order) {
         for (int at = 1; at < list.size(); at++) {
             if (order.compare(list.get(at - 1), list.get(at)) > 0) {
                 return false;

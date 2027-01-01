@@ -61,9 +61,11 @@ public class PlanQueries {
      * @throws com.dispatchflow.shared.RuleViolation with the kernel's {@code DateOutOfRange} for a
      *     year outside 1 to 9999
      */
-    public DatePlansView ofDate(Actor actor, LocalDate date) {
+    public DatePlansView listForDate(Actor actor, LocalDate date) {
         DeliveryDate deliveryDate = DeliveryDate.of(date);
-        return actor.isAdminOrDispatcher() ? views.plansOn(deliveryDate) : new DatePlansView(deliveryDate, List.of());
+        return actor.isAdminOrDispatcher()
+                ? views.listPlansOn(deliveryDate)
+                : new DatePlansView(deliveryDate, List.of());
     }
 
     /**
@@ -75,11 +77,11 @@ public class PlanQueries {
      * @return the workspace
      * @throws NotFound when no plan has the ID, or the account only drives
      */
-    public PlanWorkspaceView workspace(Actor actor, PlanId plan) {
+    public PlanWorkspaceView getWorkspace(Actor actor, PlanId plan) {
         if (!actor.isAdminOrDispatcher()) {
             throw new NotFound(KIND, plan.value());
         }
-        return views.workspace(plan).orElseThrow(() -> new NotFound(KIND, plan.value()));
+        return views.findWorkspace(plan).orElseThrow(() -> new NotFound(KIND, plan.value()));
     }
 
     /**
@@ -93,7 +95,7 @@ public class PlanQueries {
      * @return the known causes of drops or a failed solve; a clean check promises nothing (FR-231)
      * @throws NotFound when no plan has the ID
      */
-    public PreflightView preflight(Actor actor, PlanId plan) {
+    public PreflightView getPreflight(Actor actor, PlanId plan) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -107,7 +109,7 @@ public class PlanQueries {
      * @return the history
      * @throws NotFound when no plan has the ID
      */
-    public PlanHistoryView history(Actor actor, PlanId plan) {
+    public PlanHistoryView getHistory(Actor actor, PlanId plan) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

@@ -13,16 +13,16 @@ import java.util.Optional;
  *
  * @param vehicle the vehicle that drives it
  * @param driver the driver
- * @param plan its departure, return and last leg, or empty for a route with no stops
+ * @param routePlan its departure, return and last leg, or empty for a route with no stops
  * @param stops its stops, in order
  */
-public record SolvedRoute(VehicleId vehicle, AccountId driver, Optional<RoutePlan> plan, List<SolvedStop> stops) {
+public record SolvedRoute(VehicleId vehicle, AccountId driver, Optional<RoutePlan> routePlan, List<SolvedStop> stops) {
 
     /** Checks every part is present, the plan possibly empty, and copies the stops. */
     public SolvedRoute {
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(driver, "driver");
-        Objects.requireNonNull(plan, "plan");
+        Objects.requireNonNull(routePlan, "routePlan");
         stops = List.copyOf(stops);
     }
 }

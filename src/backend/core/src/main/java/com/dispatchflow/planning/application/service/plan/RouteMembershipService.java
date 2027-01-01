@@ -21,9 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
  * PlanningViews}, never by loading a plan, because a plan doesn't load its past revisions (DL §4.4,
  * ADR-059, ADR-114).
  *
- * <p>{@code membershipAt} fills {@code EntitlementFact.OnRoute}'s order and attempt from the stop in
- * the revision in force at the corrected time, not from the plan as it is now, so a late report on a
- * stop the plan no longer holds still names the order and attempt it served (BR-110, FR-258).
+ * <p>{@code getMembershipAt} fills {@code EntitlementFact.OnRoute}'s order and attempt from the
+ * stop in the revision in force at the corrected time, not from the plan as it is now, so a late
+ * report on a stop the plan no longer holds still names the order and attempt it served (BR-110,
+ * FR-258).
  *
  * <p>To Be Implemented.
  */
@@ -47,7 +48,7 @@ public class RouteMembershipService implements RouteMembership {
      * <p>To Be Implemented.
      */
     @Override
-    public MembershipFact membershipAt(StopId stop, RouteId route, Instant correctedTime) {
+    public MembershipFact getMembershipAt(StopId stop, RouteId route, Instant correctedTime) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -57,7 +58,7 @@ public class RouteMembershipService implements RouteMembership {
      * <p>To Be Implemented.
      */
     @Override
-    public Optional<RouteDriversFact> driversAt(RouteId route, Instant correctedTime) {
+    public Optional<RouteDriversFact> findDriversAt(RouteId route, Instant correctedTime) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -67,7 +68,7 @@ public class RouteMembershipService implements RouteMembership {
      * <p>To Be Implemented.
      */
     @Override
-    public Optional<LaterStopFact> laterStopOf(OrderId order, Attempt attempt) {
+    public Optional<LaterStopFact> findLaterStop(OrderId order, Attempt attempt) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -77,7 +78,7 @@ public class RouteMembershipService implements RouteMembership {
      * <p>To Be Implemented.
      */
     @Override
-    public Optional<OrderStopFact> stopOf(OrderId order, Attempt attempt, DeliveryDate date) {
+    public Optional<OrderStopFact> findStop(OrderId order, Attempt attempt, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

@@ -9,15 +9,15 @@ import java.util.List;
  * cancelling the plan judges (FR-336). A stop recorded on a driver's behalf starts no route, so both
  * lists count.
  *
- * @param started the routes that have started
- * @param reported the stops that have a report
+ * @param startedRoutes the routes that have started
+ * @param reportedStops the stops that have a report
  */
-public record StartedRoutes(List<RouteId> started, List<StopId> reported) {
+public record StartedRoutes(List<RouteId> startedRoutes, List<StopId> reportedStops) {
 
     /** Copies the lists. */
     public StartedRoutes {
-        started = List.copyOf(started);
-        reported = List.copyOf(reported);
+        startedRoutes = List.copyOf(startedRoutes);
+        reportedStops = List.copyOf(reportedStops);
     }
 
     /**

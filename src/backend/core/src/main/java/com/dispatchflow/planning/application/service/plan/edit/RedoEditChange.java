@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The read and the transaction of {@link RedoEdit}. {@link #layoutAfter} reads, in a read-only
- * transaction, the layout {@code Plan.afterRedo} gives, for the evaluation. {@link #apply} then
- * loads the plan again, checks the version that read returned, redoes the last undone edit as the
- * validator judged, saves the plan and writes the audit record (DL §6.3, TS §6.2, ADR-063,
+ * transaction, the layout {@code Plan.layoutAfterRedo} gives, for the evaluation. {@link #apply}
+ * then loads the plan again, checks the version that read returned, redoes the last undone edit as
+ * the validator judged, saves the plan and writes the audit record (DL §6.3, TS §6.2, ADR-063,
  * ADR-129).
  *
  * <p>To Be Implemented.
@@ -52,8 +52,8 @@ public class RedoEditChange {
      * @return the plan's date, the version read and the layout after the redo
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
-     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.afterRedo} refuses with:
-     *     Planning's {@code PlanNotReady} or {@code NothingToRedo}
+     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.layoutAfterRedo} refuses
+     *     with: Planning's {@code PlanNotReady} or {@code NothingToRedo}
      */
     @Transactional(readOnly = true)
     public LayoutToJudge layoutAfter(Actor actor, PlanId plan, Version expected) {
@@ -68,9 +68,9 @@ public class RedoEditChange {
      * @param actor the dispatcher
      * @param plan the plan
      * @param expected the plan's version the dispatcher saw (BR-76)
-     * @param evaluation the validator's judgement of {@code Plan.afterRedo}, or the one {@code
-     *     FeasibilityChecker.unavailableFor} gave when the validator or the road network couldn't be
-     *     reached
+     * @param evaluation the validator's judgement of {@code Plan.layoutAfterRedo}, or the one
+     *     {@code FeasibilityChecker.createUnavailableEvaluation} gave when the validator or the
+     *     road network couldn't be reached
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotReady}, {@code

@@ -46,7 +46,7 @@ public interface PlanningViews {
      * @param date the date
      * @return the date's plans, possibly none
      */
-    DatePlansView plansOn(DeliveryDate date);
+    DatePlansView listPlansOn(DeliveryDate date);
 
     /**
      * One plan's workspace (FR-24, FR-25, FR-143, FR-151, FR-223, FR-232).
@@ -54,7 +54,7 @@ public interface PlanningViews {
      * @param plan the plan
      * @return the workspace, or empty when no plan has the ID
      */
-    Optional<PlanWorkspaceView> workspace(PlanId plan);
+    Optional<PlanWorkspaceView> findWorkspace(PlanId plan);
 
     /**
      * One plan's revisions (FR-104).
@@ -64,7 +64,7 @@ public interface PlanningViews {
      * @param plan the plan
      * @return the history, or empty when no plan has the ID
      */
-    Optional<PlanHistoryView> history(PlanId plan);
+    Optional<PlanHistoryView> findHistory(PlanId plan);
 
     /**
      * One solve job's progress (FR-142).
@@ -74,7 +74,7 @@ public interface PlanningViews {
      *     the answer's
      * @return the progress, or empty when no job has the ID
      */
-    Optional<SolveProgressView> progress(JobId job, Clock clock);
+    Optional<SolveProgressView> findProgress(JobId job, Clock clock);
 
     /**
      * One route as the plan holds it now (FR-24, FR-72, FR-153).
@@ -82,7 +82,7 @@ public interface PlanningViews {
      * @param route the route
      * @return the route, or empty when no plan holds it
      */
-    Optional<RouteView> route(RouteId route);
+    Optional<RouteView> findRoute(RouteId route);
 
     /**
      * What changed on a route since a revision (FR-249).
@@ -93,7 +93,7 @@ public interface PlanningViews {
      * @param since the revision compared from, 1 or more
      * @return the changes, or empty when no published plan holds the route at that revision
      */
-    Optional<RouteChangesView> routeChanges(RouteId route, int since);
+    Optional<RouteChangesView> findRouteChanges(RouteId route, int since);
 
     /**
      * One re-optimization's preview (FR-36, FR-103, FR-334, BR-81).
@@ -103,7 +103,7 @@ public interface PlanningViews {
      * @param proposal the proposal
      * @return the preview, or empty when no proposal has the ID
      */
-    Optional<ProposalPreviewView> proposal(ProposalId proposal);
+    Optional<ProposalPreviewView> findProposal(ProposalId proposal);
 
     /**
      * The planning settings, or their starting values when an Admin never changed any (FR-183).
@@ -112,7 +112,7 @@ public interface PlanningViews {
      *
      * @return the settings
      */
-    PlanningSettingsView settings();
+    PlanningSettingsView getSettings();
 
     /**
      * Every route of a date's plan in force, from its current revision (ADR-059, ADR-067).
@@ -122,7 +122,7 @@ public interface PlanningViews {
      * @param date the date
      * @return the routes, in the plan's order; empty when the date has no plan in force
      */
-    List<PublishedRouteFact> routesInForceOn(DeliveryDate date);
+    List<PublishedRouteFact> listRoutesInForceOn(DeliveryDate date);
 
     /**
      * Every route of every plan in force from a date on, from each plan's current revision (FR-324,
@@ -134,7 +134,7 @@ public interface PlanningViews {
      * @return the routes, by date and then in each plan's order; empty when no plan in force is
      *     that late
      */
-    List<PublishedRouteFact> routesInForceFrom(DeliveryDate from);
+    List<PublishedRouteFact> listRoutesInForceFrom(DeliveryDate from);
 
     /**
      * One route of a plan in force, from its current revision.
@@ -144,7 +144,7 @@ public interface PlanningViews {
      * @param route the route
      * @return the route, or empty when no plan in force holds it now
      */
-    Optional<PublishedRouteFact> routeInForce(RouteId route);
+    Optional<PublishedRouteFact> findRouteInForce(RouteId route);
 
     /**
      * Whether a stop was on a route at a time, from the revision in force then, and where it is now
@@ -159,7 +159,7 @@ public interface PlanningViews {
      * @param at the corrected time (BR-114)
      * @return the membership, or empty when no plan holds or held the stop
      */
-    Optional<MembershipFact> membershipAt(StopId stop, RouteId route, Instant at);
+    Optional<MembershipFact> findMembershipAt(StopId stop, RouteId route, Instant at);
 
     /**
      * A route's driver in the revision in force at a time, and its driver now (FR-68, FR-329,
@@ -171,7 +171,7 @@ public interface PlanningViews {
      * @param at the corrected time (BR-114)
      * @return the drivers, or empty when no revision in force at that time holds the route
      */
-    Optional<RouteDriversFact> driversAt(RouteId route, Instant at);
+    Optional<RouteDriversFact> findDriversAt(RouteId route, Instant at);
 
     /**
      * The stop a put-back gave an order after an attempt (FR-258, FR-404, ADR-107).
@@ -182,7 +182,7 @@ public interface PlanningViews {
      * @param attempt the earlier attempt
      * @return the next attempt's stop, or empty when no plan holds one
      */
-    Optional<LaterStopFact> laterStopOf(OrderId order, Attempt attempt);
+    Optional<LaterStopFact> findLaterStop(OrderId order, Attempt attempt);
 
     /**
      * The plan that holds a stop, or held it in any revision, so a late outcome finds its plan
@@ -193,7 +193,7 @@ public interface PlanningViews {
      * @param stop the stop
      * @return the plan, or empty when no plan ever held the stop
      */
-    Optional<PlanId> planOfStop(StopId stop);
+    Optional<PlanId> findPlanThatEverHeld(StopId stop);
 
     /**
      * The plan that holds a route; a route never leaves its plan (ADR-101).
@@ -203,11 +203,11 @@ public interface PlanningViews {
      * @param route the route
      * @return the plan, or empty when no plan holds the route
      */
-    Optional<PlanId> planOfRoute(RouteId route);
+    Optional<PlanId> findPlanOfRoute(RouteId route);
 
     /**
      * Where the plan of an order's date holds one attempt (BR-33, DL §9.6). It reads the same view
-     * as {@link #placementsOn}, narrowed to the one order and attempt (ADR-121).
+     * as {@link #listPlacementsOn}, narrowed to the one order and attempt (ADR-121).
      *
      * <p>To Be Implemented.
      *
@@ -216,7 +216,7 @@ public interface PlanningViews {
      * @param attempt the attempt
      * @return the placement, or {@link PlacementFact.NotPlaced} when no plan of the date holds it
      */
-    PlacementFact placementOf(OrderId order, DeliveryDate date, Attempt attempt);
+    PlacementFact getPlacement(OrderId order, DeliveryDate date, Attempt attempt);
 
     /**
      * Where the plans of a date hold its orders (FR-76, BR-33).
@@ -226,7 +226,7 @@ public interface PlanningViews {
      * @param date the date
      * @return one entry per order a plan of that date holds
      */
-    List<OrderPlacementFact> placementsOn(DeliveryDate date);
+    List<OrderPlacementFact> listPlacementsOn(DeliveryDate date);
 
     /**
      * The plans not yet completed that serve or drop any of the given orders (BR-43). The orders
@@ -238,7 +238,7 @@ public interface PlanningViews {
      *     them
      * @return the plans, each once
      */
-    List<PlanId> unfinishedPlansUsing(List<OrderId> orders);
+    List<PlanId> listUnfinishedPlansUsing(List<OrderId> orders);
 
     /**
      * The plans dated on or after a day whose routes use a vehicle (FR-305).
@@ -249,7 +249,7 @@ public interface PlanningViews {
      * @param from the first date that counts
      * @return the plans, cancelled ones included
      */
-    List<PlanUseFact> plansUsingVehicle(VehicleId vehicle, LocalDate from);
+    List<PlanUseFact> listPlansUsingVehicle(VehicleId vehicle, LocalDate from);
 
     /**
      * The plans dated on or after a day whose routes start or end at a depot (FR-305).
@@ -260,7 +260,7 @@ public interface PlanningViews {
      * @param from the first date that counts
      * @return the plans, cancelled ones included
      */
-    List<PlanUseFact> plansUsingDepot(DepotId depot, LocalDate from);
+    List<PlanUseFact> listPlansUsingDepot(DepotId depot, LocalDate from);
 
     /**
      * The plans dated on or after a day whose routes a driver drives (FR-305).
@@ -271,17 +271,18 @@ public interface PlanningViews {
      * @param from the first date that counts
      * @return the plans, cancelled ones included
      */
-    List<PlanUseFact> plansUsingDriver(AccountId driver, LocalDate from);
+    List<PlanUseFact> listPlansUsingDriver(AccountId driver, LocalDate from);
 
     /**
-     * The route of a plan in force that holds a stop now, for {@code PublishedRoutes.routeOf}.
+     * The route of a plan in force that holds a stop now, for {@code
+     * PublishedRoutes.findRouteOfStop}.
      *
      * <p>To Be Implemented.
      *
      * @param stop the stop
      * @return the route, or empty
      */
-    Optional<PublishedRouteFact> routeInForceHolding(StopId stop);
+    Optional<PublishedRouteFact> findRouteInForceHolding(StopId stop);
 
     /**
      * One revision's stop changes, for {@code PublishedRoutes.changesIn}.
@@ -296,7 +297,7 @@ public interface PlanningViews {
 
     /**
      * The stop that served an order's attempt on a date, and its last route, for {@code
-     * RouteMembership.stopOf}.
+     * RouteMembership.findStop}.
      *
      * <p>To Be Implemented.
      *
@@ -305,5 +306,5 @@ public interface PlanningViews {
      * @param date the date
      * @return the stop and its route, or empty
      */
-    Optional<OrderStopFact> stopOf(OrderId order, Attempt attempt, DeliveryDate date);
+    Optional<OrderStopFact> findStop(OrderId order, Attempt attempt, DeliveryDate date);
 }

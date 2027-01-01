@@ -241,7 +241,7 @@ class PlanSolvingTest {
         assertThat(ordersOn(plan, V1)).containsExactly(O1, O2);
         assertThat(ordersOn(plan, V2)).containsExactly(O3);
         assertThat(plan.dropped()).extracting(DroppedOrder::order).containsExactlyInAnyOrder(O4, O5);
-        assertThat(plan.applied()).contains(new AppliedSolve(new SolveBasis(JOB, NOW), LATER));
+        assertThat(plan.appliedSolve()).contains(new AppliedSolve(new SolveBasis(JOB, NOW), LATER));
         assertThat(PlanDescription.of(plan).routes())
                 .extracting(PlanDescription.RouteDescription::index, PlanDescription.RouteDescription::check)
                 .containsExactly(
@@ -343,8 +343,8 @@ class PlanSolvingTest {
 
         plan.applySolveResult(succeededJob(SECOND_JOB, standardSolution()), freshIds(500), LATER);
 
-        assertThat(plan.undo()).isEmpty();
-        assertThat(plan.redo()).isEmpty();
+        assertThat(plan.editsToUndo()).isEmpty();
+        assertThat(plan.editsToRedo()).isEmpty();
     }
 
     @Test
@@ -400,7 +400,7 @@ class PlanSolvingTest {
 
         plan.applySolveResult(succeededJob(JOB, standardSolution()), freshIds(0), NOW.minusSeconds(1));
 
-        assertThat(plan.applied()).contains(new AppliedSolve(new SolveBasis(JOB, NOW), NOW));
+        assertThat(plan.appliedSolve()).contains(new AppliedSolve(new SolveBasis(JOB, NOW), NOW));
         assertThat(plan.status()).isEqualTo(new Plan.Status.Ready());
     }
 
@@ -478,7 +478,7 @@ class PlanSolvingTest {
     void GivenAPlanSolvingForTheFirstTime_WhenItsJobFails_ThenItIsADraftAgain() {
         Plan plan = aPlan().solving();
 
-        plan.solveFailed(JOB);
+        plan.endFailedSolve(JOB);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Draft());
     }
@@ -488,7 +488,7 @@ class PlanSolvingTest {
         Plan plan = aPlan().solvingAgain();
         List<PlanDescription.RouteDescription> routes = PlanDescription.of(plan).routes();
 
-        plan.solveFailed(SECOND_JOB);
+        plan.endFailedSolve(SECOND_JOB);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Ready());
         assertThat(PlanDescription.of(plan).routes()).isEqualTo(routes);
@@ -499,7 +499,7 @@ class PlanSolvingTest {
         Plan plan = aPlan().solving();
         PlanDescription before = PlanDescription.of(plan);
 
-        plan.solveFailed(SECOND_JOB);
+        plan.endFailedSolve(SECOND_JOB);
 
         assertUnchanged(plan, before);
     }
@@ -509,7 +509,7 @@ class PlanSolvingTest {
         Plan plan = aPlan().abandoned();
         PlanDescription before = PlanDescription.of(plan);
 
-        plan.solveFailed(JOB);
+        plan.endFailedSolve(JOB);
 
         assertUnchanged(plan, before);
     }

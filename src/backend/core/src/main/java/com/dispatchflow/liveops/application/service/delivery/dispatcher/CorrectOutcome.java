@@ -20,7 +20,7 @@ import java.util.Optional;
  * history, and figures use the correction (FR-333, FR-374). A correction sends no message.
  *
  * <p>{@link CorrectOutcomeChange#apply} holds the transaction, and reads first: Planning's {@link
- * RouteMembership#laterStopOf} for a put-back after the stop's attempt, whose stop's own delivery
+ * RouteMembership#findLaterStop} for a put-back after the stop's attempt, whose stop's own delivery
  * tells whether it has an outcome, which together make the domain's {@code LaterAttempt} (FR-258,
  * FR-404, ADR-107); and Customers &amp; Orders' {@link StopOrders} for the door flag. Then it calls
  * {@code Delivery.correct} with the audit record. Correcting a failed stop to delivered after a

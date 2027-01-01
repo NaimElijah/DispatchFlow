@@ -59,7 +59,7 @@ class RecordSolveFailureListenerTest {
 
         listener.on((SolveFailed) jobs.published().getLast());
 
-        assertThat(plans.get(plan.id()).orElseThrow().status()).isEqualTo(new Plan.Status.Draft());
+        assertThat(plans.find(plan.id()).orElseThrow().status()).isEqualTo(new Plan.Status.Draft());
         assertThat(appended.only().operation().value()).isEqualTo("recordSolveFailure");
     }
 }

@@ -62,7 +62,7 @@ public final class InMemoryStoredMatrices implements StoredMatrices {
     }
 
     @Override
-    public Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations) {
+    public Optional<TravelMatrix> findMatching(PlanId plan, List<GeoPoint> locations) {
         return of(plan).filter(matrix -> matrix.locations().equals(locations));
     }
 
@@ -72,7 +72,7 @@ public final class InMemoryStoredMatrices implements StoredMatrices {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public int dropLocationsDatedBefore(DeliveryDate cutoff) {
+    public int eraseLocationsDatedBefore(DeliveryDate cutoff) {
         throw new UnsupportedOperationException("no test runs retention on the stored matrices yet");
     }
 }

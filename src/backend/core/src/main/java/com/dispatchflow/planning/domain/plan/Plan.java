@@ -262,11 +262,12 @@ public class Plan extends AggregateRoot {
             }
             return switch (statusKind) {
                 case DRAFT -> new Draft();
-                case SOLVING -> new Solving(new SolveBasis(stored(solvingJob), stored(solvingRequestedAt)));
+                case SOLVING ->
+                    new Solving(new SolveBasis(requireStored(solvingJob), requireStored(solvingRequestedAt)));
                 case READY -> new Ready();
-                case PUBLISHED -> new Published(stored(revision));
-                case COMPLETED -> new Completed(stored(revision));
-                case CANCELLED -> new Cancelled(stored(revision), stored(cancelledAt));
+                case PUBLISHED -> new Published(requireStored(revision));
+                case COMPLETED -> new Completed(requireStored(revision));
+                case CANCELLED -> new Cancelled(requireStored(revision), requireStored(cancelledAt));
                 case ABANDONED -> new Abandoned();
             };
         }
@@ -543,19 +544,19 @@ public class Plan extends AggregateRoot {
         if (broken.isPresent()) {
             throw new RuleViolation(new RouteLocked(broken.get().id()));
         }
-        requireSingleAssignment(result.routes(), result.dropped());
+        requireNoOrderTwice(result.routes(), result.dropped());
         List<PlacedRoute> before = placedRoutes();
-        List<PlacedRoute> placed =
-                place(result.routes(), before, before, List.of(), ids, vehicle -> Optional.empty(), route -> List.of());
+        List<PlacedRoute> placed = placeSolvedRoutes(
+                result.routes(), before, before, List.of(), ids, vehicle -> Optional.empty(), route -> List.of());
         List<PlacedRoute> next = carryLocks(before, placed);
-        Instant solvedAt = TimeOrder.notBefore(now, pending.requestedAt());
+        Instant solvedAt = TimeOrder.laterOf(now, pending.requestedAt());
         forgetPendingRevision();
         storeStatus(new Status.Ready());
-        storeApplied(Optional.of(new AppliedSolve(pending, solvedAt)));
-        layRoutes(next);
+        storeAppliedSolve(Optional.of(new AppliedSolve(pending, solvedAt)));
+        replaceRoutes(next);
         storeDrops(result.dropped());
         excluded.clear();
-        excluded.addAll(result.excluded());
+        excluded.addAll(result.excludedVehicles());
         violations.clear();
         clearJournal();
         requireInvariants();
@@ -568,10 +569,10 @@ public class Plan extends AggregateRoot {
      *
      * @param jobId the job that failed
      */
-    public void solveFailed(JobId jobId) {
+    public void endFailedSolve(JobId jobId) {
         forgetPendingRevision();
         if (isWaitingFor(jobId)) {
-            storeStatus(applied().isEmpty() ? new Status.Draft() : new Status.Ready());
+            storeStatus(appliedSolve().isEmpty() ? new Status.Draft() : new Status.Ready());
             requireInvariants();
         }
     }
@@ -594,7 +595,7 @@ public class Plan extends AggregateRoot {
         requireReady();
         requireNotPast(today);
         requireCurrentAndAvailable(evaluation);
-        commitEdit(moving(stop, toRoute, position), evaluation);
+        commitEdit(buildMoveEdit(stop, toRoute, position), evaluation);
     }
 
     /**
@@ -610,7 +611,7 @@ public class Plan extends AggregateRoot {
         requireReady();
         requireNotPast(today);
         requireCurrentAndAvailable(evaluation);
-        commitEdit(takingOff(stop), evaluation);
+        commitEdit(buildTakeOffEdit(stop), evaluation);
     }
 
     /**
@@ -639,7 +640,7 @@ public class Plan extends AggregateRoot {
         requireReady();
         requireNotPast(today);
         requireCurrentAndAvailable(evaluation);
-        commitEdit(placing(order, attempt, toRoute, position, newStop), evaluation);
+        commitEdit(buildPlaceEdit(order, attempt, toRoute, position, newStop), evaluation);
     }
 
     /**
@@ -659,7 +660,7 @@ public class Plan extends AggregateRoot {
         requireDraftOrReady();
         requireNotPast(today);
         requireCurrentAndAvailable(evaluation);
-        commitPinEdit(pinning(order, target), evaluation);
+        commitPinEdit(buildPinEdit(order, target), evaluation);
     }
 
     /**
@@ -675,7 +676,7 @@ public class Plan extends AggregateRoot {
         requireDraftOrReady();
         requireNotPast(today);
         requireCurrentAndAvailable(evaluation);
-        commitPinEdit(unpinning(order), evaluation);
+        commitPinEdit(buildUnpinEdit(order), evaluation);
     }
 
     /**
@@ -691,7 +692,7 @@ public class Plan extends AggregateRoot {
     public void lockRoute(RouteId route, RouteLock lock, LocalDate today) {
         requireReady();
         requireNotPast(today);
-        Route locked = route(route);
+        Route locked = getRouteOrRefuse(route);
         forgetPendingRevision();
         if (locked.lock().equals(Optional.of(lock))) {
             return;
@@ -710,7 +711,8 @@ public class Plan extends AggregateRoot {
     public void unlockRoute(RouteId route, LocalDate today) {
         requireReady();
         requireNotPast(today);
-        RouteLock before = route(route).lock().orElseThrow(() -> new RuleViolation(new RouteNotLocked(route)));
+        RouteLock before =
+                getRouteOrRefuse(route).lock().orElseThrow(() -> new RuleViolation(new RouteNotLocked(route)));
         forgetPendingRevision();
         commitLockEdit(new Edit.Unlocked(route, before));
     }
@@ -726,13 +728,13 @@ public class Plan extends AggregateRoot {
     public void undo(Evaluation evaluation, LocalDate today) {
         requireReady();
         requireNotPast(today);
-        Edit last = lastUndo();
-        PlanLayout after = viewAfter(last, BACKWARD);
+        Edit last = requireEditToUndo();
+        PlanLayout after = layoutAfter(last, BACKWARD);
         requireCurrentAndAvailable(evaluation);
         requireDescribes(evaluation, after);
         forgetPendingRevision();
-        change(last, BACKWARD, after);
-        judge(evaluation, true);
+        applyEdit(last, BACKWARD, after);
+        markRoutesChecked(evaluation, true);
         storeViolations(evaluation.violations());
         undo.remove(undo.size() - 1);
         redo.add(new StoredEdit(last));
@@ -750,13 +752,13 @@ public class Plan extends AggregateRoot {
     public void redo(Evaluation evaluation, LocalDate today) {
         requireReady();
         requireNotPast(today);
-        Edit last = lastRedo();
-        PlanLayout after = viewAfter(last, FORWARD);
+        Edit last = requireEditToRedo();
+        PlanLayout after = layoutAfter(last, FORWARD);
         requireCurrentAndAvailable(evaluation);
         requireDescribes(evaluation, after);
         forgetPendingRevision();
-        change(last, FORWARD, after);
-        judge(evaluation, true);
+        applyEdit(last, FORWARD, after);
+        markRoutesChecked(evaluation, true);
         storeViolations(evaluation.violations());
         redo.remove(redo.size() - 1);
         undo.add(new StoredEdit(last));
@@ -787,18 +789,18 @@ public class Plan extends AggregateRoot {
         requireNotPast(today);
         Evaluation recheck = checks.recheck();
         requireCurrent(recheck);
-        if (recheck.available()) {
+        if (recheck.isAvailable()) {
             requireDescribes(recheck, layout());
         }
-        RuleViolations.throwIfAny(new PublishingRefused(PublishingStep.STAFFING), unstaffed(checks.staffing()));
-        RuleViolations.throwIfAny(new PublishingRefused(PublishingStep.ORDERS), unaccounted(checks.orders()));
+        RuleViolations.throwIfAny(new PublishingRefused(PublishingStep.STAFFING), staffingRefusals(checks.staffing()));
+        RuleViolations.throwIfAny(new PublishingRefused(PublishingStep.ORDERS), orderRefusals(checks.orders()));
         RuleViolations.throwIfAny(
                 new PublishingRefused(PublishingStep.VIOLATIONS),
                 violations().stream()
                         .map(violation -> new OpenViolation(violation.rule(), violation.route(), violation.order()))
                         .toList());
         if (!routes.isEmpty()) {
-            List<PlanningError> refusals = recheck.available()
+            List<PlanningError> refusals = recheck.isAvailable()
                     ? recheck.violations().stream()
                             .<PlanningError>map(violation ->
                                     new RecheckFailed(violation.rule(), violation.route(), violation.order()))
@@ -806,10 +808,10 @@ public class Plan extends AggregateRoot {
                     : List.of(new RecheckUnavailable());
             RuleViolations.throwIfAny(new PublishingRefused(PublishingStep.RECHECK), refusals);
         }
-        if (recheck.available()) {
-            judge(recheck, true);
+        if (recheck.isAvailable()) {
+            markRoutesChecked(recheck, true);
         }
-        routes.forEach(route -> route.lockAs(Optional.empty()));
+        routes.forEach(route -> route.changeLock(Optional.empty()));
         clearJournal();
         storeStatus(new Status.Published(RevisionNo.FIRST));
         requireInvariants();
@@ -884,7 +886,7 @@ public class Plan extends AggregateRoot {
         // Read once: the proposal assembles its solved routes from their rows on every call.
         List<SolvedRoute> solved = proposal.routes();
         Set<StopKey> taken = new HashSet<>(keysOf(solved, proposal.dropped()));
-        List<BasisChange> outdated = changesSince(proposal, solved, taken, changes, published.revision());
+        List<BasisChange> outdated = changesOutdatingProposal(proposal, solved, taken, changes, published.revision());
         if (!outdated.isEmpty()) {
             throw new RuleViolation(new ProposalOutdated(proposal.id(), outdated));
         }
@@ -892,54 +894,55 @@ public class Plan extends AggregateRoot {
         if (!unavailable.isEmpty()) {
             throw new RuleViolation(new VehicleUnavailable(unavailable));
         }
-        requireSingleAssignment(solved, proposal.dropped());
+        requireNoOrderTwice(solved, proposal.dropped());
         List<PlacedRoute> before = placedRoutes();
         Set<VehicleId> routed = new HashSet<>();
         solved.forEach(route -> routed.add(route.vehicle()));
         List<PlacedRoute> active =
-                before.stream().filter(route -> !route.withdrawn()).toList();
+                before.stream().filter(route -> !route.isWithdrawn()).toList();
         List<PlacedRoute> covered = active.stream()
                 .filter(route -> routed.contains(route.vehicle()))
                 .toList();
         List<PlacedRoute> leftOut = active.stream()
                 .filter(route -> !routed.contains(route.vehicle()))
-                .map(route -> leftOutRoute(route, withdrawalFor(proposal, route.vehicle()), keptStops(route, taken)))
+                .map(route -> toRouteLeftOutOfProposal(
+                        route, withdrawalFor(proposal, route.vehicle()), stopsNotTaken(route, taken)))
                 .toList();
-        List<PlacedRoute> rewithdrawn = rewithdrawnRoutes(proposal, solved, before, covered);
+        List<PlacedRoute> rewithdrawn = withdrawnRoutesUsedAgain(proposal, solved, before, covered);
         List<PlacedRoute> matchable = new ArrayList<>(covered);
         matchable.addAll(rewithdrawn);
         List<PlacedRoute> alongside = new ArrayList<>(before.stream()
-                .filter(route -> route.withdrawn() && !rewithdrawn.contains(route))
+                .filter(route -> route.isWithdrawn() && !rewithdrawn.contains(route))
                 .toList());
         alongside.addAll(leftOut);
-        List<PlacedRoute> placed = place(
+        List<PlacedRoute> placed = placeSolvedRoutes(
                 solved,
                 matchable,
                 before,
                 alongside,
                 ids,
                 vehicle -> withdrawalFor(proposal, vehicle),
-                route -> keptStops(route, taken));
-        List<PlacedRoute> next = inPlanOrder(before, placed, leftOut);
+                route -> stopsNotTaken(route, taken));
+        List<PlacedRoute> next = mergeInPlanOrder(before, placed, leftOut);
         Set<StopKey> superseded = supersededDrops(taken);
         List<DroppedOrder> dropsAfter = droppedAfter(proposal, taken, superseded).stream()
                 .sorted(PlanLayout.DROP_ORDER)
                 .toList();
-        List<StopKey> keysAfter = heldKeys(next, dropsAfter);
-        requireEachOrderOnce(keysAfter);
+        List<StopKey> keysAfter = keysOfPlacedRoutes(next, dropsAfter);
+        requireNoOrderTwice(keysAfter);
         requireNothingLost(keysAfter, superseded);
         List<VehicleWithdrawal> newlyWithdrawn = next.stream()
-                .filter(route -> before.stream().noneMatch(old -> old.id().equals(route.id()) && old.withdrawn()))
+                .filter(route -> before.stream().noneMatch(old -> old.id().equals(route.id()) && old.isWithdrawn()))
                 .flatMap(route -> route.withdrawal().stream()
                         .map(withdrawal -> new VehicleWithdrawal(route.vehicle(), withdrawal.cause())))
                 .toList();
         List<RouteId> changed = changedRoutes(before, next);
         List<OrderId> added = addedOrders(keysAfter);
         forgetPendingRevision();
-        layRoutes(next);
+        replaceRoutes(next);
         storeDrops(dropsAfter);
         excluded.clear();
-        excluded.addAll(proposal.excluded());
+        excluded.addAll(proposal.excludedVehicles());
         violations.clear();
         revise(
                 RevisionCause.REOPTIMIZATION_ACCEPTED,
@@ -985,18 +988,18 @@ public class Plan extends AggregateRoot {
             Instant now) {
         requirePublished();
         requireNotPast(today);
-        Route handed = route(route);
+        Route handed = getRouteOrRefuse(route);
         AccountId driver = newDriver.driver();
-        PlanLayout after = handingOver(route, driver);
+        PlanLayout after = buildHandOverLayout(route, driver);
         evaluation.ifPresent(this::requireCurrent);
-        if (!newDriver.activeDriver()) {
+        if (!newDriver.isActiveDriver()) {
             throw new RuleViolation(new NotAnActiveDriver(driver));
         }
-        if (!newDriver.available()) {
+        if (!newDriver.isAvailable()) {
             throw new RuleViolation(new DriverNotAvailable(driver));
         }
         List<Violation> nextViolations = violations();
-        Optional<Evaluation> judging = evaluation.filter(Evaluation::available);
+        Optional<Evaluation> judging = evaluation.filter(Evaluation::isAvailable);
         Optional<SolveTime> confirmed = Optional.empty();
         if (judging.isPresent()) {
             Evaluation judged = judging.get();
@@ -1005,7 +1008,7 @@ public class Plan extends AggregateRoot {
             if (breaks && !breakConfirmed) {
                 throw new RuleViolation(new BreakNotConfirmed(route, driver));
             }
-            confirmed = breaks ? judged.returnOf(route) : Optional.empty();
+            confirmed = breaks ? judged.returnTimeOf(route) : Optional.empty();
             nextViolations = judged.violations().stream()
                     .filter(violation -> !(breaks
                             && (violation.breaks(RuleCode.SHIFTS, route)
@@ -1015,13 +1018,13 @@ public class Plan extends AggregateRoot {
         AccountId from = handed.driver();
         VehicleId vehicle = handed.vehicle();
         forgetPendingRevision();
-        handed.driveBy(driver);
+        handed.changeDriver(driver);
         if (judging.isPresent()) {
-            judge(judging.get(), false);
+            markRoutesChecked(judging.get(), false);
         } else {
-            handed.checkAs(CheckState.NOT_YET_CHECKED);
+            handed.changeCheckState(CheckState.NOT_YET_CHECKED);
         }
-        handed.confirmReturnAt(confirmed);
+        handed.changeConfirmedReturn(confirmed);
         storeViolations(nextViolations);
         revise(RevisionCause.HANDED_OVER, Optional.empty(), Optional.of(by), now, List.of(route), List.of(), List.of());
         PlanId plan = id();
@@ -1056,9 +1059,9 @@ public class Plan extends AggregateRoot {
         if (located.isPresent()) {
             Route route = located.get().route();
             takeOff(located.get());
-            route.checkAs(CheckState.NOT_YET_CHECKED);
+            route.changeCheckState(CheckState.NOT_YET_CHECKED);
             changed = List.of(route.id());
-        } else if (drop(key).isPresent()) {
+        } else if (findDrop(key).isPresent()) {
             removeDrop(key);
             changed = List.of();
         } else {
@@ -1093,7 +1096,7 @@ public class Plan extends AggregateRoot {
     public void removePutBackOrder(OrderId order, Attempt attempt) {
         forgetPendingRevision();
         StopKey key = new StopKey(order, attempt);
-        if (status == StatusKind.READY && drop(key).isPresent()) {
+        if (status == StatusKind.READY && findDrop(key).isPresent()) {
             removeDrop(key);
             clearJournal();
             requireInvariants();
@@ -1121,7 +1124,7 @@ public class Plan extends AggregateRoot {
             throw new RuleViolation(new PlanNotPublished(id()));
         }
         RouteId servedOn = fact.servedOn();
-        Route serving = route(servedOn);
+        Route serving = getRouteOrRefuse(servedOn);
         StopKey key = new StopKey(fact.order(), fact.attempt());
         Optional<Located> located = locate(fact.stop()).or(() -> locate(key));
         forgetPendingRevision();
@@ -1134,11 +1137,11 @@ public class Plan extends AggregateRoot {
             }
             PlannedStop moved = at.stop();
             at.route().remove(moved);
-            moved.markLate(Optional.of(LateOutcome.SERVED_LATE));
+            moved.markLateOutcome(Optional.of(LateOutcome.SERVED_LATE));
             serving.append(moved);
             changed.add(at.route().id());
             reconciliation = Reconciliation.movedFrom(at.route().id());
-        } else if (drop(key).isPresent()) {
+        } else if (findDrop(key).isPresent()) {
             removeDrop(key);
             appendTo(serving, lateStop(fact, LateOutcome.SERVED_LATE));
             reconciliation = Reconciliation.of(ReconciliationKind.FROM_DROPPED);
@@ -1174,13 +1177,13 @@ public class Plan extends AggregateRoot {
             return;
         }
         requireCurrent(evaluation);
-        if (!evaluation.available()) {
+        if (!evaluation.isAvailable()) {
             forgetPendingRevision();
             return;
         }
         requireDescribes(evaluation, layout());
         forgetPendingRevision();
-        judge(evaluation, false);
+        markRoutesChecked(evaluation, false);
         storeViolations(evaluation.violations());
         requireInvariants();
     }
@@ -1200,11 +1203,11 @@ public class Plan extends AggregateRoot {
     public void cancel(StartedRoutes started, LocalDate today, Instant now) {
         Status.Published published = requirePublished();
         requireNotPast(today);
-        if (!started.started().isEmpty()) {
-            throw new RuleViolation(new RouteAlreadyStarted(started.started()));
+        if (!started.startedRoutes().isEmpty()) {
+            throw new RuleViolation(new RouteAlreadyStarted(started.startedRoutes()));
         }
-        if (!started.reported().isEmpty()) {
-            throw new RuleViolation(new StopAlreadyReported(started.reported()));
+        if (!started.reportedStops().isEmpty()) {
+            throw new RuleViolation(new StopAlreadyReported(started.reportedStops()));
         }
         forgetPendingRevision();
         storeStatus(new Status.Cancelled(published.revision(), now));
@@ -1281,8 +1284,8 @@ public class Plan extends AggregateRoot {
                                 route.id(),
                                 route.vehicle(),
                                 route.driver(),
-                                route.withdrawn(),
-                                route.stops().stream().map(Plan::laidOut).toList()))
+                                route.isWithdrawn(),
+                                route.stops().stream().map(Plan::toLaidOutStop).toList()))
                         .toList(),
                 dropped(),
                 pins());
@@ -1299,9 +1302,9 @@ public class Plan extends AggregateRoot {
      * @throws RuleViolation with {@link PlanNotReady}, {@link StopNotInPlan}, {@link RouteNotInPlan},
      *     {@link PositionOutOfRange}, or {@link RouteLocked} for either route, as the command would
      */
-    public PlanLayout afterMove(StopId stop, RouteId toRoute, int position) {
+    public PlanLayout layoutAfterMove(StopId stop, RouteId toRoute, int position) {
         requireReady();
-        return viewAfter(moving(stop, toRoute, position), FORWARD);
+        return layoutAfter(buildMoveEdit(stop, toRoute, position), FORWARD);
     }
 
     /**
@@ -1313,9 +1316,9 @@ public class Plan extends AggregateRoot {
      * @throws RuleViolation with {@link PlanNotReady}, {@link StopNotInPlan}, or {@link RouteLocked},
      *     as the command would
      */
-    public PlanLayout afterTakeOff(StopId stop) {
+    public PlanLayout layoutAfterTakeOff(StopId stop) {
         requireReady();
-        return viewAfter(takingOff(stop), FORWARD);
+        return layoutAfter(buildTakeOffEdit(stop), FORWARD);
     }
 
     /**
@@ -1332,9 +1335,10 @@ public class Plan extends AggregateRoot {
      *     OrderNotRoutable}, {@link RouteNotInPlan}, {@link PositionOutOfRange}, or {@link
      *     RouteLocked}, as the command would
      */
-    public PlanLayout afterPlacing(OrderId order, Attempt attempt, RouteId toRoute, int position, StopId newStop) {
+    public PlanLayout layoutAfterPlacing(
+            OrderId order, Attempt attempt, RouteId toRoute, int position, StopId newStop) {
         requireReady();
-        return viewAfter(placing(order, attempt, toRoute, position, newStop), FORWARD);
+        return layoutAfter(buildPlaceEdit(order, attempt, toRoute, position, newStop), FORWARD);
     }
 
     /**
@@ -1346,9 +1350,9 @@ public class Plan extends AggregateRoot {
      * @return the layout with the order pinned to the target, replacing any pin it had
      * @throws RuleViolation with {@link PlanNotDraftOrReady}, as the command would
      */
-    public PlanLayout afterPin(OrderId order, PinTarget target) {
+    public PlanLayout layoutAfterPin(OrderId order, PinTarget target) {
         requireDraftOrReady();
-        return viewAfter(pinning(order, target), FORWARD);
+        return layoutAfter(buildPinEdit(order, target), FORWARD);
     }
 
     /**
@@ -1360,9 +1364,9 @@ public class Plan extends AggregateRoot {
      * @throws RuleViolation with {@link PlanNotDraftOrReady} or {@link OrderNotPinned}, as the command
      *     would
      */
-    public PlanLayout afterUnpin(OrderId order) {
+    public PlanLayout layoutAfterUnpin(OrderId order) {
         requireDraftOrReady();
-        return viewAfter(unpinning(order), FORWARD);
+        return layoutAfter(buildUnpinEdit(order), FORWARD);
     }
 
     /**
@@ -1372,9 +1376,9 @@ public class Plan extends AggregateRoot {
      * @return the layout with the last edit undone
      * @throws RuleViolation with {@link PlanNotReady} or {@link NothingToUndo}, as the command would
      */
-    public PlanLayout afterUndo() {
+    public PlanLayout layoutAfterUndo() {
         requireReady();
-        return viewAfter(lastUndo(), BACKWARD);
+        return layoutAfter(requireEditToUndo(), BACKWARD);
     }
 
     /**
@@ -1384,9 +1388,9 @@ public class Plan extends AggregateRoot {
      * @return the layout with the last undone edit made again
      * @throws RuleViolation with {@link PlanNotReady} or {@link NothingToRedo}, as the command would
      */
-    public PlanLayout afterRedo() {
+    public PlanLayout layoutAfterRedo() {
         requireReady();
-        return viewAfter(lastRedo(), FORWARD);
+        return layoutAfter(requireEditToRedo(), FORWARD);
     }
 
     /**
@@ -1400,9 +1404,9 @@ public class Plan extends AggregateRoot {
      * @throws RuleViolation with {@link PlanNotPublished}, {@link RouteNotInPlan}, {@link
      *     RouteWithdrawn}, or {@link DriverAlreadyHasRoute} (FR-302), as the command would
      */
-    public PlanLayout afterHandOver(RouteId route, AccountId driver) {
+    public PlanLayout layoutAfterHandOver(RouteId route, AccountId driver) {
         requirePublished();
-        return handingOver(route, driver);
+        return buildHandOverLayout(route, driver);
     }
 
     /**
@@ -1457,12 +1461,12 @@ public class Plan extends AggregateRoot {
     }
 
     /** Every stop it keeps, which is every stop on its routes. */
-    Set<PlannedStop> keptStops() {
+    Set<PlannedStop> allStops() {
         return Collections.unmodifiableSet(stops);
     }
 
     /** The solve its routes came from, which three nullable columns hold, all of them or none. */
-    Optional<AppliedSolve> applied() {
+    Optional<AppliedSolve> appliedSolve() {
         if (appliedJob == null || appliedRequestedAt == null || appliedAt == null) {
             return Optional.empty();
         }
@@ -1471,30 +1475,30 @@ public class Plan extends AggregateRoot {
 
     /** Its drops, ordered by order ID and attempt. */
     List<DroppedOrder> dropped() {
-        return dropped.stream().map(StoredDroppedOrder::droppedOrder).toList();
+        return dropped.stream().map(StoredDroppedOrder::toDroppedOrder).toList();
     }
 
-    List<ExcludedVehicle> excluded() {
+    List<ExcludedVehicle> excludedVehicles() {
         return List.copyOf(excluded);
     }
 
     /** Its pins, ordered by order ID. */
     List<Pin> pins() {
-        return pins.stream().map(StoredPin::pin).toList();
+        return pins.stream().map(StoredPin::toPin).toList();
     }
 
     List<Violation> violations() {
-        return violations.stream().map(StoredViolation::violation).toList();
+        return violations.stream().map(StoredViolation::toViolation).toList();
     }
 
     /** The edits since the last solve, oldest first. */
-    List<Edit> undo() {
-        return undo.stream().map(StoredEdit::edit).toList();
+    List<Edit> editsToUndo() {
+        return undo.stream().map(StoredEdit::toEdit).toList();
     }
 
     /** The undone edits, oldest first. */
-    List<Edit> redo() {
-        return redo.stream().map(StoredEdit::edit).toList();
+    List<Edit> editsToRedo() {
+        return redo.stream().map(StoredEdit::toEdit).toList();
     }
 
     // ---- Storing the fields in place -----------------------------------------------------------
@@ -1510,11 +1514,11 @@ public class Plan extends AggregateRoot {
             return Optional.of(StoredLists.GAP);
         }
         routes.forEach(route -> {
-            route.plan();
+            route.routePlan();
             route.confirmedReturn();
-            route.stops().forEach(PlannedStop::plan);
+            route.stops().forEach(PlannedStop::stopPlan);
         });
-        return PlanInvariants.brokenBy(this);
+        return PlanInvariants.ruleBrokenBy(this);
     }
 
     /**
@@ -1564,7 +1568,7 @@ public class Plan extends AggregateRoot {
         };
     }
 
-    private void storeApplied(Optional<AppliedSolve> next) {
+    private void storeAppliedSolve(Optional<AppliedSolve> next) {
         appliedJob = next.map(solve -> solve.basis().job()).orElse(null);
         appliedRequestedAt = next.map(solve -> solve.basis().requestedAt()).orElse(null);
         appliedAt = next.map(AppliedSolve::appliedAt).orElse(null);
@@ -1621,7 +1625,7 @@ public class Plan extends AggregateRoot {
     }
 
     /** Journals an edit, forgetting the oldest past {@link #JOURNAL_LIMIT}; a new edit clears redo. */
-    private void journal(Edit edit) {
+    private void addToJournalAndClearRedo(Edit edit) {
         undo.add(new StoredEdit(edit));
         while (undo.size() > JOURNAL_LIMIT) {
             undo.remove(0);
@@ -1640,7 +1644,7 @@ public class Plan extends AggregateRoot {
      * the same entity on its new route's list, and the rest are new. A route the decision leaves out
      * leaves the plan, and so does every stop no laid route holds.
      */
-    private void layRoutes(List<PlacedRoute> next) {
+    private void replaceRoutes(List<PlacedRoute> next) {
         Map<RouteId, Route> held = new HashMap<>();
         Map<StopId, PlannedStop> heldStops = new HashMap<>();
         for (Route route : routes) {
@@ -1653,21 +1657,22 @@ public class Plan extends AggregateRoot {
             if (route == null) {
                 route = new Route(placed.id(), placed.index(), placed.vehicle(), placed.driver());
             }
-            route.reindexAs(placed.index());
-            route.driveBy(placed.driver());
-            route.lockAs(placed.lock());
-            route.checkAs(placed.check());
-            route.withdrawAs(placed.withdrawal());
-            route.confirmReturnAt(placed.confirmedReturn());
-            route.timeAs(placed.plan());
-            route.holdStops(placed.stops().stream()
+            route.changeIndex(placed.index());
+            route.changeDriver(placed.driver());
+            route.changeLock(placed.lock());
+            route.changeCheckState(placed.checkState());
+            route.changeWithdrawal(placed.withdrawal());
+            route.changeConfirmedReturn(placed.confirmedReturn());
+            route.changeRoutePlan(placed.routePlan());
+            route.replaceStops(placed.stops().stream()
                     .map(stop -> {
                         PlannedStop kept = heldStops.get(stop.id());
                         if (kept == null) {
-                            return new PlannedStop(stop.id(), stop.order(), stop.attempt(), stop.plan(), stop.late());
+                            return new PlannedStop(
+                                    stop.id(), stop.order(), stop.attempt(), stop.stopPlan(), stop.lateOutcome());
                         }
-                        kept.timeAs(stop.plan());
-                        kept.markLate(stop.late());
+                        kept.changeStopPlan(stop.stopPlan());
+                        kept.markLateOutcome(stop.lateOutcome());
                         return kept;
                     })
                     .toList());
@@ -1722,7 +1727,7 @@ public class Plan extends AggregateRoot {
 
     private void requireCurrentAndAvailable(Evaluation evaluation) {
         requireCurrent(evaluation);
-        if (!evaluation.available()) {
+        if (!evaluation.isAvailable()) {
             throw new RuleViolation(new ValidatorUnavailable());
         }
     }
@@ -1763,16 +1768,17 @@ public class Plan extends AggregateRoot {
      * it is. With {@code applyTimes}, the routes and stops also take its times (FR-23, BR-68), and a
      * route or stop it couldn't time keeps none (ADR-112).
      */
-    private void judge(Evaluation evaluation, boolean applyTimes) {
+    private void markRoutesChecked(Evaluation evaluation, boolean applyTimes) {
         Map<RouteId, RouteTimes> times = timesOf(evaluation);
         for (Route route : routes) {
-            route.checkAs(CheckState.CHECKED);
+            route.changeCheckState(CheckState.CHECKED);
             if (applyTimes) {
                 RouteTimes timed = Objects.requireNonNull(times.get(route.id()), "the evaluation describes the route");
-                route.timeAs(timed.plan());
+                route.changeRoutePlan(timed.routePlan());
                 List<PlannedStop> stops = route.stops();
                 for (int position = 0; position < stops.size(); position++) {
-                    stops.get(position).timeAs(timed.stops().get(position).plan());
+                    stops.get(position)
+                            .changeStopPlan(timed.stops().get(position).stopPlan());
                 }
             }
         }
@@ -1784,7 +1790,7 @@ public class Plan extends AggregateRoot {
         return times;
     }
 
-    private Route route(RouteId route) {
+    private Route getRouteOrRefuse(RouteId route) {
         return findRoute(route).orElseThrow(() -> new RuleViolation(new RouteNotInPlan(route)));
     }
 
@@ -1793,7 +1799,7 @@ public class Plan extends AggregateRoot {
     }
 
     /** A route a command already found, while it changes the plan. */
-    private Route held(RouteId route) {
+    private Route requireRoute(RouteId route) {
         return findRoute(route).orElseThrow(() -> new AssertionError("a plan command changes only routes it holds"));
     }
 
@@ -1824,7 +1830,7 @@ public class Plan extends AggregateRoot {
         return Optional.empty();
     }
 
-    private Optional<DroppedOrder> drop(StopKey key) {
+    private Optional<DroppedOrder> findDrop(StopKey key) {
         return dropped().stream()
                 .filter(drop -> new StopKey(drop.order(), drop.attempt()).equals(key))
                 .findFirst();
@@ -1838,9 +1844,9 @@ public class Plan extends AggregateRoot {
     }
 
     /** Every order and attempt the plan serves or drops, routes first, in order. */
-    private List<StopKey> keys() {
+    private List<StopKey> servedAndDroppedKeys() {
         List<StopKey> keys = new ArrayList<>();
-        routes.forEach(route -> keys.addAll(route.keys()));
+        routes.forEach(route -> keys.addAll(route.stopKeys()));
         dropped().forEach(drop -> keys.add(new StopKey(drop.order(), drop.attempt())));
         return keys;
     }
@@ -1861,7 +1867,7 @@ public class Plan extends AggregateRoot {
         }
     }
 
-    private static void requireSingleAssignment(List<SolvedRoute> routes, List<DroppedOrder> dropped) {
+    private static void requireNoOrderTwice(List<SolvedRoute> routes, List<DroppedOrder> dropped) {
         Set<StopKey> seen = new HashSet<>();
         for (StopKey key : keysOf(routes, dropped)) {
             if (!seen.add(key)) {
@@ -1874,7 +1880,7 @@ public class Plan extends AggregateRoot {
         Map<VehicleId, RouteId> vehicles = new HashMap<>();
         Map<AccountId, RouteId> drivers = new HashMap<>();
         for (PlacedRoute route : routes) {
-            if (route.withdrawn()) {
+            if (route.isWithdrawn()) {
                 continue;
             }
             RouteId vehicleRoute = vehicles.putIfAbsent(route.vehicle(), route.id());
@@ -1895,41 +1901,43 @@ public class Plan extends AggregateRoot {
      * whose times the plan then takes, with its violations, and the edit is journaled.
      */
     private void commitEdit(Edit edit, Evaluation evaluation) {
-        PlanLayout after = viewAfter(edit, FORWARD);
+        PlanLayout after = layoutAfter(edit, FORWARD);
         requireDescribes(evaluation, after);
         forgetPendingRevision();
-        change(edit, FORWARD, after);
-        judge(evaluation, true);
+        applyEdit(edit, FORWARD, after);
+        markRoutesChecked(evaluation, true);
         storeViolations(evaluation.violations());
-        journal(edit);
+        addToJournalAndClearRedo(edit);
         requireInvariants();
     }
 
     /** As {@link #commitEdit}, except that a draft keeps no violations and journals nothing. */
     private void commitPinEdit(Edit edit, Evaluation evaluation) {
-        PlanLayout after = viewAfter(edit, FORWARD);
+        PlanLayout after = layoutAfter(edit, FORWARD);
         requireDescribes(evaluation, after);
         forgetPendingRevision();
-        change(edit, FORWARD, after);
-        judge(evaluation, true);
+        applyEdit(edit, FORWARD, after);
+        markRoutesChecked(evaluation, true);
         if (status == StatusKind.READY) {
             storeViolations(evaluation.violations());
-            journal(edit);
+            addToJournalAndClearRedo(edit);
         }
         requireInvariants();
     }
 
     /** Makes a lock's edit, which changes no route's stops and so needs no evaluation, and journals it. */
     private void commitLockEdit(Edit edit) {
-        change(edit, FORWARD, layout());
-        journal(edit);
+        applyEdit(edit, FORWARD, layout());
+        addToJournalAndClearRedo(edit);
         requireInvariants();
     }
 
-    /** {@link #moveStop}'s edit, which {@link #afterMove} also makes, so the two can't differ. */
-    private Edit.MovedStop moving(StopId stop, RouteId toRoute, int position) {
+    /**
+     * {@link #moveStop}'s edit, which {@link #layoutAfterMove} also makes, so the two can't differ.
+     */
+    private Edit.MovedStop buildMoveEdit(StopId stop, RouteId toRoute, int position) {
         Located from = locateOrRefuse(stop);
-        Route target = route(toRoute);
+        Route target = getRouteOrRefuse(toRoute);
         int last = from.route().id().equals(toRoute)
                 ? target.stops().size() - 1
                 : target.stops().size();
@@ -1939,115 +1947,116 @@ public class Plan extends AggregateRoot {
         return new Edit.MovedStop(stop, from.route().id(), from.position(), toRoute, position);
     }
 
-    /** {@link #takeOffRoute}'s edit, which {@link #afterTakeOff} also makes. */
-    private Edit.TookOff takingOff(StopId stop) {
+    /** {@link #takeOffRoute}'s edit, which {@link #layoutAfterTakeOff} also makes. */
+    private Edit.TookOff buildTakeOffEdit(StopId stop) {
         Located at = locateOrRefuse(stop);
         requireUnlocked(at.route());
         PlannedStop taken = at.stop();
-        return new Edit.TookOff(stop, taken.order(), taken.attempt(), at.route().id(), at.position(), taken.plan());
+        return new Edit.TookOff(stop, taken.order(), taken.attempt(), at.route().id(), at.position(), taken.stopPlan());
     }
 
-    /** {@link #placeDropped}'s edit, which {@link #afterPlacing} also makes. */
-    private Edit.Placed placing(OrderId order, Attempt attempt, RouteId toRoute, int position, StopId newStop) {
+    /** {@link #placeDropped}'s edit, which {@link #layoutAfterPlacing} also makes. */
+    private Edit.Placed buildPlaceEdit(OrderId order, Attempt attempt, RouteId toRoute, int position, StopId newStop) {
         StopKey key = new StopKey(order, attempt);
-        DroppedOrder drop = drop(key).orElseThrow(() -> new RuleViolation(new OrderNotDropped(order, attempt)));
+        DroppedOrder drop = findDrop(key).orElseThrow(() -> new RuleViolation(new OrderNotDropped(order, attempt)));
         if (drop.reason().isAboutLocation()) {
             throw new RuleViolation(new OrderNotRoutable(order));
         }
-        Route target = route(toRoute);
+        Route target = getRouteOrRefuse(toRoute);
         requirePosition(toRoute, position, target.stops().size());
         requireUnlocked(target);
         return new Edit.Placed(order, attempt, newStop, toRoute, position, drop.reason());
     }
 
-    /** {@link #pin}'s edit, which {@link #afterPin} also makes. */
-    private Edit.Pinned pinning(OrderId order, PinTarget target) {
+    /** {@link #pin}'s edit, which {@link #layoutAfterPin} also makes. */
+    private Edit.Pinned buildPinEdit(OrderId order, PinTarget target) {
         return new Edit.Pinned(order, pinOf(order), target);
     }
 
-    /** {@link #unpin}'s edit, which {@link #afterUnpin} also makes. */
-    private Edit.Unpinned unpinning(OrderId order) {
+    /** {@link #unpin}'s edit, which {@link #layoutAfterUnpin} also makes. */
+    private Edit.Unpinned buildUnpinEdit(OrderId order) {
         PinTarget before = pinOf(order).orElseThrow(() -> new RuleViolation(new OrderNotPinned(order)));
         return new Edit.Unpinned(order, before);
     }
 
-    /** {@link #undo}'s edit, which {@link #afterUndo} also undoes. */
-    private Edit lastUndo() {
+    /** {@link #undo}'s edit, which {@link #layoutAfterUndo} also undoes. */
+    private Edit requireEditToUndo() {
         if (undo.isEmpty()) {
             throw new RuleViolation(new NothingToUndo());
         }
-        return undo.get(undo.size() - 1).edit();
+        return undo.get(undo.size() - 1).toEdit();
     }
 
-    /** {@link #redo}'s edit, which {@link #afterRedo} also makes again. */
-    private Edit lastRedo() {
+    /** {@link #redo}'s edit, which {@link #layoutAfterRedo} also makes again. */
+    private Edit requireEditToRedo() {
         if (redo.isEmpty()) {
             throw new RuleViolation(new NothingToRedo());
         }
-        return redo.get(redo.size() - 1).edit();
+        return redo.get(redo.size() - 1).toEdit();
     }
 
     /**
-     * {@link #handOver}'s layout before it is judged, which {@link #afterHandOver} also returns.
+     * {@link #handOver}'s layout before it is judged, which {@link #layoutAfterHandOver} also
+     * returns.
      *
      * @throws RuleViolation with {@link RouteNotInPlan}, {@link RouteWithdrawn} or {@link
      *     DriverAlreadyHasRoute}
      */
-    private PlanLayout handingOver(RouteId route, AccountId driver) {
-        if (route(route).withdrawn()) {
+    private PlanLayout buildHandOverLayout(RouteId route, AccountId driver) {
+        if (getRouteOrRefuse(route).isWithdrawn()) {
             throw new RuleViolation(new RouteWithdrawn(route));
         }
         Optional<Route> driving = routes.stream()
                 .filter(candidate ->
-                        !candidate.withdrawn() && candidate.driver().equals(driver))
+                        !candidate.isWithdrawn() && candidate.driver().equals(driver))
                 .findFirst();
         if (driving.isPresent()) {
             throw new RuleViolation(
                     new DriverAlreadyHasRoute(driver, driving.get().id()));
         }
-        return layout().drivenBy(route, driver);
+        return layout().withDriver(route, driver);
     }
 
     /**
      * The layout an edit leaves, made or undone, without changing the plan: what the edit's query
-     * returns and its evaluation must describe. {@link #change} makes the same edit in place.
+     * returns and its evaluation must describe. {@link #applyEdit} makes the same edit in place.
      *
      * @throws RuleViolation with {@link StopNotInPlan} when the edit moves or takes off a stop the
      *     plan doesn't hold
      */
-    private PlanLayout viewAfter(Edit edit, boolean forward) {
+    private PlanLayout layoutAfter(Edit edit, boolean forward) {
         PlanLayout now = layout();
         return switch (edit) {
             case Edit.MovedStop moved -> {
-                LaidOutStop stop = laidOut(locateOrRefuse(moved.stop()).stop());
+                LaidOutStop stop = toLaidOutStop(locateOrRefuse(moved.stop()).stop());
                 yield forward
-                        ? now.removing(moved.stop()).inserting(moved.toRoute(), moved.toPosition(), stop)
-                        : now.removing(moved.stop()).inserting(moved.fromRoute(), moved.fromPosition(), stop);
+                        ? now.withoutStop(moved.stop()).withStopAt(moved.toRoute(), moved.toPosition(), stop)
+                        : now.withoutStop(moved.stop()).withStopAt(moved.fromRoute(), moved.fromPosition(), stop);
             }
             case Edit.TookOff took -> {
                 if (forward) {
                     locateOrRefuse(took.stop());
-                    yield now.removing(took.stop()).adding(removedByDispatcher(took.order(), took.attempt()));
+                    yield now.withoutStop(took.stop()).withDrop(removedByDispatcher(took.order(), took.attempt()));
                 }
-                yield now.without(took.order(), took.attempt())
-                        .inserting(
+                yield now.withoutDrop(took.order(), took.attempt())
+                        .withStopAt(
                                 took.route(),
                                 took.position(),
                                 new LaidOutStop(took.stop(), took.order(), took.attempt()));
             }
             case Edit.Placed placed ->
                 forward
-                        ? now.without(placed.order(), placed.attempt())
-                                .inserting(
+                        ? now.withoutDrop(placed.order(), placed.attempt())
+                                .withStopAt(
                                         placed.route(),
                                         placed.position(),
                                         new LaidOutStop(placed.stop(), placed.order(), placed.attempt()))
-                        : now.removing(placed.stop())
-                                .adding(new DroppedOrder(placed.order(), placed.attempt(), placed.before()));
+                        : now.withoutStop(placed.stop())
+                                .withDrop(new DroppedOrder(placed.order(), placed.attempt(), placed.dropReason()));
             case Edit.Pinned pinned ->
-                now.pinning(pinned.order(), forward ? Optional.of(pinned.after()) : pinned.before());
+                now.withPin(pinned.order(), forward ? Optional.of(pinned.after()) : pinned.before());
             case Edit.Unpinned unpinned ->
-                now.pinning(unpinned.order(), forward ? Optional.empty() : Optional.of(unpinned.before()));
+                now.withPin(unpinned.order(), forward ? Optional.empty() : Optional.of(unpinned.before()));
             case Edit.Locked locked -> now;
             case Edit.Unlocked unlocked -> now;
         };
@@ -2057,9 +2066,9 @@ public class Plan extends AggregateRoot {
      * Makes an edit, or undoes it, in place: a moved stop is the same entity on its new route, a
      * stop taken off leaves the plan, and a stop put back or placed is a new entity under the edit's
      * stop ID. Every rule was checked before, so it ends by checking that it left exactly the layout
-     * {@link #viewAfter} returned, which its query returned and its evaluation described.
+     * {@link #layoutAfter} returned, which its query returned and its evaluation described.
      */
-    private void change(Edit edit, boolean forward, PlanLayout expected) {
+    private void applyEdit(Edit edit, boolean forward, PlanLayout expected) {
         switch (edit) {
             case Edit.MovedStop moved -> {
                 if (forward) {
@@ -2071,14 +2080,15 @@ public class Plan extends AggregateRoot {
             case Edit.TookOff took -> {
                 StopKey key = new StopKey(took.order(), took.attempt());
                 if (forward) {
-                    takeOff(heldStop(took.stop()));
+                    takeOff(requireStop(took.stop()));
                     addDrop(removedByDispatcher(took.order(), took.attempt()));
                 } else {
                     removeDrop(key);
                     putOn(
-                            held(took.route()),
+                            requireRoute(took.route()),
                             took.position(),
-                            new PlannedStop(took.stop(), took.order(), took.attempt(), took.plan(), Optional.empty()));
+                            new PlannedStop(
+                                    took.stop(), took.order(), took.attempt(), took.stopPlan(), Optional.empty()));
                 }
             }
             case Edit.Placed placed -> {
@@ -2086,7 +2096,7 @@ public class Plan extends AggregateRoot {
                 if (forward) {
                     removeDrop(key);
                     putOn(
-                            held(placed.route()),
+                            requireRoute(placed.route()),
                             placed.position(),
                             new PlannedStop(
                                     placed.stop(),
@@ -2095,8 +2105,8 @@ public class Plan extends AggregateRoot {
                                     Optional.empty(),
                                     Optional.empty()));
                 } else {
-                    takeOff(heldStop(placed.stop()));
-                    addDrop(new DroppedOrder(placed.order(), placed.attempt(), placed.before()));
+                    takeOff(requireStop(placed.stop()));
+                    addDrop(new DroppedOrder(placed.order(), placed.attempt(), placed.dropReason()));
                 }
             }
             case Edit.Pinned pinned ->
@@ -2104,9 +2114,9 @@ public class Plan extends AggregateRoot {
             case Edit.Unpinned unpinned ->
                 storePin(unpinned.order(), forward ? Optional.empty() : Optional.of(unpinned.before()));
             case Edit.Locked locked ->
-                held(locked.route()).lockAs(forward ? Optional.of(locked.after()) : locked.before());
+                requireRoute(locked.route()).changeLock(forward ? Optional.of(locked.after()) : locked.before());
             case Edit.Unlocked unlocked ->
-                held(unlocked.route()).lockAs(forward ? Optional.empty() : Optional.of(unlocked.before()));
+                requireRoute(unlocked.route()).changeLock(forward ? Optional.empty() : Optional.of(unlocked.before()));
         }
         if (!layout().equals(expected)) {
             throw new AssertionError("a plan edit left another layout than its query returned");
@@ -2115,9 +2125,9 @@ public class Plan extends AggregateRoot {
 
     /** Moves a stop off its route, then into a route at a position counted in the route without it. */
     private void moveTo(StopId stop, RouteId to, int position) {
-        Located at = heldStop(stop);
+        Located at = requireStop(stop);
         at.route().remove(at.stop());
-        held(to).insert(position, at.stop());
+        requireRoute(to).insert(position, at.stop());
     }
 
     /** Puts a stop that joins the plan on a route, at a position from 0. */
@@ -2139,7 +2149,7 @@ public class Plan extends AggregateRoot {
     }
 
     /** A stop a command already found, while it changes the plan. */
-    private Located heldStop(StopId stop) {
+    private Located requireStop(StopId stop) {
         return locate(stop).orElseThrow(() -> new AssertionError("a plan command changes only stops it holds"));
     }
 
@@ -2147,7 +2157,7 @@ public class Plan extends AggregateRoot {
         return new DroppedOrder(order, attempt, new DropReason.RemovedByDispatcher());
     }
 
-    private static LaidOutStop laidOut(PlannedStop stop) {
+    private static LaidOutStop toLaidOutStop(PlannedStop stop) {
         return new LaidOutStop(stop.id(), stop.order(), stop.attempt());
     }
 
@@ -2206,7 +2216,7 @@ public class Plan extends AggregateRoot {
                 cause,
                 proposal,
                 by,
-                routes.stream().map(Route::revision).toList());
+                routes.stream().map(Route::toRevisionRoute).toList());
     }
 
     // ---- Placing solved routes -----------------------------------------------------------------
@@ -2216,10 +2226,10 @@ public class Plan extends AggregateRoot {
      * that every rule of the command is checked before any field changes.
      */
     private record PlacedStop(
-            StopId id, OrderId order, Attempt attempt, Optional<StopPlan> plan, Optional<LateOutcome> late) {
+            StopId id, OrderId order, Attempt attempt, Optional<StopPlan> stopPlan, Optional<LateOutcome> lateOutcome) {
 
         static PlacedStop of(PlannedStop stop) {
-            return new PlacedStop(stop.id(), stop.order(), stop.attempt(), stop.plan(), stop.late());
+            return new PlacedStop(stop.id(), stop.order(), stop.attempt(), stop.stopPlan(), stop.lateOutcome());
         }
 
         StopKey key() {
@@ -2229,8 +2239,8 @@ public class Plan extends AggregateRoot {
 
     /**
      * A route as a solve or an acceptance places it, before the plan's routes take it: a value, so
-     * that every rule of the command is checked before any field changes. {@link #layRoutes} then
-     * lays the routes so decided onto the plan's own.
+     * that every rule of the command is checked before any field changes. {@link #replaceRoutes}
+     * then lays the routes so decided onto the plan's own.
      */
     private record PlacedRoute(
             RouteId id,
@@ -2238,10 +2248,10 @@ public class Plan extends AggregateRoot {
             VehicleId vehicle,
             AccountId driver,
             Optional<RouteLock> lock,
-            CheckState check,
+            CheckState checkState,
             Optional<Withdrawal> withdrawal,
             Optional<SolveTime> confirmedReturn,
-            Optional<RoutePlan> plan,
+            Optional<RoutePlan> routePlan,
             List<PlacedStop> stops) {
 
         PlacedRoute {
@@ -2255,14 +2265,14 @@ public class Plan extends AggregateRoot {
                     route.vehicle(),
                     route.driver(),
                     route.lock(),
-                    route.check(),
+                    route.checkState(),
                     route.withdrawal(),
                     route.confirmedReturn(),
-                    route.plan(),
+                    route.routePlan(),
                     route.stops().stream().map(PlacedStop::of).toList());
         }
 
-        boolean withdrawn() {
+        boolean isWithdrawn() {
             return withdrawal.isPresent();
         }
 
@@ -2270,38 +2280,38 @@ public class Plan extends AggregateRoot {
             return stops.stream().map(PlacedStop::id).toList();
         }
 
-        List<StopKey> keys() {
+        List<StopKey> stopKeys() {
             return stops.stream().map(PlacedStop::key).toList();
         }
 
         PlacedRoute withStops(List<PlacedStop> newStops) {
             return new PlacedRoute(
-                    id, index, vehicle, driver, lock, check, withdrawal, confirmedReturn, plan, newStops);
+                    id, index, vehicle, driver, lock, checkState, withdrawal, confirmedReturn, routePlan, newStops);
         }
 
         PlacedRoute withLock(Optional<RouteLock> newLock) {
             return new PlacedRoute(
-                    id, index, vehicle, driver, newLock, check, withdrawal, confirmedReturn, plan, stops);
+                    id, index, vehicle, driver, newLock, checkState, withdrawal, confirmedReturn, routePlan, stops);
         }
 
-        PlacedRoute withCheck(CheckState newCheck) {
+        PlacedRoute withCheckState(CheckState newCheck) {
             return new PlacedRoute(
-                    id, index, vehicle, driver, lock, newCheck, withdrawal, confirmedReturn, plan, stops);
+                    id, index, vehicle, driver, lock, newCheck, withdrawal, confirmedReturn, routePlan, stops);
         }
 
         PlacedRoute withWithdrawal(Optional<Withdrawal> newWithdrawal) {
             return new PlacedRoute(
-                    id, index, vehicle, driver, lock, check, newWithdrawal, confirmedReturn, plan, stops);
+                    id, index, vehicle, driver, lock, checkState, newWithdrawal, confirmedReturn, routePlan, stops);
         }
 
         PlacedRoute withIndex(RouteIndex newIndex) {
             return new PlacedRoute(
-                    id, newIndex, vehicle, driver, lock, check, withdrawal, confirmedReturn, plan, stops);
+                    id, newIndex, vehicle, driver, lock, checkState, withdrawal, confirmedReturn, routePlan, stops);
         }
 
-        PlacedRoute withPlan(Optional<RoutePlan> newPlan) {
+        PlacedRoute withRoutePlan(Optional<RoutePlan> newPlan) {
             return new PlacedRoute(
-                    id, index, vehicle, driver, lock, check, withdrawal, confirmedReturn, newPlan, stops);
+                    id, index, vehicle, driver, lock, checkState, withdrawal, confirmedReturn, newPlan, stops);
         }
     }
 
@@ -2326,7 +2336,7 @@ public class Plan extends AggregateRoot {
      * keptAlongside}, is checked before any index is handed out, so BR-39's refusals come before
      * {@link RouteIndexesUsedUp}.
      */
-    private static List<PlacedRoute> place(
+    private static List<PlacedRoute> placeSolvedRoutes(
             List<SolvedRoute> solved,
             List<PlacedRoute> current,
             List<PlacedRoute> stopSource,
@@ -2343,8 +2353,8 @@ public class Plan extends AggregateRoot {
                     .map(stop -> {
                         PlacedStop existing = existingStops.get(new StopKey(stop.order(), stop.attempt()));
                         StopId stopId = existing != null ? existing.id() : StopId.of(ids.next());
-                        Optional<LateOutcome> late = existing != null ? existing.late() : Optional.empty();
-                        return new PlacedStop(stopId, stop.order(), stop.attempt(), Optional.of(stop.plan()), late);
+                        Optional<LateOutcome> late = existing != null ? existing.lateOutcome() : Optional.empty();
+                        return new PlacedStop(stopId, stop.order(), stop.attempt(), Optional.of(stop.stopPlan()), late);
                     })
                     .toList();
             Optional<PlacedRoute> kept = current.stream()
@@ -2364,7 +2374,7 @@ public class Plan extends AggregateRoot {
                     CheckState.CHECKED,
                     withdrawalOf.apply(route.vehicle()),
                     confirmed,
-                    route.plan(),
+                    route.routePlan(),
                     allStops));
             needsIndex.add(kept.isEmpty());
         }
@@ -2409,7 +2419,7 @@ public class Plan extends AggregateRoot {
     /** The plan's locked routes that solved routes don't keep, in plan order (FR-147, FR-238). */
     private List<Route> locksBrokenBy(List<SolvedRoute> solved) {
         return routes.stream()
-                .filter(route -> route.lock().isPresent() && !keptBy(route, solved))
+                .filter(route -> route.lock().isPresent() && !isLockKept(route, solved))
                 .toList();
     }
 
@@ -2417,8 +2427,8 @@ public class Plan extends AggregateRoot {
      * Whether solved routes keep a locked route as its lock says (FR-147, ADR-101). Every route has
      * the same empty sequence, so an empty sequence is kept only on its own vehicle's route (ADR-112).
      */
-    private static boolean keptBy(Route locked, List<SolvedRoute> solved) {
-        List<StopKey> keys = locked.keys();
+    private static boolean isLockKept(Route locked, List<SolvedRoute> solved) {
+        List<StopKey> keys = locked.stopKeys();
         Predicate<SolvedRoute> sameSequence =
                 route -> keysOf(List.of(route), List.of()).equals(keys);
         Predicate<SolvedRoute> sameVehicle = route -> route.vehicle().equals(locked.vehicle());
@@ -2451,10 +2461,10 @@ public class Plan extends AggregateRoot {
             for (int position = 0; position < result.size(); position++) {
                 PlacedRoute candidate = result.get(position);
                 boolean staysWithItsVehicle =
-                        lock == RouteLock.WHOLE_ROUTE || locked.keys().isEmpty();
+                        lock == RouteLock.WHOLE_ROUTE || locked.stopKeys().isEmpty();
                 boolean holds = staysWithItsVehicle
                         ? candidate.id().equals(locked.id())
-                        : candidate.keys().equals(locked.keys());
+                        : candidate.stopKeys().equals(locked.stopKeys());
                 if (holds) {
                     result.set(position, candidate.withLock(Optional.of(lock)));
                 }
@@ -2471,9 +2481,9 @@ public class Plan extends AggregateRoot {
     }
 
     /** Every order and attempt placed routes serve or drops drop, routes first, in order. */
-    private static List<StopKey> heldKeys(List<PlacedRoute> routes, List<DroppedOrder> dropped) {
+    private static List<StopKey> keysOfPlacedRoutes(List<PlacedRoute> routes, List<DroppedOrder> dropped) {
         List<StopKey> keys = new ArrayList<>();
-        routes.forEach(route -> keys.addAll(route.keys()));
+        routes.forEach(route -> keys.addAll(route.stopKeys()));
         dropped.forEach(drop -> keys.add(new StopKey(drop.order(), drop.attempt())));
         return keys;
     }
@@ -2484,7 +2494,7 @@ public class Plan extends AggregateRoot {
      * The stops of a route that a proposal neither serves nor drops: the stops already reported done
      * or in progress, which a proposal holds on no route (BR-10, BR-108, ADR-112).
      */
-    private static List<PlacedStop> keptStops(PlacedRoute route, Set<StopKey> taken) {
+    private static List<PlacedStop> stopsNotTaken(PlacedRoute route, Set<StopKey> taken) {
         return route.stops().stream()
                 .filter(stop -> !taken.contains(stop.key()))
                 .toList();
@@ -2494,7 +2504,7 @@ public class Plan extends AggregateRoot {
      * The routes an acceptance leaves, in the plan's order: each route as placed or kept, or as it
      * was, and then the new routes in the proposal's order.
      */
-    private static List<PlacedRoute> inPlanOrder(
+    private static List<PlacedRoute> mergeInPlanOrder(
             List<PlacedRoute> before, List<PlacedRoute> placed, List<PlacedRoute> leftOut) {
         Map<RouteId, PlacedRoute> replacing = new LinkedHashMap<>();
         placed.forEach(route -> replacing.put(route.id(), route));
@@ -2513,13 +2523,14 @@ public class Plan extends AggregateRoot {
      * When that changes its stops it is not yet checked, for the re-check job (FR-395), and a route
      * left with no stops has no times, as the validator gives an empty route none (ADR-112).
      */
-    private static PlacedRoute leftOutRoute(PlacedRoute route, Optional<Withdrawal> withdrawal, List<PlacedStop> kept) {
+    private static PlacedRoute toRouteLeftOutOfProposal(
+            PlacedRoute route, Optional<Withdrawal> withdrawal, List<PlacedStop> kept) {
         PlacedRoute left = route.withWithdrawal(withdrawal);
         if (kept.equals(route.stops())) {
             return left;
         }
-        PlacedRoute changed = left.withStops(kept).withCheck(CheckState.NOT_YET_CHECKED);
-        return kept.isEmpty() ? changed.withPlan(Optional.empty()) : changed;
+        PlacedRoute changed = left.withStops(kept).withCheckState(CheckState.NOT_YET_CHECKED);
+        return kept.isEmpty() ? changed.withRoutePlan(Optional.empty()) : changed;
     }
 
     /**
@@ -2565,7 +2576,7 @@ public class Plan extends AggregateRoot {
      */
     private void requireNothingLost(List<StopKey> after, Set<StopKey> superseded) {
         Set<StopKey> held = new HashSet<>(after);
-        for (StopKey key : keys()) {
+        for (StopKey key : servedAndDroppedKeys()) {
             if (!held.contains(key) && !superseded.contains(key)) {
                 throw new AssertionError("accepting a proposal would lose an order and attempt the plan held");
             }
@@ -2578,7 +2589,7 @@ public class Plan extends AggregateRoot {
      */
     private List<OrderId> addedOrders(List<StopKey> after) {
         Set<OrderId> held = new HashSet<>();
-        keys().forEach(key -> held.add(key.order()));
+        servedAndDroppedKeys().forEach(key -> held.add(key.order()));
         Set<OrderId> added = new LinkedHashSet<>();
         after.stream()
                 .map(StopKey::order)
@@ -2592,7 +2603,7 @@ public class Plan extends AggregateRoot {
      * route but a route withdrawn earlier, keeps its last such route's ID, index and stops (ADR-101,
      * ADR-112).
      */
-    private static List<PlacedRoute> rewithdrawnRoutes(
+    private static List<PlacedRoute> withdrawnRoutesUsedAgain(
             ReoptimizationProposal proposal,
             List<SolvedRoute> solved,
             List<PlacedRoute> before,
@@ -2605,7 +2616,7 @@ public class Plan extends AggregateRoot {
             if (!hasActive && proposal.withdraws(vehicle)) {
                 before.stream()
                         .filter(candidate ->
-                                candidate.withdrawn() && candidate.vehicle().equals(vehicle))
+                                candidate.isWithdrawn() && candidate.vehicle().equals(vehicle))
                         .reduce((first, last) -> last)
                         .filter(found -> !matched.contains(found))
                         .ifPresent(matched::add);
@@ -2615,7 +2626,7 @@ public class Plan extends AggregateRoot {
     }
 
     /** BR-07 over the orders and attempts a change would leave, which a caller's input can still break. */
-    private static void requireEachOrderOnce(List<StopKey> after) {
+    private static void requireNoOrderTwice(List<StopKey> after) {
         Set<StopKey> seen = new HashSet<>();
         for (StopKey key : after) {
             if (!seen.add(key)) {
@@ -2625,7 +2636,7 @@ public class Plan extends AggregateRoot {
     }
 
     /** The changes since the proposal's basis that it moves, drops or relies on (BR-25, BR-82, BR-83). */
-    private List<BasisChange> changesSince(
+    private List<BasisChange> changesOutdatingProposal(
             ReoptimizationProposal proposal,
             List<SolvedRoute> solved,
             Set<StopKey> taken,
@@ -2671,7 +2682,7 @@ public class Plan extends AggregateRoot {
      */
     private static boolean movesOrDrops(List<SolvedRoute> solved, Set<StopKey> taken, Located at) {
         StopKey key = at.stop().key();
-        List<StopKey> accepted = new ArrayList<>(keptStops(PlacedRoute.of(at.route()), taken).stream()
+        List<StopKey> accepted = new ArrayList<>(stopsNotTaken(PlacedRoute.of(at.route()), taken).stream()
                 .map(PlacedStop::key)
                 .toList());
         if (!accepted.contains(key)) {
@@ -2683,7 +2694,7 @@ public class Plan extends AggregateRoot {
             }
             accepted.addAll(keysOf(List.of(serving.get()), List.of()));
         }
-        List<StopKey> before = at.route().keys().subList(0, at.position());
+        List<StopKey> before = at.route().stopKeys().subList(0, at.position());
         return !accepted.subList(0, accepted.indexOf(key)).equals(before);
     }
 
@@ -2695,7 +2706,8 @@ public class Plan extends AggregateRoot {
                 continue;
             }
             boolean stillAsSolved = changes.vehiclesAsSolved().stream()
-                    .anyMatch(asSolved -> asSolved.vehicle().equals(route.vehicle()) && asSolved.stillAsSolved());
+                    .anyMatch(asSolved ->
+                            asSolved.vehicle().equals(route.vehicle()) && asSolved.isAvailableWithSolvedDriver());
             if (!stillAsSolved) {
                 unavailable.add(route.vehicle());
             }
@@ -2704,7 +2716,7 @@ public class Plan extends AggregateRoot {
     }
 
     private static Optional<Withdrawal> withdrawalFor(ReoptimizationProposal proposal, VehicleId vehicle) {
-        return proposal.withdrawn().stream()
+        return proposal.vehicleWithdrawals().stream()
                 .filter(withdrawal -> withdrawal.vehicle().equals(vehicle))
                 .map(withdrawal -> new Withdrawal(withdrawal.cause()))
                 .findFirst();
@@ -2735,20 +2747,20 @@ public class Plan extends AggregateRoot {
 
     // ---- Publishing checks ---------------------------------------------------------------------
 
-    private List<PlanningError> unstaffed(List<RouteStaffing> staffing) {
+    private List<PlanningError> staffingRefusals(List<RouteStaffing> staffing) {
         return routes.stream()
                 .filter(route -> staffing.stream()
                         .noneMatch(answer -> answer.vehicle().equals(route.vehicle())
                                 && answer.driver().equals(route.driver())
-                                && answer.assignable()))
+                                && answer.isAssignable()))
                 .<PlanningError>map(route -> new RouteNotStaffed(route.id(), route.vehicle()))
                 .toList();
     }
 
     /** Step 2's refusals: every order not accounted for, then every order changed since the solve. */
-    private List<PlanningError> unaccounted(List<DateOrder> orders) {
-        AppliedSolve solve = applied().orElseThrow(() -> new AssertionError("a ready plan has an applied solve"));
-        List<StopKey> keys = keys();
+    private List<PlanningError> orderRefusals(List<DateOrder> orders) {
+        AppliedSolve solve = appliedSolve().orElseThrow(() -> new AssertionError("a ready plan has an applied solve"));
+        List<StopKey> keys = servedAndDroppedKeys();
         Set<StopKey> held = new HashSet<>(keys);
         List<PlanningError> notAccounted = new ArrayList<>();
         Set<OrderId> changed = new LinkedHashSet<>();
@@ -2758,7 +2770,7 @@ public class Plan extends AggregateRoot {
             if (!held.contains(new StopKey(order.order(), order.attempt()))) {
                 notAccounted.add(new OrderNotAccounted(order.order(), order.attempt()));
             }
-            if (solve.changedDuring(order)) {
+            if (solve.didOrderChangeDuringSolve(order)) {
                 changed.add(order.order());
             }
         }
@@ -2772,7 +2784,7 @@ public class Plan extends AggregateRoot {
         return refusals;
     }
 
-    private static <T> T stored(@Nullable T part) {
+    private static <T> T requireStored(@Nullable T part) {
         return Objects.requireNonNull(part, "the plan's status keeps this part");
     }
 }

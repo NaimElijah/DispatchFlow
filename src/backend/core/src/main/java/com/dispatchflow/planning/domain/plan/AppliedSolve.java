@@ -27,7 +27,7 @@ public record AppliedSolve(SolveBasis basis, Instant appliedAt) {
      * @param order the date's order
      * @return {@code true} when it was placed after the request, or changed while the plan solved
      */
-    boolean changedDuring(DateOrder order) {
+    boolean didOrderChangeDuringSolve(DateOrder order) {
         Instant requestedAt = basis.requestedAt();
         boolean placedLate = order.placedAt().isAfter(requestedAt);
         boolean changedWhileSolving = order.lastChangedAt().isAfter(requestedAt)

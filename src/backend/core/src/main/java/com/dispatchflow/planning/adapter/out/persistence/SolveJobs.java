@@ -96,7 +96,7 @@ interface SolveJobs extends Repository<SolveJob, UUID> {
             WHERE lane = :lane AND phase = 'QUEUED'
             ORDER BY requested_at, id
             """, nativeQuery = true)
-    List<UUID> queuedPlans(String lane);
+    List<UUID> listQueuedPlans(String lane);
 
     /**
      * The plan of each job of a lane that is building its matrix or running.
@@ -109,7 +109,7 @@ interface SolveJobs extends Repository<SolveJob, UUID> {
             WHERE lane = :lane AND phase IN ('BUILDING_MATRIX', 'RUNNING')
             ORDER BY requested_at, id
             """, nativeQuery = true)
-    List<UUID> startedPlans(String lane);
+    List<UUID> listStartedPlans(String lane);
 
     /**
      * Locks a lane's oldest queued job that no other transaction has locked, for the caller's
@@ -137,7 +137,7 @@ interface SolveJobs extends Repository<SolveJob, UUID> {
             WHERE phase IN ('QUEUED', 'BUILDING_MATRIX', 'RUNNING')
             ORDER BY requested_at, id
             """, nativeQuery = true)
-    List<UUID> unfinished();
+    List<UUID> listUnfinished();
 
     /**
      * Every job queued, building its matrix or running, in any lane, of a plan of a date. A job keeps
@@ -152,5 +152,5 @@ interface SolveJobs extends Repository<SolveJob, UUID> {
             WHERE p.delivery_date = :date AND j.phase IN ('QUEUED', 'BUILDING_MATRIX', 'RUNNING')
             ORDER BY j.requested_at, j.id
             """, nativeQuery = true)
-    List<UUID> unfinishedOn(LocalDate date);
+    List<UUID> listUnfinishedOn(LocalDate date);
 }

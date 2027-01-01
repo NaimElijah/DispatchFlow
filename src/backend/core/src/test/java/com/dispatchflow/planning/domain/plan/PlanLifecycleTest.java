@@ -188,9 +188,9 @@ class PlanLifecycleTest {
                 SAME,
                 SAME);
         row(
-                "solveFailed",
+                "endFailedSolve",
                 NO_SETUP,
-                plan -> run(() -> plan.solveFailed(JOB)),
+                plan -> run(() -> plan.endFailedSolve(JOB)),
                 NOTHING_RETURNED,
                 SAME,
                 DRAFT,

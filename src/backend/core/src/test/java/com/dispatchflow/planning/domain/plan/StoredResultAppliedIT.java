@@ -151,7 +151,7 @@ class StoredResultAppliedIT {
         SolveJob job = plan.requestSolve(
                 id, SolverName.OR_TOOLS, SolveLimit.DEFAULT_DAILY, Seed.of(7), roomIn(Lane.DAILY), TODAY, NOW);
         job.claim(NOW);
-        job.searchStarted(NOW);
+        job.startSearch(NOW);
         job.succeed(
                 ValidatedSolution.of(ValidationReport.of(List.of(), routes, List.of(), List.of())),
                 PlanningFixtures.anObjective(),
@@ -169,7 +169,7 @@ class StoredResultAppliedIT {
      */
     private void storeADraftOf(PlanId plan) {
         transactions.inTransaction(() -> {
-            if (plans.get(plan).isEmpty()) {
+            if (plans.find(plan).isEmpty()) {
                 plans.add(Plan.open(plan, STORED_PLANS_DATE, PlansOnDate.none(), STORED_PLANS_DATE.value(), NOW));
             }
         });
@@ -188,6 +188,6 @@ class StoredResultAppliedIT {
     }
 
     private SolveJob load(JobId job) {
-        return transactions.inTransaction(() -> jobs.get(job).orElseThrow());
+        return transactions.inTransaction(() -> jobs.find(job).orElseThrow());
     }
 }

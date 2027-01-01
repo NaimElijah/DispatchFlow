@@ -47,12 +47,14 @@ final class OptimizerConnection {
      */
     OptimizerConnection(Environment environment) {
         Binder binder = Binder.get(environment);
-        this.baseUrl = httpUrl(required(binder, BASE_URL, String.class));
-        if (BARE_NUMBER.matcher(required(binder, GRACE, String.class).strip()).matches()) {
+        this.baseUrl = parseHttpUrl(requireSetting(binder, BASE_URL, String.class));
+        if (BARE_NUMBER
+                .matcher(requireSetting(binder, GRACE, String.class).strip())
+                .matches()) {
             throw new IllegalStateException("The optimizer's " + GRACE
                     + " needs its unit, such as 30s: a bare number would be read as milliseconds");
         }
-        this.grace = required(binder, GRACE, Duration.class);
+        this.grace = requireSetting(binder, GRACE, Duration.class);
         if (grace.isNegative()) {
             throw new IllegalStateException("The optimizer's " + GRACE + " is negative");
         }
@@ -78,7 +80,7 @@ final class OptimizerConnection {
         return limit.duration().plus(grace);
     }
 
-    private static URI httpUrl(String value) {
+    private static URI parseHttpUrl(String value) {
         URI url;
         try {
             url = URI.create(value.strip());
@@ -92,7 +94,7 @@ final class OptimizerConnection {
         return text.endsWith("/") ? URI.create(text.substring(0, text.length() - 1)) : url;
     }
 
-    private static <T> T required(Binder binder, String key, Class<T> type) {
+    private static <T> T requireSetting(Binder binder, String key, Class<T> type) {
         return binder.bind(key, Bindable.of(type))
                 .orElseThrow(() -> new IllegalStateException("The optimizer's " + key + " is missing or set empty"));
     }

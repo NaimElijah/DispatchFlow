@@ -16,8 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The read and the transaction of {@link PinOrder}. {@link #layoutAfter} reads, in a read-only
- * transaction, the layout {@code Plan.afterPin} gives, for the evaluation. {@link #apply} then
- * loads the plan again, checks the version that read returned, pins the order as the validator
+ * transaction, the layout {@code Plan.layoutAfterPin} gives, for the evaluation. {@link #apply}
+ * then loads the plan again, checks the version that read returned, pins the order as the validator
  * judged, saves the plan and writes the audit record (DL §6.3, TS §6.2, ADR-063, ADR-129).
  *
  * <p>To Be Implemented.
@@ -55,8 +55,8 @@ public class PinOrderChange {
      * @return the plan's date, the version read and the layout after the pin
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
-     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.afterPin} refuses with:
-     *     Planning's {@code PlanNotDraftOrReady}
+     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.layoutAfterPin} refuses
+     *     with: Planning's {@code PlanNotDraftOrReady}
      */
     @Transactional(readOnly = true)
     public LayoutToJudge layoutAfter(Actor actor, PlanId plan, OrderId order, PinTarget target, Version expected) {
@@ -73,9 +73,9 @@ public class PinOrderChange {
      * @param order the order
      * @param target the vehicle or driver
      * @param expected the plan's version the dispatcher saw (BR-76)
-     * @param evaluation the validator's judgement of {@code Plan.afterPin}, or the one {@code
-     *     FeasibilityChecker.unavailableFor} gave when the validator or the road network couldn't be
-     *     reached
+     * @param evaluation the validator's judgement of {@code Plan.layoutAfterPin}, or the one {@code
+     *     FeasibilityChecker.createUnavailableEvaluation} gave when the validator or the road
+     *     network couldn't be reached
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotDraftOrReady},

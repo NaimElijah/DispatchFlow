@@ -27,7 +27,7 @@ public interface PublishedRoutes {
      * @param date the date
      * @return the routes, in the plan's order; empty when the date has no plan in force
      */
-    List<PublishedRouteFact> inForceOn(DeliveryDate date);
+    List<PublishedRouteFact> listInForceOn(DeliveryDate date);
 
     /**
      * Every route of every plan in force from a date on, so a driver's later routes are listed with
@@ -39,7 +39,7 @@ public interface PublishedRoutes {
      * @return the routes, by date and then in each plan's order; empty when no plan in force is that
      *     late
      */
-    List<PublishedRouteFact> inForceFrom(DeliveryDate from);
+    List<PublishedRouteFact> listInForceFrom(DeliveryDate from);
 
     /**
      * One route of a plan in force.
@@ -49,7 +49,7 @@ public interface PublishedRoutes {
      * @param route the route
      * @return the route, or empty when no plan in force holds it now
      */
-    Optional<PublishedRouteFact> route(RouteId route);
+    Optional<PublishedRouteFact> findRoute(RouteId route);
 
     /**
      * The route of a plan in force that holds a stop now. Live Operations projects one stop's
@@ -61,7 +61,7 @@ public interface PublishedRoutes {
      * @param stop the stop
      * @return the route, or empty when no plan in force holds the stop now
      */
-    Optional<PublishedRouteFact> routeOf(StopId stop);
+    Optional<PublishedRouteFact> findRouteOfStop(StopId stop);
 
     /**
      * What one revision did to the plan's stops: which joined a route, moved, or left (ADR-059).

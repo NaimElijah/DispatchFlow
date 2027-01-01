@@ -11,15 +11,15 @@ import java.util.Objects;
  *
  * <p>To Be Implemented.
  *
- * @param at where the device was
+ * @param coordinates where the device was
  * @param recordedAt when the device recorded it, corrected for its clock (BR-114)
  * @param receivedAt when the server received it
  */
-public record PositionFact(GeoPoint at, Instant recordedAt, Instant receivedAt) implements PersonalData {
+public record PositionFact(GeoPoint coordinates, Instant recordedAt, Instant receivedAt) implements PersonalData {
 
     /** Checks every part is present. */
     public PositionFact {
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(coordinates, "coordinates");
         Objects.requireNonNull(recordedAt, "recordedAt");
         Objects.requireNonNull(receivedAt, "receivedAt");
     }

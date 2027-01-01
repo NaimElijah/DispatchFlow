@@ -215,7 +215,7 @@ class PlanPersistenceIT {
 
     @Test
     void GivenNoPlanWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(PlanId.of(new UUID(keys(19), 1)))))
+        assertThat(transactions.inTransaction(() -> repository.find(PlanId.of(new UUID(keys(19), 1)))))
                 .isEmpty();
     }
 
@@ -307,9 +307,9 @@ class PlanPersistenceIT {
         RouteId v2 = routeId(ready, V2);
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Plan mine = repository.get(id).orElseThrow();
+                    Plan mine = repository.find(id).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Plan theirs = repository.get(id).orElseThrow();
+                        Plan theirs = repository.find(id).orElseThrow();
                         theirs.lockRoute(v1, RouteLock.WHOLE_ROUTE, builder.today());
                         repository.save(theirs);
                     });
@@ -334,9 +334,9 @@ class PlanPersistenceIT {
         PlanId id = published.id();
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Plan mine = repository.get(id).orElseThrow();
+                    Plan mine = repository.find(id).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Plan theirs = repository.get(id).orElseThrow();
+                        Plan theirs = repository.find(id).orElseThrow();
                         theirs.removeStopOf(O1, Attempt.FIRST, RemovalCause.ORDER_CANCELLED, SOLVED_AGAIN);
                         repository.save(theirs);
                     });
@@ -431,7 +431,7 @@ class PlanPersistenceIT {
                 () -> transactions.inTransaction(() -> repository.add(second)),
                 new PlanAlreadyExists(date(60), first.id()));
 
-        assertThat(transactions.inTransaction(() -> repository.get(second.id())))
+        assertThat(transactions.inTransaction(() -> repository.find(second.id())))
                 .isEmpty();
     }
 
@@ -441,7 +441,7 @@ class PlanPersistenceIT {
         Plan opened = opened(1_400, date(1_400));
 
         assertThatThrownBy(() -> repository.add(opened)).isInstanceOf(IllegalTransactionStateException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(opened.id())))
+        assertThat(transactions.inTransaction(() -> repository.find(opened.id())))
                 .isEmpty();
     }
 
@@ -467,10 +467,10 @@ class PlanPersistenceIT {
 
         transactions.inTransaction(() -> repository.add(reopened));
 
-        assertThat(transactions.inTransaction(() -> repository.plansOn(date(62))))
+        assertThat(transactions.inTransaction(() -> repository.findUncancelledIdOn(date(62))))
                 .isEqualTo(PlansOnDate.of(reopened.id()));
         assertThat(transactions.inTransaction(
-                        () -> repository.uncancelledOn(date(62)).map(Plan::id)))
+                        () -> repository.findUncancelledOn(date(62)).map(Plan::id)))
                 .contains(reopened.id());
     }
 
@@ -491,11 +491,11 @@ class PlanPersistenceIT {
 
     @Test
     void GivenADateWithNoPlan_WhenItsPlansAreRead_ThenThereAreNone() {
-        assertThat(transactions.inTransaction(() -> repository.plansOn(date(70))))
+        assertThat(transactions.inTransaction(() -> repository.findUncancelledIdOn(date(70))))
                 .isEqualTo(PlansOnDate.none());
-        assertThat(transactions.inTransaction(() -> repository.uncancelledOn(date(70))))
+        assertThat(transactions.inTransaction(() -> repository.findUncancelledOn(date(70))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.unfinishedOn(date(70))))
+        assertThat(transactions.inTransaction(() -> repository.findUnfinishedOn(date(70))))
                 .isEmpty();
     }
 
@@ -506,13 +506,13 @@ class PlanPersistenceIT {
         // A revision number below 1, which the plan's converter refuses as it loads.
         new Rows(owner, stored.id()).plan("revision = 0");
 
-        assertThat(transactions.inTransaction(() -> repository.dateOf(stored.id())))
+        assertThat(transactions.inTransaction(() -> repository.findDate(stored.id())))
                 .contains(builder.date());
     }
 
     @Test
     void GivenNoPlanWithTheId_WhenItsDateIsRead_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.dateOf(PlanId.of(new UUID(keys(91), 1)))))
+        assertThat(transactions.inTransaction(() -> repository.findDate(PlanId.of(new UUID(keys(91), 1)))))
                 .isEmpty();
     }
 
@@ -521,10 +521,10 @@ class PlanPersistenceIT {
         Plan draft = builder(71).builder().draft();
 
         Plan loaded = transactions.inTransaction(
-                () -> repository.uncancelledOn(date(71)).orElseThrow());
+                () -> repository.findUncancelledOn(date(71)).orElseThrow());
 
         assertThat(PlanDescription.of(loaded)).isEqualTo(PlanDescription.of(draft));
-        assertThat(transactions.inTransaction(() -> repository.plansOn(date(71))))
+        assertThat(transactions.inTransaction(() -> repository.findUncancelledIdOn(date(71))))
                 .isEqualTo(PlansOnDate.of(draft.id()));
     }
 
@@ -536,7 +536,7 @@ class PlanPersistenceIT {
         KeyedBuilder builder = builder(80 + state.ordinal());
         Plan plan = state.build(builder);
 
-        assertThat(transactions.inTransaction(() -> repository.unfinishedOn(builder.date())))
+        assertThat(transactions.inTransaction(() -> repository.findUnfinishedOn(builder.date())))
                 .contains(plan.id());
     }
 
@@ -548,7 +548,7 @@ class PlanPersistenceIT {
         KeyedBuilder builder = builder(80 + state.ordinal());
         state.build(builder);
 
-        assertThat(transactions.inTransaction(() -> repository.unfinishedOn(builder.date())))
+        assertThat(transactions.inTransaction(() -> repository.findUnfinishedOn(builder.date())))
                 .isEmpty();
     }
 
@@ -567,7 +567,7 @@ class PlanPersistenceIT {
                         removed(completed, completed.builder().published(), O1),
                         plan -> plan.complete(completed.today().plusDays(1)));
 
-        List<PlanId> toRecheck = transactions.inTransaction(() -> repository.withUncheckedRoutes());
+        List<PlanId> toRecheck = transactions.inTransaction(() -> repository.listIdsWithUncheckedRoutes());
 
         assertThat(toRecheck).containsOnlyOnce(readyUnchecked.id(), publishedUnchecked.id());
         assertThat(toRecheck).doesNotContain(checked.id(), completedUnchecked.id());
@@ -884,7 +884,7 @@ class PlanPersistenceIT {
 
         damage.apply(new Rows(owner, stored.id()));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(stored.id())))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stored.id())))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -920,7 +920,7 @@ class PlanPersistenceIT {
         damage.apply(new Rows(owner, stored.id()));
 
         // Hibernate wraps a converter's exception, and Spring wraps Hibernate's.
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.get(stored.id())));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.find(stored.id())));
         assertThat(storedStateInvalidIn(thrown).subject()).isEqualTo(subject);
     }
 
@@ -1029,7 +1029,7 @@ class PlanPersistenceIT {
         Rows rows = new Rows(owner, stored.id());
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(stored.id())))
+        assertThat(transactions.inTransaction(() -> repository.find(stored.id())))
                 .isPresent();
     }
 
@@ -1179,7 +1179,7 @@ class PlanPersistenceIT {
         @Override
         public Plan changed(Plan plan, Consumer<Plan> command) {
             transactions.inTransaction(() -> {
-                Plan stored = repository.get(plan.id()).orElseThrow();
+                Plan stored = repository.find(plan.id()).orElseThrow();
                 command.accept(stored);
                 lastSaved = PlanDescription.of(stored);
                 lastVersion = stored.version().next();
@@ -1230,7 +1230,7 @@ class PlanPersistenceIT {
                                 SOLVED_AGAIN)));
         SolveJob succeeded = requested.getFirst();
         succeeded.claim(SOLVED_AGAIN);
-        succeeded.searchStarted(SOLVED_AGAIN);
+        succeeded.startSearch(SOLVED_AGAIN);
         succeeded.succeed(
                 ValidatedSolution.of(ValidationReport.of(List.of(), List.of(routes), List.of(), excluded)),
                 PlanningFixtures.anObjective(),
@@ -1259,7 +1259,7 @@ class PlanPersistenceIT {
     }
 
     private Plan loaded(PlanId plan) {
-        return transactions.inTransaction(() -> repository.get(plan).orElseThrow());
+        return transactions.inTransaction(() -> repository.find(plan).orElseThrow());
     }
 
     private static List<StopId> stopsOn(Plan plan, VehicleId vehicle) {

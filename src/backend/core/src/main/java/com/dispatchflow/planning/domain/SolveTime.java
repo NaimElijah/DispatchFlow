@@ -47,7 +47,7 @@ public record SolveTime(DeliveryDate date, long seconds) {
      *
      * @return {@code true} when it is more than the date's length in seconds
      */
-    public boolean pastTheDay() {
+    public boolean isPastTheDay() {
         return seconds > date.lengthInSeconds();
     }
 

@@ -46,7 +46,7 @@ public record Buffer(BigDecimal percent) {
      * @throws RuleViolation with {@link NegativeBuffer} when it is below zero, and with {@link
      *     BufferTooHigh} when it is above {@link #HIGHEST}
      */
-    public static Buffer percent(BigDecimal percent) {
+    public static Buffer ofPercent(BigDecimal percent) {
         return new Buffer(percent);
     }
 }

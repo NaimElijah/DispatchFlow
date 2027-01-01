@@ -110,7 +110,7 @@ class JpaPlanningViews implements PlanningViews {
 
     /** A date's plans by when each was opened; a plan's ID, made in time order, breaks a tie. */
     @Override
-    public DatePlansView plansOn(DeliveryDate date) {
+    public DatePlansView listPlansOn(DeliveryDate date) {
         List<DatePlansView.Entry> plans = entityManager
                 .createQuery(PLANS + " where p.date = :date order by p.openedAt, p.id", PlanRow.class)
                 .setParameter("date", date)
@@ -123,10 +123,10 @@ class JpaPlanningViews implements PlanningViews {
     }
 
     @Override
-    public Optional<PlanWorkspaceView> workspace(PlanId plan) {
+    public Optional<PlanWorkspaceView> findWorkspace(PlanId plan) {
         UUID id = plan.value();
-        return first(PLANS + OF_THE_PLAN, PlanRow.class, id).map(row -> {
-            JournalSizes journals = first(
+        return findFirstRow(PLANS + OF_THE_PLAN, PlanRow.class, id).map(row -> {
+            JournalSizes journals = findFirstRow(
                             "select size(p.undo), size(p.redo) from Plan p" + OF_THE_PLAN, JournalSizes.class, id)
                     .orElseThrow();
             return new PlanWorkspaceView(
@@ -134,38 +134,41 @@ class JpaPlanningViews implements PlanningViews {
                     row.date(),
                     Version.of(row.version()),
                     row.status(),
-                    routes(row, OF_THE_PLAN, id),
-                    all(
+                    listRoutes(row, OF_THE_PLAN, id),
+                    listRows(
                                     "select d from Plan p join p.dropped d" + OF_THE_PLAN + " order by index(d)",
                                     StoredDroppedOrder.class,
                                     id)
                             .stream()
-                            .map(StoredDroppedOrder::droppedOrder)
+                            .map(StoredDroppedOrder::toDroppedOrder)
                             .toList(),
-                    all(
+                    listRows(
                             "select e from Plan p join p.excluded e" + OF_THE_PLAN + " order by index(e)",
                             ExcludedVehicle.class,
                             id),
-                    all("select n from Plan p join p.pins n" + OF_THE_PLAN + " order by index(n)", StoredPin.class, id)
+                    listRows(
+                                    "select n from Plan p join p.pins n" + OF_THE_PLAN + " order by index(n)",
+                                    StoredPin.class,
+                                    id)
                             .stream()
-                            .map(StoredPin::pin)
+                            .map(StoredPin::toPin)
                             .toList(),
-                    violations("select v from Plan p join p.violations v" + OF_THE_PLAN + " order by index(v)", id),
+                    listViolations("select v from Plan p join p.violations v" + OF_THE_PLAN + " order by index(v)", id),
                     journals.undoable(),
                     journals.redoable());
         });
     }
 
     @Override
-    public Optional<SolveProgressView> progress(JobId job, Clock clock) {
+    public Optional<SolveProgressView> findProgress(JobId job, Clock clock) {
         UUID id = job.value();
-        return first("""
+        return findFirstRow("""
                         select j.plan, j.lane, j.solver, j.limit, j.requestedAt, cast(j.phase as String), j.claimedAt,
                             j.searchStartedAt, j.endedAt, j.failureReason, j.stats
                         from SolveJob j where j.id = :id
                         """, JobRow.class, id).map(row -> {
             // Read whatever the phase: violations on a job that hasn't failed are damage the phase refuses.
-            List<Violation> violations = violations(
+            List<Violation> violations = listViolations(
                     "select v from SolveJob j join j.failureViolations v where j.id = :id order by index(v)", id);
             return new SolveProgressView(
                     job,
@@ -174,16 +177,16 @@ class JpaPlanningViews implements PlanningViews {
                     row.solver(),
                     row.limit(),
                     row.requestedAt(),
-                    row.phaseWith(violations),
+                    row.toPhase(violations),
                     clock.now());
         });
     }
 
     @Override
-    public Optional<RouteView> route(RouteId route) {
+    public Optional<RouteView> findRoute(RouteId route) {
         UUID id = route.value();
-        return first(PLANS + " join p.routes r" + OF_THE_ROUTE, PlanRow.class, id)
-                .map(plan -> routes(plan, OF_THE_ROUTE, id).getFirst());
+        return findFirstRow(PLANS + " join p.routes r" + OF_THE_ROUTE, PlanRow.class, id)
+                .map(plan -> listRoutes(plan, OF_THE_ROUTE, id).getFirst());
     }
 
     /**
@@ -193,13 +196,13 @@ class JpaPlanningViews implements PlanningViews {
      * @param which the condition that names the plan or one of its routes by {@code :id}
      * @param id the plan's or the route's UUID
      */
-    private List<RouteView> routes(PlanRow plan, String which, UUID id) {
+    private List<RouteView> listRoutes(PlanRow plan, String which, UUID id) {
         Map<UUID, List<RouteView.Stop>> stops =
-                all(STOPS + which + " order by index(r), index(s)", StopRow.class, id).stream()
+                listRows(STOPS + which + " order by index(r), index(s)", StopRow.class, id).stream()
                         .collect(Collectors.groupingBy(
-                                StopRow::route, Collectors.mapping(StopRow::stopView, Collectors.toList())));
+                                StopRow::route, Collectors.mapping(StopRow::toStopView, Collectors.toList())));
         Plan.Status status = plan.status();
-        return all(ROUTES + which + " order by index(r)", RouteRow.class, id).stream()
+        return listRows(ROUTES + which + " order by index(r)", RouteRow.class, id).stream()
                 .map(route -> new RouteView(
                         PlanId.of(plan.id()),
                         plan.date(),
@@ -211,24 +214,24 @@ class JpaPlanningViews implements PlanningViews {
                         Optional.ofNullable(route.lock()),
                         route.check(),
                         Optional.ofNullable(route.withdrawalCause()).map(Withdrawal::new),
-                        Optional.ofNullable(route.plan()).map(StoredRoutePlan::routePlan),
+                        Optional.ofNullable(route.plan()).map(StoredRoutePlan::toRoutePlan),
                         route.confirmedReturn(),
                         stops.getOrDefault(route.id(), List.of())))
                 .toList();
     }
 
-    private List<Violation> violations(String jpql, UUID id) {
-        return all(jpql, StoredViolation.class, id).stream()
-                .map(StoredViolation::violation)
+    private List<Violation> listViolations(String jpql, UUID id) {
+        return listRows(jpql, StoredViolation.class, id).stream()
+                .map(StoredViolation::toViolation)
                 .toList();
     }
 
-    private <T> Optional<T> first(String jpql, Class<T> row, UUID id) {
-        return all(jpql, row, id).stream().findFirst();
+    private <T> Optional<T> findFirstRow(String jpql, Class<T> row, UUID id) {
+        return listRows(jpql, row, id).stream().findFirst();
     }
 
     /** Runs one of this class's own constant queries, whose one parameter is {@code :id}. */
-    private <T> List<T> all(String jpql, Class<T> row, UUID id) {
+    private <T> List<T> listRows(String jpql, Class<T> row, UUID id) {
         return entityManager.createQuery(jpql, row).setParameter("id", id).getResultList();
     }
 
@@ -285,12 +288,12 @@ class JpaPlanningViews implements PlanningViews {
             @Nullable StoredStopPlan plan,
             @Nullable LateOutcome late) {
 
-        RouteView.Stop stopView() {
+        RouteView.Stop toStopView() {
             return new RouteView.Stop(
                     StopId.of(id),
                     order,
                     attempt,
-                    Optional.ofNullable(plan).map(StoredStopPlan::stopPlan),
+                    Optional.ofNullable(plan).map(StoredStopPlan::toStopPlan),
                     Optional.ofNullable(late));
         }
     }
@@ -309,7 +312,7 @@ class JpaPlanningViews implements PlanningViews {
             @Nullable SolveFailureReason failureReason,
             SolveJob.@Nullable StoredStats stats) {
 
-        SolveJob.Phase phaseWith(List<Violation> violations) {
+        SolveJob.Phase toPhase(List<Violation> violations) {
             return SolveJob.Phase.ofStored(
                     phaseKind,
                     requestedAt,
@@ -318,104 +321,104 @@ class JpaPlanningViews implements PlanningViews {
                     endedAt,
                     failureReason,
                     violations,
-                    Optional.ofNullable(stats).map(SolveJob.StoredStats::stats));
+                    Optional.ofNullable(stats).map(SolveJob.StoredStats::toSolveStats));
         }
     }
 
     // ---- Not built yet -------------------------------------------------------------------------
 
     @Override
-    public Optional<PlanHistoryView> history(PlanId plan) {
+    public Optional<PlanHistoryView> findHistory(PlanId plan) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<RouteChangesView> routeChanges(RouteId route, int since) {
+    public Optional<RouteChangesView> findRouteChanges(RouteId route, int since) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<ProposalPreviewView> proposal(ProposalId proposal) {
+    public Optional<ProposalPreviewView> findProposal(ProposalId proposal) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public PlanningSettingsView settings() {
+    public PlanningSettingsView getSettings() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public List<PublishedRouteFact> routesInForceOn(DeliveryDate date) {
+    public List<PublishedRouteFact> listRoutesInForceOn(DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public List<PublishedRouteFact> routesInForceFrom(DeliveryDate from) {
+    public List<PublishedRouteFact> listRoutesInForceFrom(DeliveryDate from) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<PublishedRouteFact> routeInForce(RouteId route) {
+    public Optional<PublishedRouteFact> findRouteInForce(RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<MembershipFact> membershipAt(StopId stop, RouteId route, Instant at) {
+    public Optional<MembershipFact> findMembershipAt(StopId stop, RouteId route, Instant at) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<RouteDriversFact> driversAt(RouteId route, Instant at) {
+    public Optional<RouteDriversFact> findDriversAt(RouteId route, Instant at) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<LaterStopFact> laterStopOf(OrderId order, Attempt attempt) {
+    public Optional<LaterStopFact> findLaterStop(OrderId order, Attempt attempt) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<PlanId> planOfStop(StopId stop) {
+    public Optional<PlanId> findPlanThatEverHeld(StopId stop) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<PlanId> planOfRoute(RouteId route) {
+    public Optional<PlanId> findPlanOfRoute(RouteId route) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public PlacementFact placementOf(OrderId order, DeliveryDate date, Attempt attempt) {
+    public PlacementFact getPlacement(OrderId order, DeliveryDate date, Attempt attempt) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public List<OrderPlacementFact> placementsOn(DeliveryDate date) {
+    public List<OrderPlacementFact> listPlacementsOn(DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public List<PlanId> unfinishedPlansUsing(List<OrderId> orders) {
+    public List<PlanId> listUnfinishedPlansUsing(List<OrderId> orders) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public List<PlanUseFact> plansUsingVehicle(VehicleId vehicle, LocalDate from) {
+    public List<PlanUseFact> listPlansUsingVehicle(VehicleId vehicle, LocalDate from) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public List<PlanUseFact> plansUsingDepot(DepotId depot, LocalDate from) {
+    public List<PlanUseFact> listPlansUsingDepot(DepotId depot, LocalDate from) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public List<PlanUseFact> plansUsingDriver(AccountId driver, LocalDate from) {
+    public List<PlanUseFact> listPlansUsingDriver(AccountId driver, LocalDate from) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     @Override
-    public Optional<PublishedRouteFact> routeInForceHolding(StopId stop) {
+    public Optional<PublishedRouteFact> findRouteInForceHolding(StopId stop) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -425,7 +428,7 @@ class JpaPlanningViews implements PlanningViews {
     }
 
     @Override
-    public Optional<OrderStopFact> stopOf(OrderId order, Attempt attempt, DeliveryDate date) {
+    public Optional<OrderStopFact> findStop(OrderId order, Attempt attempt, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

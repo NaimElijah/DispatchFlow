@@ -17,29 +17,30 @@ import java.util.Objects;
  *
  * @param plan the plan about to be solved
  * @param date its delivery date
- * @param withoutLocation the orders whose customer has no coordinates (BR-14)
+ * @param ordersWithoutLocation the orders whose customer has no coordinates (BR-14)
  * @param vehiclesWithoutDriver the vehicles that may drive and no rostered driver drives (FR-54)
  * @param driversWithoutVehicle the rostered, available drivers with no vehicle that date (FR-54)
- * @param largerThanEveryVehicle the orders heavier or larger than every vehicle that may drive
- * @param windowOutsideEveryShift the orders whose window lies outside every rostered shift
+ * @param ordersLargerThanEveryVehicle the orders heavier or larger than every vehicle that may
+ *     drive
+ * @param ordersOutsideEveryShift the orders whose window lies outside every rostered shift
  */
 public record PreflightView(
         PlanId plan,
         DeliveryDate date,
-        List<OrderId> withoutLocation,
+        List<OrderId> ordersWithoutLocation,
         List<VehicleId> vehiclesWithoutDriver,
         List<AccountId> driversWithoutVehicle,
-        List<OrderId> largerThanEveryVehicle,
-        List<OrderId> windowOutsideEveryShift) {
+        List<OrderId> ordersLargerThanEveryVehicle,
+        List<OrderId> ordersOutsideEveryShift) {
 
     /** Checks the plan and the date are present, and copies the lists. */
     public PreflightView {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(date, "date");
-        withoutLocation = List.copyOf(withoutLocation);
+        ordersWithoutLocation = List.copyOf(ordersWithoutLocation);
         vehiclesWithoutDriver = List.copyOf(vehiclesWithoutDriver);
         driversWithoutVehicle = List.copyOf(driversWithoutVehicle);
-        largerThanEveryVehicle = List.copyOf(largerThanEveryVehicle);
-        windowOutsideEveryShift = List.copyOf(windowOutsideEveryShift);
+        ordersLargerThanEveryVehicle = List.copyOf(ordersLargerThanEveryVehicle);
+        ordersOutsideEveryShift = List.copyOf(ordersOutsideEveryShift);
     }
 }

@@ -29,11 +29,12 @@ import java.util.Optional;
  * @param status its state, with the job it waits for while solving (FR-16)
  * @param routes its routes, in the plan's order, withdrawn ones included
  * @param dropped its dropped orders, each with its reason and the fact behind it (FR-144)
- * @param excluded the vehicles its last solve left out, each with its cause (FR-197)
+ * @param excludedVehicles the vehicles its last solve left out, each with its cause (FR-197)
  * @param pins its pins (FR-91)
  * @param violations its open violations, each naming its route or order (FR-233, FR-241)
- * @param undoable how many edits undo holds, so solving again warns before discarding them (FR-92)
- * @param redoable how many undone edits redo holds
+ * @param undoableEditCount how many edits undo holds, so solving again warns before discarding them
+ *     (FR-92)
+ * @param redoableEditCount how many undone edits redo holds
  */
 public record PlanWorkspaceView(
         PlanId plan,
@@ -42,11 +43,11 @@ public record PlanWorkspaceView(
         Plan.Status status,
         List<RouteView> routes,
         List<DroppedOrder> dropped,
-        List<ExcludedVehicle> excluded,
+        List<ExcludedVehicle> excludedVehicles,
         List<Pin> pins,
         List<Violation> violations,
-        int undoable,
-        int redoable) {
+        int undoableEditCount,
+        int redoableEditCount) {
 
     /** Checks every part is present, and copies the lists. */
     public PlanWorkspaceView {
@@ -56,7 +57,7 @@ public record PlanWorkspaceView(
         Objects.requireNonNull(status, "status");
         routes = List.copyOf(routes);
         dropped = List.copyOf(dropped);
-        excluded = List.copyOf(excluded);
+        excludedVehicles = List.copyOf(excludedVehicles);
         pins = List.copyOf(pins);
         violations = List.copyOf(violations);
     }
@@ -74,7 +75,7 @@ public record PlanWorkspaceView(
         if (!violations.isEmpty()) {
             return Optional.of(RuleCheck.RULES_BROKEN);
         }
-        boolean everyRouteChecked = routes.stream().allMatch(route -> route.check() == CheckState.CHECKED);
+        boolean everyRouteChecked = routes.stream().allMatch(route -> route.checkState() == CheckState.CHECKED);
         return Optional.of(everyRouteChecked ? RuleCheck.EVERY_RULE_KEPT : RuleCheck.NOT_YET_CHECKED);
     }
 

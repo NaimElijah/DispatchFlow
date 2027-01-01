@@ -50,6 +50,6 @@ class DropReasonTest {
         DropReason.Shift shift = new DropReason.Shift(dayAt(84_600), at(88_200));
 
         assertThat(shift.earliestReturn().seconds()).isEqualTo(88_200);
-        assertThat(shift.earliestReturn().pastTheDay()).isTrue();
+        assertThat(shift.earliestReturn().isPastTheDay()).isTrue();
     }
 }

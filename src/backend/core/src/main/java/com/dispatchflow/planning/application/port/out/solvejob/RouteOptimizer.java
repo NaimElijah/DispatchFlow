@@ -25,7 +25,7 @@ import java.util.List;
  *   <li>a refused request, a solver the optimizer doesn't hold, a budget it can't honour or a problem
  *       it finds invalid: {@link OptimizerRefusedRequest}. It is a defect of the core's request, or a
  *       race with a redeploy that dropped a solver, since the use cases refuse a solver first:
- *       {@code RequestReoptimization} checks the name against {@link #solvers()}, and {@code
+ *       {@code RequestReoptimization} checks the name against {@link #listSolvers()}, and {@code
  *       RequestSolve} offers OR-Tools alone until the solver choice is built; the worker fails the
  *       job with it, so the plan leaves <em>solving</em>.
  * </ul>
@@ -74,5 +74,5 @@ public interface RouteOptimizer {
      * @return the names, in the optimizer's order
      * @throws OptimizerUnavailable when the optimizer can't be reached
      */
-    List<SolverName> solvers();
+    List<SolverName> listSolvers();
 }

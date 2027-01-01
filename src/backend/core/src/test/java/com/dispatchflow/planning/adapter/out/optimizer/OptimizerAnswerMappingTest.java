@@ -125,7 +125,7 @@ class OptimizerAnswerMappingTest {
                                     Attempt.of(2),
                                     new DropReason.PinNotHonoured(new PinTarget.ToDriver(OFF_DUTY), true)),
                             new DroppedOrder(O3, Attempt.of(1), new DropReason.MissingLocation()));
-            assertThat(solved.solution().excluded()).isEmpty();
+            assertThat(solved.solution().excludedVehicles()).isEmpty();
             assertThat(solved.objective())
                     .isEqualTo(new ObjectiveTerms(
                             Duration.ofSeconds(830),
@@ -290,7 +290,7 @@ class OptimizerAnswerMappingTest {
         assertThat(answer)
                 .isInstanceOfSatisfying(
                         DailyAnswer.Solved.class,
-                        solved -> assertThat(solved.solution().excluded())
+                        solved -> assertThat(solved.solution().excludedVehicles())
                                 .containsExactly(new ExcludedVehicle(V2, cause)));
     }
 
@@ -339,7 +339,7 @@ class OptimizerAnswerMappingTest {
                     .get(0)
                     .stops()
                     .get(0)
-                    .plan()
+                    .stopPlan()
                     .times()
                     .arrival();
             assertThat(arrival).isEqualTo(SolveTime.of(FALL_BACK, 36_420));

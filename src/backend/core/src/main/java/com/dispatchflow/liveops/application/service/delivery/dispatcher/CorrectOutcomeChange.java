@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link CorrectOutcome} (FR-333, FR-374, FR-404): it builds the domain's {@code
- * LaterAttempt} from Planning's {@link RouteMembership#laterStopOf} and that stop's own delivery,
+ * LaterAttempt} from Planning's {@link RouteMembership#findLaterStop} and that stop's own delivery,
  * reads the door flag from Customers &amp; Orders' {@link StopOrders}, and calls {@code
  * Delivery.correct} with the audit record (ADR-107, NFR-23).
  *

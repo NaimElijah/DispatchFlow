@@ -10,15 +10,15 @@ import java.util.List;
  *
  * <p>To Be Implemented.
  *
- * @param started the routes whose run has started
- * @param reported the stops, among the stops given, with an accepted outcome or an arrival; a stop
- *     recorded on a driver's behalf starts no route, so both lists count
+ * @param startedRoutes the routes whose run has started
+ * @param reportedStops the stops, among the stops given, with an accepted outcome or an arrival; a
+ *     stop recorded on a driver's behalf starts no route, so both lists count
  */
-public record StartedRoutesFact(List<RouteId> started, List<StopId> reported) {
+public record StartedRoutesFact(List<RouteId> startedRoutes, List<StopId> reportedStops) {
 
     /** Copies the lists. */
     public StartedRoutesFact {
-        started = List.copyOf(started);
-        reported = List.copyOf(reported);
+        startedRoutes = List.copyOf(startedRoutes);
+        reportedStops = List.copyOf(reportedStops);
     }
 }

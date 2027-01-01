@@ -424,7 +424,7 @@ class PlanSequenceTest {
                 roomIn(Lane.REOPTIMIZATION),
                 LATER);
         job.claim(LATER);
-        job.searchStarted(LATER);
+        job.startSearch(LATER);
         ValidatedSolution solution = ValidatedSolution.of(ValidationReport.of(List.of(), routes, drops, List.of()));
         return job.succeed(ProposalId.of(uuid(50_000 + step)), reoptimizationResult(solution, withdrawals), LATER);
     }
@@ -441,15 +441,19 @@ class PlanSequenceTest {
         plan.pin(
                 ORDERS.get(0),
                 toV1,
-                evaluationOf(plan, plan.afterPin(ORDERS.get(0), toV1)).build(),
+                evaluationOf(plan, plan.layoutAfterPin(ORDERS.get(0), toV1)).build(),
                 TODAY);
         plan = asSaved(plan);
         StopId moved = stopId(plan, ORDERS.get(1));
         RouteId v2 = routeId(plan, V2);
         plan.moveStop(
-                moved, v2, 0, evaluationOf(plan, plan.afterMove(moved, v2, 0)).build(), TODAY);
+                moved,
+                v2,
+                0,
+                evaluationOf(plan, plan.layoutAfterMove(moved, v2, 0)).build(),
+                TODAY);
         plan = asSaved(plan);
-        assertThat(plan.undo()).hasSize(3);
+        assertThat(plan.editsToUndo()).hasSize(3);
         plan.publish(checksFor(plan), DISPATCHER, TODAY, LATER);
         return asSaved(plan);
     }

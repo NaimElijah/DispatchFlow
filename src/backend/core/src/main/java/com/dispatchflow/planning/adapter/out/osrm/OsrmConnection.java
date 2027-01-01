@@ -46,12 +46,14 @@ final class OsrmConnection {
      */
     OsrmConnection(Environment environment) {
         Binder binder = Binder.get(environment);
-        this.baseUrl = httpUrl(required(binder, BASE_URL, String.class));
-        if (BARE_NUMBER.matcher(required(binder, TIMEOUT, String.class).strip()).matches()) {
+        this.baseUrl = parseHttpUrl(requireSetting(binder, BASE_URL, String.class));
+        if (BARE_NUMBER
+                .matcher(requireSetting(binder, TIMEOUT, String.class).strip())
+                .matches()) {
             throw new IllegalStateException(
                     "OSRM's " + TIMEOUT + " needs its unit, such as 10s: a bare number would be read as milliseconds");
         }
-        this.timeout = required(binder, TIMEOUT, Duration.class);
+        this.timeout = requireSetting(binder, TIMEOUT, Duration.class);
         if (!timeout.isPositive()) {
             throw new IllegalStateException("OSRM's " + TIMEOUT + " is not positive");
         }
@@ -75,7 +77,7 @@ final class OsrmConnection {
         return timeout;
     }
 
-    private static URI httpUrl(String value) {
+    private static URI parseHttpUrl(String value) {
         URI url;
         try {
             url = URI.create(value.strip());
@@ -89,7 +91,7 @@ final class OsrmConnection {
         return text.endsWith("/") ? URI.create(text.substring(0, text.length() - 1)) : url;
     }
 
-    private static <T> T required(Binder binder, String key, Class<T> type) {
+    private static <T> T requireSetting(Binder binder, String key, Class<T> type) {
         return binder.bind(key, Bindable.of(type))
                 .orElseThrow(() -> new IllegalStateException("OSRM's " + key + " is missing or set empty"));
     }

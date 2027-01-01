@@ -81,7 +81,7 @@ class SolveJobTest {
         SolveJob job = aJob().queued();
 
         job.claim(CLAIMED);
-        job.searchStarted(SEARCH);
+        job.startSearch(SEARCH);
 
         assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Running(CLAIMED, SEARCH));
         assertThat(job.pendingEvents()).isEmpty();
@@ -266,7 +266,7 @@ class SolveJobTest {
     void GivenAClockThatSteppedBack_WhenTheSearchStartsBeforeTheClaim_ThenItCountsFromTheClaim() {
         SolveJob job = aJob().buildingMatrix();
 
-        job.searchStarted(CLAIMED.minusSeconds(1));
+        job.startSearch(CLAIMED.minusSeconds(1));
 
         assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Running(CLAIMED, CLAIMED));
     }
@@ -383,7 +383,7 @@ class SolveJobTest {
     void GivenAQueuedJob_WhenItsSearchStarts_ThenJobNotBuildingMatrix() {
         SolveJob job = aJob().queued();
 
-        assertJobRefused(job, () -> job.searchStarted(SEARCH), new JobNotBuildingMatrix(JOB));
+        assertJobRefused(job, () -> job.startSearch(SEARCH), new JobNotBuildingMatrix(JOB));
     }
 
     @Test
@@ -447,8 +447,8 @@ class SolveJobTest {
                         JobAlreadyEnded.class)
             },
             new Object[] {
-                "searchStarted",
-                (Consumer<SolveJob>) job -> job.searchStarted(SEARCH),
+                "startSearch",
+                (Consumer<SolveJob>) job -> job.startSearch(SEARCH),
                 List.of(
                         JobNotBuildingMatrix.class,
                         SolveJob.Phase.Running.class,

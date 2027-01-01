@@ -15,9 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The read and the transaction of {@link UnpinOrder}. {@link #layoutAfter} reads, in a read-only
- * transaction, the layout {@code Plan.afterUnpin} gives, for the evaluation. {@link #apply} then
- * loads the plan again, checks the version that read returned, removes the pin as the validator
- * judged, saves the plan and writes the audit record (DL §6.3, TS §6.2, ADR-063, ADR-129).
+ * transaction, the layout {@code Plan.layoutAfterUnpin} gives, for the evaluation. {@link #apply}
+ * then loads the plan again, checks the version that read returned, removes the pin as the
+ * validator judged, saves the plan and writes the audit record (DL §6.3, TS §6.2, ADR-063,
+ * ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -53,8 +54,8 @@ public class UnpinOrderChange {
      * @return the plan's date, the version read and the layout without the pin
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
-     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.afterUnpin} refuses with:
-     *     Planning's {@code PlanNotDraftOrReady} or {@code OrderNotPinned}
+     * @throws com.dispatchflow.shared.RuleViolation with what {@code Plan.layoutAfterUnpin} refuses
+     *     with: Planning's {@code PlanNotDraftOrReady} or {@code OrderNotPinned}
      */
     @Transactional(readOnly = true)
     public LayoutToJudge layoutAfter(Actor actor, PlanId plan, OrderId order, Version expected) {
@@ -70,9 +71,9 @@ public class UnpinOrderChange {
      * @param plan the plan
      * @param order the pinned order
      * @param expected the plan's version the dispatcher saw (BR-76)
-     * @param evaluation the validator's judgement of {@code Plan.afterUnpin}, or the one {@code
-     *     FeasibilityChecker.unavailableFor} gave when the validator or the road network couldn't be
-     *     reached
+     * @param evaluation the validator's judgement of {@code Plan.layoutAfterUnpin}, or the one
+     *     {@code FeasibilityChecker.createUnavailableEvaluation} gave when the validator or the
+     *     road network couldn't be reached
      * @throws NotFound when no plan has the ID
      * @throws StaleVersion when the plan changed since {@code expected}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotDraftOrReady},

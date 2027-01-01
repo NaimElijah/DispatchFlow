@@ -20,7 +20,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  *
  * <p>{@link StartRouteChange#apply} holds the transaction, and reads first: the start's {@code
  * CorrectedTime} from the {@link DeviceClock} and the server's clock (BR-114), Planning's {@link
- * RouteMembership#driversAt} for the route's driver at that time and now (ADR-114), and {@link
+ * RouteMembership#findDriversAt} for the route's driver at that time and now (ADR-114), and {@link
  * PublishedRoutes} for the route's date. Then it creates the {@code RouteRun} through {@code
  * RouteRun.start}, which raises {@code RouteStarted}, with the receipt {@link
  * com.dispatchflow.liveops.application.port.out.RecordedReport.Started} and the audit record; a

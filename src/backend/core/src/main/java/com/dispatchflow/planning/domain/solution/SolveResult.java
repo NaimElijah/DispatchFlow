@@ -15,14 +15,14 @@ import java.util.Objects;
  *
  * @param routes the routes, with the validator's times
  * @param dropped the drops, each with its reason
- * @param excluded the vehicles the solve left out, each with its cause (FR-197, ADR-112)
+ * @param excludedVehicles the vehicles the solve left out, each with its cause (FR-197, ADR-112)
  * @param objective the solution's objective, term by term, as the optimizer scored it
  * @param stats how the search ran
  */
 public record SolveResult(
         List<SolvedRoute> routes,
         List<DroppedOrder> dropped,
-        List<ExcludedVehicle> excluded,
+        List<ExcludedVehicle> excludedVehicles,
         ObjectiveTerms objective,
         SolveStats stats) {
 
@@ -30,7 +30,7 @@ public record SolveResult(
     public SolveResult {
         routes = List.copyOf(routes);
         dropped = List.copyOf(dropped);
-        excluded = List.copyOf(excluded);
+        excludedVehicles = List.copyOf(excludedVehicles);
         Objects.requireNonNull(objective, "objective");
         Objects.requireNonNull(stats, "stats");
     }

@@ -51,7 +51,7 @@ class JpaPlanRepository implements PlanRepository {
     }
 
     @Override
-    public Optional<Plan> get(PlanId id) {
+    public Optional<Plan> find(PlanId id) {
         return load(id.value());
     }
 
@@ -67,7 +67,7 @@ class JpaPlanRepository implements PlanRepository {
         OpenTransaction.require("add");
         LocalDate date = plan.date().value();
         plans.lockDate(date.toString());
-        Optional<UUID> existing = plans.uncancelledOn(date);
+        Optional<UUID> existing = plans.findUncancelledOn(date);
         if (existing.isPresent()) {
             throw new RuleViolation(new PlanAlreadyExists(plan.date(), PlanId.of(existing.get())));
         }
@@ -96,29 +96,29 @@ class JpaPlanRepository implements PlanRepository {
     }
 
     @Override
-    public Optional<Plan> uncancelledOn(DeliveryDate date) {
-        return plans.uncancelledOn(date.value()).flatMap(this::load);
+    public Optional<Plan> findUncancelledOn(DeliveryDate date) {
+        return plans.findUncancelledOn(date.value()).flatMap(this::load);
     }
 
     @Override
-    public PlansOnDate plansOn(DeliveryDate date) {
-        return new PlansOnDate(plans.uncancelledOn(date.value()).map(PlanId::of));
+    public PlansOnDate findUncancelledIdOn(DeliveryDate date) {
+        return new PlansOnDate(plans.findUncancelledOn(date.value()).map(PlanId::of));
     }
 
     @Override
-    public List<PlanId> withUncheckedRoutes() {
-        return plans.withUncheckedRoutes().stream().map(PlanId::of).toList();
+    public List<PlanId> listIdsWithUncheckedRoutes() {
+        return plans.listIdsWithUncheckedRoutes().stream().map(PlanId::of).toList();
     }
 
     @Override
-    public Optional<DeliveryDate> dateOf(PlanId id) {
-        return plans.dateOf(id.value())
+    public Optional<DeliveryDate> findDate(PlanId id) {
+        return plans.findDate(id.value())
                 .map(date -> StoredStateInvalid.whileRestoring(DeliveryDate.class, () -> DeliveryDate.of(date)));
     }
 
     @Override
-    public Optional<PlanId> unfinishedOn(DeliveryDate date) {
-        return plans.unfinishedOn(date.value()).map(PlanId::of);
+    public Optional<PlanId> findUnfinishedOn(DeliveryDate date) {
+        return plans.findUnfinishedOn(date.value()).map(PlanId::of);
     }
 
     /**

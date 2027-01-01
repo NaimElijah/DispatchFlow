@@ -18,11 +18,11 @@ import java.util.Optional;
  * in its own columns and says which phase keeps them (ADR-126, ADR-187).
  *
  * @param solverVersion the solver's version, as the optimizer reports it
- * @param reached the budget that replays the search, the iterations or the solutions it reached;
- *     empty for a search that returned nothing
+ * @param reachedCount the budget that replays the search, the iterations or the solutions it
+ *     reached; empty for a search that returned nothing
  * @param searchTime how long the search ran, by the optimizer's stopwatch
  */
-public record SolveStats(String solverVersion, Optional<Reached> reached, Duration searchTime) {
+public record SolveStats(String solverVersion, Optional<Reached> reachedCount, Duration searchTime) {
 
     /**
      * Checks every part is present, the count possibly empty, and the search time not negative.
@@ -31,7 +31,7 @@ public record SolveStats(String solverVersion, Optional<Reached> reached, Durati
      */
     public SolveStats {
         Objects.requireNonNull(solverVersion, "solverVersion");
-        Objects.requireNonNull(reached, "reached");
+        Objects.requireNonNull(reachedCount, "reachedCount");
         Objects.requireNonNull(searchTime, "searchTime");
         if (searchTime.isNegative()) {
             throw new RuleViolation(new InvalidSolveStats());

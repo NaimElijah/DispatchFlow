@@ -46,7 +46,7 @@ public final class RecordSolveFailure {
      */
     public void on(SolveFailed event, CallContext call) {
         if (event.lane() == Lane.DAILY && change.apply(event, call)) {
-            liveUpdates.planChanged(event.plan());
+            liveUpdates.sendPlanChanged(event.plan());
         }
     }
 }

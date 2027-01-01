@@ -183,7 +183,7 @@ class RunSolveJobIT {
 
         assertThat(ran).isTrue();
         SolveJob.Phase phase =
-                transactions.inTransaction(() -> jobs.get(job).orElseThrow().phase());
+                transactions.inTransaction(() -> jobs.find(job).orElseThrow().phase());
         assertThat(phase)
                 .isInstanceOfSatisfying(
                         SolveJob.Phase.Failed.class,
@@ -208,12 +208,14 @@ class RunSolveJobIT {
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());
 
-        ProblemFacts facts = assembler.daily(DeliveryDate.of(NEXT_DATE), job).facts();
+        ProblemFacts facts = assembler
+                .assembleDailySolveRequest(DeliveryDate.of(NEXT_DATE), job)
+                .facts();
 
         assertThat(facts.orders()).extracting(ProblemFacts.Order::order).containsExactlyInAnyOrderElementsOf(placed);
         assertThat(facts.orders()).allSatisfy(order -> {
             assertThat(order.location()).isPresent();
-            assertThat(order.outsideServiceArea()).isFalse();
+            assertThat(order.isOutsideServiceArea()).isFalse();
             assertThat(order.window())
                     .isEqualTo(TimeWindow.on(DeliveryDate.of(NEXT_DATE), LocalTime.of(8, 0), LocalTime.of(18, 0)));
             assertThat(order.serviceTime()).isEqualTo(Duration.ofMinutes(5));
@@ -232,7 +234,9 @@ class RunSolveJobIT {
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());
 
-        ProblemFacts facts = assembler.daily(DeliveryDate.of(FLEET_DATE), job).facts();
+        ProblemFacts facts = assembler
+                .assembleDailySolveRequest(DeliveryDate.of(FLEET_DATE), job)
+                .facts();
 
         TimeWindow shift = TimeWindow.on(DeliveryDate.of(FLEET_DATE), FleetDesk.SHIFT_START, FleetDesk.SHIFT_END);
         assertThat(facts.drivers())
@@ -254,7 +258,7 @@ class RunSolveJobIT {
      * The second request over the same locations reuses the matrix the first stored, so the road
      * network is asked once (ADR-052). The optimizer is unreachable in every integration test, so no
      * job here succeeds: the test stores the first request's matrix itself, as a succeeded job's end
-     * does ({@code RunSolveJobChange.endDaily}).
+     * does ({@code RunSolveJobChange.endDailyJob}).
      */
     @Test
     void GivenTwoSolvesOverTheSameLocations_WhenTheirRequestsAreBuilt_ThenTravelTimesIsCalledOnce() {
@@ -264,12 +268,16 @@ class RunSolveJobIT {
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());
         int askedBefore = travelTimes.asked().size();
-        TravelMatrix first =
-                assembler.daily(DeliveryDate.of(MATRIX_DATE), job).facts().matrix();
+        TravelMatrix first = assembler
+                .assembleDailySolveRequest(DeliveryDate.of(MATRIX_DATE), job)
+                .facts()
+                .matrix();
         transactions.inTransaction(() -> storedMatrices.store(opened.plan(), job, first));
 
-        TravelMatrix second =
-                assembler.daily(DeliveryDate.of(MATRIX_DATE), job).facts().matrix();
+        TravelMatrix second = assembler
+                .assembleDailySolveRequest(DeliveryDate.of(MATRIX_DATE), job)
+                .facts()
+                .matrix();
 
         assertThat(travelTimes.asked()).hasSize(askedBefore + 1);
         assertThat(second).isEqualTo(first);

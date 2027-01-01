@@ -18,7 +18,7 @@ public interface ProposalRepository {
      * @param id the proposal
      * @return the proposal, or empty when no proposal has the ID
      */
-    Optional<ReoptimizationProposal> get(ProposalId id);
+    Optional<ReoptimizationProposal> find(ProposalId id);
 
     /**
      * Adds the proposal a succeeded re-optimization created, in the job's transaction (DL §6.1).

@@ -17,7 +17,7 @@ import java.util.Optional;
  * <p>The list of locations holds customers' places, so retention drops it 90 days after the plan's
  * date, and keeps the matrix's numbers and the list's hash (NFR-257, NFR-260, ADR-121). The cache
  * keeps working through the hash: a caller that holds a list finds the matrix by the list's hash
- * ({@link #matching}), and the list it holds gives the rows their locations again.
+ * ({@link #findMatching}), and the list it holds gives the rows their locations again.
  */
 public interface StoredMatrices {
 
@@ -57,7 +57,7 @@ public interface StoredMatrices {
      * @return the matrix over {@code locations}, or empty when the plan was never solved, its stored
      *     matrix is over another list, or its stored numbers are damaged, which is logged
      */
-    Optional<TravelMatrix> matching(PlanId plan, List<GeoPoint> locations);
+    Optional<TravelMatrix> findMatching(PlanId plan, List<GeoPoint> locations);
 
     /**
      * Drops the list of locations of every plan dated before a cutoff, and keeps its matrix's
@@ -70,5 +70,5 @@ public interface StoredMatrices {
      *     (ADR-088)
      * @return how many plans' lists were dropped
      */
-    int dropLocationsDatedBefore(DeliveryDate cutoff);
+    int eraseLocationsDatedBefore(DeliveryDate cutoff);
 }

@@ -18,5 +18,5 @@ public interface PlanningSettingsFacts {
      *
      * @return the allowance, in whole minutes, zero or more
      */
-    Duration departureAllowance();
+    Duration getDepartureAllowance();
 }
