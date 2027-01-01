@@ -54,11 +54,11 @@ class TransactionTest {
         Set<String> modulesWithServices = ProductionClasses.ALL.stream()
                 .map(JavaClass::getPackageName)
                 .filter(name -> name.matches("com\\.dispatchflow\\.\\w+\\.application\\.service(\\..*)?"))
-                .map(TransactionTest::module)
+                .map(TransactionTest::moduleOf)
                 .collect(Collectors.toSet());
 
         assertThat(services().stream()
-                        .map(service -> module(service.getPackageName()))
+                        .map(service -> moduleOf(service.getPackageName()))
                         .collect(Collectors.toSet()))
                 .containsAll(modulesWithServices)
                 .hasSizeGreaterThanOrEqualTo(8);
@@ -78,7 +78,7 @@ class TransactionTest {
                 .containsAll(TransactionRules.STORELESS_PORTS);
     }
 
-    private static String module(String packageName) {
+    private static String moduleOf(String packageName) {
         return packageName.split("\\.")[2];
     }
 

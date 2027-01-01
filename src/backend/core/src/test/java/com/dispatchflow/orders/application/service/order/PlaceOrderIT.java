@@ -86,7 +86,7 @@ class PlaceOrderIT {
     @Test
     void
             GivenATransactionHoldingTheDatesLockThatAddedAReference_WhenAnotherPlacesItThere_ThenDuplicateOrderReference() {
-        CustomerId customer = aCustomer();
+        CustomerId customer = saveCustomer();
         DeliveryDate date = DeliveryDate.of(DATE);
         CountDownLatch added = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -111,7 +111,7 @@ class PlaceOrderIT {
             CompletableFuture<Throwable> second = CompletableFuture.supplyAsync(
                     () -> {
                         try {
-                            placeOrder.place(TestActors.dispatcher(), withReference(customer));
+                            placeOrder.place(TestActors.dispatcher(), commandWithReference(customer));
                             return new AssertionError("the second placing was stored");
                         } catch (RuntimeException refused) {
                             return refused;
@@ -135,7 +135,7 @@ class PlaceOrderIT {
                 .isOne();
     }
 
-    private CustomerId aCustomer() {
+    private CustomerId saveCustomer() {
         Customer customer = Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, 100)),
                 ContactName.of("Race customer"),
@@ -162,7 +162,7 @@ class PlaceOrderIT {
                 AccessDetails.NONE);
     }
 
-    private static PlaceOrder.Command withReference(CustomerId customer) {
+    private static PlaceOrder.Command commandWithReference(CustomerId customer) {
         return new PlaceOrder.Command(
                 customer,
                 DATE,
@@ -183,7 +183,7 @@ class PlaceOrderIT {
     /** Waits a bounded time, polling, until another session waits for an advisory lock. */
     private void awaitOneSessionWaitingOnAnAdvisoryLock() {
         long deadline = System.nanoTime() + RACE_WAIT.toNanos();
-        while (sessionsWaitingOnAnAdvisoryLock() < 1) {
+        while (countSessionsWaitingOnAdvisoryLock() < 1) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("no placing waited for the date's lock within " + RACE_WAIT);
             }
@@ -192,7 +192,7 @@ class PlaceOrderIT {
     }
 
     /** Each statement runs in a transaction of its own, so it reads the lock table afresh. */
-    private int sessionsWaitingOnAnAdvisoryLock() {
+    private int countSessionsWaitingOnAdvisoryLock() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity
                         WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'

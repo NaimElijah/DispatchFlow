@@ -29,7 +29,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.succeededJob;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.planning.domain.PlanningError.DateInPast;
@@ -152,7 +152,7 @@ class PlanPublishingTest {
     void GivenALockedRoute_WhenPublished_ThenTheLockIsClearedBecauseLocksBindDailySolvesOnly() {
         Plan ready = aPlan().ready();
         ready.lockRoute(routeId(ready, V1), RouteLock.WHOLE_ROUTE, TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
 
         plan.publish(checksFor(plan), DISPATCHER, TODAY, LATER);
 
@@ -318,7 +318,7 @@ class PlanPublishingTest {
                 0,
                 evaluationOf(ready).moving(o1, v2, 0).withViolation(late).build(),
                 TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
 
         assertPlanAllRefused(
                 plan,
@@ -388,7 +388,7 @@ class PlanPublishingTest {
     void GivenAnOrderPlacedTheMomentTheSolveWasRequested_WhenPublished_ThenItIsNotChangedSinceTheSolve() {
         Plan plan = readyAppliedAt(LATER);
 
-        plan.publish(withO3(plan, NOW, NOW), DISPATCHER, TODAY, LATER);
+        plan.publish(checksWithO3(plan, NOW, NOW), DISPATCHER, TODAY, LATER);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Published(RevisionNo.FIRST));
     }
@@ -397,7 +397,7 @@ class PlanPublishingTest {
     void GivenAnOrderLastChangedTheMomentTheSolveWasRequested_WhenPublished_ThenItIsNotChangedSinceTheSolve() {
         Plan plan = readyAppliedAt(LATER);
 
-        plan.publish(withO3(plan, NOW.minusSeconds(60), NOW), DISPATCHER, TODAY, LATER);
+        plan.publish(checksWithO3(plan, NOW.minusSeconds(60), NOW), DISPATCHER, TODAY, LATER);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Published(RevisionNo.FIRST));
     }
@@ -408,12 +408,12 @@ class PlanPublishingTest {
 
         assertPlanAllRefused(
                 plan,
-                () -> plan.publish(withO3(plan, NOW.minusSeconds(60), LATER), DISPATCHER, TODAY, LATER),
+                () -> plan.publish(checksWithO3(plan, NOW.minusSeconds(60), LATER), DISPATCHER, TODAY, LATER),
                 new PublishingRefused(PublishingStep.ORDERS),
                 List.of(new OrderChangedSinceSolve(O3)));
     }
 
-    private static PublishingChecks withO3(Plan plan, Instant placedAt, Instant lastChangedAt) {
+    private static PublishingChecks checksWithO3(Plan plan, Instant placedAt, Instant lastChangedAt) {
         PublishingChecks checks = checksFor(plan);
         List<DateOrder> orders = checks.orders().stream()
                 .map(order -> order.order().equals(O3) ? new DateOrder(O3, FIRST, placedAt, lastChangedAt) : order)
@@ -435,12 +435,12 @@ class PlanPublishingTest {
                         .withViolation(violation("BR-03", v2))
                         .build(),
                 TODAY);
-        return asSaved(ready);
+        return saveInMemory(ready);
     }
 
     private static Plan readyAppliedAt(Instant appliedAt) {
         Plan plan = aPlan().solving();
         plan.applySolveResult(succeededJob(JOB, PlanningFixtures.standardSolution()), freshIds(0), appliedAt);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 }

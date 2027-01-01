@@ -15,7 +15,7 @@ class BodySizeLimitTest {
 
     private final BodySizeLimit limit = new BodySizeLimit();
 
-    private HttpInputMessage read(byte[] body, HttpHeaders headers) throws IOException {
+    private HttpInputMessage limitBody(byte[] body, HttpHeaders headers) throws IOException {
         return limit.beforeBodyRead(message(body, headers), null, String.class, JacksonJsonHttpMessageConverter.class);
     }
 
@@ -35,21 +35,21 @@ class BodySizeLimitTest {
 
     @Test
     void GivenAChunkedBodyPastTheLimit_WhenItIsRead_ThenBodyTooLarge() throws IOException {
-        HttpInputMessage limited = read(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders());
+        HttpInputMessage limited = limitBody(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders());
 
         assertThatThrownBy(() -> limited.getBody().readAllBytes()).isInstanceOf(BodySizeLimit.BodyTooLarge.class);
     }
 
     @Test
     void GivenAChunkedBodyAtTheLimit_WhenItIsRead_ThenEveryByteIsRead() throws IOException {
-        HttpInputMessage limited = read(new byte[BodySizeLimit.MAX_BODY_BYTES], new HttpHeaders());
+        HttpInputMessage limited = limitBody(new byte[BodySizeLimit.MAX_BODY_BYTES], new HttpHeaders());
 
         assertThat(limited.getBody().readAllBytes()).hasSize(BodySizeLimit.MAX_BODY_BYTES);
     }
 
     @Test
     void GivenAChunkedBodyPastTheLimitReadByteByByte_WhenItIsRead_ThenBodyTooLarge() throws IOException {
-        InputStream body = read(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders())
+        InputStream body = limitBody(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders())
                 .getBody();
 
         assertThatThrownBy(() -> {
@@ -63,7 +63,7 @@ class BodySizeLimitTest {
 
     @Test
     void GivenAChunkedBodyPastTheLimit_WhenItIsSkipped_ThenBodyTooLarge() throws IOException {
-        InputStream body = read(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders())
+        InputStream body = limitBody(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders())
                 .getBody();
 
         assertThatThrownBy(() -> body.skip(BodySizeLimit.MAX_BODY_BYTES + 1L))
@@ -72,7 +72,7 @@ class BodySizeLimitTest {
 
     @Test
     void GivenAChunkedBodySkippedToTheLimit_WhenItsNextByteIsRead_ThenBodyTooLarge() throws IOException {
-        InputStream body = read(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders())
+        InputStream body = limitBody(new byte[BodySizeLimit.MAX_BODY_BYTES + 1], new HttpHeaders())
                 .getBody();
 
         assertThat(body.skip(BodySizeLimit.MAX_BODY_BYTES)).isEqualTo(BodySizeLimit.MAX_BODY_BYTES);
@@ -107,7 +107,7 @@ class BodySizeLimitTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentLength(BodySizeLimit.MAX_BODY_BYTES);
 
-        HttpInputMessage limited = read(new byte[BodySizeLimit.MAX_BODY_BYTES], headers);
+        HttpInputMessage limited = limitBody(new byte[BodySizeLimit.MAX_BODY_BYTES], headers);
 
         assertThat(limited.getBody().readAllBytes()).hasSize(BodySizeLimit.MAX_BODY_BYTES);
     }
@@ -117,6 +117,6 @@ class BodySizeLimitTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentLength(BodySizeLimit.MAX_BODY_BYTES + 1L);
 
-        assertThatThrownBy(() -> read(new byte[0], headers)).isInstanceOf(BodySizeLimit.BodyTooLarge.class);
+        assertThatThrownBy(() -> limitBody(new byte[0], headers)).isInstanceOf(BodySizeLimit.BodyTooLarge.class);
     }
 }

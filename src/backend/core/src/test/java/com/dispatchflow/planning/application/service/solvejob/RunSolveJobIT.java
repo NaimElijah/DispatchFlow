@@ -54,17 +54,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link RunSolveJob#runNext} as the context wires it, end to end on PostgreSQL: the claim's
- * transaction, the assembler's read-only ones at READ COMMITTED and REPEATABLE READ on a pool pinned
- * to READ COMMITTED, the stand-ins and the tests' travel times (ADR-187). Fleet's {@code FleetFacts}
- * reads the depot, vans, drivers and roster each test stores through the API's use cases ({@link
- * FleetDesk}, #210); Customers &amp; Orders' {@code OrdersForDate} reads the orders each test places
- * on its own date the same way ({@link OrderDesk}, #211), and the tests' travel times build the
- * matrix, so the step runs the whole solve
- * and reaches the optimizer. Every integration test keeps the optimizer unavailable, at a closed
- * loopback port ({@link IntegrationTest#NO_OPTIMIZER}, #198), so the call fails as <em>optimizer
- * unavailable</em>: the step ends the job with that reason and commits {@code SolveFailed}, without
- * throwing (FR-65, ADR-051). The job succeeds only once a reachable optimizer answers it. A date with
- * no orders would end the job as {@code NO_ORDERS} instead.
+ * transaction, the assembler's read-only ones at READ COMMITTED and REPEATABLE READ on a pool
+ * pinned to READ COMMITTED, the stand-ins and the tests' travel times (ADR-187). Fleet's {@code
+ * FleetFacts} reads the depot, vehicles, drivers and roster each test stores through the API's use
+ * cases ({@link FleetDesk}, #210); Customers &amp; Orders' {@code OrdersForDate} reads the orders
+ * each test places on its own date the same way ({@link OrderDesk}, #211), and the tests' travel
+ * times build the matrix, so the step runs the whole solve and reaches the optimizer. Every
+ * integration test keeps the optimizer unavailable, at a closed loopback port ({@link
+ * IntegrationTest#NO_OPTIMIZER}, #198), so the call fails as <em>optimizer unavailable</em>: the
+ * step ends the job with that reason and commits {@code SolveFailed}, without throwing (FR-65,
+ * ADR-051). The job succeeds only once a reachable optimizer answers it. A date with no orders
+ * would end the job as {@code NO_ORDERS} instead.
  *
  * <p>It ends every unfinished daily job before and after, as {@code RunSolveJobChangeIT} does, so it
  * claims its own job in the shared database. The fleet register is one record the register's tests
@@ -172,7 +172,7 @@ class RunSolveJobIT {
     @Test
     void
             GivenAQueuedJobAndAnUnreachableOptimizer_WhenRunNext_ThenItFailsAsOptimizerUnavailableAndItsEventIsCommitted() {
-        rosterTwoVansOn(DATE);
+        rosterTwoVehiclesOn(DATE);
         placeOrdersOn(DATE);
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), DATE);
         JobId job = requestSolve.request(
@@ -228,7 +228,7 @@ class RunSolveJobIT {
 
     @Test
     void GivenARosterInTheDatabase_WhenASolveJobReadsFleetFacts_ThenItGetsItsDrivers() {
-        Fleet fleet = rosterTwoVansOn(FLEET_DATE);
+        Fleet fleet = rosterTwoVehiclesOn(FLEET_DATE);
         placeOrdersOn(FLEET_DATE);
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), FLEET_DATE);
         JobId job = requestSolve.request(
@@ -262,7 +262,7 @@ class RunSolveJobIT {
      */
     @Test
     void GivenTwoSolvesOverTheSameLocations_WhenTheirRequestsAreBuilt_ThenTravelTimesIsCalledOnce() {
-        rosterTwoVansOn(MATRIX_DATE);
+        rosterTwoVehiclesOn(MATRIX_DATE);
         placeOrdersOn(MATRIX_DATE);
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), MATRIX_DATE);
         JobId job = requestSolve.request(
@@ -283,21 +283,21 @@ class RunSolveJobIT {
         assertThat(second).isEqualTo(first);
     }
 
-    /** The depot and the two vans {@link #rosterTwoVansOn} stores. */
+    /** The depot and the two vehicles {@link #rosterTwoVehiclesOn} stores. */
     private record Fleet(DepotId depot, VehicleId van, VehicleId otherVan) {}
 
     /**
-     * Stores a depot and two vans, registers {@link #DRIVER} and {@link #OTHER_DRIVER} with one van
-     * each by default, and fills the date's roster from those defaults.
+     * Stores a depot and two vehicles, registers {@link #DRIVER} and {@link #OTHER_DRIVER} with one
+     * vehicle each by default, and fills the date's roster from those defaults.
      */
-    private Fleet rosterTwoVansOn(LocalDate date) {
+    private Fleet rosterTwoVehiclesOn(LocalDate date) {
         FleetDesk desk = new FleetDesk(addDepot, addVehicle, registerDriver, fillDayRoster, fleetQueries);
-        DepotId depot = desk.depotAt(DEPOT_AT);
-        VehicleId van = desk.van("Van 1", "1111111", depot);
-        VehicleId otherVan = desk.van("Van 2", "2222222", depot);
-        desk.driver(DRIVER, van);
-        desk.driver(OTHER_DRIVER, otherVan);
-        assertThat(desk.fill(date).fillResult().filledDrivers()).containsExactly(DRIVER, OTHER_DRIVER);
+        DepotId depot = desk.addDepotAt(DEPOT_AT);
+        VehicleId van = desk.addVehicleAt("Van 1", "1111111", depot);
+        VehicleId otherVan = desk.addVehicleAt("Van 2", "2222222", depot);
+        desk.registerDriverWithVehicle(DRIVER, van);
+        desk.registerDriverWithVehicle(OTHER_DRIVER, otherVan);
+        assertThat(desk.fillRoster(date).fillResult().filledDrivers()).containsExactly(DRIVER, OTHER_DRIVER);
         return new Fleet(depot, van, otherVan);
     }
 
@@ -306,8 +306,8 @@ class RunSolveJobIT {
         OrderDesk desk = new OrderDesk(registerCustomer, placeCustomerLocation, placeOrder);
         return POINTS.stream()
                 .map(point -> {
-                    CustomerId customer = desk.customerAt("RunSolveJobIT " + date, point);
-                    return desk.place(customer, date);
+                    CustomerId customer = desk.registerCustomerAt("RunSolveJobIT " + date, point);
+                    return desk.placeOrder(customer, date);
                 })
                 .toList();
     }

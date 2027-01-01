@@ -19,11 +19,11 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.noChanges;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizationResult;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.roomIn;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
@@ -104,9 +104,9 @@ class PlanSequenceTest {
         return ValidatedSolution.of(ValidationReport.of(
                 List.of(),
                 List.of(
-                        solved(V1, D1, ORDERS.get(0), ORDERS.get(1), ORDERS.get(2)),
-                        solved(V2, D2, ORDERS.get(3), ORDERS.get(4)),
-                        solved(V3, D3, ORDERS.get(5))),
+                        solvedRoute(V1, D1, ORDERS.get(0), ORDERS.get(1), ORDERS.get(2)),
+                        solvedRoute(V2, D2, ORDERS.get(3), ORDERS.get(4)),
+                        solvedRoute(V3, D3, ORDERS.get(5))),
                 List.of(
                         dropped(ORDERS.get(6), new DropReason.Displaced()),
                         dropped(ORDERS.get(7), new DropReason.MissingLocation())),
@@ -214,8 +214,8 @@ class PlanSequenceTest {
                         .toList();
                 plan.unlockRoute(pickOr(locked, random, RouteId.of(uuid(9_006))), TODAY);
             }
-            case "undo" -> plan.undo(expectedAfter(plan, s.undo(), true), TODAY);
-            case "redo" -> plan.redo(expectedAfter(plan, s.redo(), false), TODAY);
+            case "undo" -> plan.undo(evaluationAfterUndoOrRedo(plan, s.undo(), true), TODAY);
+            case "redo" -> plan.redo(evaluationAfterUndoOrRedo(plan, s.redo(), false), TODAY);
             case "removeStopOf" -> {
                 OrderId order = pickOr(heldOrders(s), random, ORDERS.get(8));
                 plan.removeStopOf(order, FIRST, RemovalCause.ORDER_CANCELLED, LATER);
@@ -243,7 +243,7 @@ class PlanSequenceTest {
     }
 
     /** The evaluation of the plan after undoing or redoing its last edit, worked out from the edit. */
-    private static Evaluation expectedAfter(Plan plan, List<Edit> journal, boolean undoing) {
+    private static Evaluation evaluationAfterUndoOrRedo(Plan plan, List<Edit> journal, boolean undoing) {
         PlanningFixtures.EvaluationBuilder evaluation = evaluationOf(plan);
         if (journal.isEmpty()) {
             return evaluation.build();
@@ -436,14 +436,14 @@ class PlanSequenceTest {
     private static Plan publishedWithALockAPinAndAnEdit() {
         Plan plan = aPlan().solvedAs(sequenceSolution()).ready();
         plan.lockRoute(routeId(plan, V3), RouteLock.WHOLE_ROUTE, TODAY);
-        plan = asSaved(plan);
+        plan = saveInMemory(plan);
         PinTarget toV1 = new PinTarget.ToVehicle(V1);
         plan.pin(
                 ORDERS.get(0),
                 toV1,
                 evaluationOf(plan, plan.layoutAfterPin(ORDERS.get(0), toV1)).build(),
                 TODAY);
-        plan = asSaved(plan);
+        plan = saveInMemory(plan);
         StopId moved = stopId(plan, ORDERS.get(1));
         RouteId v2 = routeId(plan, V2);
         plan.moveStop(
@@ -452,10 +452,10 @@ class PlanSequenceTest {
                 0,
                 evaluationOf(plan, plan.layoutAfterMove(moved, v2, 0)).build(),
                 TODAY);
-        plan = asSaved(plan);
+        plan = saveInMemory(plan);
         assertThat(plan.editsToUndo()).hasSize(3);
         plan.publish(checksFor(plan), DISPATCHER, TODAY, LATER);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
     /** An order and attempt a proposal is dealt. */
@@ -486,7 +486,7 @@ class PlanSequenceTest {
             try {
                 String takenOff = step.run(command, plan, random, n);
                 PlanDescription after = PlanDescription.of(plan);
-                checkNothingLost(before, after, takenOff, where);
+                assertNothingLost(before, after, takenOff, where);
                 if (after.equals(before)) {
                     assertThat(plan.pendingEvents())
                             .as(where + ": no change, no event")
@@ -495,7 +495,7 @@ class PlanSequenceTest {
                 } else {
                     applied.merge(command, 1, Integer::sum);
                 }
-                plan = asSaved(plan);
+                plan = saveInMemory(plan);
             } catch (RuleViolation | RuleViolations refused) {
                 assertThat(PlanDescription.of(plan)).as(where).isEqualTo(before);
                 assertThat(plan.pendingEvents()).as(where).isEmpty();
@@ -503,7 +503,7 @@ class PlanSequenceTest {
             } catch (RuntimeException | AssertionError unexpected) {
                 throw new AssertionError(where + ": " + unexpected, unexpected);
             }
-            checkInvariants(plan, where);
+            assertInvariantsHold(plan, where);
             if (plan.status() instanceof Plan.Status.Cancelled
                     || heldOrders(PlanDescription.of(plan)).size() < FEWEST_HELD) {
                 plan = fresh.get();
@@ -521,7 +521,8 @@ class PlanSequenceTest {
     }
 
     /** No order and attempt the plan held is lost, except the one the command takes off (BR-07). */
-    private static void checkNothingLost(PlanDescription before, PlanDescription after, String takenOff, String where) {
+    private static void assertNothingLost(
+            PlanDescription before, PlanDescription after, String takenOff, String where) {
         Set<String> held = new HashSet<>(keys(after));
         for (String key : keys(before)) {
             if (!key.equals(takenOff)) {
@@ -530,7 +531,7 @@ class PlanSequenceTest {
         }
     }
 
-    private static void checkInvariants(Plan plan, String where) {
+    private static void assertInvariantsHold(Plan plan, String where) {
         PlanDescription s = PlanDescription.of(plan);
         List<String> keys = keys(s);
         assertThat(new HashSet<>(keys)).as(where + ": BR-07").hasSameSizeAs(keys);

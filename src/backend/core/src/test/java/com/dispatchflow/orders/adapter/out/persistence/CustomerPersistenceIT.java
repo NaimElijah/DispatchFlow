@@ -78,15 +78,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * due for anonymization, and the stored states the load check and the schema refuse.
  *
  * <p>The database is shared and never cleaned, and the retention lookup reads every customer. So
- * test {@code n} keys its own customers ({@code customer(n)}, {@code customer(100 + n)}, …), gives
- * each its own address, and reads only its own customers out of a lookup's answer.
+ * test {@code n} keys its own customers ({@code customerId(n)}, {@code customerId(100 + n)}, …),
+ * gives each its own address, and reads only its own customers out of a lookup's answer.
  */
 @IntegrationTest
 class CustomerPersistenceIT {
 
     private static final long KEY_PREFIX = 0x0190a5e2_6375_7374L;
-    private static final Instant CREATED = israel(LocalDateTime.of(2025, 3, 27, 8, 0));
-    private static final Instant LATER = israel(LocalDateTime.of(2025, 9, 1, 10, 0));
+    private static final Instant CREATED = toIsraelInstant(LocalDateTime.of(2025, 3, 27, 8, 0));
+    private static final Instant LATER = toIsraelInstant(LocalDateTime.of(2025, 9, 1, 10, 0));
     private static final OrderDefaults DEFAULTS = new OrderDefaults(
             DailyWindow.of(LocalTime.of(9, 0), LocalTime.of(17, 0)), Optional.of(ServiceTime.ofSeconds(300)));
     private static final OrderDefaults NO_DEFAULT_SERVICE_TIME =
@@ -140,32 +140,32 @@ class CustomerPersistenceIT {
         int n = 60 + scenario.ordinal();
         Customer added = transactions.inTransaction(() -> {
             Customer customer = switch (scenario) {
-                case REGISTERED -> registered(n);
+                case REGISTERED -> registeredCustomer(n);
                 case WITHOUT_NOTE_OR_DEFAULT_SERVICE_TIME ->
                     Customer.register(
-                            customer(n),
+                            customerId(n),
                             name(n),
                             phone(n),
                             address(n),
                             Optional.empty(),
                             NO_DEFAULT_SERVICE_TIME,
                             CREATED);
-                case GEOCODED_WITH_FLAGS -> geocodedOutsideAndPartly(n);
-                case NOT_FOUND -> notFound(n);
-                case PLACED_BY_HAND -> placedByHand(n);
-                case RETIRED -> retired(n, LATER);
-                case ANONYMIZED -> anonymized(n);
-                case CREATED_BY_AN_IMPORT -> createdByAnImport(n);
+                case GEOCODED_WITH_FLAGS -> customerGeocodedOutsideAndPartly(n);
+                case NOT_FOUND -> customerNotFoundByGeocoder(n);
+                case PLACED_BY_HAND -> customerPlacedByHand(n);
+                case RETIRED -> retiredCustomer(n, LATER);
+                case ANONYMIZED -> anonymizedCustomer(n);
+                case CREATED_BY_AN_IMPORT -> customerCreatedByImport(n);
             };
             repository.add(customer);
             return customer;
         });
 
         Customer loaded =
-                transactions.inTransaction(() -> repository.find(customer(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(customerId(n)).orElseThrow());
 
         assertThat(CustomerDescription.of(loaded)).isEqualTo(CustomerDescription.of(added));
-        assertThat(loaded.id()).isEqualTo(customer(n));
+        assertThat(loaded.id()).isEqualTo(customerId(n));
         assertThat(loaded.location()).isEqualTo(added.location());
         assertThat(loaded.flags()).containsExactlyElementsOf(added.flags());
         assertThat(loaded.state()).isEqualTo(added.state());
@@ -178,18 +178,18 @@ class CustomerPersistenceIT {
 
     @Test
     void GivenNoCustomerWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(customer(8))))
+        assertThat(transactions.inTransaction(() -> repository.find(customerId(8))))
                 .isEmpty();
     }
 
     @Test
     void GivenACustomer_WhenAddedAndItsAddressChanges_ThenTheStoredNormalizedAddressFollowsIt() {
         int n = 9;
-        transactions.inTransaction(() -> repository.add(registered(n)));
+        transactions.inTransaction(() -> repository.add(registeredCustomer(n)));
         String added = storedNormalizedAddress(n);
 
         transactions.inTransaction(() -> {
-            Customer customer = repository.find(customer(n)).orElseThrow();
+            Customer customer = repository.find(customerId(n)).orElseThrow();
             customer.changeAddress(address(100 + n));
             repository.save(customer);
         });
@@ -204,37 +204,37 @@ class CustomerPersistenceIT {
     @Test
     void GivenAnAddedCustomer_WhenOnlyItsFlagsAndThenItsAddressChange_ThenTheVersionIsZeroThenOneThenTwo() {
         int n = 10;
-        transactions.inTransaction(() -> repository.add(registered(n)));
+        transactions.inTransaction(() -> repository.add(registeredCustomer(n)));
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            Customer customer = repository.find(customer(n)).orElseThrow();
+            Customer customer = repository.find(customerId(n)).orElseThrow();
             // Not found leaves the location missing, so only a flag row changes.
             customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(address(n))), AREA);
             repository.save(customer);
         });
         long flagged = storedVersion(n);
         transactions.inTransaction(() -> {
-            Customer customer = repository.find(customer(n)).orElseThrow();
+            Customer customer = repository.find(customerId(n)).orElseThrow();
             customer.changeAddress(address(100 + n));
             repository.save(customer);
         });
 
         assertThat(List.of(added, flagged, storedVersion(n))).containsExactly(0L, 1L, 2L);
         assertThat(transactions.inTransaction(
-                        () -> repository.find(customer(n)).orElseThrow().address()))
+                        () -> repository.find(customerId(n)).orElseThrow().address()))
                 .contains(address(100 + n));
     }
 
     @Test
     void GivenTwoTransactionsOnOneCustomer_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstChangeStands() {
         int n = 11;
-        transactions.inTransaction(() -> repository.add(registered(n)));
+        transactions.inTransaction(() -> repository.add(registeredCustomer(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Customer mine = repository.find(customer(n)).orElseThrow();
+                    Customer mine = repository.find(customerId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Customer theirs = repository.find(customer(n)).orElseThrow();
+                        Customer theirs = repository.find(customerId(n)).orElseThrow();
                         theirs.changeAddress(address(100 + n));
                         repository.save(theirs);
                     });
@@ -243,11 +243,11 @@ class CustomerPersistenceIT {
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Customer");
-                    assertThat(stale.id()).isEqualTo(customer(n).value());
+                    assertThat(stale.id()).isEqualTo(customerId(n).value());
                 });
 
         Customer stored =
-                transactions.inTransaction(() -> repository.find(customer(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(customerId(n)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.address()).contains(address(100 + n));
         assertThat(stored.location()).isEqualTo(new Location.Missing());
@@ -262,12 +262,12 @@ class CustomerPersistenceIT {
         // Typed another way, it normalizes alike (FR-398).
         Address typedAnotherWay = Address.of("רחוב הנביאים " + n + " ירושלים");
         transactions.inTransaction(() -> {
-            repository.add(registeredAt(n, typed, DEFAULTS));
-            repository.add(registeredAt(100 + n, typedAnotherWay, NO_DEFAULT_SERVICE_TIME));
-            Customer retired = registeredAt(200 + n, typed, DEFAULTS);
+            repository.add(registeredCustomerAt(n, typed, DEFAULTS));
+            repository.add(registeredCustomerAt(100 + n, typedAnotherWay, NO_DEFAULT_SERVICE_TIME));
+            Customer retired = registeredCustomerAt(200 + n, typed, DEFAULTS);
             retired.retire(InUse.NONE, LATER);
             repository.add(retired);
-            repository.add(registeredAt(300 + n, address(300 + n), DEFAULTS));
+            repository.add(registeredCustomerAt(300 + n, address(300 + n), DEFAULTS));
         });
 
         List<CustomerMatch.Candidate> candidates =
@@ -275,9 +275,9 @@ class CustomerPersistenceIT {
 
         assertThat(candidates)
                 .containsExactlyInAnyOrder(
-                        new CustomerMatch.Candidate(customer(n), name(n), phone(n), DEFAULTS),
+                        new CustomerMatch.Candidate(customerId(n), name(n), phone(n), DEFAULTS),
                         new CustomerMatch.Candidate(
-                                customer(100 + n), name(100 + n), phone(100 + n), NO_DEFAULT_SERVICE_TIME));
+                                customerId(100 + n), name(100 + n), phone(100 + n), NO_DEFAULT_SERVICE_TIME));
     }
 
     @Test
@@ -294,10 +294,10 @@ class CustomerPersistenceIT {
         Address second = address(100 + n);
         Address none = address(200 + n);
         transactions.inTransaction(() -> {
-            repository.add(registeredAt(n, first, DEFAULTS));
-            repository.add(registeredAt(300 + n, first, DEFAULTS));
-            repository.add(registeredAt(100 + n, second, DEFAULTS));
-            Customer retired = registeredAt(400 + n, second, DEFAULTS);
+            repository.add(registeredCustomerAt(n, first, DEFAULTS));
+            repository.add(registeredCustomerAt(300 + n, first, DEFAULTS));
+            repository.add(registeredCustomerAt(100 + n, second, DEFAULTS));
+            Customer retired = registeredCustomerAt(400 + n, second, DEFAULTS);
             retired.retire(InUse.NONE, LATER);
             repository.add(retired);
         });
@@ -311,10 +311,10 @@ class CustomerPersistenceIT {
                         NormalizedAddress.of(first), NormalizedAddress.of(second), NormalizedAddress.of(none));
         assertThat(candidates.get(NormalizedAddress.of(first)))
                 .extracting(CustomerMatch.Candidate::id)
-                .containsExactlyInAnyOrder(customer(n), customer(300 + n));
+                .containsExactlyInAnyOrder(customerId(n), customerId(300 + n));
         assertThat(candidates.get(NormalizedAddress.of(second)))
                 .extracting(CustomerMatch.Candidate::id)
-                .containsExactly(customer(100 + n));
+                .containsExactly(customerId(100 + n));
         assertThat(candidates.get(NormalizedAddress.of(none))).isEmpty();
     }
 
@@ -326,7 +326,7 @@ class CustomerPersistenceIT {
         DeliveryDate first = DeliveryDate.of(LocalDate.of(2031, 2, 3));
         DeliveryDate latest = DeliveryDate.of(LocalDate.of(2031, 2, 10));
         transactions.inTransaction(() -> {
-            repository.add(registered(n));
+            repository.add(registeredCustomer(n));
             orders.add(orderFor(n, 1, first));
             Order cancelled = orderFor(n, 2, latest);
             cancelled.cancel(new StopState.NoFact(), LATER);
@@ -334,16 +334,16 @@ class CustomerPersistenceIT {
             orders.add(orderFor(100 + n, 3, DeliveryDate.of(LocalDate.of(2031, 3, 1))));
         });
 
-        assertThat(transactions.inTransaction(() -> repository.findLastDeliveryDate(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLastDeliveryDate(customerId(n))))
                 .contains(latest);
     }
 
     @Test
     void GivenACustomerWithNoOrder_WhenItsLastDeliveryDateIsRead_ThenThereIsNone() {
         int n = 31;
-        transactions.inTransaction(() -> repository.add(registered(n)));
+        transactions.inTransaction(() -> repository.add(registeredCustomer(n)));
 
-        assertThat(transactions.inTransaction(() -> repository.findLastDeliveryDate(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLastDeliveryDate(customerId(n))))
                 .isEmpty();
     }
 
@@ -359,46 +359,46 @@ class CustomerPersistenceIT {
         int activeCreatedLater = 45;
         // Created on 27 March 2025, still standard time; the year ends on 27 March 2026, when the
         // clock goes forward at 02:00, so Israel's midnight that day is 22:00 UTC the day before.
-        Instant retiredAt = israel(LocalDateTime.of(2025, 3, 27, 12, 0));
+        Instant retiredAt = toIsraelInstant(LocalDateTime.of(2025, 3, 27, 12, 0));
         Instant end =
                 retiredAt.atZone(IsraelDateTime.ZONE).plus(Customer.RETENTION).toInstant();
         DeliveryDate orderDate = DeliveryDate.of(LocalDate.of(2025, 4, 10));
         transactions.inTransaction(() -> {
-            repository.add(retired(retiredDue, retiredAt));
-            repository.add(retired(retiredADayLater, retiredAt.plusSeconds(86_400)));
-            repository.add(registered(activeWithNoOrder));
-            repository.add(registered(activeWithAnOrder));
+            repository.add(retiredCustomer(retiredDue, retiredAt));
+            repository.add(retiredCustomer(retiredADayLater, retiredAt.plusSeconds(86_400)));
+            repository.add(registeredCustomer(activeWithNoOrder));
+            repository.add(registeredCustomer(activeWithAnOrder));
             orders.add(orderFor(activeWithAnOrder, 1, orderDate));
-            Customer gone = registered(anonymized);
+            Customer gone = registeredCustomer(anonymized);
             gone.anonymize(Optional.empty(), end);
             repository.add(gone);
-            repository.add(registeredAt(activeCreatedLater, address(activeCreatedLater), DEFAULTS, LATER));
+            repository.add(registeredCustomerAt(activeCreatedLater, address(activeCreatedLater), DEFAULTS, LATER));
         });
         Set<CustomerId> ours = Set.of(
-                customer(retiredDue),
-                customer(retiredADayLater),
-                customer(activeWithNoOrder),
-                customer(activeWithAnOrder),
-                customer(anonymized),
-                customer(activeCreatedLater));
+                customerId(retiredDue),
+                customerId(retiredADayLater),
+                customerId(activeWithNoOrder),
+                customerId(activeWithAnOrder),
+                customerId(anonymized),
+                customerId(activeCreatedLater));
 
-        assertThat(dueInAUtcSession(israel(LocalDateTime.of(2026, 3, 26, 23, 59, 59)), ours))
+        assertThat(listDueInUtcSession(toIsraelInstant(LocalDateTime.of(2026, 3, 26, 23, 59, 59)), ours))
                 .isEmpty();
-        assertThat(dueInAUtcSession(israel(LocalDateTime.of(2026, 3, 27, 0, 0)), ours))
-                .containsExactly(customer(activeWithNoOrder));
-        assertThat(dueInAUtcSession(end.minusSeconds(1), ours)).containsExactly(customer(activeWithNoOrder));
-        assertThat(dueInAUtcSession(end, ours))
-                .containsExactlyInAnyOrder(customer(activeWithNoOrder), customer(retiredDue));
-        assertThat(dueInAUtcSession(israel(LocalDateTime.of(2026, 4, 9, 23, 59, 59)), ours))
+        assertThat(listDueInUtcSession(toIsraelInstant(LocalDateTime.of(2026, 3, 27, 0, 0)), ours))
+                .containsExactly(customerId(activeWithNoOrder));
+        assertThat(listDueInUtcSession(end.minusSeconds(1), ours)).containsExactly(customerId(activeWithNoOrder));
+        assertThat(listDueInUtcSession(end, ours))
+                .containsExactlyInAnyOrder(customerId(activeWithNoOrder), customerId(retiredDue));
+        assertThat(listDueInUtcSession(toIsraelInstant(LocalDateTime.of(2026, 4, 9, 23, 59, 59)), ours))
                 .containsExactlyInAnyOrder(
-                        customer(activeWithNoOrder), customer(retiredDue), customer(retiredADayLater));
-        assertThat(dueInAUtcSession(israel(LocalDateTime.of(2026, 4, 10, 0, 0)), ours))
+                        customerId(activeWithNoOrder), customerId(retiredDue), customerId(retiredADayLater));
+        assertThat(listDueInUtcSession(toIsraelInstant(LocalDateTime.of(2026, 4, 10, 0, 0)), ours))
                 .containsExactlyInAnyOrder(
-                        customer(activeWithNoOrder),
-                        customer(retiredDue),
-                        customer(retiredADayLater),
-                        customer(activeWithAnOrder));
-        assertThat(end).isEqualTo(israel(LocalDateTime.of(2026, 3, 27, 12, 0)));
+                        customerId(activeWithNoOrder),
+                        customerId(retiredDue),
+                        customerId(retiredADayLater),
+                        customerId(activeWithAnOrder));
+        assertThat(end).isEqualTo(toIsraelInstant(LocalDateTime.of(2026, 3, 27, 12, 0)));
     }
 
     // --- the load check (ADR-127 decision 1): the damaged stored states it refuses
@@ -412,7 +412,7 @@ class CustomerPersistenceIT {
                         "an anonymized customer with a flag",
                         1_006,
                         Base.ANONYMIZED,
-                        (Damage) rows -> rows.flag("NO_MATCH"),
+                        (Damage) rows -> rows.addFlag("NO_MATCH"),
                         PERSONAL_DATA),
                 Arguments.of(
                         "an active customer with no name",
@@ -436,7 +436,7 @@ class CustomerPersistenceIT {
                         "a hand-placed location with a flag",
                         1_010,
                         Base.PLACED_BY_HAND,
-                        (Damage) rows -> rows.flag("PARTIAL_MATCH"),
+                        (Damage) rows -> rows.addFlag("PARTIAL_MATCH"),
                         "a hand-placed location carries an address flag"),
                 Arguments.of(
                         "a retirement before the creation",
@@ -464,27 +464,27 @@ class CustomerPersistenceIT {
         // connection can join it, and app may update a customer and add its flags (V11).
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage.apply(new Rows(jdbc, n));
-                    return repository.find(customer(n));
+                    return repository.find(customerId(n));
                 }))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
                 });
-        assertThat(transactions.inTransaction(() -> repository.find(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(customerId(n))))
                 .isPresent();
     }
 
     @Test
     void GivenAStoredNameTheNameRuleRefuses_WhenLoaded_ThenTheConvertersStoredStateInvalidIsTheCause() {
         int n = 1_013;
-        transactions.inTransaction(() -> repository.add(registered(n)));
+        transactions.inTransaction(() -> repository.add(registeredCustomer(n)));
 
         // As above, the damage shares the load's transaction, on app's connection.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     new Rows(jdbc, n).update("name = ' '");
-                    return repository.find(customer(n));
+                    return repository.find(customerId(n));
                 }))
-                .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
+                .satisfies(thrown -> assertThat(StoredStates.findStoredStateInvalid(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo("ContactName")));
     }
@@ -507,7 +507,7 @@ class CustomerPersistenceIT {
                         rows -> rows.update("state_since = NULL")),
                 Arguments.of(
                         "an unknown state", 1_108, Base.ACTIVE, (Damage) rows -> rows.update("state = 'SUSPENDED'")),
-                Arguments.of("an unknown flag", 1_109, Base.ACTIVE, (Damage) rows -> rows.flag("SUSPICIOUS")),
+                Arguments.of("an unknown flag", 1_109, Base.ACTIVE, (Damage) rows -> rows.addFlag("SUSPICIOUS")),
                 Arguments.of("an unknown match quality", 1_110, Base.GEOCODED, (Damage)
                         rows -> rows.update("match_quality = 'CLOSE'")),
                 Arguments.of("an anonymized customer with a name", 1_001, Base.ANONYMIZED, (Damage)
@@ -534,7 +534,7 @@ class CustomerPersistenceIT {
         transactions.inTransaction(() -> repository.add(base.build(n)));
 
         assertThatThrownBy(() -> damage.apply(new Rows(owner, n))).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.find(customer(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(customerId(n))))
                 .isPresent();
     }
 
@@ -548,11 +548,11 @@ class CustomerPersistenceIT {
 
         Customer build(int n) {
             return switch (this) {
-                case ACTIVE -> registered(n);
-                case GEOCODED -> geocodedOutsideAndPartly(n);
-                case PLACED_BY_HAND -> placedByHand(n);
-                case RETIRED -> retired(n, LATER);
-                case ANONYMIZED -> anonymized(n);
+                case ACTIVE -> registeredCustomer(n);
+                case GEOCODED -> customerGeocodedOutsideAndPartly(n);
+                case PLACED_BY_HAND -> customerPlacedByHand(n);
+                case RETIRED -> retiredCustomer(n, LATER);
+                case ANONYMIZED -> anonymizedCustomer(n);
             };
         }
     }
@@ -568,61 +568,61 @@ class CustomerPersistenceIT {
 
         void update(String assignments) {
             jdbc.sql("UPDATE orders.customer SET " + assignments + " WHERE id = ?")
-                    .param(customer(n).value())
+                    .param(customerId(n).value())
                     .update();
         }
 
-        void flag(String flag) {
+        void addFlag(String flag) {
             jdbc.sql("INSERT INTO orders.customer_address_flag (customer_id, flag) VALUES (?, ?)")
-                    .params(customer(n).value(), flag)
+                    .params(customerId(n).value(), flag)
                     .update();
         }
     }
 
     // --- states, reached through the domain's commands
 
-    private static Customer registered(int n) {
-        return registeredAt(n, address(n), DEFAULTS);
+    private static Customer registeredCustomer(int n) {
+        return registeredCustomerAt(n, address(n), DEFAULTS);
     }
 
-    private static Customer registeredAt(int n, Address address, OrderDefaults defaults) {
-        return registeredAt(n, address, defaults, CREATED);
+    private static Customer registeredCustomerAt(int n, Address address, OrderDefaults defaults) {
+        return registeredCustomerAt(n, address, defaults, CREATED);
     }
 
-    private static Customer registeredAt(int n, Address address, OrderDefaults defaults, Instant createdAt) {
+    private static Customer registeredCustomerAt(int n, Address address, OrderDefaults defaults, Instant createdAt) {
         return Customer.register(
-                customer(n), name(n), phone(n), address, DriverNote.of("הכניסה מהחצר " + n), defaults, createdAt);
+                customerId(n), name(n), phone(n), address, DriverNote.of("הכניסה מהחצר " + n), defaults, createdAt);
     }
 
     /** Geocoded outside the service area with a partial match, so it carries two flags. */
-    private static Customer geocodedOutsideAndPartly(int n) {
-        Customer customer = registered(n);
+    private static Customer customerGeocodedOutsideAndPartly(int n) {
+        Customer customer = registeredCustomer(n);
         customer.recordGeocode(
                 new GeocodeResult.Found(NormalizedAddress.of(address(n)), OUTSIDE, MatchQuality.PARTIAL, 12.5), AREA);
         return customer;
     }
 
-    private static Customer notFound(int n) {
-        Customer customer = registered(n);
+    private static Customer customerNotFoundByGeocoder(int n) {
+        Customer customer = registeredCustomer(n);
         customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(address(n))), AREA);
         return customer;
     }
 
-    private static Customer placedByHand(int n) {
-        Customer customer = notFound(n);
+    private static Customer customerPlacedByHand(int n) {
+        Customer customer = customerNotFoundByGeocoder(n);
         customer.placeLocation(INSIDE, AREA);
         return customer;
     }
 
-    private static Customer retired(int n, Instant at) {
-        Customer customer = geocodedOutsideAndPartly(n);
+    private static Customer retiredCustomer(int n, Instant at) {
+        Customer customer = customerGeocodedOutsideAndPartly(n);
         customer.retire(InUse.NONE, at);
         return customer;
     }
 
     /** Retired at {@link #LATER}, and anonymized when its retention ends. */
-    private static Customer anonymized(int n) {
-        Customer customer = retired(n, LATER);
+    private static Customer anonymizedCustomer(int n) {
+        Customer customer = retiredCustomer(n, LATER);
         customer.anonymize(
                 Optional.empty(),
                 LATER.atZone(IsraelDateTime.ZONE).plus(Customer.RETENTION).toInstant());
@@ -633,7 +633,7 @@ class CustomerPersistenceIT {
      * The customer an import's one clean row creates when it is confirmed (FR-311): no note, and
      * flagged for a location check. Only an import's confirmation makes one.
      */
-    private Customer createdByAnImport(int n) {
+    private Customer customerCreatedByImport(int n) {
         DeliveryDate date = DeliveryDate.of(LocalDate.of(2031, 4, 1));
         ImportRow row = new ImportRow.Parsed(
                 RowNumber.of(2),
@@ -654,7 +654,7 @@ class CustomerPersistenceIT {
         ImportResult result = batch.confirm(
                 context,
                 true,
-                FreshIds.of(List.of(customer(n).value(), new UUID(KEY_PREFIX + 2, 1_000 + n))),
+                FreshIds.of(List.of(customerId(n).value(), new UUID(KEY_PREFIX + 2, 1_000 + n))),
                 date.value(),
                 CREATED.plusSeconds(60));
         return result.customers().get(0);
@@ -664,7 +664,7 @@ class CustomerPersistenceIT {
     private Order orderFor(int n, int o, DeliveryDate date) {
         return Order.place(
                 OrderId.of(new UUID(KEY_PREFIX + 1, 100L * n + o)),
-                customer(n),
+                customerId(n),
                 bareDetails(),
                 DEFAULTS,
                 orders.readCapacityUnderLock(date),
@@ -689,7 +689,7 @@ class CustomerPersistenceIT {
 
     // --- keys, values and stored rows
 
-    private static CustomerId customer(int n) {
+    private static CustomerId customerId(int n) {
         return CustomerId.of(new UUID(KEY_PREFIX, n));
     }
 
@@ -706,7 +706,7 @@ class CustomerPersistenceIT {
         return Address.of("הרצל " + n + ", תל אביב");
     }
 
-    private static Instant israel(LocalDateTime local) {
+    private static Instant toIsraelInstant(LocalDateTime local) {
         return local.atZone(IsraelDateTime.ZONE).toInstant();
     }
 
@@ -714,7 +714,7 @@ class CustomerPersistenceIT {
      * Lists the due customers in a session whose zone is UTC, not the JVM's, so the answer shows
      * the SQL keeps Israel's calendar whatever the session's zone; only this test's customers.
      */
-    private List<CustomerId> dueInAUtcSession(Instant now, Set<CustomerId> ours) {
+    private List<CustomerId> listDueInUtcSession(Instant now, Set<CustomerId> ours) {
         return transactions.inTransaction(() -> {
             jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
             return repository.listIdsDueForAnonymization(now).stream()
@@ -725,14 +725,14 @@ class CustomerPersistenceIT {
 
     private long storedVersion(int n) {
         return jdbc.sql("SELECT version FROM orders.customer WHERE id = ?")
-                .param(customer(n).value())
+                .param(customerId(n).value())
                 .query(Long.class)
                 .single();
     }
 
     private String storedNormalizedAddress(int n) {
         return jdbc.sql("SELECT normalized_address FROM orders.customer WHERE id = ?")
-                .param(customer(n).value())
+                .param(customerId(n).value())
                 .query(String.class)
                 .single();
     }

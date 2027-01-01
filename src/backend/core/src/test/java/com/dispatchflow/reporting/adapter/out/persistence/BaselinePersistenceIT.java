@@ -44,7 +44,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * baseline or a refusal and never both, and the stored states the load check refuses.
  *
  * <p>The database is shared and never cleaned, and no query here reads more than one plan, so test
- * {@code n} keys its own plan, {@code plan(n)}.
+ * {@code n} keys its own plan, {@code planId(n)}.
  */
 @IntegrationTest
 class BaselinePersistenceIT {
@@ -100,7 +100,7 @@ class BaselinePersistenceIT {
     @ParameterizedTest
     @EnumSource(Scenario.class)
     void GivenABaseline_WhenAddedAndLoadedInAnotherTransaction_ThenItsWholeStateComesBackAsAdded(Scenario scenario) {
-        PlanId plan = plan(1 + scenario.ordinal());
+        PlanId plan = planId(1 + scenario.ordinal());
         BaselineDescription added = transactions.inTransaction(() -> {
             Baseline baseline = scenario.build(plan);
             repository.add(baseline);
@@ -118,14 +118,14 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenNoBaselineOfAPlan_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(plan(9)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(planId(9)))).isEmpty();
     }
 
     // --- versions and conflicts
 
     @Test
     void GivenAnAddedBaseline_WhenRecomputedAndSavedTwice_ThenTheVersionIsZeroThenOneThenTwoAndTheLatestStands() {
-        PlanId plan = plan(10);
+        PlanId plan = planId(10);
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
         long added = storedVersion(plan);
 
@@ -158,7 +158,7 @@ class BaselinePersistenceIT {
      */
     @Test
     void GivenAStoredWithdrawal_WhenRecomputedWithItAgainAndANewOne_ThenItStaysFirstAndTheNewOneFollows() {
-        PlanId plan = plan(13);
+        PlanId plan = planId(13);
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
         transactions.inTransaction(() -> {
             Baseline baseline = repository.find(plan).orElseThrow();
@@ -180,7 +180,7 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenTwoTransactionsOnOneBaseline_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstRecomputeStands() {
-        PlanId plan = plan(11);
+        PlanId plan = planId(11);
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
@@ -206,7 +206,7 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenAnotherDeliveryStoredThePlansBaselineFirst_WhenItIsAdded_ThenStaleVersionAndTheFirstStands() {
-        PlanId plan = plan(12);
+        PlanId plan = planId(12);
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     Baseline mine = Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT);
@@ -229,7 +229,7 @@ class BaselinePersistenceIT {
     @ParameterizedTest
     @EnumSource(RefusalCause.class)
     void GivenARecordedRefusal_WhenItIsLoaded_ThenItsCauseComesBackAndThePlanHasNoBaseline(RefusalCause cause) {
-        PlanId plan = plan(20 + cause.ordinal());
+        PlanId plan = planId(20 + cause.ordinal());
 
         transactions.inTransaction(() -> repository.recordRefusal(plan, cause));
 
@@ -240,13 +240,13 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenAPlanWithNeitherABaselineNorARefusal_WhenItsRefusalIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.findRefusal(plan(29))))
+        assertThat(transactions.inTransaction(() -> repository.findRefusal(planId(29))))
                 .isEmpty();
     }
 
     @Test
     void GivenAPlanWithABaseline_WhenItsRefusalIsLoaded_ThenThereIsNone() {
-        PlanId plan = plan(30);
+        PlanId plan = planId(30);
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
 
         assertThat(transactions.inTransaction(() -> repository.findRefusal(plan)))
@@ -255,7 +255,7 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenAPlanWithARecordedRefusal_WhenABaselineIsAdded_ThenStaleVersionAndTheRefusalStands() {
-        PlanId plan = plan(31);
+        PlanId plan = planId(31);
         transactions.inTransaction(() -> repository.recordRefusal(plan, RefusalCause.SOLVER_FAILED));
 
         assertThatThrownBy(() -> transactions.inTransaction(
@@ -272,7 +272,7 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenAPlanWithABaseline_WhenARefusalIsRecorded_ThenStaleVersionAndTheBaselineStands() {
-        PlanId plan = plan(32);
+        PlanId plan = planId(32);
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
 
         assertThatThrownBy(() -> transactions.inTransaction(
@@ -289,7 +289,7 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenAnotherDeliveryRecordedThePlansRefusalFirst_WhenOneIsRecorded_ThenStaleVersionAndTheFirstStands() {
-        PlanId plan = plan(33);
+        PlanId plan = planId(33);
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     transactions.inANewTransaction(() -> repository.recordRefusal(plan, RefusalCause.SOLVER_FAILED));
@@ -321,7 +321,7 @@ class BaselinePersistenceIT {
                         "a vehicle withdrawn twice with two causes",
                         1_002,
                         Scenario.TWO_VEHICLES_WITHDRAWN,
-                        (Damage) rows -> rows.withdraw(2, "NO_DRIVER"),
+                        (Damage) rows -> rows.insertWithdrawal(2, "NO_DRIVER"),
                         "Baseline",
                         namedTwice),
                 Arguments.of(
@@ -339,7 +339,7 @@ class BaselinePersistenceIT {
                         "a published baseline naming a withdrawn vehicle",
                         1_004,
                         Scenario.PUBLISHED,
-                        (Damage) rows -> rows.withdraw(0, "NO_DRIVER"),
+                        (Damage) rows -> rows.insertWithdrawal(0, "NO_DRIVER"),
                         "Baseline",
                         "a published baseline names no withdrawn vehicle or added order"),
                 Arguments.of(
@@ -390,7 +390,7 @@ class BaselinePersistenceIT {
     @MethodSource("damagedRows")
     void GivenAStoredBaselineBreakingAnInvariantAtRest_WhenLoaded_ThenStoredStateInvalid(
             String broken, int n, Scenario scenario, Damage damage, String subject, String detail) {
-        PlanId plan = plan(n);
+        PlanId plan = planId(n);
         transactions.inTransaction(() -> repository.add(scenario.build(plan)));
 
         damage.apply(new Rows(owner, plan));
@@ -414,7 +414,8 @@ class BaselinePersistenceIT {
                         rows -> rows.update("baseline_planned_order", "start_seconds = NULL")),
                 Arguments.of("a service no order has", 1_105, (Damage)
                         rows -> rows.update("baseline_planned_order", "service = 'LATE'")),
-                Arguments.of("a withdrawal cause no vehicle has", 1_106, (Damage) rows -> rows.withdraw(0, "BROKEN")),
+                Arguments.of("a withdrawal cause no vehicle has", 1_106, (Damage)
+                        rows -> rows.insertWithdrawal(0, "BROKEN")),
                 Arguments.of("a refusal beside the baseline", 1_107, (Damage) rows -> rows.run("""
                         UPDATE reporting.baseline_outcome SET outcome = 'REFUSED', refusal_cause = 'SOLVER_FAILED'
                         WHERE plan_id = ?
@@ -425,7 +426,7 @@ class BaselinePersistenceIT {
     @MethodSource("damageTheSchemaForbids")
     void GivenAStoredBaseline_WhenARowIsDamagedAsTheSchemaForbids_ThenTheDatabaseRefusesTheWrite(
             String broken, int n, Damage damage) {
-        PlanId plan = plan(n);
+        PlanId plan = planId(n);
         transactions.inTransaction(() -> repository.add(Scenario.PUBLISHED.build(plan)));
         Rows rows = new Rows(owner, plan);
 
@@ -435,7 +436,7 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenAPlanWithARecordedRefusal_WhenABaselineRowIsWrittenBesideIt_ThenTheDatabaseRefusesTheWrite() {
-        PlanId plan = plan(1_108);
+        PlanId plan = planId(1_108);
         transactions.inTransaction(() -> repository.recordRefusal(plan, RefusalCause.SOLVER_FAILED));
 
         assertThatThrownBy(() -> new Rows(owner, plan).run("""
@@ -463,7 +464,7 @@ class BaselinePersistenceIT {
         }
 
         /** Withdraws vehicle 1 at a position, with a cause. */
-        void withdraw(int position, String cause) {
+        void insertWithdrawal(int position, String cause) {
             jdbc.sql("""
                             INSERT INTO reporting.baseline_withdrawal (baseline_id, position, vehicle, cause)
                             VALUES (?, ?, ?, ?)
@@ -480,7 +481,7 @@ class BaselinePersistenceIT {
 
     // --- keys and stored values
 
-    private static PlanId plan(int n) {
+    private static PlanId planId(int n) {
         return PlanId.of(new UUID(KEY_PREFIX, n));
     }
 

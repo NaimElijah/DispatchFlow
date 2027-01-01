@@ -218,7 +218,7 @@ public class TestPersistenceConfiguration {
          * @param id an ID the events carry, such as their aggregate's
          * @return the count, 0 while none has completed
          */
-        public int completedBy(String listenerId, UUID id) {
+        public int countCompletedBy(String listenerId, UUID id) {
             return jdbc.sql("""
                             SELECT count(*) FROM events.event_publication
                             WHERE listener_id = :listener AND serialized_event LIKE :id
@@ -312,7 +312,7 @@ public class TestPersistenceConfiguration {
          * @param probe the probe's ID
          * @param times how many deliveries throw before one succeeds
          */
-        public void failTimes(UUID probe, int times) {
+        public void failNextDeliveries(UUID probe, int times) {
             failuresLeft.put(probe, new AtomicInteger(times));
         }
 
@@ -343,7 +343,7 @@ public class TestPersistenceConfiguration {
          * @param probe the probe's ID
          * @return the count, 0 if it never arrived
          */
-        public int deliveries(UUID probe) {
+        public int countDeliveries(UUID probe) {
             AtomicInteger count = deliveries.get(probe);
             return count == null ? 0 : count.get();
         }

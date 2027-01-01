@@ -12,8 +12,8 @@ import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.V1;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.V2;
 import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.O3_DROP;
 import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.SOLVED;
-import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.failed;
-import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.rejected;
+import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.failedAnswer;
+import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.rejectedAnswer;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -99,7 +99,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenASolvedAnswer_WhenSolve_ThenSolvedWithItsRoutesDropsAndStats() {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -110,12 +110,15 @@ class OptimizerAnswerMappingTest {
                                     V1,
                                     D2,
                                     Optional.of(new RoutePlan(
-                                            time(36_000), time(37_130), TravelLeg.of(Duration.ofSeconds(410), 3_400))),
+                                            solveTime(36_000),
+                                            solveTime(37_130),
+                                            TravelLeg.of(Duration.ofSeconds(410), 3_400))),
                                     List.of(new SolvedStop(
                                             O1,
                                             Attempt.of(1),
                                             new StopPlan(
-                                                    StopTimes.of(time(36_420), time(36_420), time(36_720)),
+                                                    StopTimes.of(
+                                                            solveTime(36_420), solveTime(36_420), solveTime(36_720)),
                                                     TravelLeg.of(Duration.ofSeconds(420), 3_500))))),
                             new SolvedRoute(V2, D1, Optional.empty(), List.of()));
             assertThat(solved.solution().dropped())
@@ -145,7 +148,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenAnIdleVehicle_WhenSolve_ThenItsRouteHasNoPlan() {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -159,7 +162,7 @@ class OptimizerAnswerMappingTest {
     @Test
     void GivenDriversWhosePositionsDifferFromTheirVehicles_WhenSolve_ThenEachRouteTakesTheDriverAtItsDriverIndex() {
         // V1, at vehicle index 0, is driven by D2, at driver index 1; V2 the other way round (ADR-105).
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -173,7 +176,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenACapacityDrop_WhenMapped_ThenItsFactKeepsWeightAndLargestCapacity() {
-        answer(okJson(SOLVED.replace("""
+        answerSolve(okJson(SOLVED.replace("""
                 {"kind": "MISSING_LOCATION"}""", """
                 {"kind": "CAPACITY", "weightKilograms": 1, "volumeLitres": 2,
                  "largestWeightCapacityKilograms": 800, "largestVolumeCapacityLitres": 6000}""")));
@@ -193,7 +196,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenTimedDrops_WhenMapped_ThenEachKeepsItsLimitAndEarliestTime() {
-        answer(okJson(SOLVED.replace("""
+        answerSolve(okJson(SOLVED.replace("""
                 {"kind": "MISSING_LOCATION"}""", """
                 {"kind": "SHIFT", "latestReturn": 57600, "earliestReturn": 58200}""")));
 
@@ -203,7 +206,8 @@ class OptimizerAnswerMappingTest {
                 .isInstanceOfSatisfying(
                         DailyAnswer.Solved.class,
                         solved -> assertThat(solved.solution().dropped().get(1).reason())
-                                .isEqualTo(new DropReason.Shift(DaySeconds.of(ORDINARY_DAY, 57_600), time(58_200))));
+                                .isEqualTo(
+                                        new DropReason.Shift(DaySeconds.of(ORDINARY_DAY, 57_600), solveTime(58_200))));
     }
 
     /**
@@ -250,15 +254,15 @@ class OptimizerAnswerMappingTest {
                 Arguments.of(
                         "TIME_WINDOW",
                         "{\"kind\": \"TIME_WINDOW\", \"windowEnd\": 61200, \"earliestArrival\": 61800}",
-                        new DropReason.TimeWindow(DaySeconds.of(ORDINARY_DAY, 61_200), time(61_800))),
+                        new DropReason.TimeWindow(DaySeconds.of(ORDINARY_DAY, 61_200), solveTime(61_800))),
                 Arguments.of(
                         "SHIFT",
                         "{\"kind\": \"SHIFT\", \"latestReturn\": 57600, \"earliestReturn\": 58200}",
-                        new DropReason.Shift(DaySeconds.of(ORDINARY_DAY, 57_600), time(58_200))),
+                        new DropReason.Shift(DaySeconds.of(ORDINARY_DAY, 57_600), solveTime(58_200))),
                 Arguments.of(
                         "DEPOT_HOURS",
                         "{\"kind\": \"DEPOT_HOURS\", \"depotCloses\": 72000, \"earliestReturn\": 72600}",
-                        new DropReason.DepotHours(DaySeconds.of(ORDINARY_DAY, 72_000), time(72_600))),
+                        new DropReason.DepotHours(DaySeconds.of(ORDINARY_DAY, 72_000), solveTime(72_600))),
                 Arguments.of("VEHICLE_LIMIT", "{\"kind\": \"VEHICLE_LIMIT\"}", new DropReason.VehicleLimit()),
                 Arguments.of("DISPLACED", "{\"kind\": \"DISPLACED\"}", new DropReason.Displaced()));
     }
@@ -266,7 +270,7 @@ class OptimizerAnswerMappingTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("dropKinds")
     void GivenADropOfEachKind_WhenSolve_ThenItsDropReasonWithItsFacts(String kind, String reason, DropReason expected) {
-        answer(okJson(SOLVED.replace(O3_DROP, "{\"orderIndex\": 2, \"reason\": " + reason + "}")));
+        answerSolve(okJson(SOLVED.replace(O3_DROP, "{\"orderIndex\": 2, \"reason\": " + reason + "}")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -281,7 +285,7 @@ class OptimizerAnswerMappingTest {
     @ParameterizedTest
     @EnumSource(ExclusionCause.class)
     void GivenAVehicleExcludedForAKnownCause_WhenSolve_ThenThatVehicleIsExcludedForThatCause(ExclusionCause cause) {
-        answer(okJson(SOLVED.replace(
+        answerSolve(okJson(SOLVED.replace(
                 "\"excludedVehicles\": []",
                 "\"excludedVehicles\": [{\"vehicleIndex\": 1, \"cause\": \"" + cause.name() + "\"}]")));
 
@@ -296,7 +300,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenSevenDistinctCostTerms_WhenSolve_ThenEachObjectiveTermIsItsOwn() {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -315,7 +319,7 @@ class OptimizerAnswerMappingTest {
     @Test
     void GivenASolverVersionOfTheLongestLengthKept_WhenSolve_ThenSolvedWithThatVersion() {
         String longest = "v".repeat(LONGEST_SOLVER_VERSION);
-        answer(okJson(SOLVED.replace("9.15.6755", longest)));
+        answerSolve(okJson(SOLVED.replace("9.15.6755", longest)));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -329,7 +333,7 @@ class OptimizerAnswerMappingTest {
     void GivenAFallBackDay_WhenSolve_ThenAStopsArrivalCountsFromThatDaysMidnight() {
         // 36,420 seconds after midnight on a 25-hour day is 09:07 on the wall clock, not 10:07: the
         // clocks went back an hour at 02:00 (ADR-088).
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         DailyAnswer answer = adapter().solve(DailyRequests.on(FALL_BACK, DailyRequests.LIMIT));
 
@@ -354,7 +358,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenViolations_WhenSolve_ThenValidatorRejectedWithEveryViolation() {
-        answer(okJson("""
+        answerSolve(okJson("""
                 {"kind": "REJECTED",
                  "violations": [
                    {"rule": "BR-05", "vehicleIndex": 0, "kilograms": 2.5},
@@ -398,7 +402,8 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenAViolationByKilogramsAndLitres_WhenSolve_ThenItKeepsBoth() {
-        answer(okJson(rejected("{\"rule\": \"BR-05\", \"vehicleIndex\": 1, \"kilograms\": 2.5, \"litres\": 7.75}")));
+        answerSolve(okJson(
+                rejectedAnswer("{\"rule\": \"BR-05\", \"vehicleIndex\": 1, \"kilograms\": 2.5, \"litres\": 7.75}")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -419,7 +424,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenNoSolutionWithinBudget_WhenSolve_ThenFailedWithThatReason() {
-        answer(okJson(failed("NO_SOLUTION_WITHIN_BUDGET")));
+        answerSolve(okJson(failedAnswer("NO_SOLUTION_WITHIN_BUDGET")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -431,7 +436,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenTheSolverFailed_WhenSolve_ThenFailedWithThatReasonAndNeverAsRejected() {
-        answer(okJson(failed("SOLVER_FAILED")));
+        answerSolve(okJson(failedAnswer("SOLVER_FAILED")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -446,7 +451,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenAnUnknownExclusionCause_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace(
+        answerSolve(okJson(SOLVED.replace(
                 "\"excludedVehicles\": []",
                 "\"excludedVehicles\": [{\"vehicleIndex\": 1, \"cause\": \"WENT_FISHING\"}]")));
 
@@ -462,14 +467,14 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenAnUnknownFailureReason_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(failed("OUT_OF_MEMORY")));
+        answerSolve(okJson(failedAnswer("OUT_OF_MEMORY")));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
 
     @Test
     void GivenAnUnknownFailureReasonThatReadsAsACode_WhenSolve_ThenItsLineNamesIt() {
-        answer(okJson(failed("NEW_REASON")));
+        answerSolve(okJson(failedAnswer("NEW_REASON")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -484,7 +489,7 @@ class OptimizerAnswerMappingTest {
     @Test
     void GivenAnUnknownFailureReasonThatReadsAsNoCode_WhenSolve_ThenNoPartOfItsLineRepeatsIt() {
         // One word, as a surname would be: only a code in capitals reads as the contract's (NFR-19).
-        answer(okJson(failed("Cohen")));
+        answerSolve(okJson(failedAnswer("Cohen")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -498,7 +503,7 @@ class OptimizerAnswerMappingTest {
     @Test
     void GivenAnUnknownFailureReasonLongerThanAnyCode_WhenSolve_ThenItsLineLeavesItOut() {
         // It has a code's characters, but a line must not carry whatever length an answer sends.
-        answer(okJson(failed("A_" + "B".repeat(5_000))));
+        answerSolve(okJson(failedAnswer("A_" + "B".repeat(5_000))));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -513,7 +518,7 @@ class OptimizerAnswerMappingTest {
     @ParameterizedTest
     @ValueSource(ints = {7, -1})
     void GivenAnIndexOutsideTheRequest_WhenSolve_ThenOptimizerUnavailable(int vehicleIndex) {
-        answer(okJson(SOLVED.replace("\"vehicleIndex\": 1", "\"vehicleIndex\": " + vehicleIndex)));
+        answerSolve(okJson(SOLVED.replace("\"vehicleIndex\": 1", "\"vehicleIndex\": " + vehicleIndex)));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -527,15 +532,15 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenASolvedAnswerWithoutItsReachedCount_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace(", \"reached\": {\"kind\": \"SOLUTION_LIMIT\", \"solutions\": 17}", "")));
+        answerSolve(okJson(SOLVED.replace(", \"reached\": {\"kind\": \"SOLUTION_LIMIT\", \"solutions\": 17}", "")));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
 
     @Test
     void GivenARejectedAnswerWithoutItsReachedCount_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(
-                rejected("{\"rule\": \"BR-07\", \"orderIndex\": 0}").replaceAll(",\\s*\"reached\": \\{[^}]*}", "")));
+        answerSolve(okJson(rejectedAnswer("{\"rule\": \"BR-07\", \"orderIndex\": 0}")
+                .replaceAll(",\\s*\"reached\": \\{[^}]*}", "")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -545,7 +550,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenARejectedAnswerWithNoViolations_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(rejected("")));
+        answerSolve(okJson(rejectedAnswer("")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -555,7 +560,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenASolvedAnswerThatNeitherRoutesNorDropsAnOrder_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replaceAll(",\\s*" + Pattern.quote(O3_DROP), "")));
+        answerSolve(okJson(SOLVED.replaceAll(",\\s*" + Pattern.quote(O3_DROP), "")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -565,14 +570,14 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenAnUnknownDropKind_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace("MISSING_LOCATION", "ABDUCTED_BY_ALIENS")));
+        answerSolve(okJson(SOLVED.replace("MISSING_LOCATION", "ABDUCTED_BY_ALIENS")));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
 
     @Test
     void GivenAnIdleRouteWithTimes_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace("\"stops\": [], \"leavesAt\": null", "\"stops\": [], \"leavesAt\": 36000")));
+        answerSolve(okJson(SOLVED.replace("\"stops\": [], \"leavesAt\": null", "\"stops\": [], \"leavesAt\": 36000")));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
@@ -580,7 +585,7 @@ class OptimizerAnswerMappingTest {
     @Test
     void GivenAStopTheDomainRefuses_WhenSolve_ThenOptimizerUnavailable() {
         // Served before it is reached: StopTimes refuses it.
-        answer(okJson(SOLVED.replace("\"start\": 36420", "\"start\": 36000")));
+        answerSolve(okJson(SOLVED.replace("\"start\": 36420", "\"start\": 36000")));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -594,7 +599,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenABodyThatIsNoOutcome_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson("{\"routes\": \"Rehov Herzl 7, entrance code 4411\"}"));
+        answerSolve(okJson("{\"routes\": \"Rehov Herzl 7, entrance code 4411\"}"));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
@@ -607,13 +612,13 @@ class OptimizerAnswerMappingTest {
                 Arguments.of("stops", SOLVED.replace("\"stops\": [{", "\"stops\": [null, {")),
                 Arguments.of(
                         "excludedVehicles", SOLVED.replace("\"excludedVehicles\": []", "\"excludedVehicles\": [null]")),
-                Arguments.of("violations", rejected("null, {\"rule\": \"BR-07\", \"orderIndex\": 0}")));
+                Arguments.of("violations", rejectedAnswer("null, {\"rule\": \"BR-07\", \"orderIndex\": 0}")));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("nullElements")
     void GivenANullElementInAList_WhenSolve_ThenOptimizerUnavailable(String list, String body) {
-        answer(okJson(body));
+        answerSolve(okJson(body));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -632,7 +637,7 @@ class OptimizerAnswerMappingTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("coercedIntegers")
     void GivenAnIntegerSentAsAnotherType_WhenSolve_ThenOptimizerUnavailable(String field, String body) {
-        answer(okJson(body));
+        answerSolve(okJson(body));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -651,13 +656,13 @@ class OptimizerAnswerMappingTest {
                         SOLVED.replace("\"searchSeconds\": 44.25", "\"searchSeconds\": 1e-2000000000")),
                 Arguments.of(
                         "kilograms",
-                        rejected("{\"rule\": \"BR-05\", \"vehicleIndex\": 0, \"kilograms\": 1e30000000}")));
+                        rejectedAnswer("{\"rule\": \"BR-05\", \"vehicleIndex\": 0, \"kilograms\": 1e30000000}")));
     }
 
     @ParameterizedTest(name = "{0}: {index}")
     @MethodSource("numbersTooLarge")
     void GivenANumberTooLargeToHold_WhenSolve_ThenOptimizerUnavailableWithoutExpandingIt(String field, String body) {
-        answer(okJson(body));
+        answerSolve(okJson(body));
 
         DailyAnswer answer = assertTimeoutPreemptively(FAST, () -> adapter().solve(DailyRequests.ordinaryDay()));
 
@@ -667,7 +672,7 @@ class OptimizerAnswerMappingTest {
 
     @Test
     void GivenASolverVersionPastTheLongestLengthKept_WhenSolve_ThenOptimizerUnavailable() {
-        answer(okJson(SOLVED.replace("9.15.6755", "v".repeat(LONGEST_SOLVER_VERSION + 1))));
+        answerSolve(okJson(SOLVED.replace("9.15.6755", "v".repeat(LONGEST_SOLVER_VERSION + 1))));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -691,7 +696,7 @@ class OptimizerAnswerMappingTest {
         return line.getLevel() == Level.ERROR;
     }
 
-    private static void answer(ResponseDefinitionBuilder response) {
+    private static void answerSolve(ResponseDefinitionBuilder response) {
         optimizer.resetAll();
         optimizer.stubFor(post(urlEqualTo(SOLVE)).willReturn(response));
     }
@@ -702,7 +707,7 @@ class OptimizerAnswerMappingTest {
                 .withProperty(OptimizerConnection.GRACE, SHORT_GRACE)));
     }
 
-    private static SolveTime time(long seconds) {
+    private static SolveTime solveTime(long seconds) {
         return SolveTime.of(ORDINARY_DAY, seconds);
     }
 

@@ -32,21 +32,21 @@ public final class ScriptedRouteOptimizer implements RouteOptimizer {
      *
      * @param next the answer
      */
-    public void answer(DailyAnswer next) {
+    public void changeAnswerTo(DailyAnswer next) {
         this.answer = Objects.requireNonNull(next, "next");
     }
 
     /**
-     * Runs something while the next solve runs, before it answers.
+     * Runs an action during every later call, while its solve runs, before it answers.
      *
      * @param action what happens meanwhile
      */
-    public void meanwhile(Runnable action) {
+    public void runDuringEachCall(Runnable action) {
         this.meanwhile = Objects.requireNonNull(action, "action");
     }
 
     /** From now on, it refuses every request, as one that breaks the contract. */
-    public void refuse() {
+    public void refuseEveryRequest() {
         this.refuses = true;
     }
 

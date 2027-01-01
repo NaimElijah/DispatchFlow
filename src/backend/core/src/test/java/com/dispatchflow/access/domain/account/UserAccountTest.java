@@ -10,7 +10,7 @@ import static com.dispatchflow.access.domain.account.AccountBuilder.THIRD_ADMIN;
 import static com.dispatchflow.access.domain.account.AccountBuilder.anAccount;
 import static com.dispatchflow.access.domain.account.AccountBuilder.anAnonymizedAccount;
 import static com.dispatchflow.access.domain.account.AccountBuilder.linkId;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -776,13 +776,13 @@ class UserAccountTest {
             GivenAnAdminDemotedAndRecoveredThroughAnotherAdminsEmailChange_WhenPromotedAgain_ThenEmailSetByAnotherAccount() {
         UserAccount demoted = anAccount().withRoles(Role.ADMIN).build();
         demoted.changeRoles(RoleSet.of(Role.DISPATCHER), THREE_ADMINS, OTHER_ADMIN, NOW);
-        UserAccount changed = asSaved(demoted);
+        UserAccount changed = saveInMemory(demoted);
         changed.issueLink(new LinkPurpose.EmailChange(NEW_EMAIL, OTHER_ADMIN), linkId("1"), EMAIL_TOKEN, NOW);
         changed.confirmEmailByLink(EMAIL_TOKEN, EmailHolder.nobody(NEW_EMAIL), NOW.plusSeconds(1));
-        UserAccount recovered = asSaved(changed);
+        UserAccount recovered = saveInMemory(changed);
         recovered.issueLink(new LinkPurpose.Recovery(), linkId("2"), RECOVERY_TOKEN, NOW.plusSeconds(2));
         recovered.setPasswordByLink(RECOVERY_TOKEN, NEW_PASSWORD, NOW.plusSeconds(3));
-        UserAccount account = asSaved(recovered);
+        UserAccount account = saveInMemory(recovered);
 
         assertRefusedUnchanged(
                 account,
@@ -808,26 +808,26 @@ class UserAccountTest {
      * A's own mailbox with A's link and recovers the account. Then, signed in as B, A confirms an
      * email change that B's own account asked for.
      */
-    private static UserAccount demotedRecoveredAndChangedAgainAsThemselves() {
+    private static UserAccount takenOverAccountWithChangedEmail() {
         UserAccount demoted = anAccount().withRoles(Role.ADMIN).build();
         demoted.changeRoles(RoleSet.of(Role.DISPATCHER), THREE_ADMINS, OTHER_ADMIN, NOW);
-        UserAccount changed = asSaved(demoted);
+        UserAccount changed = saveInMemory(demoted);
         changed.issueLink(new LinkPurpose.EmailChange(NEW_EMAIL, OTHER_ADMIN), linkId("1"), EMAIL_TOKEN, NOW);
         changed.confirmEmailByLink(EMAIL_TOKEN, EmailHolder.nobody(NEW_EMAIL), NOW.plusSeconds(1));
-        UserAccount recovered = asSaved(changed);
+        UserAccount recovered = saveInMemory(changed);
         recovered.issueLink(new LinkPurpose.Recovery(), linkId("2"), RECOVERY_TOKEN, NOW.plusSeconds(2));
         recovered.setPasswordByLink(RECOVERY_TOKEN, NEW_PASSWORD, NOW.plusSeconds(3));
-        UserAccount changedAgain = asSaved(recovered);
+        UserAccount changedAgain = saveInMemory(recovered);
         changedAgain.issueLink(
                 new LinkPurpose.EmailChange(THIRD_EMAIL, ACCOUNT), linkId("3"), OWN_EMAIL_TOKEN, NOW.plusSeconds(4));
         changedAgain.confirmEmailByLink(OWN_EMAIL_TOKEN, EmailHolder.nobody(THIRD_EMAIL), NOW.plusSeconds(5));
-        return asSaved(changedAgain);
+        return saveInMemory(changedAgain);
     }
 
     @Test
     void
             GivenAnAdminTakenOverThroughAnotherAdminsEmailChangeAndChangedAgainAsThemselves_WhenThatAdminPromotesThem_ThenEmailSetByAnotherAccount() {
-        UserAccount account = demotedRecoveredAndChangedAgainAsThemselves();
+        UserAccount account = takenOverAccountWithChangedEmail();
 
         assertRefusedUnchanged(
                 account,
@@ -839,7 +839,7 @@ class UserAccountTest {
     @Test
     void
             GivenAnAdminTakenOverThroughAnotherAdminsEmailChangeAndChangedAgainAsThemselves_WhenAThirdAdminPromotesThem_ThenTheyAreAnAdminAndTheRecordIsCleared() {
-        UserAccount account = demotedRecoveredAndChangedAgainAsThemselves();
+        UserAccount account = takenOverAccountWithChangedEmail();
 
         account.changeRoles(RoleSet.of(Role.ADMIN), ADMINS_BUT_THE_ACCOUNT, THIRD_ADMIN, NOW.plusSeconds(6));
 

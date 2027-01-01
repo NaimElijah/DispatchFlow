@@ -1,6 +1,6 @@
 package com.dispatchflow.planning.domain.plan;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.planning.domain.PinTarget;
 import com.dispatchflow.planning.domain.RevisionNo;
@@ -63,8 +63,8 @@ import java.util.stream.IntStream;
 /**
  * Test data for Planning: fixed IDs, times and the one builder per aggregate ({@link #aPlan()},
  * {@link #aJob()}). Every state is reached through the aggregates' own commands, then saved in
- * memory by {@link AsSaved#asSaved}, unless a plan's builder is given other {@link Saves}, so each
- * test starts with no pending events.
+ * memory by {@link AsSaved#saveInMemory}, unless a plan's builder is given other {@link Saves}, so
+ * each test starts with no pending events.
  */
 public final class PlanningFixtures {
 
@@ -103,14 +103,14 @@ public final class PlanningFixtures {
     /** Keeps a plan between two of its builder's commands as a save in memory, on the same instance. */
     private static final Saves IN_MEMORY = new Saves() {
         @Override
-        public Plan added(Plan opened) {
-            return asSaved(opened);
+        public Plan add(Plan opened) {
+            return saveInMemory(opened);
         }
 
         @Override
-        public Plan changed(Plan plan, Consumer<Plan> command) {
+        public Plan changeAndSave(Plan plan, Consumer<Plan> command) {
             command.accept(plan);
-            return asSaved(plan);
+            return saveInMemory(plan);
         }
     };
 
@@ -131,27 +131,28 @@ public final class PlanningFixtures {
     }
 
     /** A solve's time on {@link #DATE}, which may pass its end. */
-    public static SolveTime at(long seconds) {
+    public static SolveTime solveTime(long seconds) {
         return SolveTime.of(DATE, seconds);
     }
 
     /** A time that must lie in {@link #DATE}, such as a drop fact's limit. */
-    public static DaySeconds dayAt(long seconds) {
+    public static DaySeconds daySeconds(long seconds) {
         return DaySeconds.of(DATE, seconds);
     }
 
     static StopPlan stopPlan(long arrival) {
         return new StopPlan(
-                StopTimes.of(at(arrival), at(arrival), at(arrival + 300)),
+                StopTimes.of(solveTime(arrival), solveTime(arrival), solveTime(arrival + 300)),
                 TravelLeg.of(Duration.ofSeconds(600), 5_000));
     }
 
     public static Optional<RoutePlan> routePlan(long returnsAt) {
-        return Optional.of(new RoutePlan(at(25_200), at(returnsAt), TravelLeg.of(Duration.ofSeconds(600), 5_000)));
+        return Optional.of(
+                new RoutePlan(solveTime(25_200), solveTime(returnsAt), TravelLeg.of(Duration.ofSeconds(600), 5_000)));
     }
 
     /** A solved route; one with no stops is not driven, so the validator gives it no times. */
-    public static SolvedRoute solved(VehicleId vehicle, AccountId driver, OrderId... orders) {
+    public static SolvedRoute solvedRoute(VehicleId vehicle, AccountId driver, OrderId... orders) {
         List<SolvedStop> stops = new ArrayList<>();
         for (int i = 0; i < orders.length; i++) {
             stops.add(new SolvedStop(orders[i], FIRST, stopPlan(28_800 + 1_200L * i)));
@@ -167,7 +168,7 @@ public final class PlanningFixtures {
     static ValidatedSolution standardSolution() {
         return ValidatedSolution.of(ValidationReport.of(
                 List.of(),
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 List.of()));
     }
@@ -267,7 +268,7 @@ public final class PlanningFixtures {
          * @param opened the plan as {@code Plan.open} returned it
          * @return the plan as it loads again
          */
-        Plan added(Plan opened);
+        Plan add(Plan opened);
 
         /**
          * Runs one command on a saved plan, and saves it.
@@ -276,7 +277,7 @@ public final class PlanningFixtures {
          * @param command the command, given the plan to change
          * @return the plan as it loads again
          */
-        Plan changed(Plan plan, Consumer<Plan> command);
+        Plan changeAndSave(Plan plan, Consumer<Plan> command);
     }
 
     /**
@@ -327,11 +328,11 @@ public final class PlanningFixtures {
         }
 
         public Plan draft() {
-            return saves.added(Plan.open(PlanId.of(key(1)), date, PlansOnDate.none(), today(), NOW));
+            return saves.add(Plan.open(PlanId.of(key(1)), date, PlansOnDate.none(), today(), NOW));
         }
 
         public Plan solving() {
-            return saves.changed(
+            return saves.changeAndSave(
                     draft(),
                     plan -> plan.requestSolve(
                             JOB,
@@ -344,14 +345,14 @@ public final class PlanningFixtures {
         }
 
         public Plan ready() {
-            return saves.changed(
+            return saves.changeAndSave(
                     solving(),
                     plan -> plan.applySolveResult(succeededJob(plan.id(), JOB, solution), freshIds(keys, 0), NOW));
         }
 
         /** Ready, then solving again: a failed solve returns it to ready. */
         public Plan solvingAgain() {
-            return saves.changed(
+            return saves.changeAndSave(
                     ready(),
                     plan -> plan.requestSolve(
                             SECOND_JOB,
@@ -373,11 +374,11 @@ public final class PlanningFixtures {
             RouteId v2 = routeId(ready, V2);
             StopId o1 = stopId(ready, O1);
             Violation late = violation("BR-03", v2);
-            Plan pinned = saves.changed(
+            Plan pinned = saves.changeAndSave(
                     ready,
                     plan -> plan.pin(
                             O5, new PinTarget.ToVehicle(V1), evaluationOf(plan).build(), today()));
-            Plan moved = saves.changed(
+            Plan moved = saves.changeAndSave(
                     pinned,
                     plan -> plan.moveStop(
                             o1,
@@ -388,21 +389,21 @@ public final class PlanningFixtures {
                                     .withViolation(late)
                                     .build(),
                             today()));
-            Plan locked = saves.changed(moved, plan -> plan.lockRoute(v1, RouteLock.WHOLE_ROUTE, today()));
-            Plan pinnedTwice = saves.changed(
+            Plan locked = saves.changeAndSave(moved, plan -> plan.lockRoute(v1, RouteLock.WHOLE_ROUTE, today()));
+            Plan pinnedTwice = saves.changeAndSave(
                     locked,
                     plan -> plan.pin(
                             O4,
                             new PinTarget.ToVehicle(V2),
                             evaluationOf(plan).withViolation(late).build(),
                             today()));
-            return saves.changed(
+            return saves.changeAndSave(
                     pinnedTwice,
                     plan -> plan.undo(evaluationOf(plan).withViolation(late).build(), today()));
         }
 
         public Plan published() {
-            return saves.changed(ready(), plan -> plan.publish(checksFor(plan), DISPATCHER, today(), LATER));
+            return saves.changeAndSave(ready(), plan -> plan.publish(checksFor(plan), DISPATCHER, today(), LATER));
         }
 
         /**
@@ -411,7 +412,7 @@ public final class PlanningFixtures {
          * (revision 4).
          */
         public Plan publishedWithFacts() {
-            Plan withdrawn = saves.changed(published(), plan -> {
+            Plan withdrawn = saves.changeAndSave(published(), plan -> {
                 SolveJob job = plan.requestReoptimization(
                         JobId.of(key(60)),
                         SolverName.OR_TOOLS,
@@ -423,7 +424,7 @@ public final class PlanningFixtures {
                 job.startSearch(LATER);
                 ValidatedSolution reoptimized = ValidatedSolution.of(ValidationReport.of(
                         List.of(),
-                        List.of(solved(V1, D1), solved(V2, D2, O3, O2)),
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2, O3, O2)),
                         List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                         List.of()));
                 ReoptimizationProposal proposal = job.succeed(
@@ -434,10 +435,10 @@ public final class PlanningFixtures {
                 plan.accept(proposal, noChanges(V2), freshIds(keys, 700), DISPATCHER, today(), LATER);
             });
             RouteId v2 = routeId(withdrawn, V2);
-            Plan late = saves.changed(
+            Plan late = saves.changeAndSave(
                     withdrawn,
                     plan -> plan.reconcileLateOutcome(new LateFact(StopId.of(key(62)), O4, FIRST, v2), LATER));
-            return saves.changed(late, plan -> {
+            return saves.changeAndSave(late, plan -> {
                 Evaluation breaks = evaluationOf(plan)
                         .handingOver(v2, D3)
                         .withViolation(violation("BR-06", v2))
@@ -448,15 +449,15 @@ public final class PlanningFixtures {
         }
 
         public Plan completed() {
-            return saves.changed(published(), plan -> plan.complete(tomorrow()));
+            return saves.changeAndSave(published(), plan -> plan.complete(tomorrow()));
         }
 
         public Plan cancelled() {
-            return saves.changed(published(), plan -> plan.cancel(StartedRoutes.none(), today(), LATER));
+            return saves.changeAndSave(published(), plan -> plan.cancel(StartedRoutes.none(), today(), LATER));
         }
 
         public Plan abandoned() {
-            return saves.changed(ready(), plan -> plan.abandon(tomorrow()));
+            return saves.changeAndSave(ready(), plan -> plan.abandon(tomorrow()));
         }
 
         /**
@@ -498,7 +499,7 @@ public final class PlanningFixtures {
         job.claim(NOW);
         job.startSearch(NOW);
         job.succeed(solution, anObjective(), someStats(), NOW);
-        return asSaved(job);
+        return saveInMemory(job);
     }
 
     /** The checks under which a ready plan publishes: every route staffed, every order accounted for. */
@@ -531,20 +532,20 @@ public final class PlanningFixtures {
         SolveJob queued() {
             SolveLimit limit = lane == Lane.DAILY ? SolveLimit.DEFAULT_DAILY : SolveLimit.REOPTIMIZATION;
             Optional<RevisionNo> basis = lane == Lane.DAILY ? Optional.empty() : Optional.of(RevisionNo.FIRST);
-            return asSaved(
+            return saveInMemory(
                     SolveJob.queue(JOB, PLAN, lane, SolverName.OR_TOOLS, limit, Seed.of(7), basis, roomIn(lane), NOW));
         }
 
         SolveJob buildingMatrix() {
             SolveJob job = queued();
             job.claim(NOW.plusSeconds(10));
-            return asSaved(job);
+            return saveInMemory(job);
         }
 
         SolveJob running() {
             SolveJob job = buildingMatrix();
             job.startSearch(NOW.plusSeconds(20));
-            return asSaved(job);
+            return saveInMemory(job);
         }
 
         SolveJob succeeded() {
@@ -554,23 +555,23 @@ public final class PlanningFixtures {
             } else {
                 job.succeed(PROPOSAL, reoptimizationResult(standardSolution()), NOW.plusSeconds(60));
             }
-            return asSaved(job);
+            return saveInMemory(job);
         }
 
         SolveJob failed() {
             SolveJob job = running();
             job.fail(SolveFailure.of(SolveFailureReason.OPTIMIZER_UNAVAILABLE), NOW.plusSeconds(60));
-            return asSaved(job);
+            return saveInMemory(job);
         }
     }
 
     /** A vehicle of a numbered fleet, beyond the standard three. */
-    static VehicleId fleetVehicle(int n) {
+    static VehicleId fleetVehicleId(int n) {
         return VehicleId.of(uuid(5_000 + n));
     }
 
-    /** The driver of {@link #fleetVehicle} {@code n}. */
-    static AccountId fleetDriver(int n) {
+    /** The driver of {@link #fleetVehicleId} {@code n}. */
+    static AccountId fleetDriverId(int n) {
         return AccountId.of(uuid(6_000 + n));
     }
 
@@ -581,17 +582,17 @@ public final class PlanningFixtures {
      */
     static Plan fifteenWithdrawnAndRoutedAgain(int routedAgain) {
         List<SolvedRoute> fleet = IntStream.rangeClosed(1, 15)
-                .mapToObj(n -> solved(fleetVehicle(n), fleetDriver(n)))
+                .mapToObj(n -> solvedRoute(fleetVehicleId(n), fleetDriverId(n)))
                 .toList();
         Plan plan = aPlan().solvedAs(ValidatedSolution.of(ValidationReport.of(List.of(), fleet, List.of(), List.of())))
                 .published();
         VehicleWithdrawal[] withdrawals = IntStream.rangeClosed(1, 15)
-                .mapToObj(n -> new VehicleWithdrawal(fleetVehicle(n), WithdrawalCause.SHIFT_RAN_OUT))
+                .mapToObj(n -> new VehicleWithdrawal(fleetVehicleId(n), WithdrawalCause.SHIFT_RAN_OUT))
                 .toArray(VehicleWithdrawal[]::new);
         plan.accept(proposalOn(plan, List.of(), withdrawals), noChanges(), freshIds(700), DISPATCHER, TODAY, LATER);
-        asSaved(plan);
+        saveInMemory(plan);
         VehicleId[] again = IntStream.rangeClosed(1, routedAgain)
-                .mapToObj(PlanningFixtures::fleetVehicle)
+                .mapToObj(PlanningFixtures::fleetVehicleId)
                 .toArray(VehicleId[]::new);
         plan.accept(
                 proposalOn(plan, fleet.subList(0, routedAgain)),
@@ -600,7 +601,7 @@ public final class PlanningFixtures {
                 DISPATCHER,
                 TODAY,
                 LATER);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
     /**

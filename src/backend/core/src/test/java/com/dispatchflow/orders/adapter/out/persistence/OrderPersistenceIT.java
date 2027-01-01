@@ -66,9 +66,9 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * stored states the load check and the schema refuse.
  *
  * <p>The database is shared and never cleaned, and the retention lookup reads every order. So test
- * {@code n} keys its own orders and customers ({@code order(n, o)}, {@code customer(n)}), works on
- * its own delivery date, {@code dateOf(n)}, whose neighbours no test uses, and reads only its own
- * orders out of a lookup's answer.
+ * {@code n} keys its own orders and customers ({@code orderId(n, o)}, {@code customerId(n)}), works
+ * on its own delivery date, {@code dateOf(n)}, whose neighbours no test uses, and reads only its
+ * own orders out of a lookup's answer.
  */
 @IntegrationTest
 class OrderPersistenceIT {
@@ -126,23 +126,23 @@ class OrderPersistenceIT {
         int n = 1 + scenario.ordinal();
         Order added = transactions.inTransaction(() -> {
             Order order = switch (scenario) {
-                case PLACED -> placed(n, 1);
-                case PLACED_BARE -> placedWith(n, 1, dateOf(n), bare());
-                case CHANGED -> changed(n);
-                case RESCHEDULED -> rescheduled(n);
-                case PUT_BACK -> putBack(n);
-                case CANCELLED -> cancelled(n, 1);
-                case ANONYMIZED -> anonymized(n, 1);
+                case PLACED -> placedOrder(n, 1);
+                case PLACED_BARE -> placedOrderWith(n, 1, dateOf(n), bareDetails());
+                case CHANGED -> changedOrder(n);
+                case RESCHEDULED -> rescheduledOrder(n);
+                case PUT_BACK -> putBackOrder(n);
+                case CANCELLED -> cancelledOrder(n, 1);
+                case ANONYMIZED -> anonymizedOrder(n, 1);
             };
             repository.add(order);
             return order;
         });
 
         Order loaded =
-                transactions.inTransaction(() -> repository.find(order(n, 1)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(orderId(n, 1)).orElseThrow());
 
         assertThat(OrderDescription.of(loaded)).isEqualTo(OrderDescription.of(added));
-        assertThat(loaded.id()).isEqualTo(order(n, 1));
+        assertThat(loaded.id()).isEqualTo(orderId(n, 1));
         assertThat(loaded.date()).isEqualTo(added.date());
         assertThat(loaded.window()).isEqualTo(added.window());
         assertThat(loaded.attempt()).isEqualTo(added.attempt());
@@ -155,7 +155,7 @@ class OrderPersistenceIT {
 
     @Test
     void GivenNoOrderWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(order(8, 1))))
+        assertThat(transactions.inTransaction(() -> repository.find(orderId(8, 1))))
                 .isEmpty();
     }
 
@@ -164,27 +164,27 @@ class OrderPersistenceIT {
     @Test
     void GivenAnAddedOrder_WhenItChangesAndIsThenCancelled_ThenTheVersionIsZeroThenOneThenTwoAndTheEventCarriesIt() {
         int n = 9;
-        transactions.inTransaction(() -> repository.add(placed(n, 1)));
+        transactions.inTransaction(() -> repository.add(placedOrder(n, 1)));
         long added = storedVersion(n, 1);
 
         transactions.inTransaction(() -> {
-            Order order = repository.find(order(n, 1)).orElseThrow();
-            order.change(change(dateOf(n)), NO_FACT, at(n, 1));
+            Order order = repository.find(orderId(n, 1)).orElseThrow();
+            order.change(orderChangeOn(dateOf(n)), NO_FACT, minutesAfterEight(n, 1));
             repository.save(order);
         });
         long changed = storedVersion(n, 1);
         transactions.inTransaction(() -> {
-            Order order = repository.find(order(n, 1)).orElseThrow();
-            order.cancel(NO_FACT, at(n, 2));
+            Order order = repository.find(orderId(n, 1)).orElseThrow();
+            order.cancel(NO_FACT, minutesAfterEight(n, 2));
             repository.save(order);
         });
 
         assertThat(List.of(added, changed, storedVersion(n, 1))).containsExactly(0L, 1L, 2L);
         assertThat(events.committed())
                 .containsExactly(new OrderCancelled(
-                        new EventId("OrderCancelled", order(n, 1).value(), Version.of(2), 0),
-                        at(n, 2),
-                        order(n, 1),
+                        new EventId("OrderCancelled", orderId(n, 1).value(), Version.of(2), 0),
+                        minutesAfterEight(n, 2),
+                        orderId(n, 1),
                         dateOf(n),
                         1));
     }
@@ -192,52 +192,52 @@ class OrderPersistenceIT {
     @Test
     void GivenTwoTransactionsOnOneOrder_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstChangeStands() {
         int n = 10;
-        transactions.inTransaction(() -> repository.add(placed(n, 1)));
+        transactions.inTransaction(() -> repository.add(placedOrder(n, 1)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Order mine = repository.find(order(n, 1)).orElseThrow();
+                    Order mine = repository.find(orderId(n, 1)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Order theirs = repository.find(order(n, 1)).orElseThrow();
-                        theirs.change(change(dateOf(n)), NO_FACT, at(n, 1));
+                        Order theirs = repository.find(orderId(n, 1)).orElseThrow();
+                        theirs.change(orderChangeOn(dateOf(n)), NO_FACT, minutesAfterEight(n, 1));
                         repository.save(theirs);
                     });
-                    mine.cancel(NO_FACT, at(n, 2));
+                    mine.cancel(NO_FACT, minutesAfterEight(n, 2));
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Order");
-                    assertThat(stale.id()).isEqualTo(order(n, 1).value());
+                    assertThat(stale.id()).isEqualTo(orderId(n, 1).value());
                 });
 
         Order stored =
-                transactions.inTransaction(() -> repository.find(order(n, 1)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(orderId(n, 1)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.isCancelled()).isFalse();
-        assertThat(stored.lastChangedAt()).isEqualTo(at(n, 1));
+        assertThat(stored.lastChangedAt()).isEqualTo(minutesAfterEight(n, 1));
     }
 
     @Test
     void GivenAStoredOrder_WhenRescheduledAndSaved_ThenTheTimeItJoinedTheNewDateIsStored() {
         int n = 11;
-        transactions.inTransaction(() -> repository.add(placed(n, 1)));
+        transactions.inTransaction(() -> repository.add(placedOrder(n, 1)));
         DeliveryDate next = DeliveryDate.of(dateOf(n).value().plusDays(1));
 
         transactions.inTransaction(() -> {
-            Order stored = repository.find(order(n, 1)).orElseThrow();
+            Order stored = repository.find(orderId(n, 1)).orElseThrow();
             stored.reschedule(
                     tenToNoon(next),
                     repository.readCapacityUnderLock(next),
                     NO_FACT,
                     dateOf(n).value(),
-                    at(n, 5));
+                    minutesAfterEight(n, 5));
             repository.save(stored);
         });
 
         Order loaded =
-                transactions.inTransaction(() -> repository.find(order(n, 1)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(orderId(n, 1)).orElseThrow());
         assertThat(loaded.date()).isEqualTo(next);
-        assertThat(loaded.placedAt()).isEqualTo(at(n, 5));
-        assertThat(loaded.lastChangedAt()).isEqualTo(at(n, 5));
+        assertThat(loaded.placedAt()).isEqualTo(minutesAfterEight(n, 5));
+        assertThat(loaded.lastChangedAt()).isEqualTo(minutesAfterEight(n, 5));
     }
 
     // --- a date's capacity under its lock (BR-101, BR-113, FR-211)
@@ -250,21 +250,23 @@ class OrderPersistenceIT {
         ExternalReference otherDatesReference =
                 ExternalReference.of("SHOP-ELSEWHERE").orElseThrow();
         transactions.inTransaction(() -> {
-            repository.add(placed(n, 1));
-            repository.add(placedWith(n, 2, dateOf(n), bare()));
-            Order cancelled = placedWith(n, 3, dateOf(n), withReference(cancelledReference));
-            cancelled.cancel(NO_FACT, at(n, 1));
+            repository.add(placedOrder(n, 1));
+            repository.add(placedOrderWith(n, 2, dateOf(n), bareDetails()));
+            Order cancelled = placedOrderWith(n, 3, dateOf(n), detailsWithReference(cancelledReference));
+            cancelled.cancel(NO_FACT, minutesAfterEight(n, 1));
             repository.add(cancelled);
-            repository.add(placedWith(n, 4, dateOf(n).value().plusDays(1), withReference(otherDatesReference)));
+            repository.add(
+                    placedOrderWith(n, 4, dateOf(n).value().plusDays(1), detailsWithReference(otherDatesReference)));
         });
 
         CapacityDescription capacity = transactions.inTransaction(() -> CapacityDescription.of(
                 repository.readCapacityUnderLock(dateOf(n)),
-                List.of(order(n, 1), order(n, 2), order(n, 3), order(n, 4)),
+                List.of(orderId(n, 1), orderId(n, 2), orderId(n, 3), orderId(n, 4)),
                 List.of(REFERENCE, cancelledReference, otherDatesReference)));
 
         assertThat(capacity)
-                .isEqualTo(new CapacityDescription(dateOf(n), 2, Set.of(order(n, 1), order(n, 2)), Set.of(REFERENCE)));
+                .isEqualTo(
+                        new CapacityDescription(dateOf(n), 2, Set.of(orderId(n, 1), orderId(n, 2)), Set.of(REFERENCE)));
     }
 
     @Test
@@ -290,12 +292,12 @@ class OrderPersistenceIT {
         transactions.inTransaction(() -> {
             repository.readCapacityUnderLock(dateOf(n));
             assertThatThrownBy(() -> transactions.inANewTransaction(() -> {
-                        shortLockTimeout();
+                        setShortLockTimeout();
                         repository.readCapacityUnderLock(dateOf(n));
                     }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
             transactions.inANewTransaction(() -> {
-                shortLockTimeout();
+                setShortLockTimeout();
                 assertThat(repository
                                 .readCapacityUnderLock(
                                         DeliveryDate.of(dateOf(n).value().plusDays(1)))
@@ -306,7 +308,7 @@ class OrderPersistenceIT {
 
         // The lock went with the transaction that held it.
         transactions.inTransaction(() -> {
-            shortLockTimeout();
+            setShortLockTimeout();
             assertThat(repository.readCapacityUnderLock(dateOf(n)).date()).isEqualTo(dateOf(n));
         });
     }
@@ -319,20 +321,20 @@ class OrderPersistenceIT {
         int n = 30;
         LocalDate today = dateOf(n).value();
         transactions.inTransaction(() -> {
-            repository.add(placedWith(n, 1, today.minusDays(Order.RETENTION_DAYS), bare()));
-            repository.add(placedWith(n, 2, today.minusDays(Order.RETENTION_DAYS - 1), bare()));
-            Order cancelled = placedWith(n, 3, today.minusDays(Order.RETENTION_DAYS + 5), bare());
-            cancelled.cancel(NO_FACT, at(n, 1));
+            repository.add(placedOrderWith(n, 1, today.minusDays(Order.RETENTION_DAYS), bareDetails()));
+            repository.add(placedOrderWith(n, 2, today.minusDays(Order.RETENTION_DAYS - 1), bareDetails()));
+            Order cancelled = placedOrderWith(n, 3, today.minusDays(Order.RETENTION_DAYS + 5), bareDetails());
+            cancelled.cancel(NO_FACT, minutesAfterEight(n, 1));
             repository.add(cancelled);
-            Order anonymized = placedWith(n, 4, today.minusDays(Order.RETENTION_DAYS + 10), bare());
+            Order anonymized = placedOrderWith(n, 4, today.minusDays(Order.RETENTION_DAYS + 10), bareDetails());
             anonymized.anonymize(today);
             repository.add(anonymized);
         });
-        Set<OrderId> ours = Set.of(order(n, 1), order(n, 2), order(n, 3), order(n, 4));
+        Set<OrderId> ours = Set.of(orderId(n, 1), orderId(n, 2), orderId(n, 3), orderId(n, 4));
 
         List<OrderId> due = transactions.inTransaction(() -> repository.listIdsDueForAnonymization(today));
 
-        assertThat(due).filteredOn(ours::contains).containsExactlyInAnyOrder(order(n, 1), order(n, 3));
+        assertThat(due).filteredOn(ours::contains).containsExactlyInAnyOrder(orderId(n, 1), orderId(n, 3));
     }
 
     // --- a date's uncancelled orders (FR-62)
@@ -341,13 +343,13 @@ class OrderPersistenceIT {
     void GivenADatesOrdersOneOfThemCancelled_WhenItsUncancelledOrdersAreRead_ThenTheOthersComeWhole() {
         int n = 40;
         List<Order> added = transactions.inTransaction(() -> {
-            Order first = placed(n, 1);
-            Order second = placedWith(n, 2, dateOf(n), bare());
-            Order cancelled = cancelled(n, 3);
+            Order first = placedOrder(n, 1);
+            Order second = placedOrderWith(n, 2, dateOf(n), bareDetails());
+            Order cancelled = cancelledOrder(n, 3);
             repository.add(first);
             repository.add(second);
             repository.add(cancelled);
-            repository.add(placedWith(n, 4, dateOf(n).value().plusDays(1), bare()));
+            repository.add(placedOrderWith(n, 4, dateOf(n).value().plusDays(1), bareDetails()));
             return List.of(first, second);
         });
 
@@ -371,19 +373,19 @@ class OrderPersistenceIT {
         int n = 50;
         transactions.inTransaction(() -> {
             // Only order 1 carries the reference: a date's orders never share one (FR-211).
-            repository.add(placed(n, 1));
-            Order cancelled = placedWith(n, 2, dateOf(n), bare());
-            cancelled.cancel(NO_FACT, at(n, 1));
+            repository.add(placedOrder(n, 1));
+            Order cancelled = placedOrderWith(n, 2, dateOf(n), bareDetails());
+            cancelled.cancel(NO_FACT, minutesAfterEight(n, 1));
             repository.add(cancelled);
-            Order anonymized = placedWith(n, 3, dateOf(n), bare());
+            Order anonymized = placedOrderWith(n, 3, dateOf(n), bareDetails());
             anonymized.anonymize(dateOf(n).value().plusDays(Order.RETENTION_DAYS));
             repository.add(anonymized);
-            repository.add(placedFor(100 + n, n, 4, dateOf(n), bare()));
+            repository.add(placedOrderFor(100 + n, n, 4, dateOf(n), bareDetails()));
         });
 
-        assertThat(transactions.inTransaction(() -> repository.listIdsNotAnonymizedOf(customer(n))))
-                .containsExactlyInAnyOrder(order(n, 1), order(n, 2));
-        assertThat(transactions.inTransaction(() -> repository.listIdsNotAnonymizedOf(customer(200 + n))))
+        assertThat(transactions.inTransaction(() -> repository.listIdsNotAnonymizedOf(customerId(n))))
+                .containsExactlyInAnyOrder(orderId(n, 1), orderId(n, 2));
+        assertThat(transactions.inTransaction(() -> repository.listIdsNotAnonymizedOf(customerId(200 + n))))
                 .isEmpty();
     }
 
@@ -420,26 +422,26 @@ class OrderPersistenceIT {
         // The damage and the load share a transaction, which the refused load rolls back.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage(jdbc, n, damage);
-                    return repository.find(order(n, 1));
+                    return repository.find(orderId(n, 1));
                 }))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Order");
                     assertThat(invalid.detail()).isEqualTo(detail);
                 });
-        assertThat(transactions.inTransaction(() -> repository.find(order(n, 1))))
+        assertThat(transactions.inTransaction(() -> repository.find(orderId(n, 1))))
                 .isPresent();
     }
 
     @Test
     void GivenAStoredReferenceTheRuleRefuses_WhenLoaded_ThenTheConvertersStoredStateInvalidIsTheCause() {
         int n = 1_007;
-        transactions.inTransaction(() -> repository.add(placed(n, 1)));
+        transactions.inTransaction(() -> repository.add(placedOrder(n, 1)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage(jdbc, n, "reference = ' '");
-                    return repository.find(order(n, 1));
+                    return repository.find(orderId(n, 1));
                 }))
-                .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
+                .satisfies(thrown -> assertThat(StoredStates.findStoredStateInvalid(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo("ExternalReference")));
     }
@@ -478,7 +480,7 @@ class OrderPersistenceIT {
         transactions.inTransaction(() -> repository.add(build(base, n)));
 
         assertThatThrownBy(() -> damage(owner, n, damage)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.find(order(n, 1))))
+        assertThat(transactions.inTransaction(() -> repository.find(orderId(n, 1))))
                 .isPresent();
     }
 
@@ -486,14 +488,14 @@ class OrderPersistenceIT {
     void GivenTwoUncancelledOrdersOnADate_WhenOneIsGivenTheOthersReference_ThenTheDatabaseRefusesTheWrite() {
         int n = 1_105;
         transactions.inTransaction(() -> {
-            repository.add(placedWith(n, 1, dateOf(n), bare()));
-            repository.add(placed(n, 2));
+            repository.add(placedOrderWith(n, 1, dateOf(n), bareDetails()));
+            repository.add(placedOrder(n, 2));
         });
 
         assertThatThrownBy(() -> damage(owner, n, "reference = 'SHOP-1001'"))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(transactions.inTransaction(
-                        () -> repository.find(order(n, 1)).orElseThrow().reference()))
+                        () -> repository.find(orderId(n, 1)).orElseThrow().reference()))
                 .isEmpty();
     }
 
@@ -506,18 +508,18 @@ class OrderPersistenceIT {
         int n = 60;
         DeliveryDate nextDay = DeliveryDate.of(dateOf(n).value().plusDays(1));
         transactions.inTransaction(() -> {
-            repository.add(cancelled(n, 1));
-            repository.add(placedWith(n, 2, nextDay, full(nextDay)));
+            repository.add(cancelledOrder(n, 1));
+            repository.add(placedOrderWith(n, 2, nextDay, fullDetails(nextDay)));
         });
 
-        transactions.inTransaction(() -> repository.add(placed(n, 3)));
+        transactions.inTransaction(() -> repository.add(placedOrder(n, 3)));
 
         assertThat(transactions.inTransaction(
-                        () -> repository.find(order(n, 3)).orElseThrow().reference()))
+                        () -> repository.find(orderId(n, 3)).orElseThrow().reference()))
                 .contains(REFERENCE);
     }
 
-    /** The valid states the damage cases start from, each order {@code order(n, 1)}. */
+    /** The valid states the damage cases start from, each order {@code orderId(n, 1)}. */
     enum Base {
         PLACED,
         CANCELLED,
@@ -526,61 +528,61 @@ class OrderPersistenceIT {
 
     // --- states, reached through the domain's commands
 
-    /** Builds a damage case's base order, {@code order(n, 1)}. */
+    /** Builds a damage case's base order, {@code orderId(n, 1)}. */
     private Order build(Base base, int n) {
         return switch (base) {
-            case PLACED -> placed(n, 1);
-            case CANCELLED -> cancelled(n, 1);
-            case ANONYMIZED -> anonymized(n, 1);
+            case PLACED -> placedOrder(n, 1);
+            case CANCELLED -> cancelledOrder(n, 1);
+            case ANONYMIZED -> anonymizedOrder(n, 1);
         };
     }
 
     /** Placed on {@code dateOf(n)} with every optional part. */
-    private Order placed(int n, int o) {
-        return placedWith(n, o, dateOf(n), full(dateOf(n)));
+    private Order placedOrder(int n, int o) {
+        return placedOrderWith(n, o, dateOf(n), fullDetails(dateOf(n)));
     }
 
-    private Order placedWith(int n, int o, LocalDate date, OrderDetails details) {
-        return placedWith(n, o, DeliveryDate.of(date), details);
+    private Order placedOrderWith(int n, int o, LocalDate date, OrderDetails details) {
+        return placedOrderWith(n, o, DeliveryDate.of(date), details);
     }
 
-    private Order placedWith(int n, int o, DeliveryDate date, OrderDetails details) {
-        return placedFor(n, n, o, date, details);
+    private Order placedOrderWith(int n, int o, DeliveryDate date, OrderDetails details) {
+        return placedOrderFor(n, n, o, date, details);
     }
 
     /** Order {@code o} of test {@code n}, for customer {@code c}, placed on its date that day. */
-    private Order placedFor(int c, int n, int o, DeliveryDate date, OrderDetails details) {
+    private Order placedOrderFor(int c, int n, int o, DeliveryDate date, OrderDetails details) {
         return Order.place(
-                order(n, o),
-                customer(c),
+                orderId(n, o),
+                customerId(c),
                 details,
                 DEFAULTS,
                 repository.readCapacityUnderLock(date),
                 date.value(),
-                at(n, 0));
+                minutesAfterEight(n, 0));
     }
 
-    private Order changed(int n) {
-        Order order = placed(n, 1);
-        order.change(change(dateOf(n)), NO_FACT, at(n, 1));
+    private Order changedOrder(int n) {
+        Order order = placedOrder(n, 1);
+        order.change(orderChangeOn(dateOf(n)), NO_FACT, minutesAfterEight(n, 1));
         return order;
     }
 
-    private Order rescheduled(int n) {
-        Order order = placed(n, 1);
+    private Order rescheduledOrder(int n) {
+        Order order = placedOrder(n, 1);
         DeliveryDate next = DeliveryDate.of(dateOf(n).value().plusDays(1));
         order.reschedule(
                 tenToNoon(next),
                 repository.readCapacityUnderLock(next),
                 NO_FACT,
                 dateOf(n).value(),
-                at(n, 1));
+                minutesAfterEight(n, 1));
         return order;
     }
 
     /** Dropped from its plan, and put back onto the next day as its second attempt. */
-    private Order putBack(int n) {
-        Order order = placed(n, 1);
+    private Order putBackOrder(int n) {
+        Order order = placedOrder(n, 1);
         DeliveryDate next = DeliveryDate.of(dateOf(n).value().plusDays(1));
         order.putBack(
                 new Placement.Dropped(Attempt.FIRST, Placement.PlanStatus.IN_FORCE),
@@ -588,24 +590,24 @@ class OrderPersistenceIT {
                 tenToNoon(next),
                 repository.readCapacityUnderLock(next),
                 dateOf(n).value(),
-                at(n, 1));
+                minutesAfterEight(n, 1));
         return order;
     }
 
-    private Order cancelled(int n, int o) {
-        Order order = placedWith(n, o, dateOf(n), full(dateOf(n)));
-        order.cancel(NO_FACT, at(n, 1));
+    private Order cancelledOrder(int n, int o) {
+        Order order = placedOrderWith(n, o, dateOf(n), fullDetails(dateOf(n)));
+        order.cancel(NO_FACT, minutesAfterEight(n, 1));
         return order;
     }
 
     /** Placed with every personal part, and anonymized when its 90 days are over. */
-    private Order anonymized(int n, int o) {
-        Order order = placedWith(n, o, dateOf(n), full(dateOf(n)));
+    private Order anonymizedOrder(int n, int o) {
+        Order order = placedOrderWith(n, o, dateOf(n), fullDetails(dateOf(n)));
         order.anonymize(dateOf(n).value().plusDays(Order.RETENTION_DAYS));
         return order;
     }
 
-    private static OrderDetails full(DeliveryDate date) {
+    private static OrderDetails fullDetails(DeliveryDate date) {
         return new OrderDetails(
                 Optional.of(tenToNoon(date)),
                 Weight.kilograms(new BigDecimal("12.5")),
@@ -620,7 +622,7 @@ class OrderPersistenceIT {
     }
 
     /** No window, service time, reference, recipient, note or access details: the defaults decide. */
-    private static OrderDetails bare() {
+    private static OrderDetails bareDetails() {
         return new OrderDetails(
                 Optional.empty(),
                 Weight.kilograms(BigDecimal.ONE),
@@ -634,8 +636,8 @@ class OrderPersistenceIT {
                 AccessDetails.NONE);
     }
 
-    private static OrderDetails withReference(ExternalReference reference) {
-        OrderDetails base = bare();
+    private static OrderDetails detailsWithReference(ExternalReference reference) {
+        OrderDetails base = bareDetails();
         return new OrderDetails(
                 base.window(),
                 base.weight(),
@@ -649,7 +651,7 @@ class OrderPersistenceIT {
                 base.access());
     }
 
-    private static OrderChange change(DeliveryDate date) {
+    private static OrderChange orderChangeOn(DeliveryDate date) {
         return new OrderChange(
                 TimeWindow.on(date, LocalTime.of(14, 0), LocalTime.of(16, 0)),
                 Weight.kilograms(new BigDecimal("3.25")),
@@ -668,11 +670,11 @@ class OrderPersistenceIT {
 
     // --- keys, dates and stored rows
 
-    private static OrderId order(int n, int o) {
+    private static OrderId orderId(int n, int o) {
         return OrderId.of(new UUID(KEY_PREFIX, 100L * n + o));
     }
 
-    private static CustomerId customer(int c) {
+    private static CustomerId customerId(int c) {
         return CustomerId.of(new UUID(KEY_PREFIX + 1, c));
     }
 
@@ -681,11 +683,11 @@ class OrderPersistenceIT {
     }
 
     /** {@code minutes} after 08:00 in Israel on test {@code n}'s date. */
-    private static Instant at(int n, int minutes) {
+    private static Instant minutesAfterEight(int n, int minutes) {
         return IsraelDateTime.of(dateOf(n), LocalTime.of(8, 0)).toInstant().plusSeconds(60L * minutes);
     }
 
-    private void shortLockTimeout() {
+    private void setShortLockTimeout() {
         jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
     }
 
@@ -696,13 +698,13 @@ class OrderPersistenceIT {
      */
     private void damage(JdbcClient client, int n, String assignments) {
         client.sql("UPDATE orders.customer_order SET " + assignments + " WHERE id = ?")
-                .param(order(n, 1).value())
+                .param(orderId(n, 1).value())
                 .update();
     }
 
     private long storedVersion(int n, int o) {
         return jdbc.sql("SELECT version FROM orders.customer_order WHERE id = ?")
-                .param(order(n, o).value())
+                .param(orderId(n, o).value())
                 .query(Long.class)
                 .single();
     }

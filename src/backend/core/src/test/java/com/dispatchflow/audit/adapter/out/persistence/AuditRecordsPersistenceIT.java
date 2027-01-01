@@ -40,7 +40,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * record is kept, even one equal to another.
  *
  * <p>The database is shared and never cleaned, and a record has no key of its own, so test {@code n}
- * finds its records by its own trace ID, {@code trace(n)}.
+ * finds its records by its own trace ID, {@code traceId(n)}.
  */
 @IntegrationTest
 class AuditRecordsPersistenceIT {
@@ -76,7 +76,7 @@ class AuditRecordsPersistenceIT {
                         NamedRecord.of(StopId.of(key(n, 5))),
                         NamedRecord.of(RouteId.of(key(n, 4)))),
                 AuditOutcome.refused(ErrorCode.of("STALE_VERSION")),
-                trace(n));
+                traceId(n));
 
         transactions.inTransaction(() -> auditRecords.append(record));
 
@@ -90,7 +90,7 @@ class AuditRecordsPersistenceIT {
                         "publishPlan",
                         "REFUSED",
                         "STALE_VERSION",
-                        trace(n).value()));
+                        traceId(n).value()));
         assertThat(storedNamedRecords(n))
                 .containsExactly(
                         new NamedRecord(RecordKind.PLAN, key(n, 3)),
@@ -109,20 +109,28 @@ class AuditRecordsPersistenceIT {
                 OperationName.of("purgeExpiredAuditRecords"),
                 List.of(),
                 AuditOutcome.succeeded(),
-                trace(n));
+                traceId(n));
 
         transactions.inTransaction(() -> auditRecords.append(record));
 
         assertThat(storedRows(n))
                 .containsExactly(new StoredRow(
-                        AT, null, null, null, null, "purgeExpiredAuditRecords", "SUCCEEDED", null, trace(n).value()));
+                        AT,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "purgeExpiredAuditRecords",
+                        "SUCCEEDED",
+                        null,
+                        traceId(n).value()));
         assertThat(storedNamedRecords(n)).isEmpty();
     }
 
     @Test
     void GivenTwoRecordsWithTheSameContent_WhenBothAreAppended_ThenBothAreKeptWithTheirOwnRecords() {
         int n = 3;
-        AuditRecord record = succeeded(n, List.of(NamedRecord.of(PlanId.of(key(n, 1)))));
+        AuditRecord record = successRecord(n, List.of(NamedRecord.of(PlanId.of(key(n, 1)))));
 
         transactions.inTransaction(() -> {
             auditRecords.append(record);
@@ -142,7 +150,7 @@ class AuditRecordsPersistenceIT {
                 .mapToObj(each -> NamedRecord.of(StopId.of(key(n, each))))
                 .toList();
 
-        transactions.inTransaction(() -> auditRecords.append(succeeded(n, named)));
+        transactions.inTransaction(() -> auditRecords.append(successRecord(n, named)));
 
         assertThat(storedNamedRecords(n)).containsExactlyElementsOf(named);
     }
@@ -152,7 +160,7 @@ class AuditRecordsPersistenceIT {
         int n = 5;
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    auditRecords.append(succeeded(n, List.of()));
+                    auditRecords.append(successRecord(n, List.of()));
                     throw new RolledBack();
                 }))
                 .isInstanceOf(RolledBack.class);
@@ -171,10 +179,10 @@ class AuditRecordsPersistenceIT {
                 PUBLISH_PLAN,
                 List.of(),
                 AuditOutcome.refused(ErrorCode.of("STALE_VERSION")),
-                trace(n))));
+                traceId(n))));
 
         assertThatThrownBy(() -> owner.sql("UPDATE audit.audit_record SET error_code = NULL WHERE trace_id = ?")
-                        .param(trace(n).value())
+                        .param(traceId(n).value())
                         .update())
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
@@ -190,10 +198,10 @@ class AuditRecordsPersistenceIT {
                 PUBLISH_PLAN,
                 List.of(),
                 AuditOutcome.succeeded(),
-                trace(n))));
+                traceId(n))));
 
         assertThatThrownBy(() -> owner.sql("UPDATE audit.audit_record SET app_version = NULL WHERE trace_id = ?")
-                        .param(trace(n).value())
+                        .param(traceId(n).value())
                         .update())
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
@@ -215,7 +223,7 @@ class AuditRecordsPersistenceIT {
             @Nullable String errorCode,
             String traceId) {}
 
-    private static AuditRecord succeeded(int n, List<NamedRecord> named) {
+    private static AuditRecord successRecord(int n, List<NamedRecord> named) {
         return new AuditRecord(
                 AT,
                 Optional.of(AccountId.of(key(n, 0))),
@@ -224,11 +232,11 @@ class AuditRecordsPersistenceIT {
                 PUBLISH_PLAN,
                 named,
                 AuditOutcome.succeeded(),
-                trace(n));
+                traceId(n));
     }
 
     /** Test {@code n}'s own trace ID: 32 lower-case hex digits, never all zero. */
-    private static TraceId trace(int n) {
+    private static TraceId traceId(int n) {
         return TraceId.of("a0d1%028x".formatted(n));
     }
 
@@ -241,7 +249,7 @@ class AuditRecordsPersistenceIT {
                         SELECT at, account, session, app, app_version, operation, outcome, error_code, trace_id
                         FROM audit.audit_record WHERE trace_id = ?
                         """)
-                .param(trace(n).value())
+                .param(traceId(n).value())
                 .query((row, index) -> new StoredRow(
                         row.getObject("at", OffsetDateTime.class).toInstant(),
                         row.getObject("account", UUID.class),
@@ -264,7 +272,7 @@ class AuditRecordsPersistenceIT {
                         WHERE stored.trace_id = ?
                         ORDER BY stored.id, named.position
                         """)
-                .param(trace(n).value())
+                .param(traceId(n).value())
                 .query((row, index) -> new NamedRecord(
                         RecordKind.valueOf(row.getString("kind")), row.getObject("record_id", UUID.class)))
                 .list();

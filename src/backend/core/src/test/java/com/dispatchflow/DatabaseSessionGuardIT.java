@@ -312,7 +312,7 @@ class DatabaseSessionGuardIT {
     }
 
     /** Runs one statement as the superuser on the core's database; see {@link #run}. */
-    private void asSuperuser(String template, Object... arguments) {
+    private void runAsSuperuser(String template, Object... arguments) {
         run(asSuperuser(), template, arguments);
     }
 
@@ -344,7 +344,7 @@ class DatabaseSessionGuardIT {
 
         TranslatingServer(String lcMessages) {
             DatabaseRoles roles = new DatabaseRoles();
-            container = TestcontainersConfiguration.postgres(roles)
+            container = TestcontainersConfiguration.buildPostgresContainer(roles)
                     .withEnv("LANGUAGE", "de")
                     .withCommand("postgres", "-c", "fsync=off", "-c", "lc_messages=" + lcMessages)
                     .waitingFor(Wait.forSuccessfulCommand("pg_isready -q -h 127.0.0.1"));
@@ -378,7 +378,7 @@ class DatabaseSessionGuardIT {
          *     of the statement the server's {@code format} doesn't quote
          */
         TemporaryRole(String attributes) {
-            asSuperuser("CREATE ROLE %I LOGIN PASSWORD %L " + attributes, name, password);
+            runAsSuperuser("CREATE ROLE %I LOGIN PASSWORD %L " + attributes, name, password);
         }
 
         TemporaryRole memberOf(String role) {
@@ -392,20 +392,20 @@ class DatabaseSessionGuardIT {
          * @param options the grant's {@code WITH} options from this class's tests, or none
          */
         TemporaryRole memberOf(String role, String options) {
-            asSuperuser("GRANT %I TO %I " + options, role, name);
+            runAsSuperuser("GRANT %I TO %I " + options, role, name);
             return this;
         }
 
         TemporaryRole owningADatabase() {
             database = name;
-            asSuperuser("CREATE DATABASE %I OWNER %I", database, name);
+            runAsSuperuser("CREATE DATABASE %I OWNER %I", database, name);
             return this;
         }
 
         /** A database the superuser owns, holding a schema this role owns. */
         TemporaryRole owningASchemaInAnotherDatabase() {
             database = name;
-            asSuperuser("CREATE DATABASE %I", database);
+            runAsSuperuser("CREATE DATABASE %I", database);
             run(asSuperuserIn(database), "CREATE SCHEMA %I AUTHORIZATION %I", name, name);
             return this;
         }
@@ -417,9 +417,9 @@ class DatabaseSessionGuardIT {
         @Override
         public void close() {
             if (database != null) {
-                asSuperuser("DROP DATABASE %I", database);
+                runAsSuperuser("DROP DATABASE %I", database);
             }
-            asSuperuser("DROP ROLE %I", name);
+            runAsSuperuser("DROP ROLE %I", name);
         }
     }
 }

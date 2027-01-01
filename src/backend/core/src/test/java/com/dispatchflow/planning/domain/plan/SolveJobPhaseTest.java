@@ -40,8 +40,8 @@ class SolveJobPhaseTest {
 
     static Stream<Arguments> storedPhases() {
         return Stream.of(
-                phase("QUEUED", null, null, null, null, NO_VIOLATIONS, NO_STATS, new SolveJob.Phase.Queued()),
-                phase(
+                phaseCase("QUEUED", null, null, null, null, NO_VIOLATIONS, NO_STATS, new SolveJob.Phase.Queued()),
+                phaseCase(
                         "BUILDING_MATRIX",
                         CLAIMED,
                         null,
@@ -50,7 +50,7 @@ class SolveJobPhaseTest {
                         NO_VIOLATIONS,
                         NO_STATS,
                         new SolveJob.Phase.BuildingMatrix(CLAIMED)),
-                phase(
+                phaseCase(
                         "RUNNING",
                         CLAIMED,
                         SEARCH,
@@ -59,7 +59,7 @@ class SolveJobPhaseTest {
                         NO_VIOLATIONS,
                         NO_STATS,
                         new SolveJob.Phase.Running(CLAIMED, SEARCH)),
-                phase(
+                phaseCase(
                         "SUCCEEDED",
                         CLAIMED,
                         SEARCH,
@@ -68,7 +68,7 @@ class SolveJobPhaseTest {
                         NO_VIOLATIONS,
                         STATS,
                         new SolveJob.Phase.Succeeded(CLAIMED, SEARCH, ENDED)),
-                phase(
+                phaseCase(
                         "FAILED",
                         null,
                         null,
@@ -78,7 +78,7 @@ class SolveJobPhaseTest {
                         NO_STATS,
                         new SolveJob.Phase.Failed(
                                 SolveFailure.of(SolveFailureReason.OPTIMIZER_UNAVAILABLE), NO_STATS, ENDED)),
-                phase(
+                phaseCase(
                         "FAILED",
                         null,
                         null,
@@ -88,7 +88,7 @@ class SolveJobPhaseTest {
                         STATS_WITHOUT_A_COUNT,
                         new SolveJob.Phase.Failed(
                                 SolveFailure.of(SolveFailureReason.SOLVER_FAILED), STATS_WITHOUT_A_COUNT, ENDED)),
-                phase(
+                phaseCase(
                         "FAILED",
                         null,
                         null,
@@ -119,13 +119,13 @@ class SolveJobPhaseTest {
         String ownParts = "a phase keeps exactly its own times and a failure's reason";
         String order = "the phase's times are out of order";
         return Stream.of(
-                damaged("an unknown name", "PAUSED", null, null, null, null, "the stored phase has no known name"),
-                damaged("building its matrix with no claim", "BUILDING_MATRIX", null, null, null, null, ownParts),
-                damaged("running with no search", "RUNNING", CLAIMED, null, null, null, ownParts),
-                damaged("succeeded with no end", "SUCCEEDED", CLAIMED, SEARCH, null, null, ownParts),
-                damaged("failed with no reason", "FAILED", null, null, ENDED, null, ownParts),
-                damaged("queued with a claim", "QUEUED", CLAIMED, null, null, null, ownParts),
-                damaged(
+                damagedCase("an unknown name", "PAUSED", null, null, null, null, "the stored phase has no known name"),
+                damagedCase("building its matrix with no claim", "BUILDING_MATRIX", null, null, null, null, ownParts),
+                damagedCase("running with no search", "RUNNING", CLAIMED, null, null, null, ownParts),
+                damagedCase("succeeded with no end", "SUCCEEDED", CLAIMED, SEARCH, null, null, ownParts),
+                damagedCase("failed with no reason", "FAILED", null, null, ENDED, null, ownParts),
+                damagedCase("queued with a claim", "QUEUED", CLAIMED, null, null, null, ownParts),
+                damagedCase(
                         "running with a reason",
                         "RUNNING",
                         CLAIMED,
@@ -133,10 +133,10 @@ class SolveJobPhaseTest {
                         null,
                         SolveFailureReason.OVERRAN,
                         ownParts),
-                damaged("a claim before the request", "BUILDING_MATRIX", EARLIER, null, null, null, order),
-                damaged("a search before the claim", "RUNNING", SEARCH, CLAIMED, null, null, order),
-                damaged("an end before the search", "SUCCEEDED", CLAIMED, ENDED, SEARCH, null, order),
-                damaged(
+                damagedCase("a claim before the request", "BUILDING_MATRIX", EARLIER, null, null, null, order),
+                damagedCase("a search before the claim", "RUNNING", SEARCH, CLAIMED, null, null, order),
+                damagedCase("an end before the search", "SUCCEEDED", CLAIMED, ENDED, SEARCH, null, order),
+                damagedCase(
                         "a failure before the request",
                         "FAILED",
                         null,
@@ -226,7 +226,7 @@ class SolveJobPhaseTest {
         });
     }
 
-    private static Arguments phase(
+    private static Arguments phaseCase(
             String kind,
             @Nullable Instant claimedAt,
             @Nullable Instant searchStartedAt,
@@ -238,7 +238,7 @@ class SolveJobPhaseTest {
         return Arguments.of(kind, claimedAt, searchStartedAt, endedAt, reason, violations, stats, phase);
     }
 
-    private static Arguments damaged(
+    private static Arguments damagedCase(
             String damage,
             String kind,
             @Nullable Instant claimedAt,

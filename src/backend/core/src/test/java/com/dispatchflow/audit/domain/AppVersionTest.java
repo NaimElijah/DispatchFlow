@@ -80,7 +80,7 @@ class AppVersionTest {
 
     @Test
     void GivenNoText_WhenParsedIfValid_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> AppVersion.parseIfValid(nothing()))
+        assertThatThrownBy(() -> AppVersion.parseIfValid(nullValue()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("text");
     }
@@ -97,7 +97,7 @@ class AppVersionTest {
     }
 
     // A null that the null-marked signature doesn't admit, to test the refusal itself.
-    private static String nothing() {
+    private static String nullValue() {
         return null;
     }
 }

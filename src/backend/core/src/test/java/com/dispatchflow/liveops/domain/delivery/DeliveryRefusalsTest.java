@@ -24,9 +24,9 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.TYPO;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0800;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.aDelivery;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.assertRefusedUnchanged;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byB;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByB;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -84,7 +84,7 @@ class DeliveryRefusalsTest {
             new StopWhereabouts.Cancelled(CancellationKind.ORDER_RESCHEDULED, Instant.parse("2027-03-01T07:59:59Z"));
 
     private static void deliverOnline(Delivery delivery, Optional<Proof> proof, boolean door, LeaveAtDoor allowed) {
-        delivery.recordOrHoldDelivered(byA(ONLINE), proof, door, allowed, ON_ROUTE, NO_HOLD, HELD_2, LATER);
+        delivery.recordOrHoldDelivered(reportByA(ONLINE), proof, door, allowed, ON_ROUTE, NO_HOLD, HELD_2, LATER);
     }
 
     private static void correctToDelivered(Delivery delivery, LaterAttempt later) {
@@ -98,10 +98,11 @@ class DeliveryRefusalsTest {
                 LATER);
     }
 
-    private static Delivery failedWithOther() {
+    private static Delivery failedForOtherReason() {
         Delivery delivery = aDelivery().fresh();
-        delivery.recordOrHoldFailed(byA(ONLINE), FailureReason.other("gate locked"), ON_ROUTE, NO_HOLD, HELD_1, LATER);
-        return asSaved(delivery);
+        delivery.recordOrHoldFailed(
+                reportByA(ONLINE), FailureReason.other("gate locked"), ON_ROUTE, NO_HOLD, HELD_1, LATER);
+        return saveInMemory(delivery);
     }
 
     private static void correctToDeliveredAt(Delivery delivery, Instant stated) {
@@ -121,13 +122,13 @@ class DeliveryRefusalsTest {
         Supplier<Delivery> failed = () -> aDelivery().failed();
         Supplier<Delivery> arrived = () -> aDelivery().arrived();
         Supplier<Delivery> held = () -> aDelivery().held();
-        Supplier<Delivery> failedOther = DeliveryRefusalsTest::failedWithOther;
+        Supplier<Delivery> failedOther = DeliveryRefusalsTest::failedForOtherReason;
         return Stream.of(
                 arguments(
                         "deliver, cancelled and not entitled: the cancellation comes first",
                         fresh,
                         (Consumer<Delivery>) d -> d.recordOrHoldDelivered(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 Optional.of(SIGNATURE),
                                 false,
                                 LeaveAtDoor.NOT_ALLOWED,
@@ -140,7 +141,7 @@ class DeliveryRefusalsTest {
                         "fail, cancelled and not entitled: the cancellation comes first",
                         fresh,
                         (Consumer<Delivery>) d -> d.recordOrHoldFailed(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 ABSENT,
                                 NOT_ON_ROUTE,
                                 HoldCheck.of(CANCELLED_AT_0800, List.of()),
@@ -151,7 +152,7 @@ class DeliveryRefusalsTest {
                         "deliver, not entitled and an outcome stands: entitlement comes first",
                         failed,
                         (Consumer<Delivery>) d -> d.recordOrHoldDelivered(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 Optional.of(SIGNATURE),
                                 false,
                                 LeaveAtDoor.NOT_ALLOWED,
@@ -163,8 +164,8 @@ class DeliveryRefusalsTest {
                 arguments(
                         "fail, not entitled and an outcome stands: entitlement comes first",
                         delivered,
-                        (Consumer<Delivery>)
-                                d -> d.recordOrHoldFailed(byA(ONLINE), ABSENT, NOT_ON_ROUTE, NO_HOLD, HELD_2, LATER),
+                        (Consumer<Delivery>) d ->
+                                d.recordOrHoldFailed(reportByA(ONLINE), ABSENT, NOT_ON_ROUTE, NO_HOLD, HELD_2, LATER),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "on behalf, at the door of an order that may not be, with an outcome standing: the door comes first",
@@ -180,7 +181,12 @@ class DeliveryRefusalsTest {
                         "fail, other with another text: the text is not compared",
                         failedOther,
                         (Consumer<Delivery>) d -> d.recordOrHoldFailed(
-                                byA(ONLINE), FailureReason.other("dog in the yard"), ON_ROUTE, NO_HOLD, HELD_2, LATER),
+                                reportByA(ONLINE),
+                                FailureReason.other("dog in the yard"),
+                                ON_ROUTE,
+                                NO_HOLD,
+                                HELD_2,
+                                LATER),
                         new SameOutcomeAlreadyRecorded(STOP, OutcomeKind.FAILED)),
                 arguments(
                         "correct, other to other with the same text: nothing changes",
@@ -209,7 +215,7 @@ class DeliveryRefusalsTest {
                         "deliver, repeating the same driver's held report",
                         held,
                         (Consumer<Delivery>) d -> d.recordOrHoldDelivered(
-                                byB(LATE),
+                                reportByB(LATE),
                                 Optional.of(SIGNATURE),
                                 false,
                                 LeaveAtDoor.NOT_ALLOWED,
@@ -222,38 +228,38 @@ class DeliveryRefusalsTest {
                         "fail, contradicting the same driver's held report",
                         held,
                         (Consumer<Delivery>) d -> d.recordOrHoldFailed(
-                                byB(LATE), ABSENT, ON_ROUTE_B, MOVED_TO_A_WITH_CONTACT, HELD_2, LATER),
+                                reportByB(LATE), ABSENT, ON_ROUTE_B, MOVED_TO_A_WITH_CONTACT, HELD_2, LATER),
                         new OutcomeAlreadyRecorded(STOP, OutcomeKind.DELIVERED)),
                 arguments(
                         "arrive, timed at a cancellation",
                         fresh,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(ONLINE), ON_ROUTE, CANCELLED_AT_0800),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(ONLINE), ON_ROUTE, CANCELLED_AT_0800),
                         new ReportAfterCancellation(STOP, CancellationKind.ORDER_CANCELLED)),
                 arguments(
                         "arrive, cancelled and not entitled: the cancellation comes first",
                         fresh,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(ONLINE), NOT_ON_ROUTE, CANCELLED_AT_0800),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(ONLINE), NOT_ON_ROUTE, CANCELLED_AT_0800),
                         new ReportAfterCancellation(STOP, CancellationKind.ORDER_CANCELLED)),
                 arguments(
                         "arrive, not entitled",
                         fresh,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(ONLINE), NOT_ON_ROUTE, SERVING),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(ONLINE), NOT_ON_ROUTE, SERVING),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "arrive, not entitled and an outcome stands: entitlement comes first",
                         delivered,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(ONLINE), NOT_ON_ROUTE, SERVING),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(ONLINE), NOT_ON_ROUTE, SERVING),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "arrive, from the driver the route was handed away from",
                         fresh,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(ONLINE), HANDED_TO_B, SERVING),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(ONLINE), HANDED_TO_B, SERVING),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "deliver, from the driver the route was handed away from",
                         fresh,
                         (Consumer<Delivery>) d -> d.recordOrHoldDelivered(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 Optional.of(SIGNATURE),
                                 false,
                                 LeaveAtDoor.NOT_ALLOWED,
@@ -265,22 +271,22 @@ class DeliveryRefusalsTest {
                 arguments(
                         "fail, from the driver the route was handed away from",
                         fresh,
-                        (Consumer<Delivery>)
-                                d -> d.recordOrHoldFailed(byA(ONLINE), ABSENT, HANDED_TO_B, NO_HOLD, HELD_2, LATER),
+                        (Consumer<Delivery>) d ->
+                                d.recordOrHoldFailed(reportByA(ONLINE), ABSENT, HANDED_TO_B, NO_HOLD, HELD_2, LATER),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "fail, from the driver the route was handed away from, and an outcome stands: entitlement"
                                 + " comes first",
                         delivered,
-                        (Consumer<Delivery>)
-                                d -> d.recordOrHoldFailed(byA(ONLINE), ABSENT, HANDED_TO_B, NO_HOLD, HELD_2, LATER),
+                        (Consumer<Delivery>) d ->
+                                d.recordOrHoldFailed(reportByA(ONLINE), ABSENT, HANDED_TO_B, NO_HOLD, HELD_2, LATER),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "fail, from the driver the route was handed away from, timed at a cancellation: the"
                                 + " cancellation comes first",
                         fresh,
                         (Consumer<Delivery>) d -> d.recordOrHoldFailed(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 ABSENT,
                                 HANDED_TO_B,
                                 HoldCheck.of(CANCELLED_AT_0800, List.of()),
@@ -290,17 +296,17 @@ class DeliveryRefusalsTest {
                 arguments(
                         "arrive, from the driver the route was handed away from since, timed before the hand-over",
                         fresh,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(LATE), HANDED_FROM_A_TO_B, SERVING),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(LATE), HANDED_FROM_A_TO_B, SERVING),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "arrive, after an outcome",
                         delivered,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(ONLINE), ON_ROUTE, SERVING),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING),
                         new ArrivalAfterOutcome(STOP)),
                 arguments(
                         "arrive, twice",
                         arrived,
-                        (Consumer<Delivery>) d -> d.recordArrival(byA(ONLINE), ON_ROUTE, SERVING),
+                        (Consumer<Delivery>) d -> d.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING),
                         new ArrivalAlreadyRecorded(STOP)),
                 arguments(
                         "deliver, no proof",
@@ -332,7 +338,7 @@ class DeliveryRefusalsTest {
                         "deliver, timed after a reschedule",
                         fresh,
                         (Consumer<Delivery>) d -> d.recordOrHoldDelivered(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 Optional.of(SIGNATURE),
                                 false,
                                 LeaveAtDoor.NOT_ALLOWED,
@@ -345,7 +351,7 @@ class DeliveryRefusalsTest {
                         "deliver, not entitled",
                         fresh,
                         (Consumer<Delivery>) d -> d.recordOrHoldDelivered(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 Optional.of(SIGNATURE),
                                 false,
                                 LeaveAtDoor.NOT_ALLOWED,
@@ -369,7 +375,7 @@ class DeliveryRefusalsTest {
                         "fail, timed at a cancellation",
                         fresh,
                         (Consumer<Delivery>) d -> d.recordOrHoldFailed(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 ABSENT,
                                 ON_ROUTE,
                                 HoldCheck.of(CANCELLED_AT_0800, List.of()),
@@ -379,20 +385,20 @@ class DeliveryRefusalsTest {
                 arguments(
                         "fail, not entitled",
                         fresh,
-                        (Consumer<Delivery>)
-                                d -> d.recordOrHoldFailed(byA(ONLINE), ABSENT, NOT_ON_ROUTE, NO_HOLD, HELD_2, LATER),
+                        (Consumer<Delivery>) d ->
+                                d.recordOrHoldFailed(reportByA(ONLINE), ABSENT, NOT_ON_ROUTE, NO_HOLD, HELD_2, LATER),
                         new StopNotOnYourRoute(STOP, ROUTE_A)),
                 arguments(
                         "fail, repeating the same reason",
                         failed,
                         (Consumer<Delivery>)
-                                d -> d.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER),
+                                d -> d.recordOrHoldFailed(reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER),
                         new SameOutcomeAlreadyRecorded(STOP, OutcomeKind.FAILED)),
                 arguments(
                         "fail, with another reason",
                         failed,
                         (Consumer<Delivery>) d -> d.recordOrHoldFailed(
-                                byA(ONLINE),
+                                reportByA(ONLINE),
                                 FailureReason.of(FailureReasonKind.NO_ACCESS),
                                 ON_ROUTE,
                                 NO_HOLD,
@@ -403,7 +409,7 @@ class DeliveryRefusalsTest {
                         "fail, contradicting delivered",
                         delivered,
                         (Consumer<Delivery>)
-                                d -> d.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER),
+                                d -> d.recordOrHoldFailed(reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER),
                         new OutcomeAlreadyRecorded(STOP, OutcomeKind.DELIVERED)),
                 arguments(
                         "on behalf, left at the door of an order that may not be",
@@ -507,7 +513,7 @@ class DeliveryRefusalsTest {
 
         assertRefusedUnchanged(
                 delivery,
-                () -> delivery.recordArrival(byA(ONLINE), ON_ROUTE, CANCELLED_AT_0800),
+                () -> delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, CANCELLED_AT_0800),
                 new ReportAfterCancellation(STOP, CancellationKind.ORDER_CANCELLED));
     }
 
@@ -517,7 +523,7 @@ class DeliveryRefusalsTest {
         StopWhereabouts cancelledJustAfter =
                 new StopWhereabouts.Cancelled(CancellationKind.PLAN_CANCELLED, Instant.parse("2027-03-01T08:00:01Z"));
 
-        delivery.recordArrival(byA(ONLINE), ON_ROUTE, cancelledJustAfter);
+        delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, cancelledJustAfter);
 
         assertThat(delivery.status()).isEqualTo(DeliveryStatus.ARRIVED);
     }
@@ -528,7 +534,7 @@ class DeliveryRefusalsTest {
 
         assertRefusedUnchanged(
                 delivery,
-                () -> delivery.recordArrival(byA(ONLINE), NOT_ON_ROUTE, SERVING),
+                () -> delivery.recordArrival(reportByA(ONLINE), NOT_ON_ROUTE, SERVING),
                 new StopNotOnYourRoute(STOP, ROUTE_A));
     }
 
@@ -537,7 +543,9 @@ class DeliveryRefusalsTest {
         Delivery delivery = aDelivery().delivered();
 
         assertRefusedUnchanged(
-                delivery, () -> delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING), new ArrivalAfterOutcome(STOP));
+                delivery,
+                () -> delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING),
+                new ArrivalAfterOutcome(STOP));
     }
 
     @Test
@@ -546,7 +554,7 @@ class DeliveryRefusalsTest {
 
         assertRefusedUnchanged(
                 delivery,
-                () -> delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING),
+                () -> delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING),
                 new ArrivalAlreadyRecorded(STOP));
     }
 
@@ -596,7 +604,7 @@ class DeliveryRefusalsTest {
 
         assertRefusedUnchanged(
                 delivery,
-                () -> delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER),
+                () -> delivery.recordOrHoldFailed(reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER),
                 new OutcomeAlreadyRecorded(STOP, OutcomeKind.DELIVERED));
     }
 
@@ -633,7 +641,7 @@ class DeliveryRefusalsTest {
     void GivenAConfirmedReport_WhenConfirmedAgain_ThenReportNotHeld() {
         Delivery delivery = aDelivery().held();
         delivery.confirmHeldReport(HELD_1, DISPATCHER, LATER);
-        Delivery reloaded = asSaved(delivery);
+        Delivery reloaded = saveInMemory(delivery);
 
         assertRefusedUnchanged(
                 reloaded, () -> reloaded.confirmHeldReport(HELD_1, DISPATCHER, LATER), new ReportNotHeld(STOP, HELD_1));
@@ -674,7 +682,7 @@ class DeliveryRefusalsTest {
         assertRefusedUnchanged(
                 delivery,
                 () -> delivery.recordOrHoldDelivered(
-                        byB(LATE),
+                        reportByB(LATE),
                         Optional.of(SIGNATURE),
                         false,
                         LeaveAtDoor.NOT_ALLOWED,
@@ -698,12 +706,13 @@ class DeliveryRefusalsTest {
     void GivenAMissingParameter_WhenEachCommandRuns_ThenItFailsLoudlyBeforeAnyRule() {
         Delivery delivery = aDelivery().fresh();
 
-        assertThatThrownBy(() -> delivery.recordArrival(byA(ONLINE), ON_ROUTE, null))
+        assertThatThrownBy(() -> delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, null))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> delivery.recordOrHoldDelivered(
-                        byA(ONLINE), Optional.empty(), false, LeaveAtDoor.ALLOWED, ON_ROUTE, null, HELD_2, LATER))
+                        reportByA(ONLINE), Optional.empty(), false, LeaveAtDoor.ALLOWED, ON_ROUTE, null, HELD_2, LATER))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, null))
+        assertThatThrownBy(
+                        () -> delivery.recordOrHoldFailed(reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, null))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> delivery.recordOnBehalf(
                         DISPATCHER, null, new DispatcherOutcome.Failed(ABSENT), LeaveAtDoor.ALLOWED, LATER))

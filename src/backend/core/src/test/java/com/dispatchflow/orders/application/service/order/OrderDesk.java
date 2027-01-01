@@ -39,7 +39,7 @@ public record OrderDesk(
      * @param at where it is, inside the service area
      * @return the customer
      */
-    public CustomerId customerAt(String name, GeoPoint at) {
+    public CustomerId registerCustomerAt(String name, GeoPoint at) {
         RegisteredCustomer registered = registerCustomer.register(
                 TestActors.dispatcher(),
                 new RegisterCustomer.Command(
@@ -56,7 +56,7 @@ public record OrderDesk(
      * @param date the date, from today to a year ahead (BR-116, BR-141); see {@link DaysAhead}
      * @return the order
      */
-    public OrderId place(CustomerId customer, LocalDate date) {
+    public OrderId placeOrder(CustomerId customer, LocalDate date) {
         return placeOrder
                 .place(
                         TestActors.dispatcher(),

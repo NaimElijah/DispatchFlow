@@ -102,7 +102,7 @@ public final class PublicPlaces {
          *
          * @return true for one row of each place
          */
-        public boolean firstOfItsPlace() {
+        public boolean isFirstOfItsPlace() {
             return id.equals(placeId());
         }
 
@@ -111,8 +111,8 @@ public final class PublicPlaces {
          *
          * @return true for a Hebrew row that isn't its place's first
          */
-        public boolean spelledAnotherWay() {
-            return script.equals(HEBREW) && !firstOfItsPlace();
+        public boolean isSpelledAnotherWay() {
+            return script.equals(HEBREW) && !isFirstOfItsPlace();
         }
 
         /**

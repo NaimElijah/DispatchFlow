@@ -230,7 +230,7 @@ class WebOverTomcatIT {
         assertThat(json.readTree(response.body()).path("code").asString()).isEqualTo(Problems.INVALID_REQUEST);
     }
 
-    private HttpRequest.Builder to(String pathAndQuery) {
+    private HttpRequest.Builder requestTo(String pathAndQuery) {
         return HttpRequest.newBuilder(URI.create("http://localhost:" + port + pathAndQuery))
                 .header("traceparent", TRACEPARENT)
                 .timeout(TIMEOUT);
@@ -241,7 +241,7 @@ class WebOverTomcatIT {
     }
 
     /** The response's problem, which carries the request's trace ID and no detail. */
-    private JsonNode problemOf(HttpResponse<String> response, int status, String code) {
+    private JsonNode assertProblem(HttpResponse<String> response, int status, String code) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue(HttpHeaders.CONTENT_TYPE))
                 .hasValue(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
@@ -265,7 +265,7 @@ class WebOverTomcatIT {
      * Exactly one line tells of the escaped exception: the error endpoint's, at ERROR, as one JSON
      * line with the trace ID.
      */
-    private void theOneErrorLine() {
+    private void assertOneErrorLine() {
         assertThat(linesMentioning(EscapedEveryAdvice.class.getName()))
                 .singleElement()
                 .satisfies(line -> {
@@ -284,9 +284,9 @@ class WebOverTomcatIT {
     @Test
     void GivenAPathNamingMetaInf_WhenNoHandlerServesIt_Then404AndNoLineQuotesThePath() throws Exception {
         HttpResponse<String> response =
-                send(to("/web-over-tomcat-it/META-INF/" + SENTINEL).GET());
+                send(requestTo("/web-over-tomcat-it/META-INF/" + SENTINEL).GET());
 
-        problemOf(response, 404, WebCodes.NO_SUCH_OPERATION);
+        assertProblem(response, 404, WebCodes.NO_SUCH_OPERATION);
         assertThat(linesMentioning(TRACE_ID)).singleElement().satisfies(line -> {
             assertThat(levelOf(line)).isEqualTo("INFO");
             assertThat(line.path("status").asInt()).isEqualTo(404);
@@ -301,7 +301,7 @@ class WebOverTomcatIT {
      */
     @Test
     void GivenACookieTomcatCannotParse_WhenARequestCarriesIt_ThenNoLineQuotesIt() throws Exception {
-        HttpResponse<String> response = send(to("/actuator/health")
+        HttpResponse<String> response = send(requestTo("/actuator/health")
                 .header(HttpHeaders.COOKIE, "probe=" + SENTINEL + " x")
                 .GET());
 
@@ -313,9 +313,9 @@ class WebOverTomcatIT {
     void GivenAQueryParameterThatIsNoUtf8_WhenTheHealthProbeReadsIt_Then400ForTheWholeRequestAndNoValueLogged()
             throws Exception {
         HttpResponse<String> response =
-                send(to("/actuator/health?name=" + SENTINEL + "%E0%E1").GET());
+                send(requestTo("/actuator/health?name=" + SENTINEL + "%E0%E1").GET());
 
-        JsonNode problem = problemOf(response, 400, Problems.INVALID_REQUEST);
+        JsonNode problem = assertProblem(response, 400, Problems.INVALID_REQUEST);
         assertThat(problem.path("errors").path(0).path("code").asString()).isEqualTo(WebCodes.INVALID_VALUE);
         assertThat(problem.path("errors").path(0).has("pointer")).isFalse();
         assertThat(problem.path("errors").path(0).has("parameter")).isFalse();
@@ -330,11 +330,11 @@ class WebOverTomcatIT {
     void GivenAFormPostOverTomcatsCap_WhenAHandlerReadsItsBody_Then413BodyTooLarge() throws Exception {
         String form = "note=" + "a".repeat(BodySizeLimit.MAX_BODY_BYTES);
 
-        HttpResponse<String> response = send(to(EscapingController.FORM)
+        HttpResponse<String> response = send(requestTo(EscapingController.FORM)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
                 .POST(BodyPublishers.ofString(form)));
 
-        problemOf(response, 413, WebCodes.BODY_TOO_LARGE);
+        assertProblem(response, 413, WebCodes.BODY_TOO_LARGE);
         // Tomcat's cap refused it, not BodySizeLimit, whose refusal is a BodyTooLarge.
         assertThat(linesMentioning(TRACE_ID)).singleElement().satisfies(line -> {
             assertThat(levelOf(line)).isEqualTo("WARN");
@@ -347,7 +347,7 @@ class WebOverTomcatIT {
     /** The file's cap answers before the order file reader runs, so no import is stored (#140, #213). */
     @Test
     void GivenAnOrderFileOverTheUploadCap_WhenUploaded_Then413BodyTooLargeBeforeItIsRead() throws Exception {
-        long importsBefore = storedImports();
+        long importsBefore = countStoredImports();
         String boundary = "dispatchflow-upload-cap";
         String head = "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"orders.csv\"\r\n"
@@ -355,13 +355,13 @@ class WebOverTomcatIT {
         String tail = "\r\n--" + boundary + "--\r\n";
         String file = "a".repeat(Math.toIntExact(DataSize.ofMegabytes(5).toBytes()) + 1);
 
-        HttpResponse<String> response = send(to("/api/v1/order-imports")
+        HttpResponse<String> response = send(requestTo("/api/v1/order-imports")
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.MULTIPART_FORM_DATA_VALUE + "; boundary=" + boundary)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
                 .POST(BodyPublishers.ofString(head + file + tail)));
 
-        problemOf(response, 413, WebCodes.BODY_TOO_LARGE);
-        assertThat(storedImports()).isEqualTo(importsBefore);
+        assertProblem(response, 413, WebCodes.BODY_TOO_LARGE);
+        assertThat(countStoredImports()).isEqualTo(importsBefore);
         // The servlet's cap refused it, not the reader's, whose own cap answers the same 413.
         assertThat(linesMentioning(TRACE_ID))
                 .anySatisfy(line ->
@@ -381,7 +381,7 @@ class WebOverTomcatIT {
             })
     void GivenAnUploadWithAPartBeyondItsFile_WhenUploaded_Then400AtThatPartAndNoImportIsStored(
             String extraDisposition, String itemCode, String pointer) throws Exception {
-        long importsBefore = storedImports();
+        long importsBefore = countStoredImports();
         String boundary = "dispatchflow-extra-part";
         String body = "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"orders.csv\"\r\n"
@@ -393,20 +393,20 @@ class WebOverTomcatIT {
                 + "more\r\n"
                 + "--" + boundary + "--\r\n";
 
-        HttpResponse<String> response = send(to("/api/v1/order-imports")
+        HttpResponse<String> response = send(requestTo("/api/v1/order-imports")
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.MULTIPART_FORM_DATA_VALUE + "; boundary=" + boundary)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
                 .POST(BodyPublishers.ofString(body)));
 
-        JsonNode item = problemOf(response, 400, Problems.INVALID_REQUEST)
+        JsonNode item = assertProblem(response, 400, Problems.INVALID_REQUEST)
                 .path("errors")
                 .path(0);
         assertThat(item.path("code").asString()).isEqualTo(itemCode);
         assertThat(item.path("pointer").asString()).isEqualTo(pointer);
-        assertThat(storedImports()).isEqualTo(importsBefore);
+        assertThat(countStoredImports()).isEqualTo(importsBefore);
     }
 
-    private long storedImports() {
+    private long countStoredImports() {
         return jdbc.sql("SELECT count(*) FROM orders.import_batch")
                 .query(Long.class)
                 .single();
@@ -415,10 +415,10 @@ class WebOverTomcatIT {
     @Test
     void GivenAFilterThatReadsAParameterTomcatCannotDecode_WhenTheRequestArrives_Then400AndNoLineCarriesTheValue()
             throws Exception {
-        HttpResponse<String> response = send(
-                to(ParameterReadingFilter.PATH + "?name=" + SENTINEL + "%E0%E1").GET());
+        HttpResponse<String> response = send(requestTo(ParameterReadingFilter.PATH + "?name=" + SENTINEL + "%E0%E1")
+                .GET());
 
-        problemOf(response, 400, Problems.INVALID_REQUEST);
+        assertProblem(response, 400, Problems.INVALID_REQUEST);
         assertThat(response.body()).doesNotContain(SENTINEL);
         assertThat(newOutput()).doesNotContain(SENTINEL).doesNotContain(TOMCATS_OWN_LINE);
     }
@@ -449,11 +449,12 @@ class WebOverTomcatIT {
             })
     void GivenNoPrincipalAndAnotherSpellingOfTheApiPath_WhenOpenPlanIsCalled_ThenItIsRefusedAndNever500(String path)
             throws Exception {
-        HttpResponse<String> response = send(to(path).header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
+        HttpResponse<String> response = send(requestTo(path)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .POST(BodyPublishers.ofString("{\"date\":\"9001-01-01\"}")));
 
-        JsonNode problem = problemOf(response, 401, Problems.ACCESS_TOKEN_REFUSED);
+        JsonNode problem = assertProblem(response, 401, Problems.ACCESS_TOKEN_REFUSED);
         // The client sends the spelling as it is, a dot segment included, so the server meets it.
         assertThat(problem.path("instance").asString()).isEqualTo(path);
         assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).contains("no-store, no-transform");
@@ -478,12 +479,12 @@ class WebOverTomcatIT {
     @ValueSource(strings = {EscapingController.API_ESCAPING, EscapingController.API_ESCAPING_LATER})
     void GivenASignedInCallWhoseExceptionEscapesEveryAdvice_WhenTomcatDispatchesIt_ThenTheErrorLineNamesTheCaller(
             String path) throws Exception {
-        HttpResponse<String> response = send(to(path).GET());
+        HttpResponse<String> response = send(requestTo(path).GET());
 
-        problemOf(response, 500, WebCodes.UNEXPECTED_ERROR);
+        assertProblem(response, 500, WebCodes.UNEXPECTED_ERROR);
         // Set before the chain ran, the header survives Tomcat's dispatch to the error page (ADR-157).
         assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).contains("no-store, no-transform");
-        theOneErrorLine();
+        assertOneErrorLine();
         assertThat(linesMentioning(EscapedEveryAdvice.class.getName()))
                 .singleElement()
                 .satisfies(line -> {
@@ -496,11 +497,11 @@ class WebOverTomcatIT {
     @Test
     void GivenNoPrincipal_WhenAnHttpRequestHandlerUnderApiV1IsCalled_ThenTheOne401AndNoErrorLine() throws Exception {
         // A presented token fails until #199, so the call has no principal.
-        HttpResponse<String> response = send(to(LegacyHandler.PATH)
+        HttpResponse<String> response = send(requestTo(LegacyHandler.PATH)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
                 .POST(BodyPublishers.noBody()));
 
-        JsonNode problem = problemOf(response, 401, Problems.ACCESS_TOKEN_REFUSED);
+        JsonNode problem = assertProblem(response, 401, Problems.ACCESS_TOKEN_REFUSED);
         assertThat(response.headers().allValues(HttpHeaders.WWW_AUTHENTICATE))
                 .containsExactly(Problems.BEARER_CHALLENGE);
         assertThat(problem.path("params").isObject()).isTrue();
@@ -515,7 +516,7 @@ class WebOverTomcatIT {
             throws Exception {
         // Its own trace ID, so the row it reads is this call's alone.
         String trace = "5a0d7c1f2e3b4a6987c6d5e4f3a2b1c0";
-        HttpResponse<String> response = send(to(EscapingController.API_NOTE)
+        HttpResponse<String> response = send(requestTo(EscapingController.API_NOTE)
                 .setHeader("traceparent", "00-" + trace + "-00f067aa0ba902b7-01")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
                 .POST(BodyPublishers.noBody()));
@@ -537,21 +538,22 @@ class WebOverTomcatIT {
     @Test
     void GivenAnExceptionThatEscapesEveryAdvice_WhenTomcatDispatchesIt_ThenA500ProblemAndOneJsonErrorLine()
             throws Exception {
-        HttpResponse<String> response = send(to(EscapingController.ESCAPING).GET());
+        HttpResponse<String> response =
+                send(requestTo(EscapingController.ESCAPING).GET());
 
-        JsonNode problem = problemOf(response, 500, WebCodes.UNEXPECTED_ERROR);
+        JsonNode problem = assertProblem(response, 500, WebCodes.UNEXPECTED_ERROR);
         assertThat(problem.path("instance").asString()).isEqualTo(EscapingController.ESCAPING);
-        theOneErrorLine();
+        assertOneErrorLine();
     }
 
     @Test
     void GivenAnAsyncHandlerWhoseExceptionEscapesEveryAdvice_WhenTomcatDispatchesIt_ThenA500ProblemAndOneErrorLine()
             throws Exception {
         HttpResponse<String> response =
-                send(to(EscapingController.ESCAPING_LATER).GET());
+                send(requestTo(EscapingController.ESCAPING_LATER).GET());
 
-        problemOf(response, 500, WebCodes.UNEXPECTED_ERROR);
-        theOneErrorLine();
+        assertProblem(response, 500, WebCodes.UNEXPECTED_ERROR);
+        assertOneErrorLine();
     }
 
     /**
@@ -561,8 +563,8 @@ class WebOverTomcatIT {
      */
     @Test
     void GivenAnExceptionThatEscapesAfterTheResponseIsCommitted_WhenItLeavesTheHandler_ThenTomcatAbortsTheResponse() {
-        assertThatThrownBy(
-                        () -> send(to(EscapingController.ESCAPING_AFTER_COMMIT).GET()))
+        assertThatThrownBy(() ->
+                        send(requestTo(EscapingController.ESCAPING_AFTER_COMMIT).GET()))
                 .isInstanceOf(IOException.class)
                 .isNotInstanceOf(HttpTimeoutException.class)
                 .isNotInstanceOf(ConnectException.class);
@@ -579,10 +581,10 @@ class WebOverTomcatIT {
     void GivenAnExceptionQuotingAValueThatEscapesEveryAdvice_WhenTomcatDispatchesIt_ThenTheJsonErrorLineQuotesNoValue()
             throws Exception {
         HttpResponse<String> response =
-                send(to(EscapingController.ESCAPING_QUOTING).GET());
+                send(requestTo(EscapingController.ESCAPING_QUOTING).GET());
 
-        problemOf(response, 500, WebCodes.UNEXPECTED_ERROR);
-        theOneErrorLine();
+        assertProblem(response, 500, WebCodes.UNEXPECTED_ERROR);
+        assertOneErrorLine();
         assertThat(newOutput()).doesNotContain(SENTINEL);
     }
 

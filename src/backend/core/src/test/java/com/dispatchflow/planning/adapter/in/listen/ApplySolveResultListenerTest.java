@@ -4,8 +4,8 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.D1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -50,8 +50,8 @@ class ApplySolveResultListenerTest {
     private static final Instant NOW = Instant.parse("2027-06-15T04:01:00Z");
     private static final long ID_PREFIX = 0x0193a4b27c1d7e00L;
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
-    private static final ValidatedSolution SOLUTION =
-            ValidatedSolution.of(ValidationReport.of(List.of(), List.of(solved(V1, D1, O1)), List.of(), List.of()));
+    private static final ValidatedSolution SOLUTION = ValidatedSolution.of(
+            ValidationReport.of(List.of(), List.of(solvedRoute(V1, D1, O1)), List.of(), List.of()));
 
     @RegisterExtension
     private final CapturedLogs logs = CapturedLogs.of(ListenerRetry.class);
@@ -118,7 +118,7 @@ class ApplySolveResultListenerTest {
         SolveSucceeded event = aSucceededSolve();
         Plan abandoned = aPlan().solving();
         abandoned.abandon(PLANS_DATE.plusDays(1));
-        plans.loseTheNextSavesTo(List.of(asSaved(abandoned)));
+        plans.loseTheNextSavesTo(List.of(saveInMemory(abandoned)));
 
         listener.on(event);
 
@@ -148,8 +148,8 @@ class ApplySolveResultListenerTest {
 
         listener.on(event);
 
-        assertThat(appended.only().operation().value()).isEqualTo("applySolveResult");
-        assertThat(appended.only().traceId().value()).isEqualTo(TRACE_ID);
+        assertThat(appended.onlyRecord().operation().value()).isEqualTo("applySolveResult");
+        assertThat(appended.onlyRecord().traceId().value()).isEqualTo(TRACE_ID);
     }
 
     /** As the registry delivers an event again, from its own job or at a restart. */
@@ -160,7 +160,7 @@ class ApplySolveResultListenerTest {
 
         listener.on(event);
 
-        String fresh = appended.only().traceId().value();
+        String fresh = appended.onlyRecord().traceId().value();
         assertThat(fresh).matches("[0-9a-f]{32}");
         assertThat(logs.events())
                 .singleElement()
@@ -170,7 +170,7 @@ class ApplySolveResultListenerTest {
     /** A stored plan that solves, and the success of the job it waits for. */
     private SolveSucceeded aSucceededSolve() {
         Plan plan = aPlan().solving();
-        plans.holding(plan);
+        plans.addSaved(plan);
         jobs.add(EndedJobs.succeededFor(plan, SOLUTION, NOW));
         return (SolveSucceeded) jobs.published().getLast();
     }
@@ -180,7 +180,7 @@ class ApplySolveResultListenerTest {
         return IntStream.rangeClosed(1, count)
                 .mapToObj(saves -> {
                     Plan copy = aPlan().solving();
-                    IntStream.range(0, saves).forEach(save -> asSaved(copy));
+                    IntStream.range(0, saves).forEach(save -> saveInMemory(copy));
                     return copy;
                 })
                 .toList();

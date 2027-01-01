@@ -112,7 +112,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAFullForm_WhenPlacingAnOrder_Then201WithLocationAndETagAndTheStoredOrder() {
-        CustomerId customer = aCustomer(1, false);
+        CustomerId customer = saveCustomer(1, false);
         String body = "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(1) + "\","
                 + "\"window\":{\"start\":\"10:00\",\"end\":\"12:30\"},\"weight\":3.25,\"volume\":7,"
                 + "\"serviceTimeMinutes\":4,\"priority\":1,\"reference\":\"SHOP-1001\","
@@ -155,7 +155,7 @@ class OrderControllerIT {
 
     @Test
     void GivenABareForm_WhenPlacingAnOrder_ThenItTakesTheCustomersDefaultsAndPriority3() {
-        CustomerId customer = aCustomer(2, false);
+        CustomerId customer = saveCustomer(2, false);
 
         MvcTestResult placed = postOrder(bareBody(customer.value().toString(), dateOf(2)));
 
@@ -184,7 +184,7 @@ class OrderControllerIT {
 
     @Test
     void GivenARetiredCustomer_WhenPlacingAnOrder_Then422CustomerRetiredAndItsRefusalIsRecorded() {
-        CustomerId customer = aCustomer(4, true);
+        CustomerId customer = saveCustomer(4, true);
 
         MvcTestResult result = postOrder(bareBody(customer.value().toString(), dateOf(4)));
 
@@ -196,7 +196,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAPastDate_WhenPlacingAnOrder_Then422DateInPast() {
-        CustomerId customer = aCustomer(5, false);
+        CustomerId customer = saveCustomer(5, false);
         LocalDate past = LocalDate.of(2020, 1, 1);
 
         MvcTestResult result = postOrder(bareBody(customer.value().toString(), past));
@@ -209,7 +209,7 @@ class OrderControllerIT {
     /** A year is counted from the core's own today, the shared clock's day. */
     @Test
     void GivenADateOneYearAhead_WhenPlacingAnOrder_Then201() {
-        CustomerId customer = aCustomer(47, false);
+        CustomerId customer = saveCustomer(47, false);
         LocalDate aYearAhead = DaysAhead.today().plusYears(1);
 
         MvcTestResult placed = postOrder(bareBody(customer.value().toString(), aYearAhead));
@@ -219,7 +219,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAMistypedYear_WhenPlacingAnOrder_Then422DateTooFarAheadWithTheLatestDate() {
-        CustomerId customer = aCustomer(48, false);
+        CustomerId customer = saveCustomer(48, false);
 
         MvcTestResult result = postOrder(bareBody(customer.value().toString(), LocalDate.of(9999, 12, 31)));
 
@@ -233,7 +233,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAReferenceUsedOnTheDate_WhenPlacingAnotherWithIt_Then422DuplicateOrderReference() {
-        CustomerId customer = aCustomer(6, false);
+        CustomerId customer = saveCustomer(6, false);
         String withReference = "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(6)
                 + "\",\"weight\":1,\"volume\":1,\"reference\":\"SHOP-6\"}";
         assertThat(postOrder(withReference)).hasStatus(HttpStatus.CREATED);
@@ -249,7 +249,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAWindowThatEndsBeforeItStarts_WhenPlacingAnOrder_Then422InvalidTimeWindow() {
-        CustomerId customer = aCustomer(7, false);
+        CustomerId customer = saveCustomer(7, false);
         String body = "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(7)
                 + "\",\"window\":{\"start\":\"12:00\",\"end\":\"10:00\"},\"weight\":1,\"volume\":1}";
 
@@ -262,7 +262,7 @@ class OrderControllerIT {
     /** A lenient reader takes the Base64 form for the customer's ID, and places the order (#438). */
     @Test
     void GivenACustomerIdInItsBase64Form_WhenPlacingAnOrder_Then400AtTheCustomer() {
-        UUID customer = aCustomer(11, false).value();
+        UUID customer = saveCustomer(11, false).value();
         byte[] idBytes = ByteBuffer.allocate(2 * Long.BYTES)
                 .putLong(customer.getMostSignificantBits())
                 .putLong(customer.getLeastSignificantBits())
@@ -283,7 +283,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAPriorityOf6_WhenPlacingAnOrder_Then400() {
-        CustomerId customer = aCustomer(8, false);
+        CustomerId customer = saveCustomer(8, false);
         String body = "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(8)
                 + "\",\"weight\":1,\"volume\":1,\"priority\":6}";
 
@@ -297,7 +297,7 @@ class OrderControllerIT {
     @CsvSource({"weight, 1.125, 1, WEIGHT, 9", "volume, 1, 1.125, VOLUME, 10"})
     void GivenAQuantityWithThreeDecimals_WhenPlacingAnOrder_Then422QuantityOutOfRangeNamingIt(
             String field, String weight, String volume, String measure, int n) {
-        CustomerId customer = aCustomer(n, false);
+        CustomerId customer = saveCustomer(n, false);
         String body = "{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(n) + "\",\"weight\":" + weight
                 + ",\"volume\":" + volume + "}";
 
@@ -312,7 +312,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAServiceTimeOf1440Minutes_WhenPlacingAnOrder_Then201() {
-        CustomerId customer = aCustomer(44, false);
+        CustomerId customer = saveCustomer(44, false);
 
         MvcTestResult placed = postOrder(bodyWithServiceTime(customer, dateOf(44), 1440));
 
@@ -325,7 +325,7 @@ class OrderControllerIT {
     @ParameterizedTest
     @CsvSource({"1441, 45", "2147483647, 46"})
     void GivenAServiceTimeOver1440Minutes_WhenPlacingAnOrder_Then400AtTheServiceTime(int minutes, int n) {
-        MvcTestResult result = postOrder(bodyWithServiceTime(aCustomer(n, false), dateOf(n), minutes));
+        MvcTestResult result = postOrder(bodyWithServiceTime(saveCustomer(n, false), dateOf(n), minutes));
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
@@ -346,7 +346,7 @@ class OrderControllerIT {
         "entranceCode, NAME, 35"
     })
     void GivenAForbiddenCharacterInAText_WhenPlacingAnOrder_Then422NamesItsField(String field, String kind, int n) {
-        CustomerId customer = aCustomer(n, false);
+        CustomerId customer = saveCustomer(n, false);
 
         MvcTestResult result = postOrder(bodyWithText(customer, dateOf(n), field, REFUSED_WORD + "\u202E3"));
 
@@ -369,7 +369,7 @@ class OrderControllerIT {
     })
     void GivenATextOverItsLength_WhenPlacingAnOrder_Then422NamesItsField(
             String field, String kind, int maxLength, int n) {
-        CustomerId customer = aCustomer(n, false);
+        CustomerId customer = saveCustomer(n, false);
 
         MvcTestResult result = postOrder(bodyWithText(customer, dateOf(n), field, "3".repeat(maxLength + 1)));
 
@@ -380,7 +380,7 @@ class OrderControllerIT {
 
     @Test
     void GivenAnInvalidRecipientPhone_WhenPlacingAnOrder_Then422NamesTheRecipientPhone() {
-        CustomerId customer = aCustomer(42, false);
+        CustomerId customer = saveCustomer(42, false);
 
         MvcTestResult result = postOrder(bodyWithText(customer, dateOf(42), "recipientPhone", REFUSED_WORD));
 
@@ -392,7 +392,7 @@ class OrderControllerIT {
 
     @Test
     void GivenABlankRecipientName_WhenPlacingAnOrder_Then422NamesTheRecipientName() {
-        CustomerId customer = aCustomer(43, false);
+        CustomerId customer = saveCustomer(43, false);
 
         MvcTestResult result = postOrder(bodyWithText(customer, dateOf(43), "recipientName", " "));
 
@@ -409,16 +409,16 @@ class OrderControllerIT {
         int n = 20;
         GeoPoint placedHere = GeoPoint.of(32.08, 34.78);
         GeoPoint outside = GeoPoint.of(31.25, 34.79);
-        CustomerId located = aCustomer(n, false);
+        CustomerId located = saveCustomer(n, false);
         change(located, customer -> customer.placeLocation(placedHere, CustomerBuilder.AREA));
-        CustomerId unlocated = aCustomer(n + 1, false);
+        CustomerId unlocated = saveCustomer(n + 1, false);
         change(
                 unlocated,
                 customer -> customer.recordGeocode(
                         new GeocodeResult.NotFound(
                                 NormalizedAddress.of(customer.address().orElseThrow())),
                         CustomerBuilder.AREA));
-        CustomerId twoFlags = aCustomer(n + 2, false);
+        CustomerId twoFlags = saveCustomer(n + 2, false);
         change(
                 twoFlags,
                 customer -> customer.recordGeocode(
@@ -428,7 +428,7 @@ class OrderControllerIT {
                                 MatchQuality.PARTIAL,
                                 12.5),
                         CustomerBuilder.AREA));
-        CustomerId anonymized = aCustomer(n + 3, false);
+        CustomerId anonymized = saveCustomer(n + 3, false);
         String late = read(
                 postOrder("{\"customerId\":\"" + located.value() + "\",\"date\":\"" + dateOf(n) + "\","
                         + "\"window\":{\"start\":\"13:00\",\"end\":\"15:30\"},\"weight\":3.25,\"volume\":7,"
@@ -436,7 +436,7 @@ class OrderControllerIT {
                 "$.orderId");
         String early = read(postOrder(bareBody(unlocated.value().toString(), dateOf(n))), "$.orderId");
         // The form has no door flag, so this order is placed as an import row with "yes" places it.
-        String atTheDoor = placedAtTheDoor(n, twoFlags, dateOf(n), LocalTime.of(8, 0), LocalTime.of(8, 30));
+        String atTheDoor = placeLeaveAtDoorOrder(n, twoFlags, dateOf(n), LocalTime.of(8, 0), LocalTime.of(8, 30));
         String ofAnAnonymizedCustomer = read(
                 postOrder("{\"customerId\":\"" + anonymized.value() + "\",\"date\":\"" + dateOf(n) + "\","
                         + "\"window\":{\"start\":\"16:00\",\"end\":\"18:00\"},\"weight\":1,\"volume\":1}"),
@@ -576,7 +576,7 @@ class OrderControllerIT {
     @Test
     void GivenAnOrder_WhenSearchOrdersIsCalled_ThenItAnswersItWithoutItsCoordinates() {
         int n = 60;
-        CustomerId customer = aCustomer(n, false);
+        CustomerId customer = saveCustomer(n, false);
         change(customer, located -> located.placeLocation(GeoPoint.of(32.08, 34.78), CustomerBuilder.AREA));
         String order = read(
                 postOrder("{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(n) + "\","
@@ -616,7 +616,7 @@ class OrderControllerIT {
     @Test
     void GivenTwoOrdersOnADate_WhenSearchOrdersIsCalledWithALimitOf1_ThenEachPageHoldsOneAndOnlyTheFirstSaysMore() {
         int n = 61;
-        CustomerId customer = aCustomer(n, false);
+        CustomerId customer = saveCustomer(n, false);
         String early = read(
                 postOrder("{\"customerId\":\"" + customer.value() + "\",\"date\":\"" + dateOf(n) + "\","
                         + "\"window\":{\"start\":\"08:00\",\"end\":\"09:00\"},\"weight\":1,\"volume\":1}"),
@@ -666,21 +666,21 @@ class OrderControllerIT {
     @Test
     void GivenOrdersThatEachFailOneFilter_WhenSearchOrdersIsCalledWithAllOfThem_ThenOnlyTheOneThatMatchesComesBack() {
         int n = 62;
-        CustomerId toCheck = aCustomer(n, false);
+        CustomerId toCheck = saveCustomer(n, false);
         change(
                 toCheck,
                 customer -> customer.recordGeocode(
                         new GeocodeResult.NotFound(
                                 NormalizedAddress.of(customer.address().orElseThrow())),
                         CustomerBuilder.AREA));
-        CustomerId notToCheck = aCustomer(n + 1, false);
+        CustomerId notToCheck = saveCustomer(n + 1, false);
         LocalDate from = dateOf(n + 1);
         LocalDate to = dateOf(n + 2);
-        placedWithReference(toCheck, dateOf(n), "QXFOUR-BEFORE");
-        String matching = placedWithReference(toCheck, from, "QXFOUR-MATCH");
-        placedWithReference(notToCheck, from, "QXFOUR-NO-FLAG");
-        placedWithReference(toCheck, to, "QXANOTHER");
-        placedWithReference(toCheck, dateOf(n + 3), "QXFOUR-AFTER");
+        placeOrderWithReference(toCheck, dateOf(n), "QXFOUR-BEFORE");
+        String matching = placeOrderWithReference(toCheck, from, "QXFOUR-MATCH");
+        placeOrderWithReference(notToCheck, from, "QXFOUR-NO-FLAG");
+        placeOrderWithReference(toCheck, to, "QXANOTHER");
+        placeOrderWithReference(toCheck, dateOf(n + 3), "QXFOUR-AFTER");
         cancel(OrderId.of(UUID.fromString(matching)));
 
         MvcTestResult found = searchOrders("{\"text\":\"QXFOUR\",\"fromDate\":\"" + from + "\",\"toDate\":\"" + to
@@ -704,7 +704,7 @@ class OrderControllerIT {
     }
 
     /** Places a bare order with a reference, and answers its ID; a refused order has none, so it fails here. */
-    private String placedWithReference(CustomerId customer, LocalDate date, String reference) {
+    private String placeOrderWithReference(CustomerId customer, LocalDate date, String reference) {
         return read(postOrder(bodyWithText(customer, date, "reference", reference)), "$.orderId");
     }
 
@@ -733,7 +733,7 @@ class OrderControllerIT {
     }
 
     /** Places a 2 kg, 5 l order that may be left at the door, as an import row whose door is "yes" does. */
-    private String placedAtTheDoor(int n, CustomerId customer, LocalDate date, LocalTime start, LocalTime end) {
+    private String placeLeaveAtDoorOrder(int n, CustomerId customer, LocalDate date, LocalTime start, LocalTime end) {
         OrderId id = OrderId.of(new UUID(KEY_PREFIX + 1, n));
         DeliveryDate on = DeliveryDate.of(date);
         transactions.inTransaction(() -> {
@@ -810,7 +810,7 @@ class OrderControllerIT {
     }
 
     /** Stores customer {@code n}, retired if asked. */
-    private CustomerId aCustomer(int n, boolean retired) {
+    private CustomerId saveCustomer(int n, boolean retired) {
         Customer customer = Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, n)),
                 ContactName.of("Buyer " + n),

@@ -184,7 +184,7 @@ class FleetDepotControllerIT {
 
     @Test
     void GivenAnUnknownDepot_WhenChangeDepot_Then422UnknownDepot() {
-        aRegisterWith(new UUID(KEY_PREFIX, 2), "North");
+        saveRegisterWithDepot(new UUID(KEY_PREFIX, 2), "North");
 
         MvcTestResult result = putDepot(new UUID(KEY_PREFIX, 99), "\"0\"", "{\"name\":\"Renamed\"}");
 
@@ -195,7 +195,7 @@ class FleetDepotControllerIT {
     @Test
     void GivenTheCurrentVersion_WhenChangeDepot_Then204WithTheNextETagAndItIsStored() {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 3));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult result = putDepot(
                 depot.value(),
@@ -259,7 +259,7 @@ class FleetDepotControllerIT {
 
     @Test
     void GivenAStoredRegister_WhenAddDepotSendsIfNoneMatch_Then412() {
-        aRegisterWith(new UUID(KEY_PREFIX, 21), "North");
+        saveRegisterWithDepot(new UUID(KEY_PREFIX, 21), "North");
 
         MvcTestResult result = postDepot(null, "*", "{\"name\":\"South\"}");
 
@@ -271,7 +271,7 @@ class FleetDepotControllerIT {
     @Test
     void GivenTheCurrentVersion_WhenChangeDepotHours_Then204WithTheNextETagAndTheyAreReadBack() {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 22));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult result =
                 putHours(depot.value(), "\"0\"", "{\"hours\":{\"opens\":\"06:00\",\"closes\":\"20:00\"}}");
@@ -288,7 +288,7 @@ class FleetDepotControllerIT {
     @Test
     void GivenADepotChangedWithALocation_WhenTheRegisterIsRead_ThenTheLocationIsBack() {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 23));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult change = putDepot(
                 depot.value(),
@@ -308,7 +308,7 @@ class FleetDepotControllerIT {
     @Test
     void GivenNoIfMatch_WhenChangeDepot_Then400MissingParameter() {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 24));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult result = mvc.put()
                 .uri("/api/v1/fleet/depots/{depotId}", depot.value())
@@ -325,7 +325,7 @@ class FleetDepotControllerIT {
     @Test
     void GivenAWildcardIfMatch_WhenChangeDepot_Then400WrongFormat() {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 25));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult result = putDepot(depot.value(), "*", "{\"name\":\"Renamed\"}");
 
@@ -337,7 +337,7 @@ class FleetDepotControllerIT {
     @Test
     void GivenAWeakIfMatch_WhenChangeDepot_Then400WrongFormat() {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 26));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult result = putDepot(depot.value(), "W/\"0\"", "{\"name\":\"Renamed\"}");
 
@@ -348,7 +348,7 @@ class FleetDepotControllerIT {
     @Test
     void GivenHoursThatCloseBeforeTheyOpen_WhenChangeDepotHours_Then422AndItsRefusalIsRecorded() {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 27));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult result =
                 putHours(depot.value(), "\"0\"", "{\"hours\":{\"opens\":\"20:00\",\"closes\":\"06:00\"}}");
@@ -375,7 +375,7 @@ class FleetDepotControllerIT {
     void GivenARefusedName_WhenChangeDepot_Then422NamesTheName(
             String code, String refused, Map<String, Object> params) {
         DepotId depot = DepotId.of(new UUID(KEY_PREFIX, 28));
-        aRegisterWith(depot.value(), "North");
+        saveRegisterWithDepot(depot.value(), "North");
 
         MvcTestResult result = putDepot(depot.value(), "\"0\"", "{\"name\":\"" + refused + "\"}");
 
@@ -423,7 +423,7 @@ class FleetDepotControllerIT {
                 .exchange();
     }
 
-    private void aRegisterWith(UUID depot, String name) {
+    private void saveRegisterWithDepot(UUID depot, String name) {
         transactions.inTransaction(() -> {
             FleetRegister register = FleetRegister.empty();
             register.addDepot(DepotId.of(depot), DepotName.of(name), Optional.empty(), Optional.empty());

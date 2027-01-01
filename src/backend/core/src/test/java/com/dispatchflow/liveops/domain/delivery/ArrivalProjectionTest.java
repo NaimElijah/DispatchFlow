@@ -44,134 +44,134 @@ class ArrivalProjectionTest {
                 door);
     }
 
-    private static Instant at(String utc) {
+    private static Instant utcTime(String utc) {
         return Instant.parse("2027-03-01T" + utc + "Z");
     }
 
-    private static StopFact outcome(StopId stop, String utc) {
-        return new StopFact(stop, Optional.empty(), Optional.of(at(utc)));
+    private static StopFact outcomeFact(StopId stop, String utc) {
+        return new StopFact(stop, Optional.empty(), Optional.of(utcTime(utc)));
     }
 
     @Test
     void GivenNoEventAndNowBeforeTheDeparture_WhenProjected_ThenThePlannedTimesStandAndWindowsAbsorbWaiting() {
-        ArrivalProjection projection = ArrivalProjection.of(ROUTE, List.of(), Optional.empty(), at("05:00:00"));
+        ArrivalProjection projection = ArrivalProjection.of(ROUTE, List.of(), Optional.empty(), utcTime("05:00:00"));
 
-        assertThat(projection.arrivalOf(S1)).contains(at("06:30:00"));
-        assertThat(projection.arrivalOf(S2)).contains(at("07:30:00"));
-        assertThat(projection.arrivalOf(S3)).contains(at("09:25:00"));
+        assertThat(projection.arrivalOf(S1)).contains(utcTime("06:30:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:30:00"));
+        assertThat(projection.arrivalOf(S3)).contains(utcTime("09:25:00"));
     }
 
     @Test
     void GivenNoEventAndNowPastTheFirstArrival_WhenProjected_ThenNoArrivalFallsBeforeNow() {
-        ArrivalProjection projection = ArrivalProjection.of(ROUTE, List.of(), Optional.empty(), at("07:00:00"));
+        ArrivalProjection projection = ArrivalProjection.of(ROUTE, List.of(), Optional.empty(), utcTime("07:00:00"));
 
-        assertThat(projection.arrivalOf(S1)).contains(at("07:00:00"));
-        assertThat(projection.arrivalOf(S2)).contains(at("07:30:00"));
+        assertThat(projection.arrivalOf(S1)).contains(utcTime("07:00:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:30:00"));
     }
 
     @Test
     void GivenALateStart_WhenProjected_ThenTheDelayCarriesFromTheStart() {
         ArrivalProjection projection =
-                ArrivalProjection.of(ROUTE, List.of(), Optional.of(at("06:40:00")), at("06:45:00"));
+                ArrivalProjection.of(ROUTE, List.of(), Optional.of(utcTime("06:40:00")), utcTime("06:45:00"));
 
-        assertThat(projection.arrivalOf(S1)).contains(at("07:10:00"));
-        assertThat(projection.arrivalOf(S2)).contains(at("07:40:00"));
+        assertThat(projection.arrivalOf(S1)).contains(utcTime("07:10:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:40:00"));
     }
 
     @Test
     void GivenAStartBeforeThePlannedDeparture_WhenProjected_ThenTheVehicleLeavesAtTheStart() {
         ArrivalProjection projection =
-                ArrivalProjection.of(ROUTE, List.of(), Optional.of(at("05:50:00")), at("05:55:00"));
+                ArrivalProjection.of(ROUTE, List.of(), Optional.of(utcTime("05:50:00")), utcTime("05:55:00"));
 
-        assertThat(projection.arrivalOf(S1)).contains(at("06:20:00"));
-        assertThat(projection.arrivalOf(S2)).contains(at("07:30:00"));
+        assertThat(projection.arrivalOf(S1)).contains(utcTime("06:20:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:30:00"));
     }
 
     @Test
     void GivenAnOutcomeAtTheStartsInstant_WhenProjected_ThenTheStopAnchorsTheChain() {
         ArrivalProjection projection = ArrivalProjection.of(
-                ROUTE, List.of(outcome(S1, "06:40:00")), Optional.of(at("06:40:00")), at("06:45:00"));
+                ROUTE, List.of(outcomeFact(S1, "06:40:00")), Optional.of(utcTime("06:40:00")), utcTime("06:45:00"));
 
         assertThat(projection.arrivalOf(S1)).isEmpty();
-        assertThat(projection.arrivalOf(S2)).contains(at("07:00:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:00:00"));
     }
 
     @Test
     void GivenTheVehicleStillAtAStop_WhenProjected_ThenItLeavesAtTheLaterOfArrivalPlusServiceAndNow() {
-        StopFact arrived = new StopFact(S1, Optional.of(at("07:05:00")), Optional.empty());
+        StopFact arrived = new StopFact(S1, Optional.of(utcTime("07:05:00")), Optional.empty());
 
         ArrivalProjection projection =
-                ArrivalProjection.of(ROUTE, List.of(arrived), Optional.of(at("06:00:00")), at("07:20:00"));
+                ArrivalProjection.of(ROUTE, List.of(arrived), Optional.of(utcTime("06:00:00")), utcTime("07:20:00"));
 
         assertThat(projection.arrivalOf(S1)).isEmpty();
-        assertThat(projection.arrivalOf(S2)).contains(at("07:40:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:40:00"));
     }
 
     @Test
     void GivenAnOutcome_WhenProjected_ThenTheVehicleLeavesAtTheOutcomesTime() {
         ArrivalProjection projection = ArrivalProjection.of(
-                ROUTE, List.of(outcome(S1, "07:12:00")), Optional.of(at("06:00:00")), at("07:15:00"));
+                ROUTE, List.of(outcomeFact(S1, "07:12:00")), Optional.of(utcTime("06:00:00")), utcTime("07:15:00"));
 
-        assertThat(projection.arrivalOf(S2)).contains(at("07:32:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:32:00"));
     }
 
     @Test
     void
             GivenStopsReportedOutOfOrder_WhenProjected_ThenASkippedStopHasItsPlannedArrivalAndAPassedOneIsPassedOnItsLeg() {
         ArrivalProjection skipped = ArrivalProjection.of(
-                ROUTE, List.of(outcome(S2, "07:00:00")), Optional.of(at("06:00:00")), at("07:00:00"));
+                ROUTE, List.of(outcomeFact(S2, "07:00:00")), Optional.of(utcTime("06:00:00")), utcTime("07:00:00"));
         ArrivalProjection passed = ArrivalProjection.of(
                 ROUTE,
-                List.of(outcome(S1, "07:10:00"), outcome(S2, "06:50:00")),
-                Optional.of(at("06:00:00")),
-                at("07:10:00"));
+                List.of(outcomeFact(S1, "07:10:00"), outcomeFact(S2, "06:50:00")),
+                Optional.of(utcTime("06:00:00")),
+                utcTime("07:10:00"));
 
-        assertThat(skipped.arrivalOf(S1)).contains(at("07:00:00"));
-        assertThat(skipped.arrivalOf(S3)).contains(at("07:15:00"));
+        assertThat(skipped.arrivalOf(S1)).contains(utcTime("07:00:00"));
+        assertThat(skipped.arrivalOf(S3)).contains(utcTime("07:15:00"));
         assertThat(passed.arrivalOf(S2)).isEmpty();
-        assertThat(passed.arrivalOf(S3)).contains(at("07:45:00"));
+        assertThat(passed.arrivalOf(S3)).contains(utcTime("07:45:00"));
     }
 
     @Test
     void
             GivenARouteStartedByAReportOnItsLastStop_WhenProjected_ThenEachSkippedStopHasItsPlannedArrivalNoEarlierThanNow() {
         ArrivalProjection projection = ArrivalProjection.of(
-                ROUTE, List.of(outcome(S3, "06:50:00")), Optional.of(at("06:00:00")), at("07:00:00"));
+                ROUTE, List.of(outcomeFact(S3, "06:50:00")), Optional.of(utcTime("06:00:00")), utcTime("07:00:00"));
 
-        assertThat(projection.arrivalOf(S1)).contains(at("07:00:00"));
-        assertThat(projection.arrivalOf(S2)).contains(at("07:30:00"));
+        assertThat(projection.arrivalOf(S1)).contains(utcTime("07:00:00"));
+        assertThat(projection.arrivalOf(S2)).contains(utcTime("07:30:00"));
         assertThat(projection.arrivalOf(S3)).isEmpty();
     }
 
     @Test
     void GivenASkippedStopWhoseArrivalIsNowPastItsRiskMargin_WhenJudged_ThenItIsNotAtRiskOnThatBasisAlone() {
         ArrivalProjection projection = ArrivalProjection.of(
-                ROUTE, List.of(outcome(S2, "09:45:00")), Optional.of(at("06:00:00")), at("09:50:00"));
+                ROUTE, List.of(outcomeFact(S2, "09:45:00")), Optional.of(utcTime("06:00:00")), utcTime("09:50:00"));
         ArrivalProjection notSkipped =
-                ArrivalProjection.of(ROUTE, List.of(), Optional.of(at("06:00:00")), at("09:50:00"));
+                ArrivalProjection.of(ROUTE, List.of(), Optional.of(utcTime("06:00:00")), utcTime("09:50:00"));
 
-        assertThat(projection.arrivalOf(S1)).contains(at("09:50:00"));
+        assertThat(projection.arrivalOf(S1)).contains(utcTime("09:50:00"));
         assertThat(projection.isAtRisk(S1)).isFalse();
-        assertThat(notSkipped.arrivalOf(S1)).contains(at("09:50:00"));
+        assertThat(notSkipped.arrivalOf(S1)).contains(utcTime("09:50:00"));
         assertThat(notSkipped.isAtRisk(S1)).isTrue();
     }
 
     @Test
     void GivenAStopSkippedBeforeTheLatestEvent_WhenProjected_ThenOnlyTheStopsAfterTheEventAreCarriedForward() {
         ArrivalProjection projection = ArrivalProjection.of(
-                ROUTE, List.of(outcome(S2, "07:00:00")), Optional.of(at("06:00:00")), at("07:01:00"));
+                ROUTE, List.of(outcomeFact(S2, "07:00:00")), Optional.of(utcTime("06:00:00")), utcTime("07:01:00"));
 
-        assertThat(projection.arrivalOf(S1)).contains(at("07:01:00"));
+        assertThat(projection.arrivalOf(S1)).contains(utcTime("07:01:00"));
         assertThat(projection.isCarriedForward(S1)).isFalse();
         assertThat(projection.isCarriedForward(S2)).isFalse();
-        assertThat(projection.arrivalOf(S3)).contains(at("07:15:00"));
+        assertThat(projection.arrivalOf(S3)).contains(utcTime("07:15:00"));
         assertThat(projection.isCarriedForward(S3)).isTrue();
         assertThat(projection.isCarriedForward(LiveOpsFixtures.STOP)).isFalse();
     }
 
     @Test
     void GivenNoEvent_WhenProjected_ThenEveryStopIsCarriedForwardFromThePlannedDeparture() {
-        ArrivalProjection projection = ArrivalProjection.of(ROUTE, List.of(), Optional.empty(), at("05:00:00"));
+        ArrivalProjection projection = ArrivalProjection.of(ROUTE, List.of(), Optional.empty(), utcTime("05:00:00"));
 
         assertThat(projection.isCarriedForward(S1)).isTrue();
         assertThat(projection.isCarriedForward(S2)).isTrue();
@@ -182,8 +182,8 @@ class ArrivalProjectionTest {
     void GivenAProjectionAtTheRiskMargin_WhenJudged_ThenOnlyOneLaterThanItIsAtRisk() {
         PlannedLegs single = new PlannedLegs(DEPARTURE, List.of(leg(S1, 0, 10, 9, 12, false)));
 
-        ArrivalProjection atMargin = ArrivalProjection.of(single, List.of(), Optional.empty(), at("09:45:00"));
-        ArrivalProjection past = ArrivalProjection.of(single, List.of(), Optional.empty(), at("09:45:01"));
+        ArrivalProjection atMargin = ArrivalProjection.of(single, List.of(), Optional.empty(), utcTime("09:45:00"));
+        ArrivalProjection past = ArrivalProjection.of(single, List.of(), Optional.empty(), utcTime("09:45:01"));
 
         assertThat(atMargin.isAtRisk(S1)).isFalse();
         assertThat(past.isAtRisk(S1)).isTrue();
@@ -194,10 +194,10 @@ class ArrivalProjectionTest {
         PlannedLegs door =
                 new PlannedLegs(DEPARTURE, List.of(leg(S1, 30, 10, 11, 12, true), leg(S2, 20, 10, 8, 18, false)));
 
-        ArrivalProjection early = ArrivalProjection.of(door, List.of(), Optional.empty(), at("05:00:00"));
-        ArrivalProjection late = ArrivalProjection.of(door, List.of(), Optional.empty(), at("11:00:00"));
+        ArrivalProjection early = ArrivalProjection.of(door, List.of(), Optional.empty(), utcTime("05:00:00"));
+        ArrivalProjection late = ArrivalProjection.of(door, List.of(), Optional.empty(), utcTime("11:00:00"));
 
-        assertThat(early.arrivalOf(S2)).contains(at("07:00:00"));
+        assertThat(early.arrivalOf(S2)).contains(utcTime("07:00:00"));
         assertThat(late.isAtRisk(S1)).isFalse();
         assertThat(late.isAtRisk(LiveOpsFixtures.STOP)).isFalse();
     }

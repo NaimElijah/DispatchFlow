@@ -43,11 +43,11 @@ class ExpireImportPreviewsScheduleTest {
     private final List<CallContext> calls = new ArrayList<>();
 
     /** A schedule whose sweep lists the given previews and expires each but the two that fail. */
-    private ExpireImportPreviewsSchedule schedule(List<ImportBatchId> due) {
-        return schedule(() -> due);
+    private ExpireImportPreviewsSchedule scheduleWithDuePreviews(List<ImportBatchId> due) {
+        return scheduleWithDuePreviews(() -> due);
     }
 
-    private ExpireImportPreviewsSchedule schedule(Supplier<List<ImportBatchId>> due) {
+    private ExpireImportPreviewsSchedule scheduleWithDuePreviews(Supplier<List<ImportBatchId>> due) {
         ExpireImportPreviewsChange change =
                 new ExpireImportPreviewsChange(
                         new InMemoryImportBatchRepository(),
@@ -74,14 +74,14 @@ class ExpireImportPreviewsScheduleTest {
 
     @Test
     void GivenNothingDue_WhenTheScheduleRuns_ThenItLogsNothing() {
-        schedule(List.of()).expireDue();
+        scheduleWithDuePreviews(List.of()).expireDue();
 
         assertThat(logs.events()).isEmpty();
     }
 
     @Test
     void GivenAPreviewDue_WhenTheScheduleRuns_ThenItLogsHowManyItExpiredUnderTheStepsTrace() {
-        schedule(List.of(EXPIRING)).expireDue();
+        scheduleWithDuePreviews(List.of(EXPIRING)).expireDue();
 
         CallContext call = calls.getFirst();
         assertThat(call.operation()).isEqualTo("expireImportPreviews");
@@ -96,7 +96,7 @@ class ExpireImportPreviewsScheduleTest {
     @Test
     void
             GivenPreviewsThatFailForDifferentReasons_WhenTheScheduleRuns_ThenEachHasAnErrorLineWithItsOwnCauseAndNoValue() {
-        schedule(List.of(DAMAGED, EXPIRING, BROKEN)).expireDue();
+        scheduleWithDuePreviews(List.of(DAMAGED, EXPIRING, BROKEN)).expireDue();
 
         assertThat(calls).hasSize(3);
         assertThat(logs.at(Level.INFO))
@@ -110,7 +110,7 @@ class ExpireImportPreviewsScheduleTest {
 
     @Test
     void GivenASweepThatCannotListItsPreviews_WhenTheScheduleRuns_ThenItLogsAnErrorWithNoValueAndStopsNothing() {
-        schedule(() -> {
+        scheduleWithDuePreviews(() -> {
                     throw new IllegalStateException("broken on " + ADDRESS);
                 })
                 .expireDue();

@@ -23,7 +23,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * a route's last two, and their deletion after 7 days.
  *
  * <p>The database is shared and never cleaned, and a deletion reads every position. So test {@code
- * n} keeps positions for its own routes ({@code route(n)}, {@code route(100 + n)}, …), and the
+ * n} keeps positions for its own routes ({@code routeId(n)}, {@code routeId(100 + n)}, …), and the
  * deletion test works in 2020, years before every other position this class keeps.
  */
 @IntegrationTest
@@ -47,35 +47,37 @@ class PositionLogPersistenceIT {
     @Test
     void GivenThreePositionsAppendedOutOfOrder_WhenTheRoutesLastTwoAreRead_ThenTheyAreTheLatestTwoLatestLast() {
         int n = 1;
-        KeptPosition first = kept(n, TEL_AVIV, T);
-        KeptPosition second = kept(n, JAFFA, T.plus(Duration.ofMinutes(1)));
-        KeptPosition third = kept(n, HOLON, T.plus(Duration.ofMinutes(2)));
+        KeptPosition first = keptPosition(n, TEL_AVIV, T);
+        KeptPosition second = keptPosition(n, JAFFA, T.plus(Duration.ofMinutes(1)));
+        KeptPosition third = keptPosition(n, HOLON, T.plus(Duration.ofMinutes(2)));
         transactions.inTransaction(() -> {
             log.append(List.of(first, third));
-            log.append(List.of(second, kept(100 + n, TEL_AVIV, T.plus(Duration.ofMinutes(5)))));
+            log.append(List.of(second, keptPosition(100 + n, TEL_AVIV, T.plus(Duration.ofMinutes(5)))));
         });
 
-        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n)))).containsExactly(second, third);
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(routeId(n))))
+                .containsExactly(second, third);
     }
 
     @Test
     void GivenTwoPositionsRecordedAtOneTime_WhenTheLastTwoAreRead_ThenTheLaterReceiptComesLast() {
         int n = 2;
-        KeptPosition receivedFirst = new KeptPosition(route(n), DRIVER_A, TEL_AVIV, T, T.plusSeconds(10));
-        KeptPosition receivedLater = new KeptPosition(route(n), DRIVER_A, JAFFA, T, T.plusSeconds(20));
+        KeptPosition receivedFirst = new KeptPosition(routeId(n), DRIVER_A, TEL_AVIV, T, T.plusSeconds(10));
+        KeptPosition receivedLater = new KeptPosition(routeId(n), DRIVER_A, JAFFA, T, T.plusSeconds(20));
         transactions.inTransaction(() -> log.append(List.of(receivedLater, receivedFirst)));
 
-        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n))))
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(routeId(n))))
                 .containsExactly(receivedFirst, receivedLater);
     }
 
     @Test
     void GivenOnePositionKept_WhenTheLastTwoAreRead_ThenThereIsOne() {
         int n = 3;
-        KeptPosition only = kept(n, TEL_AVIV, T);
+        KeptPosition only = keptPosition(n, TEL_AVIV, T);
         transactions.inTransaction(() -> log.append(List.of(only)));
 
-        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n)))).containsExactly(only);
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(routeId(n))))
+                .containsExactly(only);
     }
 
     @Test
@@ -83,8 +85,9 @@ class PositionLogPersistenceIT {
         int n = 4;
         transactions.inTransaction(() -> log.append(List.of()));
 
-        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n)))).isEmpty();
-        assertThat(storedPositions(n)).isZero();
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(routeId(n))))
+                .isEmpty();
+        assertThat(countStoredPositions(n)).isZero();
     }
 
     @Test
@@ -93,33 +96,35 @@ class PositionLogPersistenceIT {
         Instant now = Instant.parse("2020-03-30T07:00:00Z");
         // Seven Israel days before, across the spring clock change: an hour less than 7 × 24 hours.
         Instant cutoff = RetentionPeriods.positionCutoff(now);
-        transactions.inTransaction(() -> log.append(
-                List.of(received(n, cutoff.minusSeconds(1)), received(n, cutoff), received(n, cutoff.plusSeconds(1)))));
+        transactions.inTransaction(() -> log.append(List.of(
+                positionReceivedAt(n, cutoff.minusSeconds(1)),
+                positionReceivedAt(n, cutoff),
+                positionReceivedAt(n, cutoff.plusSeconds(1)))));
 
         int deleted = transactions.inTransaction(() -> log.deleteOlderThan(cutoff));
 
         assertThat(cutoff).isEqualTo(now.minus(Duration.ofDays(7)).plus(Duration.ofHours(1)));
         assertThat(deleted).isEqualTo(2);
-        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n))))
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(routeId(n))))
                 .extracting(KeptPosition::receivedAt)
                 .containsExactly(cutoff.plusSeconds(1));
     }
 
-    private static KeptPosition kept(int r, GeoPoint at, Instant recordedAt) {
-        return new KeptPosition(route(r), DRIVER_A, at, recordedAt, recordedAt.plusSeconds(3));
+    private static KeptPosition keptPosition(int r, GeoPoint at, Instant recordedAt) {
+        return new KeptPosition(routeId(r), DRIVER_A, at, recordedAt, recordedAt.plusSeconds(3));
     }
 
-    private static KeptPosition received(int r, Instant receivedAt) {
-        return new KeptPosition(route(r), DRIVER_A, TEL_AVIV, receivedAt.minusSeconds(3), receivedAt);
+    private static KeptPosition positionReceivedAt(int r, Instant receivedAt) {
+        return new KeptPosition(routeId(r), DRIVER_A, TEL_AVIV, receivedAt.minusSeconds(3), receivedAt);
     }
 
-    private static RouteId route(int r) {
+    private static RouteId routeId(int r) {
         return RouteId.of(new UUID(KEY_PREFIX, r));
     }
 
-    private long storedPositions(int r) {
+    private long countStoredPositions(int r) {
         return jdbc.sql("SELECT count(*) FROM liveops.kept_position WHERE route = ?")
-                .param(route(r).value())
+                .param(routeId(r).value())
                 .query(Long.class)
                 .single();
     }

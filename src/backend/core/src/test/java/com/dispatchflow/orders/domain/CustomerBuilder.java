@@ -2,7 +2,7 @@ package com.dispatchflow.orders.domain;
 
 import static com.dispatchflow.orders.domain.OrdersTestData.CUSTOMER;
 import static com.dispatchflow.orders.domain.OrdersTestData.DEFAULTS;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.shared.CustomerId;
 import com.dispatchflow.shared.GeoPoint;
@@ -219,6 +219,6 @@ public final class CustomerBuilder {
             throw new AssertionError(
                     "the commands reached " + CustomerDescription.of(customer) + ", not " + description());
         }
-        return asSaved(customer);
+        return saveInMemory(customer);
     }
 }

@@ -28,7 +28,7 @@ public final class AsSaved {
      * @param <T> the aggregate's type
      * @return the same instance, now at the version its save stored
      */
-    public static <T extends AggregateRoot> T asSaved(T aggregate) {
+    public static <T extends AggregateRoot> T saveInMemory(T aggregate) {
         SaveEvents.publish(aggregate);
         long stored = aggregate
                 .savedVersion()

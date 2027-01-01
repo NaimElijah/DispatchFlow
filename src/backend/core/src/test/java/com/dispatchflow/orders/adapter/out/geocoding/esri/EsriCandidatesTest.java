@@ -27,13 +27,13 @@ class EsriCandidatesTest {
         return new EsriCandidate(LONGITUDE, LATITUDE, score, addrType);
     }
 
-    private static ProviderAnswer mapped(EsriCandidate... candidates) {
+    private static ProviderAnswer answerFor(EsriCandidate... candidates) {
         return EsriCandidates.toProviderAnswer(List.of(candidates)).orElseThrow();
     }
 
     @Test
     void GivenAPointAddressScoring100_WhenMapped_ThenTheMatchIsExact() {
-        ProviderAnswer answer = mapped(candidate("PointAddress", 100));
+        ProviderAnswer answer = answerFor(candidate("PointAddress", 100));
 
         assertThat(answer.match().quality()).isEqualTo(MatchQuality.EXACT);
         assertThat(answer.answerType()).isEqualTo("PointAddress");
@@ -42,18 +42,19 @@ class EsriCandidatesTest {
 
     @Test
     void GivenAnInterpolatedStreetAddressScoring95_WhenMapped_ThenTheMatchIsExact() {
-        assertThat(mapped(candidate("StreetAddressExt", 95)).match().quality()).isEqualTo(MatchQuality.EXACT);
-        assertThat(mapped(candidate("StreetAddress", 95)).match().quality()).isEqualTo(MatchQuality.EXACT);
+        assertThat(answerFor(candidate("StreetAddressExt", 95)).match().quality())
+                .isEqualTo(MatchQuality.EXACT);
+        assertThat(answerFor(candidate("StreetAddress", 95)).match().quality()).isEqualTo(MatchQuality.EXACT);
     }
 
     @Test
     void GivenAPointAddressScoringExactly90_WhenMapped_ThenTheMatchIsExact() {
-        assertThat(mapped(candidate("PointAddress", 90)).match().quality()).isEqualTo(MatchQuality.EXACT);
+        assertThat(answerFor(candidate("PointAddress", 90)).match().quality()).isEqualTo(MatchQuality.EXACT);
     }
 
     @Test
     void GivenAPointAddressScoring85_WhenMapped_ThenTheMatchIsPartialWithEsrisLocation() {
-        ProviderAnswer answer = mapped(candidate("PointAddress", 85));
+        ProviderAnswer answer = answerFor(candidate("PointAddress", 85));
 
         assertThat(answer.match().quality()).isEqualTo(MatchQuality.PARTIAL);
         assertThat(answer.match().coordinates()).isEqualTo(GeoPoint.of(LATITUDE, LONGITUDE));
@@ -61,7 +62,7 @@ class EsriCandidatesTest {
 
     @Test
     void GivenAStreetNameMatch_WhenMapped_ThenTheMatchIsPartial() {
-        assertThat(mapped(candidate("StreetName", 98.5)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
+        assertThat(answerFor(candidate("StreetName", 98.5)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
     }
 
     @Test
@@ -73,8 +74,8 @@ class EsriCandidatesTest {
 
     @Test
     void GivenAnAddrTypeTheTableDoesntName_WhenMapped_ThenTheMatchIsPartial() {
-        assertThat(mapped(candidate("POI", 100)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
-        assertThat(mapped(candidate("Subaddress", 100)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
+        assertThat(answerFor(candidate("POI", 100)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
+        assertThat(answerFor(candidate("Subaddress", 100)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
     }
 
     @Test
@@ -82,7 +83,7 @@ class EsriCandidatesTest {
         EsriCandidate top = new EsriCandidate(LONGITUDE, LATITUDE, 97, "PointAddress");
         EsriCandidate second = new EsriCandidate(TWO_KM_EAST, LATITUDE, 93, "PointAddress");
 
-        ProviderAnswer answer = mapped(second, top);
+        ProviderAnswer answer = answerFor(second, top);
 
         assertThat(answer.match().quality()).isEqualTo(MatchQuality.AMBIGUOUS);
         assertThat(answer.match().coordinates()).isEqualTo(GeoPoint.of(LATITUDE, LONGITUDE));
@@ -94,7 +95,7 @@ class EsriCandidatesTest {
         EsriCandidate one = new EsriCandidate(LONGITUDE, LATITUDE, 100, "Locality");
         EsriCandidate other = new EsriCandidate(TWO_KM_EAST, LATITUDE, 100, "Locality");
 
-        assertThat(mapped(one, other).match().quality()).isEqualTo(MatchQuality.AMBIGUOUS);
+        assertThat(answerFor(one, other).match().quality()).isEqualTo(MatchQuality.AMBIGUOUS);
     }
 
     @Test
@@ -102,7 +103,7 @@ class EsriCandidatesTest {
         EsriCandidate one = new EsriCandidate(LONGITUDE, LATITUDE, 100, "PointAddress");
         EsriCandidate same = new EsriCandidate(LONGITUDE, TWENTY_METRES_NORTH, 100, "PointAddress");
 
-        assertThat(mapped(one, same).match().quality()).isEqualTo(MatchQuality.EXACT);
+        assertThat(answerFor(one, same).match().quality()).isEqualTo(MatchQuality.EXACT);
     }
 
     @Test
@@ -110,7 +111,7 @@ class EsriCandidatesTest {
         EsriCandidate top = new EsriCandidate(LONGITUDE, LATITUDE, 99, "PointAddress");
         EsriCandidate far = new EsriCandidate(TWO_KM_EAST, LATITUDE, 93.9, "PointAddress");
 
-        assertThat(mapped(top, far).match().quality()).isEqualTo(MatchQuality.EXACT);
+        assertThat(answerFor(top, far).match().quality()).isEqualTo(MatchQuality.EXACT);
     }
 
     @Test
@@ -120,7 +121,7 @@ class EsriCandidatesTest {
 
     @Test
     void GivenACandidate_WhenMapped_ThenLatitudeAndLongitudeAreNotSwapped() {
-        GeoPoint at = mapped(new EsriCandidate(34.79, 31.25, 100, "PointAddress"))
+        GeoPoint at = answerFor(new EsriCandidate(34.79, 31.25, 100, "PointAddress"))
                 .match()
                 .coordinates();
 
@@ -150,7 +151,9 @@ class EsriCandidatesTest {
 
     @Test
     void GivenTwoCandidatesExactly5PointsApartAtDifferentPlaces_WhenMapped_ThenTheMatchIsAmbiguous() {
-        assertThat(mapped(candidate("PointAddress", 100), new EsriCandidate(TWO_KM_EAST, LATITUDE, 95, "PointAddress"))
+        assertThat(answerFor(
+                                candidate("PointAddress", 100),
+                                new EsriCandidate(TWO_KM_EAST, LATITUDE, 95, "PointAddress"))
                         .match()
                         .quality())
                 .isEqualTo(MatchQuality.AMBIGUOUS);
@@ -160,7 +163,7 @@ class EsriCandidatesTest {
     void GivenEqualScores150MetresApart_WhenMapped_ThenTheMatchIsAmbiguous() {
         double north = LATITUDE + 150 * DEGREES_PER_METRE;
 
-        assertThat(mapped(candidate("PointAddress", 98), new EsriCandidate(LONGITUDE, north, 98, "PointAddress"))
+        assertThat(answerFor(candidate("PointAddress", 98), new EsriCandidate(LONGITUDE, north, 98, "PointAddress"))
                         .match()
                         .quality())
                 .isEqualTo(MatchQuality.AMBIGUOUS);
@@ -170,7 +173,7 @@ class EsriCandidatesTest {
     void GivenEqualScores80MetresApart_WhenMapped_ThenTheMatchIsExact() {
         double north = LATITUDE + 80 * DEGREES_PER_METRE;
 
-        assertThat(mapped(candidate("PointAddress", 98), new EsriCandidate(LONGITUDE, north, 98, "PointAddress"))
+        assertThat(answerFor(candidate("PointAddress", 98), new EsriCandidate(LONGITUDE, north, 98, "PointAddress"))
                         .match()
                         .quality())
                 .isEqualTo(MatchQuality.EXACT);
@@ -178,7 +181,7 @@ class EsriCandidatesTest {
 
     @Test
     void GivenAPointAddressScoring89Point9_WhenMapped_ThenTheMatchIsPartial() {
-        assertThat(mapped(candidate("PointAddress", 89.9)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
+        assertThat(answerFor(candidate("PointAddress", 89.9)).match().quality()).isEqualTo(MatchQuality.PARTIAL);
     }
 
     @Test

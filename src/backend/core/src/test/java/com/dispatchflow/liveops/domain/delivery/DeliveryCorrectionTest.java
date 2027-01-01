@@ -18,8 +18,8 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0800;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0900;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.aDelivery;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.assertRefusedUnchanged;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.liveops.domain.LiveOpsError.CorrectionChangesNothing;
@@ -72,10 +72,10 @@ class DeliveryCorrectionTest {
                 LATER);
     }
 
-    private static Delivery failedWithOther(String text) {
+    private static Delivery failedForOtherReason(String text) {
         Delivery delivery = aDelivery().fresh();
-        delivery.recordOrHoldFailed(byA(ONLINE), FailureReason.other(text), ON_ROUTE, NO_HOLD, HELD_1, NOW);
-        return asSaved(delivery);
+        delivery.recordOrHoldFailed(reportByA(ONLINE), FailureReason.other(text), ON_ROUTE, NO_HOLD, HELD_1, NOW);
+        return saveInMemory(delivery);
     }
 
     @Test
@@ -147,7 +147,7 @@ class DeliveryCorrectionTest {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOnBehalf(
                 DISPATCHER, ROUTE_A, new DispatcherOutcome.Delivered(true), LeaveAtDoor.ALLOWED, T_0900);
-        Delivery reloaded = asSaved(delivery);
+        Delivery reloaded = saveInMemory(delivery);
 
         reloaded.correct(
                 new DispatcherOutcome.Delivered(false),
@@ -163,7 +163,7 @@ class DeliveryCorrectionTest {
 
     @Test
     void GivenAFailedStopWithAnOtherReason_WhenOnlyItsTextIsCorrected_ThenTheNewTextStands() {
-        Delivery delivery = failedWithOther("gate locked");
+        Delivery delivery = failedForOtherReason("gate locked");
 
         delivery.correct(
                 new DispatcherOutcome.Failed(FailureReason.other("dog in the yard")),
@@ -180,7 +180,7 @@ class DeliveryCorrectionTest {
 
     @Test
     void GivenAFailedStopWithAnOtherReason_WhenCorrectedToTheSameText_ThenCorrectionChangesNothing() {
-        Delivery delivery = failedWithOther("gate locked");
+        Delivery delivery = failedForOtherReason("gate locked");
 
         assertRefusedUnchanged(
                 delivery,
@@ -208,7 +208,7 @@ class DeliveryCorrectionTest {
 
     @Test
     void GivenAnOtherReasonCorrectedToAnotherText_WhenRetentionErasesBothTexts_ThenTheDeliveryStillRestores() {
-        Delivery delivery = failedWithOther("gate locked");
+        Delivery delivery = failedForOtherReason("gate locked");
         delivery.correct(
                 new DispatcherOutcome.Failed(FailureReason.other("dog in the yard")),
                 TYPO,
@@ -217,7 +217,7 @@ class DeliveryCorrectionTest {
                 new LaterAttempt.None(),
                 LeaveAtDoor.NOT_ALLOWED,
                 LATER);
-        Delivery reloaded = asSaved(delivery);
+        Delivery reloaded = saveInMemory(delivery);
 
         reloaded.eraseExpiredData(Instant.parse("2027-07-01T00:00:00Z"));
 

@@ -43,13 +43,13 @@ class StandInGuardTest {
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withUserConfiguration(StandInGuard.class, StandInSession.class);
 
-    private ApplicationContextRunner under(String profiles) {
+    private ApplicationContextRunner runnerUnder(String profiles) {
         return runner.withPropertyValues("spring.profiles.active=" + profiles);
     }
 
     /** The dev profile, with the account a run names, as just core-run and the Compose core do. */
-    private ApplicationContextRunner underDev() {
-        return under(StandInProfiles.DEV).withPropertyValues(StandInSession.ACCOUNT + "=dispatcher");
+    private ApplicationContextRunner runnerUnderDev() {
+        return runnerUnder(StandInProfiles.DEV).withPropertyValues(StandInSession.ACCOUNT + "=dispatcher");
     }
 
     /** An environment variable, as the process's environment holds one. */
@@ -57,7 +57,7 @@ class StandInGuardTest {
         return ProcessEnvironment.holding(Map.of(name, value));
     }
 
-    private static void refusedNaming(AssertableApplicationContext context, String named) {
+    private static void assertRefusedNaming(AssertableApplicationContext context, String named) {
         assertThat(context).hasFailed();
         assertThat(context.getStartupFailure())
                 .rootCause()
@@ -67,7 +67,8 @@ class StandInGuardTest {
     }
 
     /** The principal the stand-in session gives a request that presents no credential. */
-    private static SignedInCaller signedIn(AssertableApplicationContext context) throws IOException, ServletException {
+    private static SignedInCaller signedInCaller(AssertableApplicationContext context)
+            throws IOException, ServletException {
         MockHttpServletRequest request = new MockHttpServletRequest();
         context.getBean(StandInSession.class).doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
         return SignedInCaller.of(request).orElseThrow();
@@ -75,17 +76,17 @@ class StandInGuardTest {
 
     @Test
     void GivenOnlyTheDevProfile_WhenTheContextStarts_ThenTheStandInSessionExists() {
-        underDev().run(context -> {
+        runnerUnderDev().run(context -> {
             assertThat(context).hasNotFailed().hasSingleBean(StandInSession.class);
-            assertThat(signedIn(context).roles()).containsExactly(ActorRole.DISPATCHER);
+            assertThat(signedInCaller(context).roles()).containsExactly(ActorRole.DISPATCHER);
         });
     }
 
     @Test
     void GivenOnlyTheTestProfile_WhenTheContextStarts_ThenTheStandInSessionExists() {
-        under(StandInProfiles.TEST).run(context -> {
+        runnerUnder(StandInProfiles.TEST).run(context -> {
             assertThat(context).hasNotFailed().hasSingleBean(StandInSession.class);
-            assertThat(signedIn(context).roles()).containsExactly(ActorRole.DISPATCHER);
+            assertThat(signedInCaller(context).roles()).containsExactly(ActorRole.DISPATCHER);
         });
     }
 
@@ -93,16 +94,16 @@ class StandInGuardTest {
     void GivenOnlyTheDevProfileAndNoAccountNamed_WhenTheContextStarts_ThenItRefusesToStart() {
         // The main classpath's dev file names no account, so a deployment that runs dev by mistake
         // stops here, with or without the deployed marker.
-        under(StandInProfiles.DEV).run(context -> refusedNaming(context, "is unset"));
+        runnerUnder(StandInProfiles.DEV).run(context -> assertRefusedNaming(context, "is unset"));
     }
 
     @Test
     void GivenOnlyTheTestProfileAndABlankAccount_WhenTheContextStarts_ThenItRefusesNamingThatProfile() {
-        under(StandInProfiles.TEST)
+        runnerUnder(StandInProfiles.TEST)
                 .withPropertyValues(StandInSession.ACCOUNT + "=")
                 .run(context -> {
-                    refusedNaming(context, "is unset");
-                    refusedNaming(context, "[" + StandInProfiles.TEST + "]");
+                    assertRefusedNaming(context, "is unset");
+                    assertRefusedNaming(context, "[" + StandInProfiles.TEST + "]");
                 });
     }
 
@@ -116,7 +117,7 @@ class StandInGuardTest {
                         "spring.profiles.active=" + StandInProfiles.DEV,
                         StandInSession.ACCOUNT + "=dispatcher",
                         StandInProfiles.DEPLOYED_MARKER + "=" + SECRET)
-                .run(context -> refusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
+                .run(context -> assertRefusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
     }
 
     @Test
@@ -132,83 +133,83 @@ class StandInGuardTest {
 
     @Test
     void GivenDevAndAnotherProfile_WhenTheContextStarts_ThenItRefusesToStart() {
-        under("dev,pilot").run(context -> refusedNaming(context, "[dev, pilot]"));
+        runnerUnder("dev,pilot").run(context -> assertRefusedNaming(context, "[dev, pilot]"));
     }
 
     @Test
     void GivenTestAndDev_WhenTheContextStarts_ThenItRefusesToStart() {
-        under("test,dev").run(context -> refusedNaming(context, "[test, dev]"));
+        runnerUnder("test,dev").run(context -> assertRefusedNaming(context, "[test, dev]"));
     }
 
     @Test
     void GivenLazyInitialization_WhenTheContextStartsUnderDevAndAnother_ThenItStillRefusesToStart() {
-        under("dev,pilot")
+        runnerUnder("dev,pilot")
                 .withInitializer(context ->
                         context.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor()))
-                .run(context -> refusedNaming(context, "[dev, pilot]"));
+                .run(context -> assertRefusedNaming(context, "[dev, pilot]"));
     }
 
     @Test
     void GivenLazyInitialization_WhenTheContextStartsInADeployedEnvironment_ThenItStillRefusesToStart() {
-        under(StandInProfiles.DEV)
+        runnerUnder(StandInProfiles.DEV)
                 .withPropertyValues(StandInProfiles.DEPLOYED_MARKER + "=" + SECRET)
                 .withInitializer(context ->
                         context.addBeanFactoryPostProcessor(new LazyInitializationBeanFactoryPostProcessor()))
-                .run(context -> refusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
+                .run(context -> assertRefusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
     }
 
     @Test
     void GivenDevAndE2e_WhenTheContextStarts_ThenItRefusesToStart() {
-        under("dev,e2e").run(context -> refusedNaming(context, "[dev, e2e]"));
+        runnerUnder("dev,e2e").run(context -> assertRefusedNaming(context, "[dev, e2e]"));
     }
 
     @Test
     void GivenTheStandInsPropertyUnderNoProfile_WhenTheContextStarts_ThenItRefusesToStart() {
         runner.withPropertyValues(StandInSession.ACCOUNT + "=dispatcher")
-                .run(context -> refusedNaming(context, "the active profiles are []"));
+                .run(context -> assertRefusedNaming(context, "the active profiles are []"));
     }
 
     @Test
     void GivenTheDeployedMarker_WhenTheContextStarts_ThenItRefusesToStart() {
-        under(StandInProfiles.DEV)
+        runnerUnder(StandInProfiles.DEV)
                 .withPropertyValues(StandInProfiles.DEPLOYED_MARKER + "=" + SECRET)
-                .run(context -> refusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
+                .run(context -> assertRefusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
     }
 
     @ParameterizedTest
     @ValueSource(
             strings = {"dispatchflow.sms.credential", "dispatchflow.email.credential", "dispatchflow.push.credential"})
     void GivenAProviderCredential_WhenTheContextStarts_ThenItRefusesToStart(String credential) {
-        under(StandInProfiles.TEST)
+        runnerUnder(StandInProfiles.TEST)
                 .withPropertyValues(credential + "=" + SECRET)
-                .run(context -> refusedNaming(context, credential));
+                .run(context -> assertRefusedNaming(context, credential));
     }
 
     @Test
     void GivenTheDeployedMarkerAsTheEnvironmentVariable_WhenTheContextStarts_ThenItRefusesToStart() {
-        under(StandInProfiles.DEV)
+        runnerUnder(StandInProfiles.DEV)
                 .withInitializer(exported("DISPATCHFLOW_DEPLOYED", SECRET))
-                .run(context -> refusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
+                .run(context -> assertRefusedNaming(context, StandInProfiles.DEPLOYED_MARKER));
     }
 
     @Test
     void GivenAProviderCredentialAsAnEnvironmentVariable_WhenTheContextStarts_ThenItRefusesToStart() {
-        under(StandInProfiles.TEST)
+        runnerUnder(StandInProfiles.TEST)
                 .withInitializer(exported("DISPATCHFLOW_SMS_CREDENTIAL", SECRET))
-                .run(context -> refusedNaming(context, "dispatchflow.sms.credential"));
+                .run(context -> assertRefusedNaming(context, "dispatchflow.sms.credential"));
     }
 
     @Test
     void GivenTheStandInsAccountExportedUnderNoProfile_WhenTheContextStarts_ThenItRefusesToStart() {
         runner.withInitializer(exported("DISPATCHFLOW_STANDIN_ACCOUNT", "dispatcher"))
-                .run(context -> refusedNaming(context, "the active profiles are []"));
+                .run(context -> assertRefusedNaming(context, "the active profiles are []"));
     }
 
     @Test
     void GivenTheStandInsAccountExportedUnderDev_WhenTheContextStarts_ThenItActsAsThatEntry() {
-        under(StandInProfiles.DEV)
+        runnerUnder(StandInProfiles.DEV)
                 .withInitializer(exported("DISPATCHFLOW_STANDIN_ACCOUNT", "admin"))
-                .run(context -> assertThat(signedIn(context).roles()).containsExactly(ActorRole.ADMIN));
+                .run(context -> assertThat(signedInCaller(context).roles()).containsExactly(ActorRole.ADMIN));
     }
 
     @Test
@@ -222,7 +223,7 @@ class StandInGuardTest {
         // A default profile is no active one, so the stand-in may not run, but Boot still reads
         // application-dev.properties for it, and with it the stand-in's configuration.
         runner.withPropertyValues("spring.profiles.default=" + StandInProfiles.DEV)
-                .run(context -> refusedNaming(context, "the active profiles are []"));
+                .run(context -> assertRefusedNaming(context, "the active profiles are []"));
     }
 
     @Test
@@ -232,39 +233,39 @@ class StandInGuardTest {
 
     @Test
     void GivenAnotherProfileAlone_WhenTheContextStarts_ThenNoStandInSessionExists() {
-        under("pilot").run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(StandInSession.class));
+        runnerUnder("pilot").run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(StandInSession.class));
     }
 
     @Test
     void GivenAStandInAccountThatIsNoEntry_WhenTheContextStarts_ThenItRefusesToStart() {
-        under(StandInProfiles.DEV)
+        runnerUnder(StandInProfiles.DEV)
                 .withPropertyValues(StandInSession.ACCOUNT + "=nobody")
-                .run(context -> refusedNaming(context, "nobody"));
+                .run(context -> assertRefusedNaming(context, "nobody"));
     }
 
     @Test
     void GivenAnEntryWithNoRoles_WhenTheContextStarts_ThenItRefusesToStart() {
         // A seeded account with no role would sign every call in as a caller who may do nothing.
-        under(StandInProfiles.TEST)
+        runnerUnder(StandInProfiles.TEST)
                 .withPropertyValues(SeededAccounts.PREFIX + ".dispatcher.roles=")
-                .run(context -> refusedBecause(context, IllegalArgumentException.class, "at least one role"));
+                .run(context -> assertRefusedBecause(context, IllegalArgumentException.class, "at least one role"));
     }
 
     @Test
     void GivenAnEntryWithARoleThatDoesNotExist_WhenTheContextStarts_ThenItRefusesToStart() {
-        under(StandInProfiles.TEST)
+        runnerUnder(StandInProfiles.TEST)
                 .withPropertyValues(SeededAccounts.PREFIX + ".dispatcher.roles=CAPTAIN")
-                .run(context -> refusedBecause(context, IllegalArgumentException.class, "CAPTAIN"));
+                .run(context -> assertRefusedBecause(context, IllegalArgumentException.class, "CAPTAIN"));
     }
 
     @Test
     void GivenAnEntryWithNoId_WhenTheContextStarts_ThenItRefusesToStart() {
-        under(StandInProfiles.TEST)
+        runnerUnder(StandInProfiles.TEST)
                 .withPropertyValues(SeededAccounts.PREFIX + ".ghost.roles=DRIVER")
-                .run(context -> refusedBecause(context, NullPointerException.class, "id"));
+                .run(context -> assertRefusedBecause(context, NullPointerException.class, "id"));
     }
 
-    private static void refusedBecause(
+    private static void assertRefusedBecause(
             AssertableApplicationContext context, Class<? extends Throwable> cause, String named) {
         assertThat(context).hasFailed();
         assertThat(context.getStartupFailure()).rootCause().isInstanceOf(cause).hasMessageContaining(named);
@@ -274,17 +275,17 @@ class StandInGuardTest {
     void GivenEitherTheDevOrTheTestProfile_WhenTheContextStarts_ThenTheSameSeededAccountsAreRead() {
         AtomicReference<SeededAccounts> underDev = new AtomicReference<>();
         AtomicReference<SignedInCaller> devStandIn = new AtomicReference<>();
-        underDev().run(context -> {
+        runnerUnderDev().run(context -> {
             underDev.set(SeededAccounts.from(context.getEnvironment()));
-            devStandIn.set(signedIn(context));
+            devStandIn.set(signedInCaller(context));
         });
 
-        under(StandInProfiles.TEST).run(context -> {
+        runnerUnder(StandInProfiles.TEST).run(context -> {
             SeededAccounts underTest = SeededAccounts.from(context.getEnvironment());
             assertThat(underTest.entries())
                     .containsOnlyKeys("admin", "dispatcher", "driver", "driver-2", "driver-3", "driver-4", "driver-5");
             assertThat(underTest).isEqualTo(underDev.get());
-            assertThat(signedIn(context)).isEqualTo(devStandIn.get());
+            assertThat(signedInCaller(context)).isEqualTo(devStandIn.get());
         });
     }
 
@@ -304,17 +305,17 @@ class StandInGuardTest {
 
     @Test
     void GivenTheStandIn_WhenComparedWithTestActorsDispatcher_ThenBothNameTheSameAccount() {
-        under(StandInProfiles.TEST)
-                .run(context -> assertThat(signedIn(context).account())
+        runnerUnder(StandInProfiles.TEST)
+                .run(context -> assertThat(signedInCaller(context).account())
                         .isEqualTo(TestActors.dispatcher().account()));
     }
 
     @Test
     void GivenTheDriverEntryIsSelected_WhenTheContextStarts_ThenTheStandInIsTheSeededDriver() {
-        under(StandInProfiles.DEV)
+        runnerUnder(StandInProfiles.DEV)
                 .withPropertyValues(StandInSession.ACCOUNT + "=driver")
                 .run(context -> {
-                    SignedInCaller driver = signedIn(context);
+                    SignedInCaller driver = signedInCaller(context);
                     assertThat(driver.account()).isEqualTo(TestActors.driver().account());
                     assertThat(driver.roles()).containsExactly(ActorRole.DRIVER);
                 });
@@ -322,7 +323,7 @@ class StandInGuardTest {
 
     @Test
     void GivenTheDevProfile_WhenTheContextStarts_ThenTheServerBindsTheLoopbackInterface() {
-        underDev()
+        runnerUnderDev()
                 .run(context -> assertThat(context.getEnvironment().getProperty("server.address"))
                         .isEqualTo("127.0.0.1"));
     }

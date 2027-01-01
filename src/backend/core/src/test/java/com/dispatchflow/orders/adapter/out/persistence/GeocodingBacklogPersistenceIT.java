@@ -69,14 +69,14 @@ class GeocodingBacklogPersistenceIT {
 
     @Test
     void GivenThreeWaitingRequests_WhenReadingTheBacklog_ThenThreeWait() {
-        waitingRequests(3);
+        addWaitingRequests(3);
 
         assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(3, false));
     }
 
     @Test
     void GivenARequestTriedOnce_WhenReadingTheBacklog_ThenItStillWaits() {
-        waitingRequests(1);
+        addWaitingRequests(1);
         transactions.inTransaction(() -> requests.claimDue(TRIED_AT, 1));
 
         // It waits for its next try, 15 minutes later (FR-64).
@@ -90,30 +90,30 @@ class GeocodingBacklogPersistenceIT {
 
     @Test
     void GivenTodaysTriesAt999_WhenReadingTheBacklog_ThenCapReachedIsFalse() {
-        triedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS - 1);
+        addTries(TODAY, GeocodeRequests.DAILY_LOOKUPS - 1);
 
         assertThat(views.getGeocodingBacklog(TODAY).isCapReached()).isFalse();
     }
 
     @Test
     void GivenTodaysTriesAt1000_WhenReadingTheBacklog_ThenCapReachedIsTrue() {
-        waitingRequests(2);
-        triedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS);
+        addWaitingRequests(2);
+        addTries(TODAY, GeocodeRequests.DAILY_LOOKUPS);
 
         assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(2, true));
     }
 
     @Test
     void GivenYesterdaysTriesAt1000_WhenReadingTheBacklog_ThenCapReachedIsFalse() {
-        triedOn(TODAY.minusDays(1), GeocodeRequests.DAILY_LOOKUPS);
+        addTries(TODAY.minusDays(1), GeocodeRequests.DAILY_LOOKUPS);
 
         assertThat(views.getGeocodingBacklog(TODAY).isCapReached()).isFalse();
     }
 
     @Test
     void GivenACustomerPlacedByHandWhileItsRequestWaits_WhenReadingTheBacklog_ThenItDoesNotWait() {
-        waitingRequests(1);
-        change(waitingRequest(), customer -> customer.placeLocation(CustomerBuilder.INSIDE, CustomerBuilder.AREA));
+        addWaitingRequests(1);
+        change(addWaitingRequest(), customer -> customer.placeLocation(CustomerBuilder.INSIDE, CustomerBuilder.AREA));
 
         // The job drops its request with no lookup (BR-13), and drops none once the cap is reached.
         assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false));
@@ -121,14 +121,14 @@ class GeocodingBacklogPersistenceIT {
 
     @Test
     void GivenACustomerWhoseAddressChangedWhileItsRequestWaits_WhenReadingTheBacklog_ThenTheOldRequestDoesNotWait() {
-        change(waitingRequest(), customer -> customer.changeAddress(Address.of("הנביאים 2, באר שבע")));
+        change(addWaitingRequest(), customer -> customer.changeAddress(Address.of("הנביאים 2, באר שבע")));
 
         assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(0, false));
     }
 
     @Test
     void GivenAClaimHoldingTheDayAndItsRows_WhenReadingTheBacklog_ThenItIsReadWithoutWaiting() {
-        waitingRequests(1);
+        addWaitingRequests(1);
 
         transactions.inTransaction(() -> {
             requests.countTriesUnderLock(TODAY);
@@ -141,13 +141,13 @@ class GeocodingBacklogPersistenceIT {
     }
 
     /** Registers customers of their own, each with a request in the outbox, as a use case writes it. */
-    private void waitingRequests(int count) {
+    private void addWaitingRequests(int count) {
         for (int n = 0; n < count; n++) {
-            waitingRequest();
+            addWaitingRequest();
         }
     }
 
-    private CustomerId waitingRequest() {
+    private CustomerId addWaitingRequest() {
         CustomerId id = CustomerId.of(UUID.randomUUID());
         transactions.inTransaction(() -> {
             customers.add(Customer.register(
@@ -172,7 +172,7 @@ class GeocodingBacklogPersistenceIT {
         });
     }
 
-    private void triedOn(LocalDate day, int tried) {
+    private void addTries(LocalDate day, int tried) {
         owner.sql("INSERT INTO orders.geocode_tries (day, tried) VALUES (?, ?)")
                 .param(day)
                 .param(tried)

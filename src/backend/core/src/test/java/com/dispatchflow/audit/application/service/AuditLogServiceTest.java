@@ -89,7 +89,7 @@ class AuditLogServiceTest {
         return new CallContext(Optional.of(USER), Optional.of(SESSION), Optional.of(client), PUBLISH_PLAN, TRACE);
     }
 
-    private static CallContext aCallAs(String operation, String traceId) {
+    private static CallContext aCallWith(String operation, String traceId) {
         return new CallContext(Optional.of(USER), Optional.of(SESSION), Optional.empty(), operation, traceId);
     }
 
@@ -130,7 +130,7 @@ class AuditLogServiceTest {
     void GivenEachClient_WhenItsSuccessIsRecorded_ThenItsAppAndVersionAreRecorded(ClientKind kind, ClientApp app) {
         auditLog.recordSuccess(aCallFrom(new ClientRelease(kind, "3.0.12")), AT, List.of());
 
-        assertThat(appended.only().app()).contains(new DeclaredApp(app, new AppVersion(3, 0, 12)));
+        assertThat(appended.onlyRecord().app()).contains(new DeclaredApp(app, new AppVersion(3, 0, 12)));
     }
 
     @ParameterizedTest
@@ -139,7 +139,7 @@ class AuditLogServiceTest {
         auditLog.recordSuccess(
                 aCallFrom(new ClientRelease(ClientKind.PHONE, version)), AT, List.of(AuditedRecord.of(PLAN)));
 
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.app()).isEmpty();
         assertThat(record.user()).contains(USER);
         assertThat(record.records()).containsExactly(NamedRecord.of(PLAN));
@@ -150,7 +150,7 @@ class AuditLogServiceTest {
         auditLog.recordRefusal(
                 aCallFrom(new ClientRelease(ClientKind.WEB, "1.4.2-beta.1")), AT, List.of(), PLAN_HAS_VIOLATIONS);
 
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.app()).isEmpty();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(ErrorCode.of(PLAN_HAS_VIOLATIONS)));
     }
@@ -182,7 +182,7 @@ class AuditLogServiceTest {
 
         auditLog.recordRefusal(signIn, AT, List.of(), "ADDRESS_HAS_NO_ACCOUNT");
 
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.user()).isEmpty();
         assertThat(record.session()).isEmpty();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(ErrorCode.of("ADDRESS_HAS_NO_ACCOUNT")));
@@ -206,7 +206,7 @@ class AuditLogServiceTest {
     void GivenAMalformedOperation_WhenItsSuccessIsRecorded_ThenItFailsAsABugCausedByMalformedOperationName(
             String operation) {
         assertABugCausedBy(
-                () -> auditLog.recordSuccess(aCallAs(operation, TRACE), AT, List.of()), new MalformedOperationName());
+                () -> auditLog.recordSuccess(aCallWith(operation, TRACE), AT, List.of()), new MalformedOperationName());
         assertThat(appended.records()).isEmpty();
     }
 
@@ -214,7 +214,7 @@ class AuditLogServiceTest {
     @ValueSource(strings = {"", "00000000000000000000000000000000", "4BF92F3577B34DA6A3CE929D0E0E4736", "4bf92f35"})
     void GivenAnInvalidTraceId_WhenTheRefusalIsRecorded_ThenItFailsAsABugCausedByInvalidTraceId(String traceId) {
         assertABugCausedBy(
-                () -> auditLog.recordRefusal(aCallAs(PUBLISH_PLAN, traceId), AT, List.of(), PLAN_HAS_VIOLATIONS),
+                () -> auditLog.recordRefusal(aCallWith(PUBLISH_PLAN, traceId), AT, List.of(), PLAN_HAS_VIOLATIONS),
                 new InvalidTraceId());
         assertThat(appended.records()).isEmpty();
     }
@@ -222,18 +222,18 @@ class AuditLogServiceTest {
     @Test
     void GivenFiveHundredAndOneRecords_WhenItsSuccessIsRecorded_ThenItFailsAsABugCausedByTooManyNamedRecords() {
         assertABugCausedBy(
-                () -> auditLog.recordSuccess(aSignedInCall(), AT, stops(AuditRecord.MAX_RECORDS + 1)),
+                () -> auditLog.recordSuccess(aSignedInCall(), AT, stopRecords(AuditRecord.MAX_RECORDS + 1)),
                 new TooManyNamedRecords());
         assertThat(appended.records()).isEmpty();
     }
 
     @Test
     void GivenFiveHundredRecords_WhenItsSuccessIsRecorded_ThenEachIsKeptInOrder() {
-        List<AuditedRecord> named = stops(AuditRecord.MAX_RECORDS);
+        List<AuditedRecord> named = stopRecords(AuditRecord.MAX_RECORDS);
 
         auditLog.recordSuccess(aSignedInCall(), AT, named);
 
-        assertThat(appended.only().records())
+        assertThat(appended.onlyRecord().records())
                 .containsExactlyElementsOf(named.stream()
                         .map(record -> NamedRecord.of(StopId.of(record.id())))
                         .toList());
@@ -265,7 +265,7 @@ class AuditLogServiceTest {
             AuditedRecord named, NamedRecord expected) {
         auditLog.recordSuccess(aSignedInCall(), AT, List.of(named));
 
-        assertThat(appended.only().records()).containsExactly(expected);
+        assertThat(appended.onlyRecord().records()).containsExactly(expected);
     }
 
     @Test
@@ -285,12 +285,12 @@ class AuditLogServiceTest {
         auditLog.recordSuccess(aSignedInCall(), AT, named);
         named.add(AuditedRecord.of(ORDER));
 
-        assertThat(appended.only().records()).containsExactly(NamedRecord.of(PLAN));
+        assertThat(appended.onlyRecord().records()).containsExactly(NamedRecord.of(PLAN));
     }
 
     @Test
     void GivenNoCall_WhenItsSuccessIsRecorded_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> auditLog.recordSuccess(nothing(), AT, List.of()))
+        assertThatThrownBy(() -> auditLog.recordSuccess(nullValue(), AT, List.of()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("call");
         assertThat(appended.records()).isEmpty();
@@ -298,7 +298,7 @@ class AuditLogServiceTest {
 
     @Test
     void GivenNoTime_WhenTheRefusalIsRecorded_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> auditLog.recordRefusal(aSignedInCall(), nothing(), List.of(), PLAN_HAS_VIOLATIONS))
+        assertThatThrownBy(() -> auditLog.recordRefusal(aSignedInCall(), nullValue(), List.of(), PLAN_HAS_VIOLATIONS))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("at");
         assertThat(appended.records()).isEmpty();
@@ -306,7 +306,7 @@ class AuditLogServiceTest {
 
     @Test
     void GivenNoRecords_WhenItsSuccessIsRecorded_ThenItFailsLoudlyNamingThem() {
-        assertThatThrownBy(() -> auditLog.recordSuccess(aSignedInCall(), AT, nothing()))
+        assertThatThrownBy(() -> auditLog.recordSuccess(aSignedInCall(), AT, nullValue()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("records");
         assertThat(appended.records()).isEmpty();
@@ -314,7 +314,7 @@ class AuditLogServiceTest {
 
     @Test
     void GivenANullAmongTheRecords_WhenItsSuccessIsRecorded_ThenItFailsLoudly() {
-        List<AuditedRecord> named = Collections.singletonList(nothing());
+        List<AuditedRecord> named = Collections.singletonList(nullValue());
 
         assertThatThrownBy(() -> auditLog.recordSuccess(aSignedInCall(), AT, named))
                 .isInstanceOf(NullPointerException.class);
@@ -323,7 +323,7 @@ class AuditLogServiceTest {
 
     @Test
     void GivenNoErrorCode_WhenTheRefusalIsRecorded_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> auditLog.recordRefusal(aSignedInCall(), AT, List.of(), nothing()))
+        assertThatThrownBy(() -> auditLog.recordRefusal(aSignedInCall(), AT, List.of(), nullValue()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("errorCode");
         assertThat(appended.records()).isEmpty();
@@ -342,14 +342,14 @@ class AuditLogServiceTest {
                         refused -> assertThat(refused.error()).isEqualTo(error));
     }
 
-    private static List<AuditedRecord> stops(int count) {
+    private static List<AuditedRecord> stopRecords(int count) {
         return IntStream.range(0, count)
                 .mapToObj(each -> AuditedRecord.of(StopId.of(new UUID(0x0193a4b2_7c1d_7e00L, each))))
                 .toList();
     }
 
     // A null that the null-marked signature doesn't admit, to test the refusal itself.
-    private static <T> T nothing() {
+    private static <T> T nullValue() {
         return null;
     }
 }

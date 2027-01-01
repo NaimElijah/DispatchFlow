@@ -44,7 +44,7 @@ class ReplyLogPersistenceIT {
         boolean appended = transactions.inTransaction(() -> replyLog.appendIfNew(reply));
 
         assertThat(appended).isTrue();
-        assertThat(stored("reply-log-1"))
+        assertThat(storedReply("reply-log-1"))
                 .isEqualTo(Map.of("phone", "+972523456789", "text", "8 thanks", "received_at", RECEIVED));
     }
 
@@ -57,7 +57,7 @@ class ReplyLogPersistenceIT {
                 () -> replyLog.appendIfNew(new InboundReply("reply-log-2", PHONE, "second", RECEIVED.plusSeconds(60))));
 
         assertThat(again).isFalse();
-        assertThat(stored("reply-log-2")).containsEntry("text", "first").containsEntry("received_at", RECEIVED);
+        assertThat(storedReply("reply-log-2")).containsEntry("text", "first").containsEntry("received_at", RECEIVED);
     }
 
     @Test
@@ -80,7 +80,7 @@ class ReplyLogPersistenceIT {
                 .containsExactlyInAnyOrder("reply-log-3b", "reply-log-3c");
     }
 
-    private Map<String, Object> stored(String providerId) {
+    private Map<String, Object> storedReply(String providerId) {
         return jdbc.sql("SELECT phone, text, received_at FROM messaging.inbound_reply WHERE provider_id = ?")
                 .param(providerId)
                 .query((row, number) -> Map.<String, Object>of(

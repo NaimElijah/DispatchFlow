@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.domain.register;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.fleet.domain.PlanUses;
 import com.dispatchflow.shared.DepotId;
@@ -141,7 +141,7 @@ public final class FleetRegisterBuilder {
             throw new AssertionError(
                     "the commands reached " + RegisterDescription.of(register) + ", not " + description());
         }
-        return asSaved(register);
+        return saveInMemory(register);
     }
 
     private static void addRetired(FleetRegister register, VehicleDescription vehicle) {

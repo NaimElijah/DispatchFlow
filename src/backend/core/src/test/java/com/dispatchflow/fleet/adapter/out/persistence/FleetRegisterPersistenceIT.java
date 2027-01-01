@@ -63,9 +63,9 @@ class FleetRegisterPersistenceIT {
     private static final long KEY_PREFIX = 0x0190a5e2_7265_6769L;
     private static final Instant NOW = Instant.parse("2030-06-11T07:00:00Z");
     private static final LocalDate TODAY = LocalDate.of(2030, 6, 11);
-    private static final DepotId NORTH = depot(1);
-    private static final DepotId SOUTH = depot(2);
-    private static final DepotId EAST = depot(3);
+    private static final DepotId NORTH = depotId(1);
+    private static final DepotId SOUTH = depotId(2);
+    private static final DepotId EAST = depotId(3);
     private static final GeoPoint NORTH_POINT = GeoPoint.of(32.79, 35.0);
     private static final DepotHours DAY_HOURS = DepotHours.of(LocalTime.of(6, 0), LocalTime.of(20, 0));
     private static final Capacity VAN =
@@ -115,14 +115,14 @@ class FleetRegisterPersistenceIT {
         FleetRegister added = transactions.inTransaction(() -> {
             FleetRegister register = switch (scenario) {
                 case NO_DEPOTS -> FleetRegister.empty();
-                case TWO_DEPOTS -> twoDepots();
-                case FULL -> withActiveVehicles(FleetRegister.MAX_ACTIVE_VEHICLES);
-                case FULL_AND_A_RETIRED_VEHICLE -> withActiveVehicles(FleetRegister.MAX_ACTIVE_VEHICLES + 1);
+                case TWO_DEPOTS -> registerWithTwoDepots();
+                case FULL -> registerWithActiveVehicles(FleetRegister.MAX_ACTIVE_VEHICLES);
+                case FULL_AND_A_RETIRED_VEHICLE -> registerWithActiveVehicles(FleetRegister.MAX_ACTIVE_VEHICLES + 1);
                 case A_RETIRED_DEPOT_AND_ITS_RETIRED_VEHICLE -> {
-                    FleetRegister withEast = twoDepots();
+                    FleetRegister withEast = registerWithTwoDepots();
                     withEast.addDepot(EAST, DepotName.of("East"), Optional.empty(), Optional.empty());
-                    withEast.addVehicle(vehicle(1), details(1, EAST, EAST));
-                    withEast.retireVehicle(vehicle(1), PlanUses.none(), TODAY, NOW);
+                    withEast.addVehicle(vehicleId(1), details(1, EAST, EAST));
+                    withEast.retireVehicle(vehicleId(1), PlanUses.none(), TODAY, NOW);
                     withEast.retireDepot(EAST, PlanUses.none(), TODAY, NOW);
                     yield withEast;
                 }
@@ -170,7 +170,7 @@ class FleetRegisterPersistenceIT {
 
     @Test
     void GivenAnAddedRegister_WhenADepotIsAddedAndThenRenamed_ThenTheVersionIsZeroThenOneThenTwo() {
-        transactions.inTransaction(() -> repository.add(twoDepots()));
+        transactions.inTransaction(() -> repository.add(registerWithTwoDepots()));
         long added = storedVersion();
 
         transactions.inTransaction(() -> {
@@ -195,16 +195,16 @@ class FleetRegisterPersistenceIT {
 
     @Test
     void GivenTwoDispatchersChangingTheRegister_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstChangeStands() {
-        transactions.inTransaction(() -> repository.add(twoDepots()));
+        transactions.inTransaction(() -> repository.add(registerWithTwoDepots()));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     FleetRegister mine = repository.find().orElseThrow();
                     transactions.inANewTransaction(() -> {
                         FleetRegister theirs = repository.find().orElseThrow();
-                        theirs.addVehicle(vehicle(1), details(1, NORTH, SOUTH));
+                        theirs.addVehicle(vehicleId(1), details(1, NORTH, SOUTH));
                         repository.save(theirs);
                     });
-                    mine.addVehicle(vehicle(2), details(2, NORTH, NORTH));
+                    mine.addVehicle(vehicleId(2), details(2, NORTH, NORTH));
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
@@ -215,13 +215,13 @@ class FleetRegisterPersistenceIT {
         FleetRegister stored =
                 transactions.inTransaction(() -> repository.find().orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
-        assertThat(stored.activeVehicleIds()).containsExactly(vehicle(1));
+        assertThat(stored.activeVehicleIds()).containsExactly(vehicleId(1));
     }
 
     @Test
     void GivenAnotherCallStoredTheFirstRegister_WhenItIsAdded_ThenStaleVersionAndTheFirstStands() {
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    FleetRegister mine = twoDepots();
+                    FleetRegister mine = registerWithTwoDepots();
                     transactions.inANewTransaction(() -> {
                         FleetRegister theirs = FleetRegister.empty();
                         theirs.addDepot(EAST, DepotName.of("East"), Optional.empty(), Optional.empty());
@@ -253,7 +253,8 @@ class FleetRegisterPersistenceIT {
                 Arguments.of("two active vehicles share a plate", Base.TWO_ACTIVE_VEHICLES, (Damage)
                         rows -> rows.updateVehicle(2, "plate = 'P1'")),
                 Arguments.of("a vehicle uses a depot that is not in the register", Base.A_RETIRED_VEHICLE, (Damage)
-                        rows -> rows.updateVehicle(2, "start_depot = '" + depot(9).value() + "'")),
+                        rows -> rows.updateVehicle(
+                                2, "start_depot = '" + depotId(9).value() + "'")),
                 Arguments.of("an active vehicle uses a retired depot", Base.A_RETIRED_DEPOT, (Damage)
                         rows -> rows.updateVehicle(2, "end_depot = '" + EAST.value() + "'")),
                 Arguments.of(StoredLists.GAP, Base.TWO_ACTIVE_VEHICLES, (Damage) Rows::shiftDepotPositions),
@@ -336,15 +337,15 @@ class FleetRegisterPersistenceIT {
 
         FleetRegister build() {
             return switch (this) {
-                case FULL -> withActiveVehicles(FleetRegister.MAX_ACTIVE_VEHICLES);
-                case TWO_ACTIVE_VEHICLES -> withActiveVehicles(2);
+                case FULL -> registerWithActiveVehicles(FleetRegister.MAX_ACTIVE_VEHICLES);
+                case TWO_ACTIVE_VEHICLES -> registerWithActiveVehicles(2);
                 case A_RETIRED_VEHICLE -> {
-                    FleetRegister register = withActiveVehicles(2);
-                    register.retireVehicle(vehicle(2), PlanUses.none(), TODAY, NOW);
+                    FleetRegister register = registerWithActiveVehicles(2);
+                    register.retireVehicle(vehicleId(2), PlanUses.none(), TODAY, NOW);
                     yield register;
                 }
                 case A_RETIRED_DEPOT -> {
-                    FleetRegister register = withActiveVehicles(2);
+                    FleetRegister register = registerWithActiveVehicles(2);
                     register.addDepot(EAST, DepotName.of("East"), Optional.empty(), Optional.empty());
                     register.retireDepot(EAST, PlanUses.none(), TODAY, NOW);
                     yield register;
@@ -364,7 +365,7 @@ class FleetRegisterPersistenceIT {
 
         void updateVehicle(int n, String assignments) {
             jdbc.sql("UPDATE fleet.vehicle SET " + assignments + " WHERE id = ?")
-                    .param(vehicle(n).value())
+                    .param(vehicleId(n).value())
                     .update();
         }
 
@@ -395,10 +396,10 @@ class FleetRegisterPersistenceIT {
                             FROM fleet.vehicle WHERE id = ?
                             """)
                     .params(
-                            vehicle(n).value(),
+                            vehicleId(n).value(),
                             "Vehicle " + n,
                             "P" + n,
-                            vehicle(from).value())
+                            vehicleId(from).value())
                     .update();
         }
 
@@ -410,7 +411,7 @@ class FleetRegisterPersistenceIT {
                             SELECT id, fleet_register_id, (SELECT count(*) FROM fleet.vehicle), name, plate,
                                    weight_kg, volume_l, start_depot, end_depot, now()
                             FROM fleet.vehicle WHERE id = ?
-                            """).param(vehicle(n).value()).update();
+                            """).param(vehicleId(n).value()).update();
         }
 
         void copyDepotUnderItsOwnId(DepotId depot) {
@@ -425,7 +426,7 @@ class FleetRegisterPersistenceIT {
     // --- states, reached through the domain's commands
 
     /** North, with a point and hours, and South, with neither. */
-    private static FleetRegister twoDepots() {
+    private static FleetRegister registerWithTwoDepots() {
         FleetRegister register = FleetRegister.empty();
         register.addDepot(NORTH, DepotName.of("North"), Optional.of(NORTH_POINT), Optional.of(DAY_HOURS));
         register.addDepot(SOUTH, DepotName.of("South"), Optional.empty(), Optional.empty());
@@ -433,18 +434,18 @@ class FleetRegisterPersistenceIT {
     }
 
     /**
-     * {@link #twoDepots()} and {@code count} active vehicles, numbered from 1 and each with its own
-     * name and plate, retiring the earliest ones once the register is full.
+     * {@link #registerWithTwoDepots()} and {@code count} active vehicles, numbered from 1 and each
+     * with its own name and plate, retiring the earliest ones once the register is full.
      */
-    private static FleetRegister withActiveVehicles(int count) {
-        FleetRegister register = twoDepots();
+    private static FleetRegister registerWithActiveVehicles(int count) {
+        FleetRegister register = registerWithTwoDepots();
         for (int n = 1; n <= count; n++) {
             if (n > FleetRegister.MAX_ACTIVE_VEHICLES) {
-                register.retireVehicle(vehicle(n - FleetRegister.MAX_ACTIVE_VEHICLES), PlanUses.none(), TODAY, NOW);
+                register.retireVehicle(vehicleId(n - FleetRegister.MAX_ACTIVE_VEHICLES), PlanUses.none(), TODAY, NOW);
             }
-            register.addVehicle(vehicle(n), details(n, NORTH, n % 2 == 0 ? SOUTH : NORTH));
+            register.addVehicle(vehicleId(n), details(n, NORTH, n % 2 == 0 ? SOUTH : NORTH));
         }
-        assertThat(register.activeStateOf(vehicle(count))).isEqualTo(ActiveState.ACTIVE);
+        assertThat(register.activeStateOf(vehicleId(count))).isEqualTo(ActiveState.ACTIVE);
         return register;
     }
 
@@ -454,11 +455,11 @@ class FleetRegisterPersistenceIT {
 
     // --- keys and stored values
 
-    private static DepotId depot(int n) {
+    private static DepotId depotId(int n) {
         return DepotId.of(new UUID(KEY_PREFIX, n));
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(new UUID(KEY_PREFIX + 1, n));
     }
 

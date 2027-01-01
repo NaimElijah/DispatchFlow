@@ -1,7 +1,7 @@
 package com.dispatchflow.messaging.domain;
 
 import static com.dispatchflow.messaging.domain.MessagingFixtures.DISPATCH;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.quarter;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.quarterHourAfterTen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -30,7 +30,7 @@ class MessageTextTest {
     static Stream<Arguments> wordings() {
         return Stream.of(
                 Arguments.of(
-                        new Wording.OutForDelivery(quarter(60)),
+                        new Wording.OutForDelivery(quarterHourAfterTen(60)),
                         "Acme: המשלוח בדרך ויגיע היום בין 10:30–11:30",
                         "Acme: Your delivery arrives today between 10:30–11:30"),
                 Arguments.of(
@@ -38,7 +38,7 @@ class MessageTextTest {
                         "Acme: הנהג יגיע אליך בעוד כ-15 דקות",
                         "Acme: The driver will reach you in about 15 minutes"),
                 Arguments.of(
-                        new Wording.TimeChanged(quarter(150)),
+                        new Wording.TimeChanged(quarterHourAfterTen(150)),
                         "Acme: זמן ההגעה עודכן: היום בין 12:00–13:00",
                         "Acme: Arrival time updated: today between 12:00–13:00"),
                 Arguments.of(

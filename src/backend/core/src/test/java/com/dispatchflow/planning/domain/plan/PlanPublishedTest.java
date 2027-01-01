@@ -35,11 +35,11 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizat
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.roomIn;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeOf;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.planning.domain.BasisChange;
@@ -111,7 +111,7 @@ class PlanPublishedTest {
         RouteId v2 = routeId(plan, V2);
         StopId o2 = stopId(plan, O2);
         ReoptimizationProposal proposal = proposal(
-                List.of(solved(V1, D1, O1), solved(V2, D2, O3, O2), solved(V3, D3, O4)),
+                List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O3, O2), solvedRoute(V3, D3, O4)),
                 List.of(dropped(O5, new DropReason.MissingLocation())));
 
         plan.accept(proposal, noChanges(V1, V2, V3), freshIds(700), DISPATCHER, TODAY, LATER);
@@ -143,7 +143,7 @@ class PlanPublishedTest {
     void GivenAProposalThatWithdrawsAVehicle_WhenAccepted_ThenItsRouteKeepsTheStopsItMadeAndHoldsTheCause() {
         Plan plan = aPlan().published();
         ReoptimizationProposal proposal = proposal(
-                List.of(solved(V1, D1), solved(V2, D2, O3, O2)),
+                List.of(solvedRoute(V1, D1), solvedRoute(V2, D2, O3, O2)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 new VehicleWithdrawal(V1, WithdrawalCause.VEHICLE_UNAVAILABLE));
 
@@ -211,7 +211,7 @@ class PlanPublishedTest {
     void GivenARevisionSinceTheBasis_WhenAccepted_ThenProposalOutdated() {
         Plan published = aPlan().published();
         published.handOver(routeId(published, V1), D3_NEW_DRIVER, Optional.empty(), false, DISPATCHER, TODAY, LATER);
-        Plan plan = asSaved(published);
+        Plan plan = saveInMemory(published);
 
         assertPlanRefused(
                 plan,
@@ -223,7 +223,8 @@ class PlanPublishedTest {
     void GivenAReportOnAStopTheProposalMoves_WhenAccepted_ThenProposalOutdatedNamesTheStop() {
         Plan plan = aPlan().published();
         StopId o1 = stopId(plan, O1);
-        ReoptimizationProposal movesO1 = proposal(List.of(solved(V1, D1, O2), solved(V2, D2, O1, O3)), List.of());
+        ReoptimizationProposal movesO1 =
+                proposal(List.of(solvedRoute(V1, D1, O2), solvedRoute(V2, D2, O1, O3)), List.of());
         ChangesSinceBasis reported = new ChangesSinceBasis(
                 List.of(o1),
                 List.of(),
@@ -297,10 +298,10 @@ class PlanPublishedTest {
         ReoptimizationProposal addsARoute = PlanningFixtures.proposalOn(
                 plan,
                 IntStream.rangeClosed(1, 16)
-                        .mapToObj(n -> solved(vehicle(n), driver(n)))
+                        .mapToObj(n -> solvedRoute(vehicleId(n), driverId(n)))
                         .toList());
         VehicleId[] all = IntStream.rangeClosed(1, 16)
-                .mapToObj(PlanPublishedTest::vehicle)
+                .mapToObj(PlanPublishedTest::vehicleId)
                 .toArray(VehicleId[]::new);
 
         assertPlanRefused(
@@ -435,7 +436,7 @@ class PlanPublishedTest {
 
         plan.handOver(v1, D3_NEW_DRIVER, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
 
-        assertThat(routeOf(plan, V1).confirmedReturn()).contains(PlanningFixtures.at(70_000));
+        assertThat(routeOf(plan, V1).confirmedReturn()).contains(PlanningFixtures.solveTime(70_000));
         assertThat(plan.violations()).isEmpty();
     }
 
@@ -496,7 +497,7 @@ class PlanPublishedTest {
         Plan accepted = aPlan().published();
         accepted.accept(
                 proposal(
-                        List.of(solved(V1, D1), solved(V2, D2, O3, O2)),
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2, O3, O2)),
                         List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                         new VehicleWithdrawal(V1, WithdrawalCause.NO_DRIVER)),
                 noChanges(V2),
@@ -504,7 +505,7 @@ class PlanPublishedTest {
                 DISPATCHER,
                 TODAY,
                 LATER);
-        Plan plan = asSaved(accepted);
+        Plan plan = saveInMemory(accepted);
         RouteId withdrawn = PlanDescription.of(plan).routes().stream()
                 .filter(route -> route.withdrawal().isPresent())
                 .findFirst()
@@ -586,7 +587,7 @@ class PlanPublishedTest {
     void GivenADroppedOrderPutBackOntoAnotherDate_WhenTheReadyPlanTakesItOff_ThenItsDropGoesAndThePlanPublishes() {
         Plan ready = aPlan().ready();
         ready.lockRoute(routeId(ready, V1), RouteLock.WHOLE_ROUTE, TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
 
         plan.removePutBackOrder(O4, FIRST);
 
@@ -594,7 +595,7 @@ class PlanPublishedTest {
         assertThat(plan.editsToUndo()).isEmpty();
         assertThat(plan.pendingEvents()).isEmpty();
         assertThat(plan.pendingRevision()).isEmpty();
-        Plan saved = asSaved(plan);
+        Plan saved = saveInMemory(plan);
         saved.publish(PlanningFixtures.checksFor(saved), DISPATCHER, TODAY, LATER);
         assertThat(saved.status()).isEqualTo(new Plan.Status.Published(RevisionNo.FIRST));
     }
@@ -667,7 +668,7 @@ class PlanPublishedTest {
         Plan plan = aPlan().published();
         PlanDescription before = PlanDescription.of(plan);
 
-        Reconciliation result = plan.reconcileLateOutcome(fact(plan, O1, V1), LATER);
+        Reconciliation result = plan.reconcileLateOutcome(lateFact(plan, O1, V1), LATER);
 
         assertThat(result).isEqualTo(Reconciliation.of(ReconciliationKind.UNCHANGED));
         assertUnchanged(plan, before);
@@ -678,7 +679,7 @@ class PlanPublishedTest {
         Plan plan = aPlan().published();
         RouteId v1 = routeId(plan, V1);
         RouteId v2 = routeId(plan, V2);
-        LateFact fact = fact(plan, O1, V2);
+        LateFact fact = lateFact(plan, O1, V2);
 
         Reconciliation result = plan.reconcileLateOutcome(fact, LATER);
 
@@ -717,7 +718,7 @@ class PlanPublishedTest {
     void GivenACompletedPlan_WhenALateFactIsReconciled_ThenItIsANewRevisionAndStaysCompleted() {
         Plan plan = aPlan().completed();
 
-        plan.reconcileLateOutcome(fact(plan, O1, V2), LATER);
+        plan.reconcileLateOutcome(lateFact(plan, O1, V2), LATER);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Completed(RevisionNo.of(2)));
         assertThat(plan.pendingRevision()).isPresent();
@@ -728,7 +729,7 @@ class PlanPublishedTest {
         Plan plan = aPlan().cancelled();
         PlanDescription before = PlanDescription.of(plan);
 
-        Reconciliation result = plan.reconcileLateOutcome(fact(plan, O1, V2), LATER);
+        Reconciliation result = plan.reconcileLateOutcome(lateFact(plan, O1, V2), LATER);
 
         assertThat(result).isEqualTo(Reconciliation.of(ReconciliationKind.PLAN_CANCELLED));
         assertUnchanged(plan, before);
@@ -749,7 +750,7 @@ class PlanPublishedTest {
     void GivenAnUncheckedRoute_WhenTheRecheckJobRecordsItsCheck_ThenItIsCheckedWithNoRevision() {
         Plan handed = aPlan().published();
         handed.handOver(routeId(handed, V1), D3_NEW_DRIVER, Optional.empty(), false, DISPATCHER, TODAY, LATER);
-        Plan plan = asSaved(handed);
+        Plan plan = saveInMemory(handed);
         RouteId v1 = routeId(plan, V1);
         Violation shift = violation("BR-06", v1);
 
@@ -867,7 +868,7 @@ class PlanPublishedTest {
 
     private static ReoptimizationProposal standardProposal() {
         return proposal(
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())));
     }
 
@@ -878,15 +879,15 @@ class PlanPublishedTest {
         return job.succeed(PROPOSAL, reoptimizationResult(solution, withdrawn), LATER);
     }
 
-    private static LateFact fact(Plan plan, OrderId order, VehicleId servedBy) {
+    private static LateFact lateFact(Plan plan, OrderId order, VehicleId servedBy) {
         return new LateFact(stopId(plan, order), order, FIRST, routeId(plan, servedBy));
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(uuid(5_000 + n));
     }
 
-    private static AccountId driver(int n) {
+    private static AccountId driverId(int n) {
         return AccountId.of(uuid(6_000 + n));
     }
 }

@@ -81,7 +81,7 @@ class TestcontainersConfigurationIT {
 
     @Test
     void GivenTheTestsDatabase_WhenAnotherOneIsBuilt_ThenItsSuperuserHasAnotherPassword() {
-        try (PostgreSQLContainer another = TestcontainersConfiguration.postgres(new DatabaseRoles())) {
+        try (PostgreSQLContainer another = TestcontainersConfiguration.buildPostgresContainer(new DatabaseRoles())) {
             assertThat(another.getPassword()).isNotEqualTo(postgresContainer.getPassword());
         }
     }

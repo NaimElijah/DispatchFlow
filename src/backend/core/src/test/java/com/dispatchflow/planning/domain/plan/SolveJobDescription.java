@@ -67,7 +67,7 @@ public record SolveJobDescription(
      * @param stored the version it is expected at
      * @return the description with that version
      */
-    public SolveJobDescription at(Version stored) {
+    public SolveJobDescription withVersion(Version stored) {
         return new SolveJobDescription(
                 id, Optional.of(stored), plan, lane, solver, limit, seed, basisRevision, requestedAt, phase, result);
     }

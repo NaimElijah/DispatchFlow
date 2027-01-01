@@ -110,7 +110,7 @@ final class OrdersTestData {
     }
 
     /** A date holding {@code count} other orders with no reference. */
-    static DateCapacity dateWith(DeliveryDate date, int count) {
+    static DateCapacity dateWithOrders(DeliveryDate date, int count) {
         return DateCapacity.readUnderLock(
                 date,
                 IntStream.rangeClosed(1, count)
@@ -119,7 +119,7 @@ final class OrdersTestData {
     }
 
     /** A date holding {@code count} other orders and the given one. */
-    static DateCapacity dateWithAnd(DeliveryDate date, int count, OrderId order) {
+    static DateCapacity dateWithOrdersAnd(DeliveryDate date, int count, OrderId order) {
         return DateCapacity.readUnderLock(
                 date,
                 Stream.concat(

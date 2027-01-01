@@ -30,7 +30,7 @@ class AsSavedTest {
         Ticker ticker = Ticker.start();
         ticker.tick();
 
-        AsSaved.asSaved(ticker);
+        AsSaved.saveInMemory(ticker);
 
         assertThat(ticker.version()).isEqualTo(Version.of(0));
         assertThat(ticker.pendingEvents()).isEmpty();
@@ -38,11 +38,11 @@ class AsSavedTest {
 
     @Test
     void GivenASavedAggregate_WhenChangedAndSavedAgain_ThenItsVersionMovesByOneAndItsEventCarriedThatVersion() {
-        Ticker ticker = AsSaved.asSaved(Ticker.start());
+        Ticker ticker = AsSaved.saveInMemory(Ticker.start());
         ticker.tick();
         EventId raised = ticker.pendingEvents().getFirst().eventId();
 
-        AsSaved.asSaved(ticker);
+        AsSaved.saveInMemory(ticker);
 
         assertThat(ticker.version()).isEqualTo(Version.of(1));
         assertThat(raised).isEqualTo(new EventId("Ticked", ID, Version.of(1), 0));

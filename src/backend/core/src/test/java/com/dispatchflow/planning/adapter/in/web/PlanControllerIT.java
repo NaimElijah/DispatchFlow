@@ -115,7 +115,7 @@ class PlanControllerIT {
 
     @Test
     void GivenADateWithNoPlan_WhenOpenPlan_Then201WithLocationAndETag() {
-        MvcTestResult result = open(dateOf(1));
+        MvcTestResult result = openPlan(dateOf(1));
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         String plan = read(result, "$.planId");
@@ -129,7 +129,7 @@ class PlanControllerIT {
 
     @Test
     void GivenAPastDate_WhenOpenPlan_Then422DateInPast() {
-        MvcTestResult result = open(A_PAST_DATE);
+        MvcTestResult result = openPlan(A_PAST_DATE);
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("DATE_IN_PAST");
@@ -138,9 +138,9 @@ class PlanControllerIT {
 
     @Test
     void GivenADateWithAPlan_WhenOpenPlan_Then422PlanAlreadyExistsNamingIt() {
-        String first = planIdOf(open(dateOf(2)));
+        String first = planIdOf(openPlan(dateOf(2)));
 
-        MvcTestResult result = open(dateOf(2));
+        MvcTestResult result = openPlan(dateOf(2));
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("PLAN_ALREADY_EXISTS");
@@ -269,7 +269,7 @@ class PlanControllerIT {
     /** A client that names itself in both headers is named in the record (ADR-082, ADR-110). */
     @Test
     void GivenXAppWebAndARelease_WhenOpenPlan_ThenTheRecordNamesTheClient() {
-        MvcTestResult result = openAs(dateOf(60), List.of("web"), List.of(A_RELEASE));
+        MvcTestResult result = openPlanWithClientHeaders(dateOf(60), List.of("web"), List.of(A_RELEASE));
 
         assertThat(clientRecordedFor(planIdOf(result)))
                 .containsEntry("app", "WEB")
@@ -289,7 +289,7 @@ class PlanControllerIT {
     @MethodSource("clientsTheRecordLeavesOut")
     void GivenAnUnknownXAppOrAMalformedRelease_WhenOpenPlan_Then201AndTheRecordNamesNoClient(
             String what, List<String> apps, List<String> releases, int day) {
-        MvcTestResult result = openAs(dateOf(day), apps, releases);
+        MvcTestResult result = openPlanWithClientHeaders(dateOf(day), apps, releases);
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(clientRecordedFor(planIdOf(result)))
@@ -302,9 +302,9 @@ class PlanControllerIT {
     /** #161 step 9: a call from the stand-in Dispatcher reaches the use case behind the interface. */
     @Test
     void GivenAGeneratedOperationWithACapability_WhenADispatcherCallsIt_ThenTheUseCaseRuns() {
-        String plan = planIdOf(open(dateOf(10)));
+        String plan = planIdOf(openPlan(dateOf(10)));
 
-        MvcTestResult result = solve(plan, "\"0\"", "{\"limitSeconds\":30}");
+        MvcTestResult result = requestSolve(plan, "\"0\"", "{\"limitSeconds\":30}");
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
         String job = read(result, "$.jobId");
@@ -320,7 +320,7 @@ class PlanControllerIT {
 
     @Test
     void GivenNoBody_WhenRequestSolve_Then202AndTheJobHasTheDefaultLimit() {
-        String plan = planIdOf(open(dateOf(11)));
+        String plan = planIdOf(openPlan(dateOf(11)));
 
         MvcTestResult result = mvc.post()
                 .uri(PLANS + "/" + plan + "/solves")
@@ -335,9 +335,9 @@ class PlanControllerIT {
     /** The contract reads a request's null for an optional field as leaving it out. */
     @Test
     void GivenANullLimit_WhenRequestSolve_Then202AndTheJobHasTheDefaultLimit() {
-        String plan = planIdOf(open(dateOf(42)));
+        String plan = planIdOf(openPlan(dateOf(42)));
 
-        MvcTestResult result = solve(plan, "\"0\"", "{\"limitSeconds\":null}");
+        MvcTestResult result = requestSolve(plan, "\"0\"", "{\"limitSeconds\":null}");
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
         assertThat(limitOf(read(result, "$.jobId"))).isEqualTo(60);
@@ -345,9 +345,9 @@ class PlanControllerIT {
 
     @Test
     void GivenAStaleIfMatch_WhenRequestSolve_Then412() {
-        String plan = planIdOf(open(dateOf(12)));
+        String plan = planIdOf(openPlan(dateOf(12)));
 
-        MvcTestResult result = solve(plan, "\"7\"", "{}");
+        MvcTestResult result = requestSolve(plan, "\"7\"", "{}");
 
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
@@ -360,7 +360,7 @@ class PlanControllerIT {
 
     @Test
     void GivenNoIfMatch_WhenRequestSolve_Then400MissingParameter() {
-        String plan = planIdOf(open(dateOf(13)));
+        String plan = planIdOf(openPlan(dateOf(13)));
 
         MvcTestResult result = mvc.post()
                 .uri(PLANS + "/" + plan + "/solves")
@@ -396,9 +396,9 @@ class PlanControllerIT {
     @ParameterizedTest(name = "{0}")
     @MethodSource("malformedIfMatches")
     void GivenAWildcardOrWeakIfMatch_WhenRequestSolve_Then400WrongFormat(String what, String ifMatch, int day) {
-        String plan = planIdOf(open(dateOf(day)));
+        String plan = planIdOf(openPlan(dateOf(day)));
 
-        MvcTestResult result = solve(plan, ifMatch, "{}");
+        MvcTestResult result = requestSolve(plan, ifMatch, "{}");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result)
@@ -412,9 +412,9 @@ class PlanControllerIT {
     /** The largest version the pattern takes still reads as a version, one the plan isn't at. */
     @Test
     void GivenEighteenNinesAsIfMatch_WhenRequestSolve_Then412StaleVersion() {
-        String plan = planIdOf(open(dateOf(36)));
+        String plan = planIdOf(openPlan(dateOf(36)));
 
-        MvcTestResult result = solve(plan, "\"999999999999999999\"", "{}");
+        MvcTestResult result = requestSolve(plan, "\"999999999999999999\"", "{}");
 
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
@@ -423,7 +423,7 @@ class PlanControllerIT {
 
     @Test
     void GivenTwoIfMatchLines_WhenRequestSolve_Then400WrongFormat() {
-        String plan = planIdOf(open(dateOf(15)));
+        String plan = planIdOf(openPlan(dateOf(15)));
 
         MvcTestResult result = mvc.post()
                 .uri(PLANS + "/" + plan + "/solves")
@@ -443,9 +443,9 @@ class PlanControllerIT {
     @ParameterizedTest
     @CsvSource({"4, TOO_SMALL", "61, TOO_LARGE"})
     void GivenALimitOf4Or61_WhenRequestSolve_Then400TooSmallOrTooLarge(int seconds, String code) {
-        String plan = planIdOf(open(dateOf(16 + seconds)));
+        String plan = planIdOf(openPlan(dateOf(16 + seconds)));
 
-        MvcTestResult result = solve(plan, "\"0\"", "{\"limitSeconds\":" + seconds + "}");
+        MvcTestResult result = requestSolve(plan, "\"0\"", "{\"limitSeconds\":" + seconds + "}");
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result)
@@ -462,27 +462,27 @@ class PlanControllerIT {
 
     @Test
     void GivenASolvingPlan_WhenRequestSolve_Then422PlanNotDraftOrReady() {
-        String plan = planIdOf(open(dateOf(90)));
-        assertThat(solve(plan, "\"0\"", "{}")).hasStatus(HttpStatus.ACCEPTED);
+        String plan = planIdOf(openPlan(dateOf(90)));
+        assertThat(requestSolve(plan, "\"0\"", "{}")).hasStatus(HttpStatus.ACCEPTED);
 
-        MvcTestResult result = solve(plan, "\"1\"", "{}");
+        MvcTestResult result = requestSolve(plan, "\"1\"", "{}");
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("PLAN_NOT_DRAFT_OR_READY");
         assertThat(result).bodyJson().extractingPath("$.params.plan").asString().isEqualTo(plan);
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED PLAN_NOT_DRAFT_OR_READY");
-        assertThat(jobsOf(plan)).isEqualTo(1);
+        assertThat(countJobsOf(plan)).isEqualTo(1);
     }
 
     /** The lane's sixth job is refused (BR-112), and the refusal changes nothing it would have. */
     @Test
     void GivenFiveQueuedDailyJobs_WhenRequestSolve_Then422SolveQueueFull() {
-        String plan = planIdOf(open(dateOf(50)));
+        String plan = planIdOf(openPlan(dateOf(50)));
         for (int n = 1; n <= 5; n++) {
             queueADailyJob(new UUID(QUEUED_KEYS, n));
         }
 
-        MvcTestResult result = solve(plan, "\"0\"", "{}");
+        MvcTestResult result = requestSolve(plan, "\"0\"", "{}");
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("SOLVE_QUEUE_FULL");
@@ -494,7 +494,7 @@ class PlanControllerIT {
                 .isEqualTo(5);
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED SOLVE_QUEUE_FULL");
         assertThat(statusOf(plan)).isEqualTo("DRAFT");
-        assertThat(jobsOf(plan)).isZero();
+        assertThat(countJobsOf(plan)).isZero();
     }
 
     /**
@@ -510,7 +510,7 @@ class PlanControllerIT {
     @Test
     void GivenAnotherRequestHoldsTheLanesLock_WhenRequestSolveWaitsForIt_Then412StaleVersionAndOneJob()
             throws Exception {
-        String plan = planIdOf(open(dateOf(70)));
+        String plan = planIdOf(openPlan(dateOf(70)));
         for (long n = 1; n < LaneCapacity.QUEUE_LIMIT; n++) {
             queueADailyJob(new UUID(QUEUED_KEYS, RACE_KEYS + n));
         }
@@ -539,7 +539,7 @@ class PlanControllerIT {
                 }
             });
             waitFor(laneLocked);
-            Future<MvcTestResult> waiting = threads.submit(() -> solve(plan, "\"0\"", "{}"));
+            Future<MvcTestResult> waiting = threads.submit(() -> requestSolve(plan, "\"0\"", "{}"));
             awaitOneSessionWaitingOnAnAdvisoryLock();
             goOn.complete(null);
             first.get(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
@@ -548,7 +548,7 @@ class PlanControllerIT {
 
             assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
             assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("STALE_VERSION");
-            assertThat(jobsOf(plan)).isEqualTo(1);
+            assertThat(countJobsOf(plan)).isEqualTo(1);
             passed = true;
         } finally {
             // Ends a holder still waiting, so its transaction rolls back and lets the lock go, and
@@ -566,9 +566,9 @@ class PlanControllerIT {
     @ParameterizedTest
     @CsvSource({"5, 40", "60, 41"})
     void GivenALimitOf5Or60_WhenRequestSolve_Then202AndTheJobHasThatLimit(int seconds, int day) {
-        String plan = planIdOf(open(dateOf(day)));
+        String plan = planIdOf(openPlan(dateOf(day)));
 
-        MvcTestResult result = solve(plan, "\"0\"", "{\"limitSeconds\":" + seconds + "}");
+        MvcTestResult result = requestSolve(plan, "\"0\"", "{\"limitSeconds\":" + seconds + "}");
 
         assertThat(result).hasStatus(HttpStatus.ACCEPTED);
         assertThat(limitOf(read(result, "$.jobId"))).isEqualTo(seconds);
@@ -576,7 +576,7 @@ class PlanControllerIT {
 
     @Test
     void GivenAnUnknownPlan_WhenRequestSolve_Then404NotFound() {
-        MvcTestResult result = solve(NO_PLAN, "\"0\"", "{}");
+        MvcTestResult result = requestSolve(NO_PLAN, "\"0\"", "{}");
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo("NOT_FOUND");
@@ -591,13 +591,13 @@ class PlanControllerIT {
      */
     @Test
     void GivenTheAppsAcceptAndAnyAnswer_WhenAnOperationIsCalled_ThenNoStoreNoTransformAndJsonOrAProblem() {
-        String plan = planIdOf(open(dateOf(91)));
+        String plan = planIdOf(openPlan(dateOf(91)));
         List<MvcTestResult> answers = List.of(
-                open(dateOf(92)),
-                open(dateOf(92)),
-                solve(plan, "*", "{}"),
-                solve(plan, "\"5\"", "{}"),
-                solve(plan, "\"0\"", "{}"),
+                openPlan(dateOf(92)),
+                openPlan(dateOf(92)),
+                requestSolve(plan, "*", "{}"),
+                requestSolve(plan, "\"5\"", "{}"),
+                requestSolve(plan, "\"0\"", "{}"),
                 mvc.post()
                         .uri(PLANS)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")
@@ -624,7 +624,7 @@ class PlanControllerIT {
     }
 
     /** Opens a date's plan as the apps call: with their {@code Accept}. */
-    private MvcTestResult open(LocalDate date) {
+    private MvcTestResult openPlan(LocalDate date) {
         return mvc.post()
                 .uri(PLANS)
                 .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
@@ -634,7 +634,7 @@ class PlanControllerIT {
     }
 
     /** Opens a date's plan, sending each of the given values as a line of its client header. */
-    private MvcTestResult openAs(LocalDate date, List<String> apps, List<String> releases) {
+    private MvcTestResult openPlanWithClientHeaders(LocalDate date, List<String> apps, List<String> releases) {
         return mvc.post()
                 .uri(PLANS)
                 .header(X_APP, apps.toArray())
@@ -645,7 +645,7 @@ class PlanControllerIT {
     }
 
     /** Requests a plan's solve as the apps call: with their {@code Accept}. */
-    private MvcTestResult solve(String plan, String ifMatch, String body) {
+    private MvcTestResult requestSolve(String plan, String ifMatch, String body) {
         return mvc.post()
                 .uri(PLANS + "/" + plan + "/solves")
                 .header(HttpHeaders.IF_MATCH, ifMatch)
@@ -673,7 +673,7 @@ class PlanControllerIT {
     /** Waits a bounded time, polling, until exactly one session waits for an advisory lock. */
     private void awaitOneSessionWaitingOnAnAdvisoryLock() {
         long deadline = System.nanoTime() + RACE_WAIT.toNanos();
-        while (sessionsWaitingOnAnAdvisoryLock() != 1) {
+        while (countSessionsWaitingOnAdvisoryLock() != 1) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("no session waited for the lane's lock within " + RACE_WAIT);
             }
@@ -682,7 +682,7 @@ class PlanControllerIT {
     }
 
     /** Each statement of the core's pool runs in a transaction of its own, so it reads the state afresh. */
-    private int sessionsWaitingOnAnAdvisoryLock() {
+    private int countSessionsWaitingOnAdvisoryLock() {
         return app.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity
                         WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'
@@ -782,7 +782,7 @@ class PlanControllerIT {
                         """).params(job, job).update();
     }
 
-    private int jobsOf(String plan) {
+    private int countJobsOf(String plan) {
         return owner.sql("SELECT count(*) FROM planning.solve_job WHERE plan_id = ?")
                 .param(UUID.fromString(plan))
                 .query(Integer.class)

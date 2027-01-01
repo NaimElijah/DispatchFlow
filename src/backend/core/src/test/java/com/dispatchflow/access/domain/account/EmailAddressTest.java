@@ -150,7 +150,7 @@ class EmailAddressTest {
 
     @Test
     void GivenAnAddressOf254Characters_WhenParsed_ThenItIsAccepted() {
-        String address = "dana@" + domainOfLastLabel(57);
+        String address = "dana@" + domainWithLastLabelLength(57);
 
         assertThat(address).hasSize(254);
         assertThat(EmailAddress.parse(address).value()).isEqualTo(address);
@@ -158,7 +158,7 @@ class EmailAddressTest {
 
     @Test
     void GivenAnAddressOf255Characters_WhenParsed_ThenInvalidEmail() {
-        String address = "dana@" + domainOfLastLabel(58);
+        String address = "dana@" + domainWithLastLabelLength(58);
 
         assertThat(address).hasSize(255);
         assertRefused(() -> EmailAddress.parse(address), new InvalidEmail());
@@ -204,7 +204,7 @@ class EmailAddressTest {
         assertThat(EmailAddress.parse(padded).value()).isEqualTo("dana@example.com");
     }
 
-    private static String domainOfLastLabel(int lastLabelLength) {
+    private static String domainWithLastLabelLength(int lastLabelLength) {
         return String.join(".", "a".repeat(63), "b".repeat(63), "c".repeat(63), "d".repeat(lastLabelLength));
     }
 

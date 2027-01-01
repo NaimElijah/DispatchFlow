@@ -53,7 +53,7 @@ class GeocodeCachePersistenceIT {
     @Autowired
     private Transactions transactions;
 
-    private static GeocodeQuery invented() {
+    private static GeocodeQuery inventedQuery() {
         return new GeocodeQuery("רחוב הדוגמה " + UUID.randomUUID() + " עיר הדוגמה");
     }
 
@@ -61,7 +61,7 @@ class GeocodeCachePersistenceIT {
         return new ProviderAnswer(new GeocodeMatch(GeoPoint.of(31.25, 34.79), quality), "PointAddress", score);
     }
 
-    private Map<String, Object> row(GeocodeQuery query, String provider) {
+    private Map<String, Object> cacheRow(GeocodeQuery query, String provider) {
         return jdbc.sql("SELECT * FROM orders.geocode_cache WHERE address_norm = ? AND provider = ?")
                 .params(query.text(), provider)
                 .query()
@@ -70,11 +70,11 @@ class GeocodeCachePersistenceIT {
 
     @Test
     void GivenAStoredAnswer_WhenItsRowIsRead_ThenItHoldsThePointTheQualityAndEsrisTypeAndScore() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
 
         cache.store(query, ESRI, answer(MatchQuality.EXACT, 99.4), FETCHED);
 
-        Map<String, Object> stored = row(query, ESRI);
+        Map<String, Object> stored = cacheRow(query, ESRI);
         assertThat(stored)
                 .containsEntry("lat", 31.25)
                 .containsEntry("lon", 34.79)
@@ -88,18 +88,18 @@ class GeocodeCachePersistenceIT {
 
     @Test
     void GivenAStoredAnswer_WhenFound_ThenTheMatchComesBackAndItsLastUseMoves() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
         cache.store(query, ESRI, answer(MatchQuality.PARTIAL, 85.0), FETCHED);
 
         assertThat(cache.findAndMarkUsed(query, ESRI, LATER))
                 .contains(new GeocodeMatch(GeoPoint.of(31.25, 34.79), MatchQuality.PARTIAL));
-        assertThat(((java.sql.Timestamp) row(query, ESRI).get("last_used_at")).toInstant())
+        assertThat(((java.sql.Timestamp) cacheRow(query, ESRI).get("last_used_at")).toInstant())
                 .isEqualTo(LATER);
     }
 
     @Test
     void GivenAStoredAnswer_WhenFoundWithAnEarlierTime_ThenItsLastUseDoesNotMoveBack() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
         cache.store(query, ESRI, answer(MatchQuality.EXACT, 99.0), FETCHED);
         cache.findAndMarkUsed(query, ESRI, LATER);
 
@@ -107,22 +107,22 @@ class GeocodeCachePersistenceIT {
         cache.findAndMarkUsed(
                 query, ESRI, FETCHED.plus(Duration.between(FETCHED, LATER).dividedBy(2)));
 
-        assertThat(((java.sql.Timestamp) row(query, ESRI).get("last_used_at")).toInstant())
+        assertThat(((java.sql.Timestamp) cacheRow(query, ESRI).get("last_used_at")).toInstant())
                 .isEqualTo(LATER);
     }
 
     @Test
     void GivenAnAnswerWithNoScore_WhenStored_ThenItsScoreIsNull() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
 
         cache.store(query, ESRI, answer(MatchQuality.EXACT, null), FETCHED);
 
-        assertThat(row(query, ESRI).get("answer_score")).isNull();
+        assertThat(cacheRow(query, ESRI).get("answer_score")).isNull();
     }
 
     @Test
     void GivenAnAnswerCachedFromTheFake_WhenLookingUpForTheRealEsri_ThenItIsNotFound() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
         cache.store(query, FAKE, answer(MatchQuality.EXACT, 100.0), FETCHED);
 
         assertThat(cache.findAndMarkUsed(query, ESRI, LATER)).isEmpty();
@@ -131,7 +131,7 @@ class GeocodeCachePersistenceIT {
 
     @Test
     void GivenNoRow_WhenFound_ThenNothingAndNoRowIsWritten() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
 
         assertThat(cache.findAndMarkUsed(query, ESRI, LATER)).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM orders.geocode_cache WHERE address_norm = ?")
@@ -143,18 +143,18 @@ class GeocodeCachePersistenceIT {
 
     @Test
     void GivenASecondAnswerForTheSameTextAndProvider_WhenStored_ThenTheFirstIsKept() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
         cache.store(query, ESRI, answer(MatchQuality.PARTIAL, 80.0), FETCHED);
 
         cache.store(query, ESRI, answer(MatchQuality.EXACT, 98.0), LATER);
 
-        assertThat(row(query, ESRI)).containsEntry("quality", "PARTIAL").containsEntry("answer_score", 80.0);
+        assertThat(cacheRow(query, ESRI)).containsEntry("quality", "PARTIAL").containsEntry("answer_score", 80.0);
     }
 
     @Test
     void GivenAnotherRunStoringTheSameKey_WhenItCommitsWhileThisStoreWaits_ThenThisStoreReturnsAndTheFirstAnswerStays()
             throws Exception {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
         try (ExecutorService secondRun = Executors.newSingleThreadExecutor()) {
             Future<?> waiting = transactions.inTransaction(() -> {
                 jdbc.sql("""
@@ -171,12 +171,12 @@ class GeocodeCachePersistenceIT {
             waiting.get(WAIT.toSeconds(), TimeUnit.SECONDS);
         }
 
-        assertThat(row(query, ESRI)).containsEntry("quality", "EXACT").containsEntry("answer_score", 99.0);
+        assertThat(cacheRow(query, ESRI)).containsEntry("quality", "EXACT").containsEntry("answer_score", 99.0);
     }
 
     @Test
     void GivenAPointOutOfRange_WhenWritten_ThenItIsRefused() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
 
         assertThatThrownBy(() -> owner.sql("""
                                 INSERT INTO orders.geocode_cache (address_norm, provider, lat, lon, quality,
@@ -189,7 +189,7 @@ class GeocodeCachePersistenceIT {
 
     @Test
     void GivenAQualityTheTableDoesntKnow_WhenWritten_ThenItIsRefused() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
 
         assertThatThrownBy(() -> owner.sql("""
                                 INSERT INTO orders.geocode_cache (address_norm, provider, lat, lon, quality,
@@ -202,7 +202,7 @@ class GeocodeCachePersistenceIT {
 
     @Test
     void GivenALastUseBeforeTheFetch_WhenWritten_ThenItIsRefused() {
-        GeocodeQuery query = invented();
+        GeocodeQuery query = inventedQuery();
 
         assertThatThrownBy(() -> owner.sql("""
                                 INSERT INTO orders.geocode_cache (address_norm, provider, lat, lon, quality,
@@ -216,7 +216,7 @@ class GeocodeCachePersistenceIT {
     /** Waits a bounded time, polling, until another session waits for a lock this one holds. */
     private void awaitASessionBlockedByThisOne() {
         long deadline = System.nanoTime() + WAIT.toNanos();
-        while (sessionsBlockedByThisOne() == 0) {
+        while (countSessionsBlockedByThisOne() == 0) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("no session waited for the cache's key within " + WAIT);
             }
@@ -225,7 +225,7 @@ class GeocodeCachePersistenceIT {
     }
 
     /** Read from {@code pg_locks}, which shows the locks as they are, even inside one transaction. */
-    private int sessionsBlockedByThisOne() {
+    private int countSessionsBlockedByThisOne() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_locks
                         WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))

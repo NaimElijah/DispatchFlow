@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.adapter.out.geocoding.esri;
 
-import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.hebrew;
+import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.hebrewRow;
 import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.row;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
@@ -62,24 +62,24 @@ class MatchRateRunTest {
                 URI.create(esri.baseUrl() + SERVER_PATH), "invented-key", Duration.ofSeconds(2), Duration.ofSeconds(5));
     }
 
-    private static StringValuePattern sending(String word) {
+    private static StringValuePattern containingEncoded(String word) {
         return containing(URLEncoder.encode(word, StandardCharsets.UTF_8));
     }
 
-    private static int requests() {
+    private static int countRequests() {
         return esri.getAllServeEvents().size();
     }
 
     @Test
     void GivenAMatchAMissAndAFailure_WhenRun_ThenEachRowIsAskedOnceAndKeepsItsOwnAnswer() {
         esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION))
-                .withRequestBody(sending("ראשון"))
+                .withRequestBody(containingEncoded("ראשון"))
                 .willReturn(okJson(FOUND)));
         esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION))
-                .withRequestBody(sending("שני"))
+                .withRequestBody(containingEncoded("שני"))
                 .willReturn(okJson(NOT_FOUND)));
         esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION))
-                .withRequestBody(sending("שלישי"))
+                .withRequestBody(containingEncoded("שלישי"))
                 .willReturn(aResponse().withStatus(503)));
         List<Row> rows = List.of(
                 row("BS-901", "רחוב ראשון 1, עיר הדוגמה", "he"),
@@ -92,7 +92,7 @@ class MatchRateRunTest {
         assertThat(measured.get(0).answer()).isInstanceOf(Match.class);
         assertThat(measured.get(1).answer()).isInstanceOf(Miss.class);
         assertThat(measured.get(2).answer()).isInstanceOf(Unavailable.class);
-        assertThat(requests()).isEqualTo(3);
+        assertThat(countRequests()).isEqualTo(3);
     }
 
     /** A paid answer is lost if the laptop sleeps or the run is stopped before anything is written. */
@@ -116,7 +116,7 @@ class MatchRateRunTest {
 
         assertThat(measured).hasSize(5);
         assertThat(handedOver).containsExactly(1, 2, 3, 4, 5);
-        assertThat(requests()).isEqualTo(5);
+        assertThat(countRequests()).isEqualTo(5);
     }
 
     /** A miss is an answer: only a row Esri didn't answer counts towards the stop. */
@@ -150,7 +150,7 @@ class MatchRateRunTest {
         esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION))
                 .willReturn(aResponse().withStatus(503)));
         esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION))
-                .withRequestBody(sending("אמצע"))
+                .withRequestBody(containingEncoded("אמצע"))
                 .willReturn(okJson(FOUND)));
         List<Row> rows = new ArrayList<>(rows(8));
         rows.set(4, row("BS-999", "רחוב אמצע 1, עיר הדוגמה", "he"));
@@ -210,7 +210,7 @@ class MatchRateRunTest {
 
     private static List<Row> rows(int count) {
         return IntStream.rangeClosed(1, count)
-                .mapToObj(number -> hebrew("BS-90" + number))
+                .mapToObj(number -> hebrewRow("BS-90" + number))
                 .toList();
     }
 }

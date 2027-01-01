@@ -327,7 +327,7 @@ final class DomainPurityRules {
                 List<String> sharedAdapters = List.of(root + "." + KERNEL + "." + ADAPTER);
                 item.getDirectDependenciesFromSelf().stream()
                         .filter(dependency -> {
-                            JavaClass target = baseType(dependency.getTargetClass());
+                            JavaClass target = unwrapArray(dependency.getTargetClass());
                             if (target.isPrimitive()) {
                                 return false;
                             }
@@ -434,7 +434,7 @@ final class DomainPurityRules {
             @Override
             public void check(JavaClass item, ConditionEvents events) {
                 item.getDirectDependenciesFromSelf().stream()
-                        .filter(dependency -> forbidden.test(baseType(dependency.getTargetClass())))
+                        .filter(dependency -> forbidden.test(unwrapArray(dependency.getTargetClass())))
                         .forEach(dependency ->
                                 events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription())));
             }
@@ -602,7 +602,7 @@ final class DomainPurityRules {
                 .orElse(true);
     }
 
-    private static JavaClass baseType(JavaClass type) {
+    private static JavaClass unwrapArray(JavaClass type) {
         return type.isArray() ? type.getBaseComponentType() : type;
     }
 

@@ -20,8 +20,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V3;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aJob;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.at;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.dayAt;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.daySeconds;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.dropped;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.evaluationOf;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.freshIds;
@@ -29,13 +28,14 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.noChanges;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizationResult;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeOf;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solveTime;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.succeededJob;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -84,7 +84,7 @@ class PlanOptimizerOutputsTest {
 
         plan.moveStop(
                 o3, v1, 2, evaluationOf(plan, plan.layoutAfterMove(o3, v1, 2)).build(), TODAY);
-        Plan emptied = asSaved(plan);
+        Plan emptied = saveInMemory(plan);
 
         assertThat(routeOf(emptied, V2).stops()).isEmpty();
         assertThat(routeOf(emptied, V2).plan()).isEmpty();
@@ -128,7 +128,7 @@ class PlanOptimizerOutputsTest {
         plan.moveStop(o1, v2, 1, evaluation, TODAY);
 
         SolveTime returnsAt = routeOf(plan, V2).plan().orElseThrow().returnsAt();
-        assertThat(returnsAt).isEqualTo(at(88_200));
+        assertThat(returnsAt).isEqualTo(solveTime(88_200));
         assertThat(returnsAt.isPastTheDay()).isTrue();
     }
 
@@ -143,14 +143,14 @@ class PlanOptimizerOutputsTest {
 
         plan.handOver(v1, D3_NEW_DRIVER, Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
 
-        assertThat(routeOf(plan, V1).confirmedReturn()).contains(at(88_200));
+        assertThat(routeOf(plan, V1).confirmedReturn()).contains(solveTime(88_200));
     }
 
     @Test
     void GivenADailyResultWithALateShiftDrop_WhenApplied_ThenTheDropKeepsItsFactPastTheDay() {
-        DropReason lateShift = new DropReason.Shift(dayAt(84_600), at(88_200));
+        DropReason lateShift = new DropReason.Shift(daySeconds(84_600), solveTime(88_200));
         ValidatedSolution solution = solution(
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                 List.of(dropped(O4, lateShift), dropped(O5, new DropReason.MissingLocation())),
                 List.of());
 
@@ -162,7 +162,7 @@ class PlanOptimizerOutputsTest {
     @Test
     void GivenADailyResultWithARouteThatHasNoStops_WhenApplied_ThenThatRouteHasNoTimes() {
         ValidatedSolution solution = solution(
-                List.of(solved(V1, D1, O1, O2, O3), solved(V2, D2)),
+                List.of(solvedRoute(V1, D1, O1, O2, O3), solvedRoute(V2, D2)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 List.of());
 
@@ -193,7 +193,7 @@ class PlanOptimizerOutputsTest {
         Plan plan = aPlan().solvedAs(standardSolutionWithout(V3_HAS_NO_DEPOT)).published();
         List<ExcludedVehicle> excluded = List.of(new ExcludedVehicle(V3, ExclusionCause.VEHICLE_UNAVAILABLE));
         ReoptimizationProposal proposal = proposal(solution(
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 excluded));
 
@@ -210,7 +210,7 @@ class PlanOptimizerOutputsTest {
         Plan plan = aPlan().published();
         ReoptimizationProposal proposal = proposal(
                 solution(
-                        List.of(solved(V1, D1), solved(V2, D2, O3, O2)),
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2, O3, O2)),
                         List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                         List.of()),
                 new VehicleWithdrawal(V1, WithdrawalCause.SHIFT_RAN_OUT));
@@ -227,7 +227,7 @@ class PlanOptimizerOutputsTest {
     void GivenAProposalThatServesANewOrder_WhenAccepted_ThenTheRevisionNamesTheAddedOrder() {
         Plan plan = aPlan().published();
         ReoptimizationProposal proposal = proposal(solution(
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3, O6)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3, O6)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 List.of()));
 
@@ -264,7 +264,7 @@ class PlanOptimizerOutputsTest {
     void GivenOneNewIdPerRouteAndStopOfTheProposal_WhenAccepted_ThenItIsTheNextRevision() {
         Plan plan = aPlan().published();
         ReoptimizationProposal proposal = proposal(solution(
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3), solved(V3, D3, O4)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3), solvedRoute(V3, D3, O4)),
                 List.of(dropped(O5, new DropReason.MissingLocation())),
                 List.of()));
 
@@ -275,7 +275,7 @@ class PlanOptimizerOutputsTest {
 
     private static ValidatedSolution standardSolutionWithout(List<ExcludedVehicle> excluded) {
         return solution(
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 excluded);
     }

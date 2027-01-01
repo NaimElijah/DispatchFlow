@@ -108,68 +108,71 @@ class CustomerControllerIT {
 
     @Test
     void GivenTheCurrentVersion_WhenPuttingTheLocation_Then204WithANewETag() {
-        CustomerId customer = aFlaggedCustomer(1);
+        CustomerId customer = saveFlaggedCustomer(1);
 
-        MvcTestResult result = put(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        MvcTestResult result =
+                putLocation(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
         assertThat(result).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(result).headers().hasValue(HttpHeaders.ETAG, "\"1\"");
         assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
-        assertThat(stored(customer)).isEqualTo(new Stored(new Location.HandPlaced(BEER_SHEVA), Set.of()));
+        assertThat(storedLocationAndFlags(customer))
+                .isEqualTo(new Stored(new Location.HandPlaced(BEER_SHEVA), Set.of()));
     }
 
     @Test
     void GivenTheCurrentVersion_WhenPuttingTheLocation_ThenItsSuccessIsRecorded() {
-        CustomerId customer = aFlaggedCustomer(2);
+        CustomerId customer = saveFlaggedCustomer(2);
 
-        put(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        putLocation(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
         assertThat(recordedOutcomesNaming(customer)).containsExactly("SUCCEEDED");
     }
 
     @Test
     void GivenTheReturnedETag_WhenPuttingTheLocationAgain_Then204WithTheNextETag() {
-        CustomerId customer = aFlaggedCustomer(7);
-        MvcTestResult first = put(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        CustomerId customer = saveFlaggedCustomer(7);
+        MvcTestResult first =
+                putLocation(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
         String returned = first.getResponse().getHeader(HttpHeaders.ETAG);
 
-        MvcTestResult second =
-                put(customer.value().toString(), returned, ALSO_BEER_SHEVA.latitude(), ALSO_BEER_SHEVA.longitude());
+        MvcTestResult second = putLocation(
+                customer.value().toString(), returned, ALSO_BEER_SHEVA.latitude(), ALSO_BEER_SHEVA.longitude());
 
         // The returned tag is the stored version, so the next change it guards goes through.
         assertThat(second).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(second).headers().hasValue(HttpHeaders.ETAG, "\"2\"");
-        assertThat(stored(customer).location()).isEqualTo(new Location.HandPlaced(ALSO_BEER_SHEVA));
+        assertThat(storedLocationAndFlags(customer).location()).isEqualTo(new Location.HandPlaced(ALSO_BEER_SHEVA));
     }
 
     @Test
     void GivenAnOlderIfMatch_WhenPuttingTheLocation_Then412StaleVersionAndTheRaceIsRecorded() {
-        CustomerId customer = aFlaggedCustomer(3);
-        put(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        CustomerId customer = saveFlaggedCustomer(3);
+        putLocation(customer.value().toString(), "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
-        MvcTestResult result =
-                put(customer.value().toString(), "\"0\"", ALSO_BEER_SHEVA.latitude(), ALSO_BEER_SHEVA.longitude());
+        MvcTestResult result = putLocation(
+                customer.value().toString(), "\"0\"", ALSO_BEER_SHEVA.latitude(), ALSO_BEER_SHEVA.longitude());
 
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(read(result, "$.code")).isEqualTo("STALE_VERSION");
         assertThat(read(result, "$.params.kind")).isEqualTo("Customer");
         assertThat(read(result, "$.params.id")).isEqualTo(customer.value().toString());
         // The first placing stands: the lost update the version guards against (BR-76).
-        assertThat(stored(customer).location()).isEqualTo(new Location.HandPlaced(BEER_SHEVA));
+        assertThat(storedLocationAndFlags(customer).location()).isEqualTo(new Location.HandPlaced(BEER_SHEVA));
         // The race's one refused record names the customer whose version moved (NFR-93, ADR-162).
         assertThat(recordedOutcomesNaming(customer)).containsExactly("SUCCEEDED", "REFUSED STALE_VERSION");
     }
 
     @Test
     void GivenALatitudeOf91_WhenPuttingTheLocation_Then400TooLarge() {
-        CustomerId customer = aFlaggedCustomer(4);
+        CustomerId customer = saveFlaggedCustomer(4);
 
-        MvcTestResult result = put(customer.value().toString(), "\"0\"", 91, BEER_SHEVA.longitude());
+        MvcTestResult result = putLocation(customer.value().toString(), "\"0\"", 91, BEER_SHEVA.longitude());
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo("TOO_LARGE");
         assertThat(read(result, "$.errors[0].pointer")).isEqualTo("/latitude");
-        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+        assertThat(storedLocationAndFlags(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
     }
 
     @ParameterizedTest
@@ -180,21 +183,21 @@ class CustomerControllerIT {
     })
     void GivenAPointOffTheGlobe_WhenPuttingTheLocation_Then400WithItsRangeItem(
             int n, double latitude, double longitude, String code, String pointer) {
-        CustomerId customer = aFlaggedCustomer(n);
+        CustomerId customer = saveFlaggedCustomer(n);
 
-        MvcTestResult result = put(customer.value().toString(), "\"0\"", latitude, longitude);
+        MvcTestResult result = putLocation(customer.value().toString(), "\"0\"", latitude, longitude);
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(result, "$.errors[0].code")).isEqualTo(code);
         assertThat(read(result, "$.errors[0].pointer")).isEqualTo(pointer);
-        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+        assertThat(storedLocationAndFlags(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
     }
 
     @Test
     void GivenTheGlobesCorner_WhenPuttingTheLocation_Then422OutsideServiceArea() {
-        CustomerId customer = aFlaggedCustomer(14);
+        CustomerId customer = saveFlaggedCustomer(14);
 
-        MvcTestResult result = put(customer.value().toString(), "\"0\"", 90, 180);
+        MvcTestResult result = putLocation(customer.value().toString(), "\"0\"", 90, 180);
 
         // Both values pass the contract's ranges, so only the service area refuses the point.
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -203,9 +206,10 @@ class CustomerControllerIT {
 
     @Test
     void GivenARetiredCustomer_WhenPuttingTheLocation_Then422CustomerRetired() {
-        CustomerId customer = aFlaggedCustomer(15, true);
+        CustomerId customer = saveFlaggedCustomer(15, true);
 
-        MvcTestResult result = put(customer.value().toString(), "\"1\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        MvcTestResult result =
+                putLocation(customer.value().toString(), "\"1\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(read(result, "$.code")).isEqualTo("CUSTOMER_RETIRED");
@@ -215,20 +219,21 @@ class CustomerControllerIT {
 
     @Test
     void GivenAPointOutsideTheServiceArea_WhenPuttingTheLocation_Then422OutsideServiceAreaAndItsRefusalIsRecorded() {
-        CustomerId customer = aFlaggedCustomer(5);
+        CustomerId customer = saveFlaggedCustomer(5);
 
-        MvcTestResult result = put(customer.value().toString(), "\"0\"", TEL_AVIV.latitude(), TEL_AVIV.longitude());
+        MvcTestResult result =
+                putLocation(customer.value().toString(), "\"0\"", TEL_AVIV.latitude(), TEL_AVIV.longitude());
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(read(result, "$.code")).isEqualTo("OUTSIDE_SERVICE_AREA");
         assertThat(recordedOutcomesNaming(customer)).containsExactly("REFUSED OUTSIDE_SERVICE_AREA");
-        assertThat(stored(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
+        assertThat(storedLocationAndFlags(customer).flags()).containsExactly(AddressFlag.NO_MATCH);
     }
 
     @Test
     void GivenNoSuchCustomer_WhenPuttingTheLocation_Then404NotFound() {
-        MvcTestResult result = put(NO_CUSTOMER, "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        MvcTestResult result = putLocation(NO_CUSTOMER, "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(read(result, "$.code")).isEqualTo("NOT_FOUND");
@@ -238,13 +243,13 @@ class CustomerControllerIT {
 
     @Test
     void GivenNoIfMatch_WhenPuttingTheLocation_Then400MissingParameter() {
-        CustomerId customer = aFlaggedCustomer(6);
+        CustomerId customer = saveFlaggedCustomer(6);
 
         MvcTestResult result = mvc.put()
                 .uri("/api/v1/customers/{customerId}/location", customer.value())
                 .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body(BEER_SHEVA.latitude(), BEER_SHEVA.longitude()))
+                .content(locationBody(BEER_SHEVA.latitude(), BEER_SHEVA.longitude()))
                 .exchange();
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
@@ -254,13 +259,13 @@ class CustomerControllerIT {
 
     @Test
     void GivenACustomerGeocodingFoundNothingFor_WhenListingTheFlagged_Then200WithItsFlagAndETagButNoLocation() {
-        CustomerId customer = aFlaggedCustomer(21);
+        CustomerId customer = saveFlaggedCustomer(21);
 
         MvcTestResult result = listFlagged();
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
-        Map<String, Object> listed = listedIn(result, customer);
+        Map<String, Object> listed = listedEntryOf(result, customer);
         assertThat(listed)
                 .containsEntry("name", "Customer 21")
                 .containsEntry("address", "רגר 21, באר שבע")
@@ -271,9 +276,9 @@ class CustomerControllerIT {
 
     @Test
     void GivenACustomerGeocodedOutsideTheArea_WhenListingTheFlagged_ThenItCarriesItsPointAndBothFlags() {
-        CustomerId customer = aCustomerGeocodedOutsideTheArea(22);
+        CustomerId customer = saveCustomerGeocodedOutsideArea(22);
 
-        Map<String, Object> listed = listedIn(listFlagged(), customer);
+        Map<String, Object> listed = listedEntryOf(listFlagged(), customer);
 
         assertThat(listed.get("location"))
                 .isEqualTo(Map.of(
@@ -296,7 +301,7 @@ class CustomerControllerIT {
                 CREATED);
         transactions.inTransaction(() -> customers.add(customer));
 
-        Map<String, Object> listed = listedIn(listFlagged(), customer.id());
+        Map<String, Object> listed = listedEntryOf(listFlagged(), customer.id());
 
         assertThat(listed).containsEntry("flags", List.of("CREATED_BY_IMPORT")).doesNotContainKey("location");
     }
@@ -305,7 +310,7 @@ class CustomerControllerIT {
     void
             GivenACustomerGeocodedAmbiguouslyFarFromARoad_WhenListingTheFlagged_ThenItCarriesAmbiguousMatchAndFarFromRoad() {
         int n = 26;
-        Customer customer = registered(n);
+        Customer customer = unsavedCustomer(n);
         customer.recordGeocode(
                 new GeocodeResult.Found(
                         NormalizedAddress.of(addressOf(n)),
@@ -315,7 +320,7 @@ class CustomerControllerIT {
                 CustomerBuilder.AREA);
         transactions.inTransaction(() -> customers.add(customer));
 
-        Map<String, Object> listed = listedIn(listFlagged(), customer.id());
+        Map<String, Object> listed = listedEntryOf(listFlagged(), customer.id());
 
         assertThat(listed.get("flags"))
                 .asInstanceOf(InstanceOfAssertFactories.LIST)
@@ -324,11 +329,11 @@ class CustomerControllerIT {
 
     @Test
     void GivenTheListedETag_WhenPuttingTheLocation_Then204AndTheCustomerLeavesTheList() {
-        CustomerId customer = aFlaggedCustomer(23);
-        String listedETag = (String) listedIn(listFlagged(), customer).get("etag");
+        CustomerId customer = saveFlaggedCustomer(23);
+        String listedETag = (String) listedEntryOf(listFlagged(), customer).get("etag");
 
         MvcTestResult placed =
-                put(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+                putLocation(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
         // The list's tag is the one #220's screen sends back, and a hand-placed location has no flag.
         assertThat(placed).hasStatus(HttpStatus.NO_CONTENT);
@@ -338,7 +343,7 @@ class CustomerControllerIT {
     @Test
     void GivenARegeocodedCustomer_WhenListingTheFlagged_ThenItsETagIsOneAndPlacingWithItSucceeds() {
         int n = 27;
-        CustomerId customer = aFlaggedCustomer(n);
+        CustomerId customer = saveFlaggedCustomer(n);
         // A second answer moves the version, as the geocoding job's save does after a registration.
         transactions.inTransaction(() -> {
             Customer stored = customers.find(customer).orElseThrow();
@@ -348,10 +353,10 @@ class CustomerControllerIT {
                     CustomerBuilder.AREA);
             customers.save(stored);
         });
-        String listedETag = (String) listedIn(listFlagged(), customer).get("etag");
+        String listedETag = (String) listedEntryOf(listFlagged(), customer).get("etag");
 
         MvcTestResult placed =
-                put(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+                putLocation(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
         assertThat(listedETag).isEqualTo("\"1\"");
         assertThat(placed).hasStatus(HttpStatus.NO_CONTENT);
@@ -360,7 +365,7 @@ class CustomerControllerIT {
 
     @Test
     void GivenARetiredFlaggedCustomer_WhenListingTheFlagged_ThenItIsLeftOut() {
-        CustomerId customer = aFlaggedCustomer(24, true);
+        CustomerId customer = saveFlaggedCustomer(24, true);
 
         assertThat(listedEntriesOf(listFlagged(), customer)).isEmpty();
     }
@@ -370,7 +375,7 @@ class CustomerControllerIT {
         emptyTheGeocodingOutbox();
         postCustomer(registerBody("QXBACKLOG חנות", "03-555-0396", "רחוב 9, תל אביב"));
 
-        MvcTestResult result = geocodingBacklog();
+        MvcTestResult result = getGeocodingBacklog();
 
         assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
@@ -386,7 +391,7 @@ class CustomerControllerIT {
                 .update();
 
         try {
-            assertThat(geocodingBacklog()).bodyJson().isStrictlyEqualTo("{\"waiting\":0,\"capReached\":true}");
+            assertThat(getGeocodingBacklog()).bodyJson().isStrictlyEqualTo("{\"waiting\":0,\"capReached\":true}");
         } finally {
             // Left at the cap, the day would stop another test's geocoding run.
             emptyTheGeocodingOutbox();
@@ -605,7 +610,7 @@ class CustomerControllerIT {
         });
 
         // The 201's entity tag is usable: it guards the next change through.
-        MvcTestResult located = put(id, "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
+        MvcTestResult located = putLocation(id, "\"0\"", BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
         assertThat(located).hasStatus(HttpStatus.NO_CONTENT);
     }
 
@@ -677,7 +682,7 @@ class CustomerControllerIT {
 
     @Test
     void GivenARetiredCustomer_WhenSearchedByName_ThenTheAnswerShowsItRetiredAndWhole() {
-        CustomerId customer = aFlaggedCustomer(16, true);
+        CustomerId customer = saveFlaggedCustomer(16, true);
 
         MvcTestResult found = searchCustomers("Customer 16", 50);
 
@@ -705,7 +710,7 @@ class CustomerControllerIT {
 
     @Test
     void GivenAnActiveCustomerWithThePhone_WhenChecked_ThenItIsAnswered() {
-        CustomerId stored = aDuplicateCandidate(931, "QXDUP Phone", "+972500009131", "רחוב QXDUP 31, דימונה", false);
+        CustomerId stored = saveDuplicateCandidate(931, "QXDUP Phone", "+972500009131", "רחוב QXDUP 31, דימונה", false);
 
         // The phone is typed in its national form, so only its E.164 form can match it.
         MvcTestResult result = findLikelyDuplicates("050-000-9131", "רחוב QXDUP 99, ערד");
@@ -721,7 +726,8 @@ class CustomerControllerIT {
 
     @Test
     void GivenAnActiveCustomerAtTheAddress_WhenChecked_ThenItIsAnswered() {
-        CustomerId stored = aDuplicateCandidate(932, "QXDUP Address", "+972500009132", "רח' QXDUP 32, דימונה", false);
+        CustomerId stored =
+                saveDuplicateCandidate(932, "QXDUP Address", "+972500009132", "רח' QXDUP 32, דימונה", false);
 
         // The abbreviation and the punctuation differ, but the normalized addresses are equal (FR-398).
         MvcTestResult result = findLikelyDuplicates("050-000-9932", "רחוב  QXDUP 32 / דימונה");
@@ -735,8 +741,9 @@ class CustomerControllerIT {
 
     @Test
     void GivenTwoCustomersSharingOneEach_WhenChecked_ThenBothComeByName() {
-        CustomerId byAddress = aDuplicateCandidate(933, "QXDUP Bet", "+972500009133", "רחוב QXDUP 33, דימונה", false);
-        CustomerId byPhone = aDuplicateCandidate(934, "QXDUP Alef", "+972500009134", "רחוב QXDUP 34, דימונה", false);
+        CustomerId byAddress =
+                saveDuplicateCandidate(933, "QXDUP Bet", "+972500009133", "רחוב QXDUP 33, דימונה", false);
+        CustomerId byPhone = saveDuplicateCandidate(934, "QXDUP Alef", "+972500009134", "רחוב QXDUP 34, דימונה", false);
 
         MvcTestResult result = findLikelyDuplicates("+972500009134", "רחוב QXDUP 33, דימונה");
 
@@ -746,7 +753,7 @@ class CustomerControllerIT {
 
     @Test
     void GivenOnlyARetiredCustomerWithThePhone_WhenChecked_ThenNoneIsAnswered() {
-        aDuplicateCandidate(935, "QXDUP Retired", "+972500009135", "רחוב QXDUP 35, דימונה", true);
+        saveDuplicateCandidate(935, "QXDUP Retired", "+972500009135", "רחוב QXDUP 35, דימונה", true);
 
         MvcTestResult result = findLikelyDuplicates("050-000-9135", "רחוב QXDUP 35, דימונה");
 
@@ -808,7 +815,7 @@ class CustomerControllerIT {
      * Stores customer {@code n} with its own name, phone and address, retired a minute after it was
      * created if asked, so no other test's customer shares its phone or address.
      */
-    private CustomerId aDuplicateCandidate(int n, String name, String phone, String address, boolean retired) {
+    private CustomerId saveDuplicateCandidate(int n, String name, String phone, String address, boolean retired) {
         Customer customer = Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, n)),
                 ContactName.of(name),
@@ -831,9 +838,9 @@ class CustomerControllerIT {
     @Test
     void GivenThreeCustomers_WhenListed_ThenTheyComeByNameWithRetiredOnesAndWithoutAnonymizedOnes() {
         // By ID and in the order they are stored, the names run backwards: the order is the query's.
-        CustomerId retired = aNamedCustomer(901, "QXLIST Bet", CustomerEnd.RETIRED);
-        CustomerId anonymized = aNamedCustomer(902, "QXLIST Gimel", CustomerEnd.ANONYMIZED);
-        CustomerId active = aNamedCustomer(903, "QXLIST Alef", CustomerEnd.NONE);
+        CustomerId retired = saveNamedCustomer(901, "QXLIST Bet", CustomerEnd.RETIRED);
+        CustomerId anonymized = saveNamedCustomer(902, "QXLIST Gimel", CustomerEnd.ANONYMIZED);
+        CustomerId active = saveNamedCustomer(903, "QXLIST Alef", CustomerEnd.NONE);
 
         // Every IT shares the database, so the list holds other customers too: read every page, and
         // look for these three among them by ID, since an anonymized one has no name to look for.
@@ -856,8 +863,8 @@ class CustomerControllerIT {
 
     @Test
     void GivenMoreCustomersThanThePage_WhenTheFirstPageIsListed_Then200WithMoreAndNoStore() {
-        aNamedCustomer(904, "QXPAGE Dalet", CustomerEnd.NONE);
-        aNamedCustomer(905, "QXPAGE He", CustomerEnd.NONE);
+        saveNamedCustomer(904, "QXPAGE Dalet", CustomerEnd.NONE);
+        saveNamedCustomer(905, "QXPAGE He", CustomerEnd.NONE);
 
         MvcTestResult page = listCustomers(0, 1);
 
@@ -964,7 +971,7 @@ class CustomerControllerIT {
         owner.sql("DELETE FROM orders.geocode_tries").update();
     }
 
-    private MvcTestResult geocodingBacklog() {
+    private MvcTestResult getGeocodingBacklog() {
         return mvc.get()
                 .uri("/api/v1/customers/geocoding-backlog")
                 .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
@@ -979,7 +986,7 @@ class CustomerControllerIT {
     }
 
     /** The one entry of the list that is the customer's, refused unless there is exactly one. */
-    private static Map<String, Object> listedIn(MvcTestResult result, CustomerId customer) {
+    private static Map<String, Object> listedEntryOf(MvcTestResult result, CustomerId customer) {
         List<Map<String, Object>> entries = listedEntriesOf(result, customer);
         assertThat(entries).hasSize(1);
         return entries.getFirst();
@@ -997,31 +1004,31 @@ class CustomerControllerIT {
     }
 
     /** Sends the apps' {@code Accept}, as the first operation with no success body must (ADR-162). */
-    private MvcTestResult put(String customer, String ifMatch, double latitude, double longitude) {
+    private MvcTestResult putLocation(String customer, String ifMatch, double latitude, double longitude) {
         return mvc.put()
                 .uri("/api/v1/customers/{customerId}/location", customer)
                 .header(HttpHeaders.IF_MATCH, ifMatch)
                 .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body(latitude, longitude))
+                .content(locationBody(latitude, longitude))
                 .exchange();
     }
 
-    private static String body(double latitude, double longitude) {
+    private static String locationBody(double latitude, double longitude) {
         return "{\"latitude\":" + latitude + ",\"longitude\":" + longitude + "}";
     }
 
     /** Registers a customer and records that geocoding found nothing for it, at version 0. */
-    private CustomerId aFlaggedCustomer(int n) {
-        return aFlaggedCustomer(n, false);
+    private CustomerId saveFlaggedCustomer(int n) {
+        return saveFlaggedCustomer(n, false);
     }
 
     /**
      * Registers a customer, records that geocoding found nothing for it and, if asked, retires it
      * before storing it, which makes its version 1.
      */
-    private CustomerId aFlaggedCustomer(int n, boolean retired) {
-        Customer customer = registered(n);
+    private CustomerId saveFlaggedCustomer(int n, boolean retired) {
+        Customer customer = unsavedCustomer(n);
         customer.recordGeocode(new GeocodeResult.NotFound(NormalizedAddress.of(addressOf(n))), CustomerBuilder.AREA);
         transactions.inTransaction(() -> customers.add(customer));
         if (retired) {
@@ -1038,8 +1045,8 @@ class CustomerControllerIT {
      * Registers a customer and records that geocoding placed it only partly, outside the geocoding's
      * test area, so it carries two flags and a point, at version 0.
      */
-    private CustomerId aCustomerGeocodedOutsideTheArea(int n) {
-        Customer customer = registered(n);
+    private CustomerId saveCustomerGeocodedOutsideArea(int n) {
+        Customer customer = unsavedCustomer(n);
         customer.recordGeocode(
                 new GeocodeResult.Found(
                         NormalizedAddress.of(addressOf(n)), CustomerBuilder.OUTSIDE, MatchQuality.PARTIAL, 12.5),
@@ -1063,7 +1070,7 @@ class CustomerControllerIT {
      * Stores customer {@code n} under a name of its own, then retires or anonymizes it if asked. It is
      * anonymized past its retention, a year and more after it was created with no order.
      */
-    private CustomerId aNamedCustomer(int n, String name, CustomerEnd end) {
+    private CustomerId saveNamedCustomer(int n, String name, CustomerEnd end) {
         Customer customer = Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, n)),
                 ContactName.of(name),
@@ -1088,7 +1095,7 @@ class CustomerControllerIT {
     }
 
     /** Customer {@code n}, registered with no location yet and not stored. */
-    private static Customer registered(int n) {
+    private static Customer unsavedCustomer(int n) {
         return Customer.register(
                 CustomerId.of(new UUID(KEY_PREFIX, n)),
                 ContactName.of("Customer " + n),
@@ -1104,7 +1111,7 @@ class CustomerControllerIT {
     }
 
     /** The customer's stored location and flags, read inside a transaction of their own. */
-    private Stored stored(CustomerId id) {
+    private Stored storedLocationAndFlags(CustomerId id) {
         return transactions.inTransaction(() -> {
             Customer customer = customers.find(id).orElseThrow();
             return new Stored(customer.location(), Set.copyOf(customer.flags()));

@@ -1,7 +1,7 @@
 package com.dispatchflow.fleet.application.service;
 
 import static com.dispatchflow.fleet.domain.driver.DriverBuilder.aDriver;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.access.application.api.FixedAccounts;
@@ -73,10 +73,10 @@ class FleetFactsServiceTest {
 
     @Test
     void GivenARetiredDriverOnTheRoster_WhenTheRosterIsRead_ThenTheyAreLeftOut() {
-        drivers.holding(aDriver().withId(DANA).build());
-        drivers.holding(aDriver().withId(OMER).retired().build());
-        accounts.withActiveDriver(DANA, "dana@dispatchflow.test");
-        rosters.holding(DayRosterBuilder.aRoster()
+        drivers.addSaved(aDriver().withId(DANA).build());
+        drivers.addSaved(aDriver().withId(OMER).retired().build());
+        accounts.addActiveDriver(DANA, "dana@dispatchflow.test");
+        rosters.addSaved(DayRosterBuilder.aRoster()
                 .withDriverDriving(DANA, V1)
                 .withDriverDriving(OMER, V2)
                 .withUnavailableVehicle(V2)
@@ -96,9 +96,9 @@ class FleetFactsServiceTest {
 
     @Test
     void GivenADriverWhoseAccountLostTheRoleAndOneWithNoRecord_WhenTheRosterIsRead_ThenBothAreLeftOut() {
-        drivers.holding(aDriver().withId(DANA).build());
-        accounts.withoutTheDriverRole(DANA);
-        rosters.holding(DayRosterBuilder.aRoster()
+        drivers.addSaved(aDriver().withId(DANA).build());
+        accounts.addAccountWithoutDriverRole(DANA);
+        rosters.addSaved(DayRosterBuilder.aRoster()
                 .withDriver(DANA)
                 .withUnavailableDriver(NOA)
                 .build());
@@ -117,8 +117,8 @@ class FleetFactsServiceTest {
 
     @Test
     void GivenARetiredDriverOnTheRoster_WhenTheRosteredDriverIsLookedUp_ThenTheirEntryIsGivenAsRetired() {
-        drivers.holding(aDriver().withId(OMER).retired().build());
-        rosters.holding(DayRosterBuilder.aRoster().withUnavailableDriver(OMER).build());
+        drivers.addSaved(aDriver().withId(OMER).retired().build());
+        rosters.addSaved(DayRosterBuilder.aRoster().withUnavailableDriver(OMER).build());
 
         assertThat(facts.findRosteredDriver(DATE, OMER)).hasValueSatisfying(driver -> {
             assertThat(driver.status()).isEqualTo(DriverStatusFact.RETIRED);
@@ -130,8 +130,8 @@ class FleetFactsServiceTest {
     /** Access may not know an anonymized driver's account, so it isn't asked. */
     @Test
     void GivenAnAnonymizedDriverOnTheRoster_WhenTheRosteredDriverIsLookedUp_ThenTheirEntryIsGivenAsAnonymized() {
-        drivers.holding(aDriver().withId(NOA).anonymized().build());
-        rosters.holding(DayRosterBuilder.aRoster().withUnavailableDriver(NOA).build());
+        drivers.addSaved(aDriver().withId(NOA).anonymized().build());
+        rosters.addSaved(DayRosterBuilder.aRoster().withUnavailableDriver(NOA).build());
 
         assertThat(facts.findRosteredDriver(DATE, NOA))
                 .hasValueSatisfying(driver -> assertThat(driver.status()).isEqualTo(DriverStatusFact.ANONYMIZED));
@@ -139,7 +139,7 @@ class FleetFactsServiceTest {
 
     @Test
     void GivenADriverNotOnTheRoster_WhenTheRosteredDriverIsLookedUp_ThenItIsEmpty() {
-        rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         assertThat(facts.findRosteredDriver(DATE, OMER)).isEmpty();
     }
@@ -159,7 +159,7 @@ class FleetFactsServiceTest {
         register.addVehicle(
                 V2, new VehicleDetails(VehicleName.of("Van 2"), Plate.of("2222222"), CAPACITY, SOUTH, SOUTH));
         register.retireVehicle(V2, PlanUses.none(), RETIRED_ON, RETIRED_AT);
-        registers.holding(asSaved(register));
+        registers.addSaved(saveInMemory(register));
 
         RegisterFacts facts = this.facts.getFleetRegister();
 

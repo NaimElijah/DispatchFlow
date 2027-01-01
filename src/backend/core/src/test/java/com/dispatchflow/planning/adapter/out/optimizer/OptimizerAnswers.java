@@ -44,7 +44,7 @@ final class OptimizerAnswers {
      * @param reason its failure reason, as the optimizer sends it
      * @return the answer
      */
-    static String failed(String reason) {
+    static String failedAnswer(String reason) {
         return """
                 {"kind": "FAILED", "failureReason": "%s", "message": "ortools found nothing",
                  "stats": {"solver": "ortools", "version": "9.15.6755", "seed": 4242,
@@ -58,7 +58,7 @@ final class OptimizerAnswers {
      * @param violations the JSON of the violations list's elements
      * @return the answer
      */
-    static String rejected(String violations) {
+    static String rejectedAnswer(String violations) {
         return """
                 {"kind": "REJECTED",
                  "violations": [%s],

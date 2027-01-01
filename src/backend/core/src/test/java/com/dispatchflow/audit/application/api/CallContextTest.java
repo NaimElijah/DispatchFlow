@@ -23,16 +23,16 @@ class CallContextTest {
 
     @Test
     void GivenNoStep_WhenServerStepIsBuilt_ThenItIsRefused() {
-        assertThatThrownBy(() -> CallContext.serverStep(nothing(), TRACE)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> CallContext.serverStep(nullValue(), TRACE)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
     void GivenNoTraceId_WhenServerStepIsBuilt_ThenItIsRefused() {
-        assertThatThrownBy(() -> CallContext.serverStep(STEP, nothing())).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> CallContext.serverStep(STEP, nullValue())).isInstanceOf(NullPointerException.class);
     }
 
     // A null that the null-marked signature doesn't admit, to test the refusal itself.
-    private static String nothing() {
+    private static String nullValue() {
         return null;
     }
 }

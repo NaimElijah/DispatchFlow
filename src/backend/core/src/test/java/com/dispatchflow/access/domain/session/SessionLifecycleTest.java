@@ -4,7 +4,7 @@ import static com.dispatchflow.access.domain.session.SessionBuilder.ACCOUNT_GENE
 import static com.dispatchflow.access.domain.session.SessionBuilder.FIRST_HASH;
 import static com.dispatchflow.access.domain.session.SessionBuilder.OPENED;
 import static com.dispatchflow.access.domain.session.SessionBuilder.aSession;
-import static com.dispatchflow.access.domain.session.SessionBuilder.token;
+import static com.dispatchflow.access.domain.session.SessionBuilder.expectedToken;
 import static com.dispatchflow.access.domain.session.SessionBuilder.tokenId;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -94,12 +94,12 @@ class SessionLifecycleTest {
         return session;
     });
 
-    private static Expected taken(BiConsumer<SessionDescription, Session> check) {
+    private static Expected expectAccepted(BiConsumer<SessionDescription, Session> check) {
         return new Taken((before, after, answer) -> check.accept(before, after));
     }
 
     /** A session with one contact time, when it opened; the revoked one signed out then too. */
-    private static Session in(State state) {
+    private static Session sessionInState(State state) {
         return switch (state) {
             case LIVE -> aSession().withContactTimes(OPENED).build();
             case REVOKED ->
@@ -112,38 +112,38 @@ class SessionLifecycleTest {
 
     static Stream<Arguments> stateAndCommand() {
         Expected revoked = new Refused(new SessionRevoked());
-        Expected unchanged = taken(
+        Expected unchanged = expectAccepted(
                 (before, after) -> assertThat(SessionDescription.of(after)).isEqualTo(before));
-        Expected contactsDropped =
-                taken((before, after) -> assertThat(after.contactTimes()).isEmpty());
+        Expected contactsDropped = expectAccepted(
+                (before, after) -> assertThat(after.contactTimes()).isEmpty());
         return Stream.of(
                 Arguments.of(State.LIVE, EXCHANGE, new Taken((before, after, answer) -> {
                     assertThat(answer).isEqualTo(new RefreshOutcome.Issued(tokenId("2")));
                     assertThat(TokenDescription.everyTokenOf(after))
                             .containsExactly(
-                                    token("1", "first", OPENED, new TokenState.Exchanged(NOW, tokenId("2"))),
-                                    token("2", "second", NOW, new TokenState.Current()));
+                                    expectedToken("1", "first", OPENED, new TokenState.Exchanged(NOW, tokenId("2"))),
+                                    expectedToken("2", "second", NOW, new TokenState.Current()));
                 })),
-                Arguments.of(State.LIVE, CONFIRM_PASSWORD, taken((before, after) -> {
+                Arguments.of(State.LIVE, CONFIRM_PASSWORD, expectAccepted((before, after) -> {
                     assertThat(after.generation()).isEqualTo(before.generation().next());
                     assertThat(after.lastPasswordAt()).isEqualTo(NOW);
                     assertThat(TokenDescription.everyTokenOf(after))
                             .containsExactly(
-                                    token("1", "first", OPENED, new TokenState.Superseded(NOW)),
-                                    token("2", "second", NOW, new TokenState.Current()));
+                                    expectedToken("1", "first", OPENED, new TokenState.Superseded(NOW)),
+                                    expectedToken("2", "second", NOW, new TokenState.Current()));
                 })),
                 Arguments.of(State.LIVE, REQUIRE_FRESH_STEP_UP, unchanged),
                 Arguments.of(
                         State.LIVE,
                         RECORD_CONTACT,
-                        taken((before, after) ->
+                        expectAccepted((before, after) ->
                                 assertThat(after.contactTimes()).containsExactly(OPENED, NOW))),
                 Arguments.of(State.LIVE, DROP_OLD_CONTACTS, contactsDropped),
-                Arguments.of(State.LIVE, REVOKE, taken((before, after) -> {
+                Arguments.of(State.LIVE, REVOKE, expectAccepted((before, after) -> {
                     assertThat(after.state()).isEqualTo(new SessionState.Revoked(NOW));
                     assertThat(TokenDescription.everyTokenOf(after)).isEqualTo(before.tokens());
                 })),
-                Arguments.of(State.LIVE, REVOKE_WITH_ACCOUNT, taken((before, after) -> {
+                Arguments.of(State.LIVE, REVOKE_WITH_ACCOUNT, expectAccepted((before, after) -> {
                     assertThat(after.state()).isEqualTo(new SessionState.Revoked(NOW));
                     assertThat(TokenDescription.everyTokenOf(after)).isEqualTo(before.tokens());
                 })),
@@ -163,7 +163,7 @@ class SessionLifecycleTest {
     @MethodSource("stateAndCommand")
     void GivenASessionInEachState_WhenEachCommandIsCalled_ThenItIsTakenOrRefused(
             State state, Command command, Expected expected) {
-        Session session = in(state);
+        Session session = sessionInState(state);
         SessionDescription before = SessionDescription.of(session);
 
         switch (expected) {

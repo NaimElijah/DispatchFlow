@@ -33,17 +33,17 @@ public final class ReportingFixtures {
     public static final Instant WINDOW_END = Instant.parse("2027-06-13T09:00:00Z");
 
     public static final PlanId PLAN = PlanId.of(UUID.fromString("0190a5e2-0000-7000-a000-000000000001"));
-    public static final OrderId ORDER_A = order(1);
-    public static final OrderId ORDER_B = order(2);
-    public static final OrderId ORDER_C = order(3);
-    public static final OrderId ORDER_D = order(4);
-    public static final StopId STOP_A = stop(1);
-    public static final StopId STOP_B = stop(2);
-    public static final StopId STOP_C = stop(3);
-    public static final StopId STOP_D = stop(4);
-    public static final VehicleId VEHICLE_1 = vehicle(1);
-    public static final VehicleId VEHICLE_2 = vehicle(2);
-    public static final VehicleId VEHICLE_3 = vehicle(3);
+    public static final OrderId ORDER_A = orderId(1);
+    public static final OrderId ORDER_B = orderId(2);
+    public static final OrderId ORDER_C = orderId(3);
+    public static final OrderId ORDER_D = orderId(4);
+    public static final StopId STOP_A = stopId(1);
+    public static final StopId STOP_B = stopId(2);
+    public static final StopId STOP_C = stopId(3);
+    public static final StopId STOP_D = stopId(4);
+    public static final VehicleId VEHICLE_1 = vehicleId(1);
+    public static final VehicleId VEHICLE_2 = vehicleId(2);
+    public static final VehicleId VEHICLE_3 = vehicleId(3);
 
     /** Vehicle 1, marked unavailable mid-route: the baseline leaves it out (FR-271). */
     public static final Withdrawal UNAVAILABLE_1 = new Withdrawal(VEHICLE_1, WithdrawalCause.VEHICLE_UNAVAILABLE);
@@ -56,23 +56,24 @@ public final class ReportingFixtures {
             Distance.of(84_250),
             DriverHours.of(Duration.ofMinutes(390)),
             PlannedOrders.of(List.of(
-                    served(ORDER_A, 39_600),
-                    served(ORDER_B, 43_201),
+                    servedOrder(ORDER_A, 39_600),
+                    servedOrder(ORDER_B, 43_201),
                     new PlannedOrder(ORDER_C, WINDOW, new PlannedService.Dropped()))));
 
     /** The baseline: A at 10:30, B at 11:59:59, C at 12:00; three of three on time. */
     public static final PlannedFigures BASELINE_FIGURES = new PlannedFigures(
             Distance.of(97_600),
             DriverHours.of(Duration.ofMinutes(435)),
-            PlannedOrders.of(List.of(served(ORDER_A, 37_800), served(ORDER_B, 43_199), served(ORDER_C, 43_200))));
+            PlannedOrders.of(
+                    List.of(servedOrder(ORDER_A, 37_800), servedOrder(ORDER_B, 43_199), servedOrder(ORDER_C, 43_200))));
 
     /** A recomputed baseline after a withdrawal: A and B on time, C dropped. */
     public static final PlannedFigures RECOMPUTED_FIGURES = new PlannedFigures(
             Distance.of(91_000),
             DriverHours.of(Duration.ofMinutes(400)),
             PlannedOrders.of(List.of(
-                    served(ORDER_A, 36_000),
-                    served(ORDER_B, 40_000),
+                    servedOrder(ORDER_A, 36_000),
+                    servedOrder(ORDER_B, 40_000),
                     new PlannedOrder(ORDER_C, WINDOW, new PlannedService.Dropped()))));
 
     /** The plan after a revision added D: A and D on time, B late, C dropped; two of four on time. */
@@ -80,28 +81,28 @@ public final class ReportingFixtures {
             Distance.of(88_000),
             DriverHours.of(Duration.ofMinutes(400)),
             PlannedOrders.of(List.of(
-                    served(ORDER_A, 39_600),
-                    served(ORDER_B, 43_201),
+                    servedOrder(ORDER_A, 39_600),
+                    servedOrder(ORDER_B, 43_201),
                     new PlannedOrder(ORDER_C, WINDOW, new PlannedService.Dropped()),
-                    served(ORDER_D, 40_000))));
+                    servedOrder(ORDER_D, 40_000))));
 
     /** The baseline solved again on the same four orders: all four on time. */
     public static final PlannedFigures BASELINE_WITH_ADDED_ORDER = new PlannedFigures(
             Distance.of(99_500),
             DriverHours.of(Duration.ofMinutes(450)),
             PlannedOrders.of(List.of(
-                    served(ORDER_A, 37_800),
-                    served(ORDER_B, 43_199),
-                    served(ORDER_C, 43_200),
-                    served(ORDER_D, 41_000))));
+                    servedOrder(ORDER_A, 37_800),
+                    servedOrder(ORDER_B, 43_199),
+                    servedOrder(ORDER_C, 43_200),
+                    servedOrder(ORDER_D, 41_000))));
 
     private ReportingFixtures() {}
 
-    public static PlannedOrder served(OrderId order, long startSeconds) {
+    public static PlannedOrder servedOrder(OrderId order, long startSeconds) {
         return new PlannedOrder(order, WINDOW, new PlannedService.Served(DaySeconds.of(DAY, startSeconds)));
     }
 
-    public static StopResult deliveredAt(StopId stop, OrderId order, Instant arrivedAt) {
+    public static StopResult deliveredStopReachedAt(StopId stop, OrderId order, Instant arrivedAt) {
         return new StopResult(
                 stop,
                 order,
@@ -111,7 +112,7 @@ public final class ReportingFixtures {
                 new StopOutcome.Delivered(arrivedAt.plusSeconds(120)));
     }
 
-    public static StopResult doorDeliveredAt(StopId stop, OrderId order, Instant arrivedAt) {
+    public static StopResult deliveredDoorStopReachedAt(StopId stop, OrderId order, Instant arrivedAt) {
         return new StopResult(
                 stop,
                 order,
@@ -121,23 +122,23 @@ public final class ReportingFixtures {
                 new StopOutcome.Delivered(arrivedAt.plusSeconds(120)));
     }
 
-    public static StopResult failed(StopId stop, OrderId order) {
+    public static StopResult failedStop(StopId stop, OrderId order) {
         return new StopResult(stop, order, WINDOW, false, Optional.of(WINDOW_START), new StopOutcome.Failed());
     }
 
-    public static StopResult notReported(StopId stop, OrderId order) {
+    public static StopResult notReportedStop(StopId stop, OrderId order) {
         return new StopResult(stop, order, WINDOW, false, Optional.empty(), new StopOutcome.NotReported());
     }
 
-    private static OrderId order(int n) {
+    private static OrderId orderId(int n) {
         return OrderId.of(UUID.fromString("0190a5e2-0000-7000-b000-00000000000" + n));
     }
 
-    private static StopId stop(int n) {
+    private static StopId stopId(int n) {
         return StopId.of(UUID.fromString("0190a5e2-0000-7000-c000-00000000000" + n));
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(UUID.fromString("0190a5e2-0000-7000-d000-00000000000" + n));
     }
 }

@@ -108,7 +108,7 @@ class ContractErrorHandlerTest {
     private final MockMvcTester mvc = MockMvcTester.create(MockMvcBuilders.standaloneSetup(new ContractController())
             .setMessageConverters(new JacksonJsonHttpMessageConverter(
                     ServedJson.toStrictBuilder(JsonMapper.builder().build())))
-            .setConversionService(refusingDays())
+            .setConversionService(converterRefusingDays())
             .setControllerAdvice(
                     new ContractErrorHandler(new NeverWrittenAuditLog(), CallRetryTest.fixedClock()),
                     new BodySizeLimit(),
@@ -118,7 +118,7 @@ class ContractErrorHandlerTest {
             .build());
 
     /** A converter that refuses every day as a domain factory would, with a rule's refusal. */
-    private static FormattingConversionService refusingDays() {
+    private static FormattingConversionService converterRefusingDays() {
         FormattingConversionService conversion = new DefaultFormattingConversionService();
         conversion.addConverter(String.class, Day.class, text -> {
             throw new RuleViolation(new OrdersError.DateInPast(DATE));
@@ -141,7 +141,7 @@ class ContractErrorHandlerTest {
         return logs.events().getFirst();
     }
 
-    private void noLineCarries(String value) {
+    private void assertNoLineCarries(String value) {
         assertThat(everyLine.events())
                 .isNotEmpty()
                 .allSatisfy(event -> assertThat(CapturedLogs.textsOf(event)).noneMatch(text -> text.contains(value)));
@@ -162,7 +162,7 @@ class ContractErrorHandlerTest {
                 .exchange();
     }
 
-    private static void isAnInvalidRequest(MvcTestResult result) {
+    private static void assertInvalidRequest(MvcTestResult result) {
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(Problems.INVALID_REQUEST);
         assertThat(result).bodyJson().extractingPath("$.traceId").asString().hasSize(32);
@@ -172,7 +172,7 @@ class ContractErrorHandlerTest {
     void GivenABodyWithTwoInvalidFields_WhenValidated_ThenBothAreListedAtOnce() throws Exception {
         MvcTestResult result = postOrder("{\"name\":\"" + PERSONAL_NAME + "\",\"items\":[]}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[*].pointer")
@@ -201,7 +201,7 @@ class ContractErrorHandlerTest {
         MvcTestResult result = postOrder(
                 "{\"name\":\"Dana\",\"items\":[\"box\"],\"address\":{\"city\":\"Haifa\",\"zip\":\"1\",\"floor\":\"2\"}}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors.length()")
@@ -223,7 +223,7 @@ class ContractErrorHandlerTest {
     void GivenADuplicateKey_WhenTheBodyIsRead_Then400() {
         MvcTestResult result = postOrder("{\"name\":\"Dana\",\"name\":\"Noa\",\"items\":[\"box\"]}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -240,7 +240,7 @@ class ContractErrorHandlerTest {
     void GivenAValueOfTheWrongType_WhenTheBodyIsRead_Then400NamingItsPointer() {
         MvcTestResult result = postOrder("{\"name\":\"Dana\",\"items\":\"box\"}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -257,7 +257,7 @@ class ContractErrorHandlerTest {
     void GivenABodyThatIsNoJson_WhenItIsRead_Then400WithAnUnreadableBodyAtTheWholeBody() {
         MvcTestResult result = postOrder("{\"name\":");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -277,7 +277,7 @@ class ContractErrorHandlerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -291,7 +291,7 @@ class ContractErrorHandlerTest {
                 .uri("/contract-error-handler-test/plans/{id}", PLAN_ID)
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -319,7 +319,7 @@ class ContractErrorHandlerTest {
                 .header(HttpHeaders.IF_MATCH, "\"3\"")
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -361,7 +361,7 @@ class ContractErrorHandlerTest {
         MvcTestResult result =
                 postOrder("{\"name\":\"Dana\",\"items\":[\"box\"],\"address\":{\"" + longName + "\":1}}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].pointer")
@@ -373,7 +373,7 @@ class ContractErrorHandlerTest {
     void GivenAnUnknownPropertyWithASlashInItsName_WhenRead_ThenThePointerEscapesIt() {
         MvcTestResult result = postOrder("{\"name\":\"Dana\",\"items\":[\"box\"],\"a/b~c\":1}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].pointer")
@@ -387,7 +387,7 @@ class ContractErrorHandlerTest {
                 .uri("/contract-error-handler-test/days/{day}", "2026-03-15")
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -408,7 +408,7 @@ class ContractErrorHandlerTest {
                 .part(new MockPart("note", "left at the door".getBytes(StandardCharsets.UTF_8)))
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -426,7 +426,7 @@ class ContractErrorHandlerTest {
         MvcTestResult result =
                 mvc.get().uri("/contract-error-handler-test/reports").exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -464,7 +464,7 @@ class ContractErrorHandlerTest {
             assertThat(thrown.getMessage()).isEqualTo(ResponseStatusException.class.getName());
             assertThat(framesOf(thrown)).first().isEqualTo(ContractController.class.getName());
         });
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     @Test
@@ -474,7 +474,7 @@ class ContractErrorHandlerTest {
         assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(WebCodes.UNEXPECTED_ERROR);
         assertThat(logs.at(Level.ERROR)).hasSize(1);
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     @Test
@@ -507,7 +507,7 @@ class ContractErrorHandlerTest {
                 .singleElement()
                 .satisfies(event -> assertThat(CapturedLogs.keyValues(event))
                         .containsEntry("exception", HttpMessageNotWritableException.class.getSimpleName()));
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     /**
@@ -526,7 +526,7 @@ class ContractErrorHandlerTest {
                 .singleElement()
                 .satisfies(event -> assertThat(CapturedLogs.keyValues(event))
                         .containsEntry("exception", HttpMessageConversionException.class.getSimpleName()));
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     /**
@@ -551,7 +551,7 @@ class ContractErrorHandlerTest {
             assertThat(thrown.getCause()).isNotNull();
             assertThat(thrown.getCause().getMessage()).isEqualTo(HttpMessageConversionException.class.getName());
         });
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     @Test
@@ -565,7 +565,7 @@ class ContractErrorHandlerTest {
                     .contains(ConversionNotSupportedException.class.getName());
             assertThat(event.getThrowableProxy()).isNull();
         });
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     @Test
@@ -580,7 +580,7 @@ class ContractErrorHandlerTest {
                     .contains(ResponseStatusException.class.getName());
             assertThat(event.getThrowableProxy()).isNull();
         });
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     @Test
@@ -590,7 +590,7 @@ class ContractErrorHandlerTest {
                 .queryParam("page", "0")
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -621,7 +621,7 @@ class ContractErrorHandlerTest {
                 .content("{\"lines\":[{\"name\":\"a\"},{\"name\":\"b\"},{\"name\":\"\"}]}")
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[*].pointer")
@@ -639,7 +639,7 @@ class ContractErrorHandlerTest {
                 .content(batchOf(lines))
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors.length()")
@@ -658,9 +658,9 @@ class ContractErrorHandlerTest {
     void GivenATooLongValueInTheBody_WhenItIsRefused_ThenTheLogLineNeverCarriesIt() {
         MvcTestResult result = postOrder("{\"name\":\"" + PERSONAL_NAME + "\",\"items\":[\"box\"]}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(CapturedLogs.keyValues(theRefusalLine())).containsEntry("items", List.of("WRONG_SIZE at /name"));
-        noLineCarries(PERSONAL_NAME);
+        assertNoLineCarries(PERSONAL_NAME);
     }
 
     @Test
@@ -668,10 +668,10 @@ class ContractErrorHandlerTest {
         MvcTestResult result =
                 postOrder("{\"name\":\"Dana\",\"items\":[\"box\"],\"address\":{\"" + PERSONAL_NAME + "\":1}}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(CapturedLogs.keyValues(theRefusalLine()))
                 .containsEntry("items", List.of("UNKNOWN_PROPERTY at a key within /address"));
-        noLineCarries(PERSONAL_NAME);
+        assertNoLineCarries(PERSONAL_NAME);
         // The answer goes back to the sender, so it keeps the whole pointer.
         assertThat(result)
                 .bodyJson()
@@ -684,7 +684,7 @@ class ContractErrorHandlerTest {
     void GivenADuplicateKey_WhenItIsRefused_ThenTheLogLineNamesItsObjectAndNotTheKey() {
         MvcTestResult result = postOrder("{\"name\":\"Dana\",\"name\":\"Noa\",\"items\":[\"box\"]}");
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(CapturedLogs.keyValues(theRefusalLine()))
                 .containsEntry("items", List.of("DUPLICATE_PROPERTY at a key within the body"));
     }
@@ -694,7 +694,7 @@ class ContractErrorHandlerTest {
             throws Exception {
         MvcTestResult result = mvc.get().uri(UNDECODABLE).exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -705,7 +705,7 @@ class ContractErrorHandlerTest {
                 .containsEntry("exception", InvalidParameterException.class.getSimpleName())
                 .containsEntry("items", List.of("INVALID_VALUE at the whole request"));
         assertThat(result.getResponse().getContentAsString()).doesNotContain(PERSONAL_NAME);
-        noLineCarries(PERSONAL_NAME);
+        assertNoLineCarries(PERSONAL_NAME);
     }
 
     @Test
@@ -727,7 +727,7 @@ class ContractErrorHandlerTest {
                 .content("[{\"name\":\"a\"},{\"name\":\"\"},{\"name\":\"\"}]")
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[*].pointer")
@@ -743,7 +743,7 @@ class ContractErrorHandlerTest {
                 .content("{\"a/b\":{\"name\":\"\"}}")
                 .exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[*].pointer")
@@ -758,7 +758,7 @@ class ContractErrorHandlerTest {
         assertThat(logs.events())
                 .anySatisfy(event -> assertThat(CapturedLogs.keyValues(event))
                         .containsEntry("exception", InvalidParameterException.class.getSimpleName()));
-        noLineCarries(SENTINEL);
+        assertNoLineCarries(SENTINEL);
     }
 
     @Test
@@ -775,7 +775,7 @@ class ContractErrorHandlerTest {
         MvcTestResult result =
                 mvc.post().uri("/contract-error-handler-test/unreadable-upload").exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -793,7 +793,7 @@ class ContractErrorHandlerTest {
         MvcTestResult result =
                 mvc.get().uri("/contract-error-handler-test/search").exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -816,7 +816,7 @@ class ContractErrorHandlerTest {
         MvcTestResult result =
                 mvc.get().uri("/contract-error-handler-test/session").exchange();
 
-        isAnInvalidRequest(result);
+        assertInvalidRequest(result);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -858,7 +858,7 @@ class ContractErrorHandlerTest {
 
     @Test
     void GivenA400_WhenItIsLogged_ThenItsOneLineIsAtWarnNeverError() {
-        isAnInvalidRequest(postOrder("{\"name\":"));
+        assertInvalidRequest(postOrder("{\"name\":"));
 
         assertThat(CapturedLogs.keyValues(theRefusalLine())).containsEntry("status", HttpStatus.BAD_REQUEST.value());
     }

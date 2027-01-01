@@ -7,7 +7,7 @@ import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.
 import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.emptySolution;
 import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.everyKindOfReoptimization;
 import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.everyKindOfSolution;
-import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.order;
+import static com.dispatchflow.planning.adapter.out.persistence.StoredSolutions.orderId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -80,11 +80,11 @@ class ProposalPersistenceIT {
         DECLINED;
 
         ReoptimizationProposal build(int n) {
-            SolveJob running = QueuedJobs.queue(job(n), plan(n), Lane.REOPTIMIZATION, REQUESTED);
+            SolveJob running = QueuedJobs.queue(jobId(n), planId(n), Lane.REOPTIMIZATION, REQUESTED);
             running.claim(REQUESTED.plusSeconds(5));
             running.startSearch(REQUESTED.plusSeconds(10));
             ReoptimizationProposal proposal = running.succeed(
-                    proposal(n),
+                    proposalId(n),
                     this == READY_WITH_EMPTY_LISTS
                             ? bareReoptimization(emptySolution(), REQUESTED)
                             : everyKindOfReoptimization(everyKindOfSolution(), REQUESTED),
@@ -108,12 +108,12 @@ class ProposalPersistenceIT {
         });
 
         ReoptimizationProposal loaded =
-                transactions.inTransaction(() -> repository.find(proposal(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(proposalId(n)).orElseThrow());
 
         // Read outside the transaction, so a collection the load left unfetched fails here.
-        assertThat(ProposalDescription.of(loaded)).isEqualTo(added.at(Version.of(0)));
-        assertThat(loaded.id()).isEqualTo(proposal(n));
-        assertThat(loaded.plan()).isEqualTo(plan(n));
+        assertThat(ProposalDescription.of(loaded)).isEqualTo(added.withVersion(Version.of(0)));
+        assertThat(loaded.id()).isEqualTo(proposalId(n));
+        assertThat(loaded.plan()).isEqualTo(planId(n));
         assertThat(loaded.basis()).isEqualTo(added.basis());
         assertThat(loaded.state()).isEqualTo(added.state());
         assertThat(loaded.routes()).isEqualTo(added.routes());
@@ -127,7 +127,7 @@ class ProposalPersistenceIT {
 
     @Test
     void GivenNoProposalWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(proposal(9))))
+        assertThat(transactions.inTransaction(() -> repository.find(proposalId(9))))
                 .isEmpty();
     }
 
@@ -140,14 +140,14 @@ class ProposalPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            ReoptimizationProposal proposal = repository.find(proposal(n)).orElseThrow();
+            ReoptimizationProposal proposal = repository.find(proposalId(n)).orElseThrow();
             proposal.decline(DISPATCHER, DECLINED_AT);
             repository.save(proposal);
         });
 
         assertThat(List.of(added, storedVersion(n))).containsExactly(0L, 1L);
         assertThat(transactions.inTransaction(
-                        () -> repository.find(proposal(n)).orElseThrow().state()))
+                        () -> repository.find(proposalId(n)).orElseThrow().state()))
                 .isEqualTo(new ReoptimizationProposal.State.Declined(DISPATCHER, DECLINED_AT));
     }
 
@@ -158,10 +158,10 @@ class ProposalPersistenceIT {
         transactions.inTransaction(() -> repository.add(Scenario.READY_WITH_EVERY_LIST.build(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    ReoptimizationProposal mine = repository.find(proposal(n)).orElseThrow();
+                    ReoptimizationProposal mine = repository.find(proposalId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
                         ReoptimizationProposal theirs =
-                                repository.find(proposal(n)).orElseThrow();
+                                repository.find(proposalId(n)).orElseThrow();
                         theirs.decline(other, DECLINED_AT);
                         repository.save(theirs);
                     });
@@ -170,12 +170,12 @@ class ProposalPersistenceIT {
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("ReoptimizationProposal");
-                    assertThat(stale.id()).isEqualTo(proposal(n).value());
+                    assertThat(stale.id()).isEqualTo(proposalId(n).value());
                 });
 
         assertThat(storedVersion(n)).isEqualTo(1L);
         assertThat(transactions.inTransaction(
-                        () -> repository.find(proposal(n)).orElseThrow().state()))
+                        () -> repository.find(proposalId(n)).orElseThrow().state()))
                 .isEqualTo(new ReoptimizationProposal.State.Declined(other, DECLINED_AT));
     }
 
@@ -191,7 +191,7 @@ class ProposalPersistenceIT {
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(transactions.inTransaction(
-                        () -> repository.find(proposal(n)).orElseThrow().routes()))
+                        () -> repository.find(proposalId(n)).orElseThrow().routes()))
                 .hasSize(3);
     }
 
@@ -207,7 +207,7 @@ class ProposalPersistenceIT {
                         Scenario.READY_WITH_EVERY_LIST,
                         (Damage) rows -> rows.update(
                                 "reoptimization_proposal_stop",
-                                "order_id = '" + order(1).value() + "', attempt = 1",
+                                "order_id = '" + orderId(1).value() + "', attempt = 1",
                                 "route_position = 2"),
                         "ReoptimizationProposal",
                         once),
@@ -217,7 +217,7 @@ class ProposalPersistenceIT {
                         Scenario.READY_WITH_EVERY_LIST,
                         (Damage) rows -> rows.update(
                                 "reoptimization_proposal_drop",
-                                "order_id = '" + order(1).value() + "'",
+                                "order_id = '" + orderId(1).value() + "'",
                                 "reason = 'DISPLACED'"),
                         "ReoptimizationProposal",
                         once),
@@ -275,19 +275,20 @@ class ProposalPersistenceIT {
                         (Damage) rows -> rows.update("reoptimization_proposal_late_stop", "position = position + 1"),
                         "ReoptimizationProposal",
                         StoredLists.GAP),
-                shifted("routes", 110, "reoptimization_proposal_route"),
-                shifted("stops", 111, "reoptimization_proposal_stop"),
-                shifted("drops", 112, "reoptimization_proposal_drop"),
-                shifted("excluded vehicles", 113, "reoptimization_proposal_excluded_vehicle"),
-                shifted("withdrawals", 114, "reoptimization_proposal_withdrawal"),
-                shifted("vehicles without a usable position", 115, "reoptimization_proposal_vehicle_without_position"),
-                shifted("driver changes", 116, "reoptimization_proposal_driver_change"),
-                shifted("changed orders", 117, "reoptimization_proposal_changed_order"),
-                shifted("goods hand-overs", 118, "reoptimization_proposal_goods_hand_over"));
+                shiftedRowsCase("routes", 110, "reoptimization_proposal_route"),
+                shiftedRowsCase("stops", 111, "reoptimization_proposal_stop"),
+                shiftedRowsCase("drops", 112, "reoptimization_proposal_drop"),
+                shiftedRowsCase("excluded vehicles", 113, "reoptimization_proposal_excluded_vehicle"),
+                shiftedRowsCase("withdrawals", 114, "reoptimization_proposal_withdrawal"),
+                shiftedRowsCase(
+                        "vehicles without a usable position", 115, "reoptimization_proposal_vehicle_without_position"),
+                shiftedRowsCase("driver changes", 116, "reoptimization_proposal_driver_change"),
+                shiftedRowsCase("changed orders", 117, "reoptimization_proposal_changed_order"),
+                shiftedRowsCase("goods hand-overs", 118, "reoptimization_proposal_goods_hand_over"));
     }
 
     /** A gap case: every row of one of the proposal's lists moved one position on, so none holds the first. */
-    private static Arguments shifted(String list, int n, String table) {
+    private static Arguments shiftedRowsCase(String list, int n, String table) {
         return Arguments.of(
                 list + " whose positions start past the first",
                 n,
@@ -303,9 +304,9 @@ class ProposalPersistenceIT {
             String broken, int n, Scenario scenario, Damage damage, String subject, String detail) {
         transactions.inTransaction(() -> repository.add(scenario.build(n)));
 
-        damage.apply(new Rows(owner, proposal(n)));
+        damage.apply(new Rows(owner, proposalId(n)));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(proposal(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(proposalId(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -317,10 +318,10 @@ class ProposalPersistenceIT {
         int n = 201;
         transactions.inTransaction(() -> repository.add(Scenario.READY_WITH_EMPTY_LISTS.build(n)));
 
-        new Rows(owner, proposal(n)).update("reoptimization_proposal", "basis_revision = 0");
+        new Rows(owner, proposalId(n)).update("reoptimization_proposal", "basis_revision = 0");
 
         // Hibernate wraps a converter's exception, and Spring wraps Hibernate's.
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.find(proposal(n))));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.find(proposalId(n))));
         assertThat(Stream.iterate(thrown, cause -> cause != null, Throwable::getCause))
                 .anyMatch(cause -> cause instanceof StoredStateInvalid invalid
                         && invalid.subject().equals("RevisionNo"));
@@ -355,10 +356,10 @@ class ProposalPersistenceIT {
     void GivenAStoredProposal_WhenARowIsDamagedAsTheSchemaForbids_ThenTheDatabaseRefusesTheWrite(
             String broken, int n, Damage damage) {
         transactions.inTransaction(() -> repository.add(Scenario.DECLINED.build(n)));
-        Rows rows = new Rows(owner, proposal(n));
+        Rows rows = new Rows(owner, proposalId(n));
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.find(proposal(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(proposalId(n))))
                 .isPresent();
     }
 
@@ -390,20 +391,20 @@ class ProposalPersistenceIT {
 
     private long storedVersion(int n) {
         return jdbc.sql("SELECT version FROM planning.reoptimization_proposal WHERE id = ?")
-                .param(proposal(n).value())
+                .param(proposalId(n).value())
                 .query(Long.class)
                 .single();
     }
 
-    private static ProposalId proposal(int n) {
+    private static ProposalId proposalId(int n) {
         return ProposalId.of(new UUID(KEY_PREFIX, n));
     }
 
-    private static JobId job(int n) {
+    private static JobId jobId(int n) {
         return JobId.of(new UUID(KEY_PREFIX, 10_000 + n));
     }
 
-    private static PlanId plan(int n) {
+    private static PlanId planId(int n) {
         return PlanId.of(new UUID(KEY_PREFIX, 20_000 + n));
     }
 }

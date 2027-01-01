@@ -95,11 +95,11 @@ class CallRetryTest {
         };
     }
 
-    private static StaleVersion savesConflict() {
+    private static StaleVersion conflictFromSave() {
         return new StaleVersion("Plan", ID, new IllegalStateException("optimistic lock"));
     }
 
-    private static StaleVersion requireCurrentsRefusal() {
+    private static StaleVersion refusalFromRequireCurrent() {
         try {
             StaleVersion.requireCurrent("Plan", ID, Version.of(4), Version.of(3));
         } catch (StaleVersion refused) {
@@ -110,7 +110,7 @@ class CallRetryTest {
 
     @Test
     void GivenTwoConflicts_WhenACallWithoutAVersionRuns_ThenTheThirdTrySucceeds() throws Exception {
-        Object answer = retry.run(withoutAVersion, OPERATION, failingFirst(2, attempt -> savesConflict()));
+        Object answer = retry.run(withoutAVersion, OPERATION, failingFirst(2, attempt -> conflictFromSave()));
 
         assertThat(answer).isEqualTo(DONE);
         assertThat(tries).hasValue(3);
@@ -119,7 +119,7 @@ class CallRetryTest {
 
     @Test
     void GivenThreeConflicts_WhenACallWithoutAVersionRuns_ThenTheFourthTrySucceeds() throws Exception {
-        Object answer = retry.run(withoutAVersion, OPERATION, failingFirst(3, attempt -> savesConflict()));
+        Object answer = retry.run(withoutAVersion, OPERATION, failingFirst(3, attempt -> conflictFromSave()));
 
         assertThat(answer).isEqualTo(DONE);
         assertThat(tries).hasValue(1 + CallRetry.MORE_TRIES);
@@ -127,7 +127,7 @@ class CallRetryTest {
 
     @Test
     void GivenFourConflicts_WhenACallWithoutAVersionRuns_ThenTheLastConflictIsRethrownAsARaceThatAnswers503() {
-        assertThatThrownBy(() -> retry.run(withoutAVersion, OPERATION, failingFirst(4, attempt -> savesConflict())))
+        assertThatThrownBy(() -> retry.run(withoutAVersion, OPERATION, failingFirst(4, attempt -> conflictFromSave())))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(Race.of(stale, false)).isEqualTo(Race.RETRY);
                     assertThat(Race.of(stale, false).status().value()).isEqualTo(503);
@@ -147,7 +147,7 @@ class CallRetryTest {
     @Test
     void GivenAStaleVersionThatComparedTheRequestsVersion_WhenACallRuns_ThenItIsNotRetried() {
         assertThatThrownBy(() ->
-                        retry.run(withoutAVersion, OPERATION, failingFirst(1, attempt -> requireCurrentsRefusal())))
+                        retry.run(withoutAVersion, OPERATION, failingFirst(1, attempt -> refusalFromRequireCurrent())))
                 .isInstanceOf(StaleVersion.class);
         assertThat(tries).hasValue(1);
         assertThat(auditLog.refusals)
@@ -156,7 +156,7 @@ class CallRetryTest {
 
     @Test
     void GivenASavesStaleVersionOnACallThatSentIfMatch_WhenACallRuns_ThenItIsNotRetriedAndAnswers412() {
-        assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> savesConflict())))
+        assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> conflictFromSave())))
                 .isInstanceOfSatisfying(
                         StaleVersion.class,
                         stale -> assertThat(Race.of(stale, true)).isEqualTo(Race.PRECONDITION_FAILED));
@@ -168,7 +168,7 @@ class CallRetryTest {
         MockHttpServletRequest withIfNoneMatch = new MockHttpServletRequest();
         withIfNoneMatch.addHeader(HttpHeaders.IF_NONE_MATCH, "*");
 
-        assertThatThrownBy(() -> retry.run(withIfNoneMatch, OPERATION, failingFirst(1, attempt -> savesConflict())))
+        assertThatThrownBy(() -> retry.run(withIfNoneMatch, OPERATION, failingFirst(1, attempt -> conflictFromSave())))
                 .isInstanceOfSatisfying(
                         StaleVersion.class,
                         stale -> assertThat(Race.of(stale, true)).isEqualTo(Race.PRECONDITION_FAILED));
@@ -199,7 +199,7 @@ class CallRetryTest {
         CallRetry.Call commitThenStaleVersion = () -> {
             tries.incrementAndGet();
             new CommitWatch().afterCommit(new SimpleTransactionStatus(), null);
-            throw requireCurrentsRefusal();
+            throw refusalFromRequireCurrent();
         };
 
         assertThatThrownBy(() -> retry.run(withoutAVersion, OPERATION, commitThenStaleVersion))
@@ -216,7 +216,7 @@ class CallRetryTest {
         CallRetry.Call commitThenSavesConflict = () -> {
             tries.incrementAndGet();
             new CommitWatch().afterCommit(new SimpleTransactionStatus(), null);
-            throw savesConflict();
+            throw conflictFromSave();
         };
 
         assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, commitThenSavesConflict))
@@ -233,7 +233,7 @@ class CallRetryTest {
         assertThatThrownBy(() -> retry.run(
                         withoutAVersion,
                         OPERATION,
-                        failingFirst(2, attempt -> attempt == 1 ? savesConflict() : requireCurrentsRefusal())))
+                        failingFirst(2, attempt -> attempt == 1 ? conflictFromSave() : refusalFromRequireCurrent())))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(Race.of(stale, false)).isEqualTo(Race.STALE_BODY_VERSION);
                     assertThat(Race.of(stale, false).status().value()).isEqualTo(409);
@@ -243,7 +243,7 @@ class CallRetryTest {
 
     @Test
     void GivenAConflictThatEndsAs503_WhenTheCallIsAnswered_ThenOneRefusedAuditRecordNamesTheOperation() {
-        assertThatThrownBy(() -> retry.run(withoutAVersion, OPERATION, failingFirst(4, attempt -> savesConflict())))
+        assertThatThrownBy(() -> retry.run(withoutAVersion, OPERATION, failingFirst(4, attempt -> conflictFromSave())))
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(auditLog.refusals)
@@ -253,7 +253,7 @@ class CallRetryTest {
     /** A 412's one refused record names the record whose version moved (NFR-93, ADR-162). */
     @Test
     void GivenASavesStaleVersionOnACallThatSentIfMatch_WhenItIsAnswered412_ThenItsRefusedRecordNamesThePlan() {
-        assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> savesConflict())))
+        assertThatThrownBy(() -> retry.run(withIfMatch, OPERATION, failingFirst(1, attempt -> conflictFromSave())))
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(auditLog.refusals)
@@ -327,10 +327,11 @@ class CallRetryTest {
         AppendedAuditRecords records = new AppendedAuditRecords();
         CallRetry audited = new CallRetry(new AuditLogService(records), fixedClock());
 
-        assertThatThrownBy(() -> audited.run(withoutAVersion, OPERATION, failingFirst(4, attempt -> savesConflict())))
+        assertThatThrownBy(
+                        () -> audited.run(withoutAVersion, OPERATION, failingFirst(4, attempt -> conflictFromSave())))
                 .isInstanceOf(StaleVersion.class);
         tries.set(0);
-        assertThatThrownBy(() -> audited.run(withIfMatch, OPERATION, failingFirst(1, attempt -> savesConflict())))
+        assertThatThrownBy(() -> audited.run(withIfMatch, OPERATION, failingFirst(1, attempt -> conflictFromSave())))
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(records.records())
@@ -365,7 +366,7 @@ class CallRetryTest {
     @Test
     void GivenAnAuditLogThatFails_WhenARaceIsAudited_ThenItsFailureIsThrownWithTheRaceSuppressed() {
         IllegalStateException auditDown = new IllegalStateException("the audit store is down");
-        StaleVersion race = requireCurrentsRefusal();
+        StaleVersion race = refusalFromRequireCurrent();
         CallRetry failingAudit = new CallRetry(new FailingAuditLog(auditDown), fixedClock());
 
         assertThatThrownBy(() -> failingAudit.run(withoutAVersion, OPERATION, failingFirst(1, attempt -> race)))
@@ -380,7 +381,7 @@ class CallRetryTest {
         MDC.clear();
 
         assertThatThrownBy(() ->
-                        retry.run(withoutAVersion, OPERATION, failingFirst(1, attempt -> requireCurrentsRefusal())))
+                        retry.run(withoutAVersion, OPERATION, failingFirst(1, attempt -> refusalFromRequireCurrent())))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(auditLog.refusals).isEmpty();
     }

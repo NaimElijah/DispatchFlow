@@ -84,7 +84,8 @@ class DatabaseRolesIT {
 
     /**
      * Turns on, for one psql session, the server settings that would log a statement's text, the
-     * ones the init script turns off by name; {@link #everyStatementLogged} adds the parse trees'.
+     * ones the init script turns off by name; {@link #optionsLoggingEveryStatement} adds the parse
+     * trees'.
      */
     private static final String STATEMENTS_LOGGED = String.join(
             " ",
@@ -494,7 +495,7 @@ class DatabaseRolesIT {
     @Test
     void GivenThePendingMigrations_WhenTheMigrateStepRuns_ThenItAppliesThemAndExits() {
         DatabaseRoles emptyRoles = new DatabaseRoles();
-        try (PostgreSQLContainer empty = TestcontainersConfiguration.postgres(emptyRoles)) {
+        try (PostgreSQLContainer empty = TestcontainersConfiguration.buildPostgresContainer(emptyRoles)) {
             empty.start();
             Set<Thread> runningBefore = threadsThatKeepTheJvmRunning();
 
@@ -509,14 +510,14 @@ class DatabaseRolesIT {
     @Test
     void GivenAMigratedDatabase_WhenTheMigrateStepRunsAgain_ThenItAppliesNothing() {
         DatabaseRoles emptyRoles = new DatabaseRoles();
-        try (PostgreSQLContainer empty = TestcontainersConfiguration.postgres(emptyRoles)) {
+        try (PostgreSQLContainer empty = TestcontainersConfiguration.buildPostgresContainer(emptyRoles)) {
             empty.start();
             runTheMigrateCommand(migrateArguments(empty, emptyRoles.ownerPassword()));
-            long historyBefore = historyRows(empty, emptyRoles);
+            long historyBefore = countHistoryRows(empty, emptyRoles);
 
             runTheMigrateCommand(migrateArguments(empty, emptyRoles.ownerPassword()));
 
-            assertThat(historyRows(empty, emptyRoles)).isEqualTo(historyBefore);
+            assertThat(countHistoryRows(empty, emptyRoles)).isEqualTo(historyBefore);
         }
     }
 
@@ -541,7 +542,7 @@ class DatabaseRolesIT {
     @Test
     void GivenAnEmptyDatabase_WhenTheOwnerRunsFlyway_ThenEveryMigrationAppliesWithoutASuperuser() {
         DatabaseRoles emptyRoles = new DatabaseRoles();
-        try (PostgreSQLContainer empty = TestcontainersConfiguration.postgres(emptyRoles)) {
+        try (PostgreSQLContainer empty = TestcontainersConfiguration.buildPostgresContainer(emptyRoles)) {
             empty.start();
             DataSource asOwner = asOwner(empty, emptyRoles);
 
@@ -607,7 +608,7 @@ class DatabaseRolesIT {
         WaitingConsumer readSoFar = new WaitingConsumer();
         ExecResult run;
         try (FrameConsumerResultCallback following = followTheServerLog(serverLog.andThen(readSoFar))) {
-            run = runTheInitScript(List.of("PGOPTIONS=" + everyStatementLogged()));
+            run = runTheInitScript(List.of("PGOPTIONS=" + optionsLoggingEveryStatement()));
             owner.sql(LOG_THAT_THE_CHECK_IS_DONE).update();
             readSoFar.waitUntil(
                     line -> line.getUtf8String().contains(LOG_CHECK_DONE), LOG_WAIT_SECONDS, TimeUnit.SECONDS);
@@ -642,7 +643,7 @@ class DatabaseRolesIT {
      * {@link #STATEMENTS_LOGGED}, and every {@code debug_print_} setting this server has, each on,
      * as the init script finds them by name.
      */
-    private String everyStatementLogged() {
+    private String optionsLoggingEveryStatement() {
         return STATEMENTS_LOGGED + " " + owner.sql("""
                                 SELECT string_agg('-c ' || name || '=on', ' ') FROM pg_settings
                                 WHERE name LIKE 'debug\\_print\\_%'
@@ -805,7 +806,7 @@ class DatabaseRolesIT {
                 .list());
     }
 
-    private static long historyRows(PostgreSQLContainer postgres, DatabaseRoles roles) {
+    private static long countHistoryRows(PostgreSQLContainer postgres, DatabaseRoles roles) {
         return JdbcClient.create(asOwner(postgres, roles))
                 .sql("SELECT count(*) FROM flyway_schema_history")
                 .query(Long.class)

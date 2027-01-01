@@ -34,7 +34,7 @@ public final class FixedOrdersForDate implements OrdersForDate {
      *
      * @return the number of calls of {@link #listUncancelledOn}
      */
-    public int calls() {
+    public int readCount() {
         return calls;
     }
 

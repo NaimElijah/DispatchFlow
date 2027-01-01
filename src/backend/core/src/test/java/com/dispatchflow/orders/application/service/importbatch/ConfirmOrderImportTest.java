@@ -128,8 +128,8 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAFileWithOneBadRow_WhenConfirmed_ThenTheGoodRowsImportAndTheBadRowIsListed() {
-        ImportBatch batch =
-                previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW), unreadable(3), cleanRow(4, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(
+                cleanRow(2, FIRST_ADDRESS, TOMORROW), unreadableRow(3), cleanRow(4, FIRST_ADDRESS, TOMORROW));
 
         ImportOutcome outcome = confirm(batch);
 
@@ -142,12 +142,12 @@ class ConfirmOrderImportTest {
                         RowNumber.of(3), new RowErrors(List.of(new FieldMissing(ImportColumn.ADDRESS)))));
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Confirmed.class);
         assertThat(batch.rejectedRows()).isEqualTo(outcome.rejected());
-        assertThat(imports.saves()).isEqualTo(1);
+        assertThat(imports.saveCount()).isEqualTo(1);
     }
 
     @Test
     void GivenAConfirmation_WhenStored_ThenOneSucceededRecordNamesTheBatch() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
 
         confirm(batch);
 
@@ -159,18 +159,19 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenRowsOnTwoDatesInDescendingOrder_WhenConfirmed_ThenTheDatesAreLockedInAscendingOrder() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, NEXT_WEEK), cleanRow(3, FIRST_ADDRESS, TOMORROW));
-        int lockedByThePreview = orders.locked().size();
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, NEXT_WEEK), cleanRow(3, FIRST_ADDRESS, TOMORROW));
+        int lockedByThePreview = orders.lockedDates().size();
 
         confirm(batch);
 
-        assertThat(orders.locked().subList(lockedByThePreview, orders.locked().size()))
+        assertThat(orders.lockedDates()
+                        .subList(lockedByThePreview, orders.lockedDates().size()))
                 .containsExactly(TOMORROW, NEXT_WEEK);
     }
 
     @Test
     void GivenAnImportCreatingTwoCustomers_WhenConfirmed_ThenEachGetsOneRequest() {
-        ImportBatch batch = previewed(
+        ImportBatch batch = previewAndGet(
                 cleanRow(2, FIRST_ADDRESS, TOMORROW),
                 cleanRow(3, SECOND_ADDRESS, TOMORROW),
                 cleanRow(4, FIRST_ADDRESS, TOMORROW));
@@ -191,7 +192,7 @@ class ConfirmOrderImportTest {
         CustomerMatch.Candidate known =
                 new CustomerMatch.Candidate(CustomerId.of(new UUID(0, 1)), NAME, PHONE, CUSTOMER_DEFAULTS);
         customers.withCandidatesAt(NormalizedAddress.of(KNOWN_ADDRESS), known);
-        ImportBatch batch = previewed(cleanRow(2, KNOWN_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, KNOWN_ADDRESS, TOMORROW));
 
         ImportOutcome outcome = confirm(batch);
 
@@ -202,8 +203,8 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenADateFilledAfterThePreview_WhenConfirmed_ThenTheRowThatNoLongerFitsIsListedWithDateFull() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW), cleanRow(3, FIRST_ADDRESS, NEXT_WEEK));
-        orders.withCapacity(dateWith(TOMORROW, DateCapacity.LIMIT));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW), cleanRow(3, FIRST_ADDRESS, NEXT_WEEK));
+        orders.withCapacity(dateWithOrders(TOMORROW, DateCapacity.LIMIT));
 
         ImportOutcome outcome = confirm(batch);
 
@@ -217,7 +218,8 @@ class ConfirmOrderImportTest {
     void GivenARowDatedMoreThanAYearAhead_WhenConfirmed_ThenItIsListedWithDateTooFarAhead() {
         DeliveryDate aYearAhead = DeliveryDate.of(TODAY.plusYears(1));
         DeliveryDate aDayLater = DeliveryDate.of(TODAY.plusYears(1).plusDays(1));
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, aYearAhead), cleanRow(3, FIRST_ADDRESS, aDayLater));
+        ImportBatch batch =
+                previewAndGet(cleanRow(2, FIRST_ADDRESS, aYearAhead), cleanRow(3, FIRST_ADDRESS, aDayLater));
 
         ImportOutcome outcome = confirm(batch);
 
@@ -229,7 +231,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAFileWhoseEveryRowIsBad_WhenConfirmed_ThenNothingToImportIsRecordedAndNothingIsStored() {
-        ImportBatch batch = previewed(unreadable(2), unreadable(3));
+        ImportBatch batch = previewAndGet(unreadableRow(2), unreadableRow(3));
 
         assertThatThrownBy(() -> confirm(batch))
                 .isInstanceOfSatisfying(
@@ -237,7 +239,7 @@ class ConfirmOrderImportTest {
                         refused -> assertThat(refused.summary()).isEqualTo(new NothingToImport(2)));
 
         assertThat(orders.added()).isEmpty();
-        assertThat(imports.saves()).isZero();
+        assertThat(imports.saveCount()).isZero();
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Previewed.class);
         assertThat(appended.records().getLast().outcome())
                 .isEqualTo(AuditOutcome.refused(ErrorCode.of(new NothingToImport(2))));
@@ -246,7 +248,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAPreviewMadeOverAnHourAgo_WhenConfirmed_ThenImportExpired() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
         clock.advanceBy(ImportBatch.PREVIEW_LIFETIME);
 
         assertThatThrownBy(() -> confirm(batch))
@@ -261,7 +263,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAStaleVersion_WhenConfirmed_ThenStaleVersionAndNothingIsStored() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
         Version stale = batch.version().next();
 
         assertThatThrownBy(() -> confirmOrderImport().confirm(dispatcher, batch.id(), false, stale))
@@ -281,13 +283,13 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAPreview_WhenDiscarded_ThenItKeepsNoRowAndOneSucceededRecordNamesIt() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
 
         discardOrderImport().discard(dispatcher, batch.id(), batch.version());
 
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Discarded.class);
         assertThat(batch.rows()).isEmpty();
-        assertThat(imports.saves()).isEqualTo(1);
+        assertThat(imports.saveCount()).isEqualTo(1);
         AuditRecord record = appended.records().getLast();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(record.records()).containsExactly(NamedRecord.of(batch.id()));
@@ -295,7 +297,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenADiscardedPreview_WhenDiscardedAgain_ThenImportDiscardedIsRecorded() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
         discardOrderImport().discard(dispatcher, batch.id(), batch.version());
 
         assertThatThrownBy(() -> discardOrderImport().discard(dispatcher, batch.id(), batch.version()))
@@ -309,7 +311,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenADiscardedPreview_WhenConfirmed_ThenImportDiscardedAndNothingIsImported() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
         discardOrderImport().discard(dispatcher, batch.id(), batch.version());
 
         assertThatThrownBy(() -> confirm(batch))
@@ -322,7 +324,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAStaleVersion_WhenDiscarded_ThenStaleVersionAndThePreviewStays() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
 
         assertThatThrownBy(() -> discardOrderImport()
                         .discard(dispatcher, batch.id(), batch.version().next()))
@@ -333,7 +335,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAConfirmedImport_WhenConfirmedAgainWithItsPreviewsVersion_ThenStaleVersionAndNoOrderIsAdded() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
         Version previewed = batch.version();
         confirm(batch);
         int added = orders.added().size();
@@ -342,12 +344,12 @@ class ConfirmOrderImportTest {
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(orders.added()).hasSize(added);
-        assertThat(imports.confirmationLocks()).isEqualTo(2);
+        assertThat(imports.confirmationLockCount()).isEqualTo(2);
     }
 
     @Test
     void GivenAWindows1255Preview_WhenConfirmedWithoutAcceptingTheEncoding_ThenEncodingNotConfirmed() {
-        ImportBatch batch = previewed(FileEncoding.WINDOWS_1255, cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(FileEncoding.WINDOWS_1255, cleanRow(2, FIRST_ADDRESS, TOMORROW));
 
         assertThatThrownBy(() -> confirmOrderImport().confirm(dispatcher, batch.id(), false, batch.version()))
                 .isInstanceOfSatisfying(
@@ -359,7 +361,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAWindows1255Preview_WhenConfirmedAcceptingTheEncoding_ThenItsRowsImport() {
-        ImportBatch batch = previewed(FileEncoding.WINDOWS_1255, cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(FileEncoding.WINDOWS_1255, cleanRow(2, FIRST_ADDRESS, TOMORROW));
 
         ImportOutcome outcome = confirmOrderImport().confirm(dispatcher, batch.id(), true, batch.version());
 
@@ -370,8 +372,8 @@ class ConfirmOrderImportTest {
     @Test
     void GivenARowForTodayPreviewedBeforeMidnight_WhenConfirmedAfterMidnightInIsrael_ThenItIsListedWithDateInPast() {
         clock.advanceBy(Duration.ofHours(13).plusMinutes(30));
-        ImportBatch batch =
-                previewed(cleanRow(2, FIRST_ADDRESS, DeliveryDate.of(TODAY)), cleanRow(3, SECOND_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(
+                cleanRow(2, FIRST_ADDRESS, DeliveryDate.of(TODAY)), cleanRow(3, SECOND_ADDRESS, TOMORROW));
         clock.advanceBy(Duration.ofMinutes(40));
 
         ImportOutcome outcome = confirm(batch);
@@ -385,7 +387,7 @@ class ConfirmOrderImportTest {
 
     @Test
     void GivenAConfirmationAfterThePreview_WhenStored_ThenTheImportAndItsRequestsCarryTheConfirmationsTime() {
-        ImportBatch batch = previewed(cleanRow(2, FIRST_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, FIRST_ADDRESS, TOMORROW));
         clock.advanceBy(Duration.ofMinutes(20));
 
         confirm(batch);
@@ -412,17 +414,17 @@ class ConfirmOrderImportTest {
         return confirmOrderImport().confirm(dispatcher, batch.id(), false, batch.version());
     }
 
-    private ImportBatch previewed(ImportRow... rows) {
-        return previewed(FileEncoding.UTF_8, rows);
+    private ImportBatch previewAndGet(ImportRow... rows) {
+        return previewAndGet(FileEncoding.UTF_8, rows);
     }
 
-    private ImportBatch previewed(FileEncoding encoding, ImportRow... rows) {
+    private ImportBatch previewAndGet(FileEncoding encoding, ImportRow... rows) {
         ImportBatchId id = new PreviewOrderImport(imports, customers, orders, company, ids, clock, auditLog)
                 .preview(dispatcher, HASH, encoding, List.of(rows));
         return imports.find(id).orElseThrow();
     }
 
-    private static ImportRow unreadable(int number) {
+    private static ImportRow unreadableRow(int number) {
         return new ImportRow.Unreadable(RowNumber.of(number), List.of(new FieldMissing(ImportColumn.ADDRESS)));
     }
 
@@ -442,7 +444,7 @@ class ConfirmOrderImportTest {
                 RowNumber.of(number), new ImportLine(address, Optional.of(NAME), Optional.of(PHONE), date, details));
     }
 
-    private static DateCapacity dateWith(DeliveryDate date, int count) {
+    private static DateCapacity dateWithOrders(DeliveryDate date, int count) {
         return DateCapacity.readUnderLock(
                 date,
                 IntStream.rangeClosed(1, count)

@@ -80,12 +80,12 @@ class OrderFileReaderTest {
 
     @Test
     void GivenAValidFileOfExactlyTheLimit_WhenRead_ThenItIsRead() {
-        assertThat(reader.read(paddedTo(5 * 1024 * 1024))).isInstanceOf(OrderFileReadResult.Read.class);
+        assertThat(reader.read(filePaddedTo(5 * 1024 * 1024))).isInstanceOf(OrderFileReadResult.Read.class);
     }
 
     @Test
     void GivenAFileOneByteOverTheLimit_WhenRead_ThenRefusedAsTooLarge() {
-        assertRefused(paddedTo(5 * 1024 * 1024 + 1), FileRefusal.Reason.TOO_LARGE);
+        assertRefused(filePaddedTo(5 * 1024 * 1024 + 1), FileRefusal.Reason.TOO_LARGE);
     }
 
     @Test
@@ -375,12 +375,12 @@ class OrderFileReaderTest {
 
     @Test
     void GivenAThousandDataRows_WhenRead_ThenEveryRowIsRead() {
-        assertThat(read(utf8(fileOf(1000))).rows()).hasSize(1000);
+        assertThat(read(utf8(fileWithDataRows(1000))).rows()).hasSize(1000);
     }
 
     @Test
     void GivenAThousandAndOneDataRows_WhenRead_ThenRefusedAsTooManyRowsNamingTheLimit() {
-        FileRefusal refusal = refusalOf(utf8(fileOf(1001)));
+        FileRefusal refusal = refusalOf(utf8(fileWithDataRows(1001)));
 
         assertThat(refusal.reason()).isEqualTo(FileRefusal.Reason.TOO_MANY_ROWS);
         assertThat(refusal.params()).containsEntry("limit", 1000);
@@ -430,7 +430,7 @@ class OrderFileReaderTest {
 
     @Test
     void GivenAThousandAndOneRowsThenABrokenQuote_WhenRead_ThenRefusedAsTooManyRows() {
-        String file = fileOf(1001) + "\n" + "\"Cohen\"x,Herzl 5";
+        String file = fileWithDataRows(1001) + "\n" + "\"Cohen\"x,Herzl 5";
 
         assertThat(refusalOf(utf8(file)).reason()).isEqualTo(FileRefusal.Reason.TOO_MANY_ROWS);
     }
@@ -643,11 +643,11 @@ class OrderFileReaderTest {
         return Stream.of(names);
     }
 
-    private static String fileOf(int dataRows) {
+    private static String fileWithDataRows(int dataRows) {
         return HEADER + "\n" + IntStream.range(0, dataRows).mapToObj(n -> ROW).collect(Collectors.joining("\n"));
     }
 
-    private static byte[] paddedTo(int length) {
+    private static byte[] filePaddedTo(int length) {
         byte[] body = utf8(HEADER + "\n" + ROW + "\n");
         byte[] padded = new byte[length];
         System.arraycopy(body, 0, padded, 0, body.length);

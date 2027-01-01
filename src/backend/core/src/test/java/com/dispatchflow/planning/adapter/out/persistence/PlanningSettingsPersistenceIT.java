@@ -89,7 +89,7 @@ class PlanningSettingsPersistenceIT {
 
         PlanningSettings loaded = transactions.inTransaction(() -> repository.getCurrent());
 
-        assertThat(PlanningSettingsDescription.of(loaded)).isEqualTo(saved.at(Version.of(0)));
+        assertThat(PlanningSettingsDescription.of(loaded)).isEqualTo(saved.withVersion(Version.of(0)));
         assertThat(loaded.pendingEvents()).isEmpty();
         assertThat(jdbc.sql("SELECT id FROM planning.planning_settings")
                         .query(UUID.class)
@@ -103,7 +103,7 @@ class PlanningSettingsPersistenceIT {
 
         assertThat(PlanningSettingsDescription.of(transactions.inTransaction(() -> repository.getCurrent())))
                 .isEqualTo(PlanningSettingsDescription.of(PlanningSettings.startingValues())
-                        .at(Version.of(0)));
+                        .withVersion(Version.of(0)));
     }
 
     @Test

@@ -53,7 +53,7 @@ class CustomerTest {
         assertThat(customer.pendingEvents()).isEmpty();
     }
 
-    private static GeocodeResult found(MatchQuality quality, double metresToRoad) {
+    private static GeocodeResult foundResult(MatchQuality quality, double metresToRoad) {
         return new GeocodeResult.Found(LOOKED_UP, INSIDE, quality, metresToRoad);
     }
 
@@ -132,7 +132,7 @@ class CustomerTest {
         void GivenAnExactMatchInsideTheAreaNearARoad_WhenRecorded_ThenItIsTheLocationWithNoFlag() {
             Customer customer = aCustomer().build();
 
-            assertThat(customer.recordGeocode(found(MatchQuality.EXACT, 12), AREA))
+            assertThat(customer.recordGeocode(foundResult(MatchQuality.EXACT, 12), AREA))
                     .isTrue();
 
             assertThat(customer.location()).isEqualTo(new Location.Geocoded(INSIDE, MatchQuality.EXACT));
@@ -141,12 +141,12 @@ class CustomerTest {
 
         static Stream<Arguments> flaggedResults() {
             return Stream.of(
-                    Arguments.of(found(MatchQuality.PARTIAL, 0), AddressFlag.PARTIAL_MATCH),
-                    Arguments.of(found(MatchQuality.AMBIGUOUS, 0), AddressFlag.AMBIGUOUS_MATCH),
+                    Arguments.of(foundResult(MatchQuality.PARTIAL, 0), AddressFlag.PARTIAL_MATCH),
+                    Arguments.of(foundResult(MatchQuality.AMBIGUOUS, 0), AddressFlag.AMBIGUOUS_MATCH),
                     Arguments.of(
                             new GeocodeResult.Found(LOOKED_UP, OUTSIDE, MatchQuality.EXACT, 0),
                             AddressFlag.OUTSIDE_SERVICE_AREA),
-                    Arguments.of(found(MatchQuality.EXACT, 300.5), AddressFlag.FAR_FROM_ROAD),
+                    Arguments.of(foundResult(MatchQuality.EXACT, 300.5), AddressFlag.FAR_FROM_ROAD),
                     Arguments.of(new GeocodeResult.NotFound(LOOKED_UP), AddressFlag.NO_MATCH),
                     Arguments.of(new GeocodeResult.GaveUp(LOOKED_UP), AddressFlag.NO_MATCH));
         }
@@ -165,7 +165,7 @@ class CustomerTest {
         void GivenAPointExactly300MetresFromARoad_WhenRecorded_ThenItIsNotFlagged() {
             Customer customer = aCustomer().build();
 
-            customer.recordGeocode(found(MatchQuality.EXACT, 300), AREA);
+            customer.recordGeocode(foundResult(MatchQuality.EXACT, 300), AREA);
 
             assertThat(customer.flags()).isEmpty();
         }
@@ -176,7 +176,7 @@ class CustomerTest {
                     .geocodedAt(ALSO_INSIDE, MatchQuality.PARTIAL, AddressFlag.PARTIAL_MATCH)
                     .build();
 
-            customer.recordGeocode(found(MatchQuality.EXACT, 0), AREA);
+            customer.recordGeocode(foundResult(MatchQuality.EXACT, 0), AREA);
 
             assertThat(customer.location()).isEqualTo(new Location.Geocoded(INSIDE, MatchQuality.EXACT));
             assertThat(customer.flags()).isEmpty();
@@ -207,7 +207,7 @@ class CustomerTest {
             Customer customer = aCustomer().placedByHandAt(ALSO_INSIDE).build();
             CustomerDescription before = CustomerDescription.of(customer);
 
-            assertThat(customer.recordGeocode(found(MatchQuality.EXACT, 0), AREA))
+            assertThat(customer.recordGeocode(foundResult(MatchQuality.EXACT, 0), AREA))
                     .isFalse();
             assertThat(CustomerDescription.of(customer)).isEqualTo(before);
         }
@@ -250,7 +250,7 @@ class CustomerTest {
         void GivenACustomerAnImportCreated_WhenAGeocodeIsRecorded_ThenItsLocationCheckFlagStays() {
             Customer customer = aCustomer().createdByImport().build();
 
-            customer.recordGeocode(found(MatchQuality.PARTIAL, 0), AREA);
+            customer.recordGeocode(foundResult(MatchQuality.PARTIAL, 0), AREA);
 
             assertThat(customer.flags()).containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.CREATED_BY_IMPORT);
         }
@@ -520,7 +520,7 @@ class CustomerTest {
                 assertThat(after.location()).isEqualTo(new Location.Missing());
             }),
             RECORD_GEOCODE(
-                    customer -> customer.recordGeocode(found(MatchQuality.EXACT, 0), AREA),
+                    customer -> customer.recordGeocode(foundResult(MatchQuality.EXACT, 0), AREA),
                     after -> assertThat(after.location()).isEqualTo(new Location.Geocoded(INSIDE, MatchQuality.EXACT))),
             PLACE_LOCATION(
                     customer -> customer.placeLocation(INSIDE, AREA),
@@ -544,7 +544,7 @@ class CustomerTest {
             }
         }
 
-        private static Customer inState(CustomerState state) {
+        private static Customer customerInState(CustomerState state) {
             return switch (state) {
                 case ACTIVE -> aCustomer().build();
                 case RETIRED -> aCustomer().retiredAt(TWO_YEARS_AGO).build();
@@ -577,7 +577,7 @@ class CustomerTest {
         @MethodSource("matrix")
         void GivenACustomerInEachState_WhenEachCommandRuns_ThenItTakesItsResultOrIsRefusedByName(
                 CustomerState state, Command command, @Nullable OrdersError expected) {
-            Customer customer = inState(state);
+            Customer customer = customerInState(state);
 
             if (expected != null) {
                 assertRefusedUnchanged(customer, () -> command.call.accept(customer), expected);
@@ -590,12 +590,12 @@ class CustomerTest {
 
         @Test
         void GivenAnAnonymizedCustomer_WhenAGeocodeArrives_ThenItIsIgnored() {
-            Customer customer = inState(CustomerState.ANONYMIZED);
+            Customer customer = customerInState(CustomerState.ANONYMIZED);
 
-            assertThat(customer.recordGeocode(found(MatchQuality.EXACT, 0), AREA))
+            assertThat(customer.recordGeocode(foundResult(MatchQuality.EXACT, 0), AREA))
                     .isFalse();
             assertThat(CustomerDescription.of(customer))
-                    .isEqualTo(CustomerDescription.of(inState(CustomerState.ANONYMIZED)));
+                    .isEqualTo(CustomerDescription.of(customerInState(CustomerState.ANONYMIZED)));
         }
     }
 }

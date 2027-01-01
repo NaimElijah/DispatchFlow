@@ -30,11 +30,11 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.ordersOn;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.roomIn;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeOf;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.succeededJob;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -273,7 +273,7 @@ class PlanSolvingTest {
     void GivenAnAbandonedPlanThatWasSolving_WhenItsJobsLateSuccessArrives_ThenNothingChanges() {
         Plan plan = aPlan().solving();
         plan.abandon(TOMORROW);
-        Plan abandoned = asSaved(plan);
+        Plan abandoned = saveInMemory(plan);
         PlanDescription before = PlanDescription.of(abandoned);
 
         abandoned.applySolveResult(succeededJob(JOB, standardSolution()), freshIds(0), LATER);
@@ -290,7 +290,7 @@ class PlanSolvingTest {
         Plan plan = aPlan().solvingAgain();
         ValidatedSolution resolved = ValidatedSolution.of(ValidationReport.of(
                 List.of(),
-                List.of(solved(V3, PlanningFixtures.D3, O4), solved(V2, D2, O3), solved(V1, D1, O2, O1)),
+                List.of(solvedRoute(V3, PlanningFixtures.D3, O4), solvedRoute(V2, D2, O3), solvedRoute(V1, D1, O2, O1)),
                 List.of(dropped(O5, new DropReason.MissingLocation())),
                 List.of()));
 
@@ -306,14 +306,17 @@ class PlanSolvingTest {
     /** V1/D1 serves O1, O2; V2/D2 serves O3; V3/D3 drives an empty route; O4 and O5 are dropped. */
     private static ValidatedSolution threeRoutesWithV3Empty() {
         return ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3), solved(V3, D3)), BOTH_DROPS, List.of()));
+                List.of(),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3), solvedRoute(V3, D3)),
+                BOTH_DROPS,
+                List.of()));
     }
 
     /** A plan solved as {@code solution}, one vehicle's route locked, solving again for the second job. */
     private static Plan solvingAgainWithLock(VehicleId vehicle, RouteLock lock, ValidatedSolution solution) {
         Plan ready = aPlan().solvedAs(solution).ready();
         ready.lockRoute(routeId(ready, vehicle), lock, TODAY);
-        Plan locked = asSaved(ready);
+        Plan locked = saveInMemory(ready);
         locked.requestSolve(
                 SECOND_JOB,
                 SolverName.OR_TOOLS,
@@ -322,7 +325,7 @@ class PlanSolvingTest {
                 roomIn(Lane.DAILY),
                 TODAY,
                 LATER);
-        return asSaved(locked);
+        return saveInMemory(locked);
     }
 
     @Test
@@ -330,7 +333,7 @@ class PlanSolvingTest {
         Plan ready = aPlan().ready();
         ready.lockRoute(routeId(ready, V2), RouteLock.WHOLE_ROUTE, TODAY);
         ready.unlockRoute(routeId(ready, V2), TODAY);
-        Plan edited = asSaved(ready);
+        Plan edited = saveInMemory(ready);
         edited.requestSolve(
                 SECOND_JOB,
                 SolverName.OR_TOOLS,
@@ -339,7 +342,7 @@ class PlanSolvingTest {
                 roomIn(Lane.DAILY),
                 TODAY,
                 LATER);
-        Plan plan = asSaved(edited);
+        Plan plan = saveInMemory(edited);
 
         plan.applySolveResult(succeededJob(SECOND_JOB, standardSolution()), freshIds(500), LATER);
 
@@ -352,7 +355,7 @@ class PlanSolvingTest {
         Plan ready = aPlan().ready();
         RouteId locked = routeId(ready, V2);
         ready.lockRoute(locked, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan relocked = asSaved(ready);
+        Plan relocked = saveInMemory(ready);
         relocked.requestSolve(
                 SECOND_JOB,
                 SolverName.OR_TOOLS,
@@ -361,9 +364,9 @@ class PlanSolvingTest {
                 roomIn(Lane.DAILY),
                 TODAY,
                 LATER);
-        Plan plan = asSaved(relocked);
+        Plan plan = saveInMemory(relocked);
         ValidatedSolution changed = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3, O4)), List.of(), List.of()));
+                List.of(), List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3, O4)), List.of(), List.of()));
 
         assertPlanRefused(
                 plan,
@@ -375,7 +378,7 @@ class PlanSolvingTest {
     void GivenASequenceLock_WhenANewResultServesTheSequenceOnAnotherVehicle_ThenTheLockMovesWithIt() {
         Plan ready = aPlan().ready();
         ready.lockRoute(routeId(ready, V2), RouteLock.STOP_SEQUENCE, TODAY);
-        Plan relocked = asSaved(ready);
+        Plan relocked = saveInMemory(ready);
         relocked.requestSolve(
                 SECOND_JOB,
                 SolverName.OR_TOOLS,
@@ -384,9 +387,12 @@ class PlanSolvingTest {
                 roomIn(Lane.DAILY),
                 TODAY,
                 LATER);
-        Plan plan = asSaved(relocked);
+        Plan plan = saveInMemory(relocked);
         ValidatedSolution moved = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1, O2), solved(V3, PlanningFixtures.D3, O3)), List.of(), List.of()));
+                List.of(),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V3, PlanningFixtures.D3, O3)),
+                List.of(),
+                List.of()));
 
         plan.applySolveResult(succeededJob(SECOND_JOB, moved), freshIds(500), LATER);
 
@@ -408,7 +414,10 @@ class PlanSolvingTest {
     void GivenASequenceLockOnAnEmptyRoute_WhenANewResultLeavesTwoRoutesEmpty_ThenOnlyThatVehiclesRouteKeepsTheLock() {
         Plan plan = solvingAgainWithLock(V3, RouteLock.STOP_SEQUENCE, threeRoutesWithV3Empty());
         ValidatedSolution twoEmpty = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1, O2, O3), solved(V2, D2), solved(V3, D3)), BOTH_DROPS, List.of()));
+                List.of(),
+                List.of(solvedRoute(V1, D1, O1, O2, O3), solvedRoute(V2, D2), solvedRoute(V3, D3)),
+                BOTH_DROPS,
+                List.of()));
 
         plan.applySolveResult(succeededJob(SECOND_JOB, twoEmpty), freshIds(500), LATER);
 
@@ -422,7 +431,10 @@ class PlanSolvingTest {
         Plan plan = solvingAgainWithLock(V3, RouteLock.STOP_SEQUENCE, threeRoutesWithV3Empty());
         RouteId v3 = routeId(plan, V3);
         ValidatedSolution filled = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2), solved(V3, D3, O3)), BOTH_DROPS, List.of()));
+                List.of(),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2), solvedRoute(V3, D3, O3)),
+                BOTH_DROPS,
+                List.of()));
 
         assertPlanRefused(
                 plan,
@@ -443,12 +455,12 @@ class PlanSolvingTest {
         RouteId v1 = routeId(ready, V1);
         RouteId v2 = routeId(ready, V2);
         ready.lockRoute(v1, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan locked = asSaved(ready);
+        Plan locked = saveInMemory(ready);
         locked.lockRoute(v2, RouteLock.STOP_SEQUENCE, TODAY);
-        Plan plan = asSaved(locked);
+        Plan plan = saveInMemory(locked);
         ValidatedSolution breaksBoth = ValidatedSolution.of(ValidationReport.of(
                 List.of(),
-                List.of(solved(V1, D1, O2, O1), solved(V2, D2, O3, O4)),
+                List.of(solvedRoute(V1, D1, O2, O1), solvedRoute(V2, D2, O3, O4)),
                 List.of(BOTH_DROPS.get(1)),
                 List.of()));
 

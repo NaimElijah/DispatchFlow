@@ -1,6 +1,6 @@
 package com.dispatchflow.access.domain.session;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.access.domain.AccountGeneration;
 import com.dispatchflow.access.domain.TokenHash;
@@ -60,7 +60,7 @@ final class SessionBuilder {
     }
 
     /** What a test expects of a token: its ID by suffix, its hash's text, its issue and its state. */
-    static TokenDescription token(String id, String hash, Instant issuedAt, TokenState state) {
+    static TokenDescription expectedToken(String id, String hash, Instant issuedAt, TokenState state) {
         return new TokenDescription(tokenId(id), new TokenHash(hash), issuedAt, state);
     }
 
@@ -114,6 +114,6 @@ final class SessionBuilder {
         if (revoked != null) {
             session.revoke(revoked);
         }
-        return asSaved(session);
+        return saveInMemory(session);
     }
 }

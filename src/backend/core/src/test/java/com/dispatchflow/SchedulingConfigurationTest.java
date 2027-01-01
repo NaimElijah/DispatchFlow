@@ -138,8 +138,8 @@ class SchedulingConfigurationTest {
     void GivenTheEventRegistrysRetries_WhenSchedulingIsOn_ThenTheyResubmitEveryMinuteAndPurgeEveryHour() {
         String job = EventPublicationRetries.class.getName();
 
-        registrysRetries()
-                .run(context -> assertThat(scheduled(context))
+        runnerWithRegistryRetries()
+                .run(context -> assertThat(scheduledTasks(context))
                         .isEqualTo(Map.of(
                                 job + ".resubmitFailed",
                                         new Schedule("fixed delay", Duration.ZERO, Duration.ofMinutes(1)),
@@ -149,7 +149,7 @@ class SchedulingConfigurationTest {
 
     @Test
     void GivenTheEventRegistrysRetriesAndTheSchedulingPropertyOff_WhenTheContextStarts_ThenNeitherIsScheduled() {
-        registrysRetries()
+        runnerWithRegistryRetries()
                 .withPropertyValues(SchedulingConfiguration.SCHEDULING_ENABLED + "=false")
                 .run(context -> {
                     assertThat(context).hasSingleBean(EventPublicationRetries.class);
@@ -161,7 +161,7 @@ class SchedulingConfigurationTest {
     void GivenTheGeocodingSchedule_WhenSchedulingIsOn_ThenItRunsEvery10Seconds() {
         runner.withBean(GeocodeCustomers.class, SchedulingConfigurationTest::idleGeocoding)
                 .withBean(GeocodeCustomersSchedule.class)
-                .run(context -> assertThat(scheduled(context))
+                .run(context -> assertThat(scheduledTasks(context))
                         .isEqualTo(Map.of(
                                 GeocodeCustomersSchedule.class.getName() + ".geocodeDue",
                                 new Schedule("fixed delay", Duration.ZERO, Duration.ofSeconds(10)))));
@@ -237,7 +237,7 @@ class SchedulingConfigurationTest {
     }
 
     /** The kernel's retry job, on registry interfaces that hold no publication. */
-    private ApplicationContextRunner registrysRetries() {
+    private ApplicationContextRunner runnerWithRegistryRetries() {
         return runner.withBean(IncompleteEventPublications.class, NoIncompletePublications::new)
                 .withBean(CompletedEventPublications.class, NoCompletedPublications::new)
                 .withBean(EventPublicationRetries.class);
@@ -250,7 +250,7 @@ class SchedulingConfigurationTest {
      * Each scheduled task, named as Spring names a scheduled method, by its class and method, with
      * its schedule. A task that isn't a fixed delay is told apart by its kind, not by a failed cast.
      */
-    private static Map<String, Schedule> scheduled(AssertableApplicationContext context) {
+    private static Map<String, Schedule> scheduledTasks(AssertableApplicationContext context) {
         return context.getBean(ScheduledTaskHolder.class).getScheduledTasks().stream()
                 .map(ScheduledTask::getTask)
                 .collect(Collectors.toMap(

@@ -91,7 +91,7 @@ public record ProposalDescription(
      * @param stored the version it is expected at
      * @return the description with that version
      */
-    public ProposalDescription at(Version stored) {
+    public ProposalDescription withVersion(Version stored) {
         return new ProposalDescription(
                 id,
                 Optional.of(stored),

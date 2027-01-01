@@ -16,7 +16,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aJob;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.anObjective;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.dropped;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizationResult;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.statsWithoutAReachedCount;
@@ -312,7 +312,7 @@ class SolveJobTest {
         SolveJob job = aJob().running();
         ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
                 List.of(),
-                List.of(solved(V1, D1, O1), solved(V2, D2, O2)),
+                List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O2)),
                 List.of(dropped(O1, DISPLACED)),
                 List.of()));
 
@@ -326,8 +326,8 @@ class SolveJobTest {
     void
             GivenADailySolutionServingAnOrderTwice_WhenTheWorkerFailsTheJobAsTheValidatorWould_ThenItIsValidatorRejected() {
         SolveJob job = aJob().running();
-        ValidatedSolution twice = ValidatedSolution.of(
-                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V2, D2, O1)), List.of(), List.of()));
+        ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O1)), List.of(), List.of()));
         assertJobRefused(
                 job,
                 () -> job.succeed(twice, anObjective(), someStats(), SEARCH.plusSeconds(1)),
@@ -351,8 +351,8 @@ class SolveJobTest {
     @Test
     void GivenADailySolutionGivingAVehicleTwoRoutes_WhenTheJobSucceeds_ThenVehicleRoutedTwice() {
         SolveJob job = aJob().running();
-        ValidatedSolution twice = ValidatedSolution.of(
-                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V1, D2, O2)), List.of(), List.of()));
+        ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V1, D2, O2)), List.of(), List.of()));
 
         assertJobRefused(
                 job,
@@ -363,8 +363,8 @@ class SolveJobTest {
     @Test
     void GivenADailySolutionPuttingADriverOnTwoRoutes_WhenTheJobSucceeds_ThenDriverRoutedTwice() {
         SolveJob job = aJob().running();
-        ValidatedSolution twice = ValidatedSolution.of(
-                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V2, D1, O2)), List.of(), List.of()));
+        ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D1, O2)), List.of(), List.of()));
 
         assertJobRefused(
                 job,

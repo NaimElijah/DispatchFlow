@@ -415,7 +415,7 @@ class DriverTest {
         void run(Driver driver);
     }
 
-    private static Driver inState(State state) {
+    private static Driver driverInState(State state) {
         return switch (state) {
             case ACTIVE -> aDriver().build();
             case RETIRED -> aDriver().retired().build();
@@ -464,7 +464,7 @@ class DriverTest {
     @MethodSource("lifecycle")
     void GivenADriverInEachState_WhenEachCommandRuns_ThenItReachesTheAllowedStateOrRefusesWithTheNamedError(
             State state, String name, Command command, DriverStatus reached, DomainError error) {
-        Driver driver = inState(state);
+        Driver driver = driverInState(state);
 
         if (error != null) {
             assertRefusedUnchanged(driver, () -> command.run(driver), error);

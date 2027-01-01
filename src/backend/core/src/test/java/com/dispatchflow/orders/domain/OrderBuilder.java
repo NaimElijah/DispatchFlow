@@ -13,7 +13,7 @@ import static com.dispatchflow.orders.domain.OrdersTestData.emptyDate;
 import static com.dispatchflow.orders.domain.OrdersTestData.kilograms;
 import static com.dispatchflow.orders.domain.OrdersTestData.litres;
 import static com.dispatchflow.orders.domain.OrdersTestData.tenToNoon;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.shared.Attempt;
 import com.dispatchflow.shared.DeliveryDate;
@@ -143,7 +143,7 @@ final class OrderBuilder {
         if (!OrderDescription.of(order).equals(description())) {
             throw new AssertionError("the commands reached " + OrderDescription.of(order) + ", not " + description());
         }
-        return asSaved(order);
+        return saveInMemory(order);
     }
 
     /** {@link OrdersTestData#details}, without the reference when the builder has none. */

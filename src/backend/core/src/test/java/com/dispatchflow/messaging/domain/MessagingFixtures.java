@@ -37,12 +37,12 @@ public final class MessagingFixtures {
         return FreshIds.of(Arrays.stream(ns).mapToObj(n -> messageId(n).value()).toList());
     }
 
-    public static Instant at(int minutesAfterTen) {
+    public static Instant minutesAfterTen(int minutesAfterTen) {
         return TEN.plusSeconds(60L * minutesAfterTen);
     }
 
     /** An arrival carried forward from what happened on the route. */
-    public static ProjectedArrival projected(Instant at) {
+    public static ProjectedArrival carriedForward(Instant at) {
         return new ProjectedArrival(at, ProjectedArrival.Basis.CARRIED_FORWARD);
     }
 
@@ -51,12 +51,12 @@ public final class MessagingFixtures {
         return new ProjectedArrival(at, ProjectedArrival.Basis.PLANNED);
     }
 
-    public static QuarterHour quarter(int minutesAfterTen) {
-        return new QuarterHour(at(minutesAfterTen));
+    public static QuarterHour quarterHourAfterTen(int minutesAfterTen) {
+        return new QuarterHour(minutesAfterTen(minutesAfterTen));
     }
 
     /** Messages on, the rating question off, Hebrew, the phone not opted out. */
-    public static SendingConditions on() {
+    public static SendingConditions messagesOn() {
         return conditions(Switch.ON, Switch.OFF, PhoneConsent.MAY_BE_MESSAGED);
     }
 
@@ -65,6 +65,6 @@ public final class MessagingFixtures {
     }
 
     public static MessageText text(Wording wording) {
-        return on().write(wording);
+        return messagesOn().write(wording);
     }
 }

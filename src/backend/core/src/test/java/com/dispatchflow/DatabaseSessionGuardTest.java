@@ -17,13 +17,13 @@ class DatabaseSessionGuardTest {
     private static final String UNTRANSLATED = "C";
 
     /** ADR-145's app: no attribute, no membership, nothing owned, untranslated messages. */
-    private static Session app() {
+    private static Session appSession() {
         return new Session("app", "app", false, false, false, false, false, null, false, UNTRANSLATED);
     }
 
     @Test
     void GivenAppsSession_WhenTheGuardDecides_ThenNothingIsRefused() {
-        assertThat(app().findReasonToRefuse()).isEmpty();
+        assertThat(appSession().findReasonToRefuse()).isEmpty();
     }
 
     /** A superuser carries every attribute; each is named, so the fix is plain from the message. */

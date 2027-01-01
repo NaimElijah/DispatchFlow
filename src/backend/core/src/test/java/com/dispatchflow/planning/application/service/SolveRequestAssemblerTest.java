@@ -121,10 +121,10 @@ class SolveRequestAssemblerTest {
 
     /** A draft plan of the date with its solve requested: the job and its plan, as the claim finds them. */
     private Plan aSolvingPlan() {
-        return solving(aPlan().draft());
+        return queueJobOf(aPlan().draft());
     }
 
-    private Plan solving(Plan plan) {
+    private Plan queueJobOf(Plan plan) {
         SolveJob job = plan.requestSolve(
                 JOB,
                 SolverName.OR_TOOLS,
@@ -133,7 +133,7 @@ class SolveRequestAssemblerTest {
                 LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
                 TODAY,
                 REQUESTED);
-        plans.holding(plan);
+        plans.addSaved(plan);
         jobs.add(job);
         return plan;
     }
@@ -161,7 +161,7 @@ class SolveRequestAssemblerTest {
     void GivenAMatchingStoredMatrix_WhenTheDailyRequestIsAssembled_ThenTravelTimesIsNotAsked() {
         Plan plan = aSolvingPlan();
         TravelMatrix stored = RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE));
-        storedMatrices.holding(plan.id(), stored);
+        storedMatrices.addSaved(plan.id(), stored);
 
         SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
@@ -172,7 +172,7 @@ class SolveRequestAssemblerTest {
     @Test
     void GivenAStoredMatrixOverOtherLocations_WhenTheDailyRequestIsAssembled_ThenTravelTimesBuildsANewOne() {
         Plan plan = aSolvingPlan();
-        storedMatrices.holding(plan.id(), RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE)));
+        storedMatrices.addSaved(plan.id(), RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE)));
 
         assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
@@ -372,7 +372,7 @@ class SolveRequestAssemblerTest {
     void
             GivenTheStoredMatrixGoneBetweenTheTwoReads_WhenTheDailyRequestIsAssembled_ThenTheNeedIsReadAgainAndAMatrixBuilt() {
         Plan plan = aSolvingPlan();
-        storedMatrices.holding(
+        storedMatrices.addSaved(
                 plan.id(), RecordedTravelTimes.matrixOver(List.of(DEPOT_AT, FIRST_PLACE, SECOND_PLACE, THIRD_PLACE)));
         matrices = new GoneAfterItsFirstMatch(storedMatrices);
 
@@ -401,7 +401,7 @@ class SolveRequestAssemblerTest {
         Plan ready = aPlan().ready();
         StopId o2 = stopId(ready, O2);
         ready.takeOffRoute(o2, evaluationOf(ready).removing(o2).build(), TODAY);
-        solving(ready);
+        queueJobOf(ready);
         OrderFact first = order(O2, SECOND_PLACE);
         OrderFact second = new OrderFact(
                 O2,
@@ -432,7 +432,7 @@ class SolveRequestAssemblerTest {
         StopId o2 = stopId(ready, O2);
         ready.takeOffRoute(o2, evaluationOf(ready).removing(o2).build(), TODAY);
         ready.pin(O3, new PinTarget.ToVehicle(V1), evaluationOf(ready).build(), TODAY);
-        solving(ready);
+        queueJobOf(ready);
 
         SolveRequest request = assembler(DayToSolve.orders()).assembleDailySolveRequest(DATE, JOB);
 
@@ -445,7 +445,7 @@ class SolveRequestAssemblerTest {
     void GivenAPinOfAnOrderNoLongerOnTheDate_WhenTheDailyRequestIsAssembled_ThenThePinIsLeftOut() {
         Plan ready = aPlan().ready();
         ready.pin(O3, new PinTarget.ToVehicle(V1), evaluationOf(ready).build(), TODAY);
-        solving(ready);
+        queueJobOf(ready);
 
         SolveRequest request = assembler(List.of(order(O1, FIRST_PLACE), order(O2, SECOND_PLACE)))
                 .assembleDailySolveRequest(DATE, JOB);

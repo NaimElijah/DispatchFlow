@@ -32,68 +32,69 @@ import org.junit.jupiter.api.Test;
  */
 class FleetQueriesTest {
 
-    private static final AccountId FIRST = account(1);
-    private static final AccountId SECOND = account(2);
-    private static final AccountId THIRD = account(3);
+    private static final AccountId FIRST = accountId(1);
+    private static final AccountId SECOND = accountId(2);
+    private static final AccountId THIRD = accountId(3);
 
     @Test
     void
             GivenTwoActiveDriverAccountsAndOneWithADriverRecord_WhenUnlinkedAccountsAreListed_ThenOnlyTheOtherOneIsListed() {
-        FixedAccounts accounts = new FixedAccounts()
-                .withActiveDriver(FIRST, "a@example.test")
-                .withActiveDriver(SECOND, "b@example.test");
+        FixedAccounts accounts =
+                new FixedAccounts().addActiveDriver(FIRST, "a@example.test").addActiveDriver(SECOND, "b@example.test");
 
-        assertThat(unlinked(accounts, driver(FIRST, new DriverStatus.Active())))
+        assertThat(unlinkedDriverAccounts(accounts, driverView(FIRST, new DriverStatus.Active())))
                 .containsExactly(new DriverAccount(SECOND, "b@example.test"));
     }
 
     @Test
     void GivenSeveralFreeAccounts_WhenUnlinkedAccountsAreListed_ThenTheyKeepAccesssOrder() {
         FixedAccounts accounts = new FixedAccounts()
-                .withActiveDriver(THIRD, "a@example.test")
-                .withActiveDriver(SECOND, "b@example.test")
-                .withActiveDriver(FIRST, "c@example.test");
+                .addActiveDriver(THIRD, "a@example.test")
+                .addActiveDriver(SECOND, "b@example.test")
+                .addActiveDriver(FIRST, "c@example.test");
 
-        assertThat(unlinked(accounts, driver(SECOND, new DriverStatus.Active())))
+        assertThat(unlinkedDriverAccounts(accounts, driverView(SECOND, new DriverStatus.Active())))
                 .extracting(DriverAccount::account)
                 .containsExactly(THIRD, FIRST);
     }
 
     @Test
     void GivenEveryDriverAccountHasARecord_WhenUnlinkedAccountsAreListed_ThenTheListIsEmpty() {
-        FixedAccounts accounts = new FixedAccounts()
-                .withActiveDriver(FIRST, "a@example.test")
-                .withActiveDriver(SECOND, "b@example.test");
+        FixedAccounts accounts =
+                new FixedAccounts().addActiveDriver(FIRST, "a@example.test").addActiveDriver(SECOND, "b@example.test");
 
-        assertThat(unlinked(
-                        accounts, driver(FIRST, new DriverStatus.Active()), driver(SECOND, new DriverStatus.Active())))
+        assertThat(unlinkedDriverAccounts(
+                        accounts,
+                        driverView(FIRST, new DriverStatus.Active()),
+                        driverView(SECOND, new DriverStatus.Active())))
                 .isEmpty();
     }
 
     /** An account given the role again still keys its retired record, so it can't be registered. */
     @Test
     void GivenARetiredDriverWhoseAccountMayDriveAgain_WhenUnlinkedAccountsAreListed_ThenItIsLeftOut() {
-        FixedAccounts accounts = new FixedAccounts().withActiveDriver(FIRST, "a@example.test");
+        FixedAccounts accounts = new FixedAccounts().addActiveDriver(FIRST, "a@example.test");
         DriverStatus retired = new DriverStatus.Retired(Instant.parse("2027-06-01T08:00:00Z"));
 
-        assertThat(unlinked(accounts, driver(FIRST, retired))).isEmpty();
+        assertThat(unlinkedDriverAccounts(accounts, driverView(FIRST, retired))).isEmpty();
     }
 
     @Test
     void GivenAnAnonymizedDriverWhoseAccountMayDriveAgain_WhenUnlinkedAccountsAreListed_ThenItIsLeftOut() {
-        FixedAccounts accounts = new FixedAccounts().withActiveDriver(FIRST, "a@example.test");
+        FixedAccounts accounts = new FixedAccounts().addActiveDriver(FIRST, "a@example.test");
         DriverStatus anonymized = new DriverStatus.Anonymized(Optional.empty(), Instant.parse("2027-06-01T08:00:00Z"));
 
-        assertThat(unlinked(accounts, driver(FIRST, anonymized))).isEmpty();
+        assertThat(unlinkedDriverAccounts(accounts, driverView(FIRST, anonymized)))
+                .isEmpty();
     }
 
-    private static List<DriverAccount> unlinked(FixedAccounts accounts, DriverView... drivers) {
+    private static List<DriverAccount> unlinkedDriverAccounts(FixedAccounts accounts, DriverView... drivers) {
         return new FleetQueries(new ListedDrivers(List.of(drivers)), accounts)
                 .listUnlinkedDriverAccounts(TestActors.dispatcher());
     }
 
     /** A driver's view in this status, with a contact until they are anonymized. */
-    private static DriverView driver(AccountId account, DriverStatus status) {
+    private static DriverView driverView(AccountId account, DriverStatus status) {
         DriverContact contact = new DriverContact(DriverName.of("Dana Levi"), PhoneNumber.parse("052-345-6789"));
         return new DriverView(
                 account,
@@ -105,7 +106,7 @@ class FleetQueriesTest {
                 Version.of(0));
     }
 
-    private static AccountId account(int n) {
+    private static AccountId accountId(int n) {
         return AccountId.of(new UUID(0x0190a5e2_7175_7279L, n));
     }
 

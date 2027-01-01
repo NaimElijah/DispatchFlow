@@ -135,7 +135,7 @@ class EventPublicationRegistryIT {
                     assertThat(publication.status()).isIn(Status.PUBLISHED, Status.PROCESSING);
                     assertThat(publication.completionDate()).isNull();
                 }));
-        assertThat(ledgerStored(ledger)).isTrue();
+        assertThat(isLedgerStored(ledger)).isTrue();
 
         scenario.stimulate((tx, events) -> {
                     listener.release(probe);
@@ -146,7 +146,7 @@ class EventPublicationRegistryIT {
                     assertThat(publication.completionAttempts()).isEqualTo(1);
                     assertThat(publication.completionDate()).isNotNull();
                 }));
-        assertThat(listener.deliveries(probe)).isEqualTo(1);
+        assertThat(listener.countDeliveries(probe)).isEqualTo(1);
     }
 
     @Test
@@ -157,7 +157,7 @@ class EventPublicationRegistryIT {
         transactions.inRolledBackTransaction(() -> openLedgerAndPublish(ledger, probe));
 
         assertThat(publications.of(probe)).isEmpty();
-        assertThat(ledgerStored(ledger)).isFalse();
+        assertThat(isLedgerStored(ledger)).isFalse();
     }
 
     /**
@@ -259,7 +259,7 @@ class EventPublicationRegistryIT {
         });
     }
 
-    private boolean ledgerStored(UUID ledger) {
+    private boolean isLedgerStored(UUID ledger) {
         return jdbc.sql("SELECT count(*) FROM persistence_fixture.ledger WHERE id = ?")
                         .param(ledger)
                         .query(Long.class)

@@ -10,7 +10,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.anObjective;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -97,7 +97,7 @@ class SolveLaneWorkersTest {
     private final InMemorySolveJobRepository jobs = new InMemorySolveJobRepository();
     private final ScriptedRouteOptimizer optimizer = new ScriptedRouteOptimizer(new DailyAnswer.Solved(
             ValidatedSolution.of(ValidationReport.of(
-                    List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)), List.of(), List.of())),
+                    List.of(), List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)), List.of(), List.of())),
             anObjective(),
             someStats()));
     private final List<Duration> paused = new ArrayList<>();
@@ -145,7 +145,7 @@ class SolveLaneWorkersTest {
                 LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
                 TODAY,
                 requestedAt);
-        plans.holding(plan);
+        plans.addSaved(plan);
         jobs.add(queued);
     }
 
@@ -205,7 +205,7 @@ class SolveLaneWorkersTest {
         queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
         queue(SECOND, 0x0193a4b27c1d8300L, NOW.minusSeconds(5));
         List<String> seenInTheStep = new ArrayList<>();
-        optimizer.meanwhile(() -> seenInTheStep.add(MDC.get(Problems.TRACE_ID)));
+        optimizer.runDuringEachCall(() -> seenInTheStep.add(MDC.get(Problems.TRACE_ID)));
         SolveLaneWorkers workers = workers();
 
         workers.runNextJob(Lane.DAILY);
@@ -266,7 +266,7 @@ class SolveLaneWorkersTest {
     void GivenTheOptimizerRefuses_WhenTheWorkerRuns_ThenItLogsTheJobAndTheOptimizersCode() {
         orders = new FixedOrdersForDate(DayToSolve.orders());
         queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
-        optimizer.refuse();
+        optimizer.refuseEveryRequest();
 
         Duration wait = workers().runNextJob(Lane.DAILY);
 
@@ -290,7 +290,7 @@ class SolveLaneWorkersTest {
         orders = new FixedOrdersForDate(DayToSolve.orders());
         queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
         CountDownLatch thrown = new CountDownLatch(1);
-        optimizer.meanwhile(() -> {
+        optimizer.runDuringEachCall(() -> {
             thrown.countDown();
             throw new StackOverflowError(PERSONAL);
         });
@@ -317,7 +317,7 @@ class SolveLaneWorkersTest {
         orders = new FixedOrdersForDate(DayToSolve.orders());
         queue(FIRST, 0x0193a4b27c1d8200L, NOW.minusSeconds(10));
         CountDownLatch solving = new CountDownLatch(1);
-        optimizer.meanwhile(() -> {
+        optimizer.runDuringEachCall(() -> {
             solving.countDown();
             try {
                 new CountDownLatch(1).await();

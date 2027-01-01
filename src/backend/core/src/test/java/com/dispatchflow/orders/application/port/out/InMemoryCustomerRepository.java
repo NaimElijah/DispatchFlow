@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.port.out;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.orders.domain.Customer;
 import com.dispatchflow.orders.domain.CustomerMatch;
@@ -21,7 +21,7 @@ import java.util.Optional;
  * given, and does to them what the JPA adapter's writes do: {@link #save} refuses a customer whose
  * version moved since it was loaded, as {@code VersionedSave} does. Both writes publish the
  * customer's events through {@code SaveEvents.publish} and move its version, by {@link
- * com.dispatchflow.shared.AsSaved#asSaved}.
+ * com.dispatchflow.shared.AsSaved#saveInMemory}.
  *
  * <p>A test seeds the candidates an address matches with {@link #withCandidatesAt}; {@link
  * #listMatchCandidatesAt} answers them, empty for an address with none.
@@ -42,9 +42,9 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
      * @return this repository
      * @throws IllegalArgumentException when the customer was never saved
      */
-    public InMemoryCustomerRepository holding(Customer saved) {
+    public InMemoryCustomerRepository addSaved(Customer saved) {
         Version version = saved.savedVersion()
-                .orElseThrow(() -> new IllegalArgumentException("a customer held must have been saved"));
+                .orElseThrow(() -> new IllegalArgumentException("a customer added as saved must have been saved"));
         customers.put(saved.id(), saved);
         storedVersions.put(saved.id(), version);
         return this;
@@ -82,7 +82,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
         if (customer.savedVersion().isPresent()) {
             throw new IllegalArgumentException("add takes a customer never saved");
         }
-        asSaved(customer);
+        saveInMemory(customer);
         customers.put(customer.id(), customer);
         storedVersions.put(customer.id(), customer.version());
     }
@@ -109,7 +109,7 @@ public final class InMemoryCustomerRepository implements CustomerRepository {
         if (!customer.version().equals(stored)) {
             throw new StaleVersion(KIND, customer.id().value());
         }
-        asSaved(customer);
+        saveInMemory(customer);
         customers.put(customer.id(), customer);
         storedVersions.put(customer.id(), customer.version());
     }

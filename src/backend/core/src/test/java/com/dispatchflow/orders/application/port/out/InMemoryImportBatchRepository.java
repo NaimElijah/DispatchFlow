@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.port.out;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.orders.domain.ImportBatch;
 import com.dispatchflow.shared.ImportBatchId;
@@ -18,9 +18,9 @@ import java.util.Optional;
 /**
  * Imports kept in memory for application tests. {@link #add} stores a new preview and {@link #save}
  * a changed one, each, like the JPA adapter's write, publishing its events and moving its version
- * through {@code AsSaved.asSaved}; {@code save} refuses a batch whose version moved since it was
- * stored, as {@code VersionedSave} does. {@link #listPreviewsOlderThan} lists the open previews as
- * the sweep's query does.
+ * through {@code AsSaved.saveInMemory}; {@code save} refuses a batch whose version moved since it
+ * was stored, as {@code VersionedSave} does. {@link #listPreviewsOlderThan} lists the open previews
+ * as the sweep's query does.
  */
 public final class InMemoryImportBatchRepository implements ImportBatchRepository {
 
@@ -55,13 +55,13 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
      *
      * @return the count
      */
-    public int confirmationLocks() {
+    public int confirmationLockCount() {
         return confirmationLocks;
     }
 
     @Override
     public void add(ImportBatch batch) {
-        asSaved(batch);
+        saveInMemory(batch);
         batches.put(batch.id(), batch);
         storedVersions.put(batch.id(), batch.version());
     }
@@ -75,7 +75,7 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
         if (!batch.version().equals(stored)) {
             throw new StaleVersion(KIND, batch.id().value());
         }
-        asSaved(batch);
+        saveInMemory(batch);
         batches.put(batch.id(), batch);
         storedVersions.put(batch.id(), batch.version());
         saves++;
@@ -86,7 +86,7 @@ public final class InMemoryImportBatchRepository implements ImportBatchRepositor
      *
      * @return the count of saves, adds not counted
      */
-    public int saves() {
+    public int saveCount() {
         return saves;
     }
 

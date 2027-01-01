@@ -5,9 +5,9 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V3;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.at;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routePlan;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solveTime;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
@@ -29,7 +29,8 @@ class OptimizerResultsTest {
 
     @Test
     void GivenAnAcceptedReport_WhenItsSolutionIsTaken_ThenItHoldsTheReportsRoutesAndDrops() {
-        ValidationReport report = ValidationReport.of(List.of(), List.of(solved(V1, D1, O1)), List.of(), List.of());
+        ValidationReport report =
+                ValidationReport.of(List.of(), List.of(solvedRoute(V1, D1, O1)), List.of(), List.of());
 
         ValidatedSolution solution = ValidatedSolution.of(report);
 
@@ -42,7 +43,7 @@ class OptimizerResultsTest {
     void GivenAReportWithViolations_WhenItsSolutionIsTaken_ThenSolutionRejected() {
         ValidationReport report = ValidationReport.of(
                 List.of(violation("BR-05", ROUTE), violation("BR-06", ROUTE)),
-                List.of(solved(V1, D1, O1)),
+                List.of(solvedRoute(V1, D1, O1)),
                 List.of(),
                 List.of());
 
@@ -59,7 +60,7 @@ class OptimizerResultsTest {
 
         assertThat(evaluation.breaksShift(ROUTE)).isTrue();
         assertThat(evaluation.breaksShift(other)).isFalse();
-        assertThat(evaluation.returnTimeOf(ROUTE)).contains(at(60_000));
+        assertThat(evaluation.returnTimeOf(ROUTE)).contains(solveTime(60_000));
         assertThat(evaluation.returnTimeOf(other)).isEmpty();
     }
 
@@ -76,7 +77,7 @@ class OptimizerResultsTest {
         List<ExcludedVehicle> excluded = List.of(
                 new ExcludedVehicle(V2, ExclusionCause.DEPOT_WITHOUT_LOCATION),
                 new ExcludedVehicle(V3, ExclusionCause.NO_ROAD_BETWEEN_DEPOTS));
-        ValidationReport report = ValidationReport.of(List.of(), List.of(solved(V1, D1, O1)), List.of(), excluded);
+        ValidationReport report = ValidationReport.of(List.of(), List.of(solvedRoute(V1, D1, O1)), List.of(), excluded);
 
         assertThat(report.excludedVehicles()).isEqualTo(excluded);
         assertThat(ValidatedSolution.of(report).excludedVehicles()).isEqualTo(excluded);

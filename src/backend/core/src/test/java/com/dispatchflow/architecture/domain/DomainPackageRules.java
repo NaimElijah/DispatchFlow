@@ -95,7 +95,7 @@ final class DomainPackageRules {
             public void check(JavaClass item, ConditionEvents events) {
                 String below = item.getPackageName() + ".";
                 item.getDirectDependenciesFromSelf().stream()
-                        .filter(dependency -> baseType(dependency.getTargetClass())
+                        .filter(dependency -> unwrapArray(dependency.getTargetClass())
                                 .getPackageName()
                                 .startsWith(below))
                         .forEach(dependency ->
@@ -104,7 +104,7 @@ final class DomainPackageRules {
         };
     }
 
-    private static JavaClass baseType(JavaClass type) {
+    private static JavaClass unwrapArray(JavaClass type) {
         return type.isArray() ? type.getBaseComponentType() : type;
     }
 
@@ -112,8 +112,8 @@ final class DomainPackageRules {
      * The names of the packages {@link #packagesNotNullMarked} checks: the kernel and every domain
      * and events package under a root, with their subpackages, that holds a class.
      */
-    static SortedSet<String> nullMarkedSubjects(String root, JavaClasses classes) {
-        return subjects(root, classes).map(JavaPackage::getName).collect(Collectors.toCollection(TreeSet::new));
+    static SortedSet<String> packagesCheckedForNullMarked(String root, JavaClasses classes) {
+        return checkedPackages(root, classes).map(JavaPackage::getName).collect(Collectors.toCollection(TreeSet::new));
     }
 
     /**
@@ -121,7 +121,7 @@ final class DomainPackageRules {
      * subpackages, whose {@code package-info} is missing or carries no {@code @NullMarked}.
      */
     static SortedSet<String> packagesNotNullMarked(String root, JavaClasses classes) {
-        return subjects(root, classes)
+        return checkedPackages(root, classes)
                 .filter(javaPackage -> !javaPackage.isAnnotatedWith(NullMarked.class))
                 .map(JavaPackage::getName)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -163,7 +163,7 @@ final class DomainPackageRules {
         return belowEvents || belowApiOrSpi;
     }
 
-    private static Stream<JavaPackage> subjects(String root, JavaClasses classes) {
+    private static Stream<JavaPackage> checkedPackages(String root, JavaClasses classes) {
         return classes.that(DomainPurityRules.inPureLayers(root)).stream().map(JavaClass::getPackage);
     }
 }

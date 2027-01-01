@@ -38,7 +38,7 @@ class OsrmRouteShapesIT {
      * The line as a map draws it. OSRM ends a leg on the point it snapped the waypoint to, and may
      * repeat it, at a stop and at the end, so a point straight after itself is left out.
      */
-    private static List<GeoPoint> drawn(List<GeoPoint> waypoints) {
+    private static List<GeoPoint> drawnLine(List<GeoPoint> waypoints) {
         List<GeoPoint> drawn = new ArrayList<>();
         for (GeoPoint point : adapter().along(waypoints).line()) {
             if (drawn.isEmpty() || !drawn.getLast().equals(point)) {
@@ -51,26 +51,26 @@ class OsrmRouteShapesIT {
     @Test
     void GivenTwoCornersOnTheHandWrittenMap_WhenAlong_ThenALineAlongTheStreetsBetweenThem() {
         // 1-2, then the one-way street from 2 to 4.
-        assertThat(drawn(List.of(CORNER_1, CORNER_4))).containsExactly(CORNER_1, CORNER_2, CORNER_4);
+        assertThat(drawnLine(List.of(CORNER_1, CORNER_4))).containsExactly(CORNER_1, CORNER_2, CORNER_4);
     }
 
     @Test
     void GivenTheWayBackAgainstTheOneWayStreet_WhenAlong_ThenTheLineGoesRoundIt() {
         // 4 can't drive to 2: 4-3, then 3-2-1.
-        assertThat(drawn(List.of(CORNER_4, CORNER_1))).containsExactly(CORNER_4, CORNER_3, CORNER_2, CORNER_1);
+        assertThat(drawnLine(List.of(CORNER_4, CORNER_1))).containsExactly(CORNER_4, CORNER_3, CORNER_2, CORNER_1);
     }
 
     @Test
     void GivenAStopBetween_WhenAlong_ThenTheLinePassesThroughItInOrder() {
         // 1-2-3, then 3-4 back up: 3 is the stop, though 1 to 4 would go by 2.
-        assertThat(drawn(List.of(CORNER_1, CORNER_3, CORNER_4)))
+        assertThat(drawnLine(List.of(CORNER_1, CORNER_3, CORNER_4)))
                 .containsExactly(CORNER_1, CORNER_2, CORNER_3, CORNER_4);
     }
 
     @Test
     void GivenAStopTheVehicleTurnsBackAt_WhenAlong_ThenTheLineTurnsBackThereAsTheTravelTimesCountIt() {
         // Forbidden to turn at 3, OSRM would drive on to 4 and back before it returns.
-        assertThat(drawn(List.of(CORNER_1, CORNER_3, CORNER_1)))
+        assertThat(drawnLine(List.of(CORNER_1, CORNER_3, CORNER_1)))
                 .containsExactly(CORNER_1, CORNER_2, CORNER_3, CORNER_2, CORNER_1);
     }
 

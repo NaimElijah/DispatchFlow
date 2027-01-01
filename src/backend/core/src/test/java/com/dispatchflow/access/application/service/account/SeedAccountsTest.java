@@ -52,7 +52,7 @@ class SeedAccountsTest {
     private final InMemoryUserAccountRepository accounts = new InMemoryUserAccountRepository();
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
 
-    private SeedAccounts seedAccounts() {
+    private SeedAccounts seedAccountsUseCase() {
         FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
         return new SeedAccounts(new SeedAccountsChange(accounts, clock, auditLog), auditLog, clock);
@@ -60,7 +60,7 @@ class SeedAccountsTest {
 
     @Test
     void GivenTheListedEntries_WhenSeeded_ThenEachIsStoredActiveWithItsRolesAddressAndLanguage() {
-        List<AccountId> stored = seedAccounts().seed(List.of(ADMIN, DRIVER), CALL);
+        List<AccountId> stored = seedAccountsUseCase().seed(List.of(ADMIN, DRIVER), CALL);
 
         assertThat(stored).containsExactly(ADMIN.id(), DRIVER.id());
         assertStoredAsListed(ADMIN);
@@ -69,7 +69,7 @@ class SeedAccountsTest {
 
     @Test
     void GivenTheListedEntries_WhenSeeded_ThenEachStoredAccountHasAServerStepAuditRecord() {
-        seedAccounts().seed(List.of(ADMIN, DRIVER), CALL);
+        seedAccountsUseCase().seed(List.of(ADMIN, DRIVER), CALL);
 
         assertThat(appended.records())
                 .satisfiesExactly(
@@ -79,11 +79,11 @@ class SeedAccountsTest {
 
     @Test
     void GivenAnEntryAlreadyStored_WhenSeeded_ThenItIsSkippedAndGetsNoRecord() {
-        seedAccounts().seed(List.of(ADMIN), CALL);
+        seedAccountsUseCase().seed(List.of(ADMIN), CALL);
         UserAccount first = accounts.find(ADMIN.id()).orElseThrow();
         Version firstVersion = first.version();
 
-        List<AccountId> stored = seedAccounts().seed(List.of(ADMIN, DRIVER), CALL);
+        List<AccountId> stored = seedAccountsUseCase().seed(List.of(ADMIN, DRIVER), CALL);
 
         assertThat(stored).containsExactly(DRIVER.id());
         assertThat(accounts.find(ADMIN.id())).containsSame(first);
@@ -106,9 +106,9 @@ class SeedAccountsTest {
                 .withRoles(Role.ADMIN)
                 .withState(new AccountState.Deactivated(DEACTIVATED))
                 .build();
-        accounts.holding(demoted, deactivated);
+        accounts.addSaved(demoted, deactivated);
 
-        List<AccountId> stored = seedAccounts().seed(List.of(ADMIN, DRIVER), CALL);
+        List<AccountId> stored = seedAccountsUseCase().seed(List.of(ADMIN, DRIVER), CALL);
 
         assertThat(stored).isEmpty();
         assertThat(accounts.find(DRIVER.id())).containsSame(demoted);
@@ -120,15 +120,15 @@ class SeedAccountsTest {
 
     @Test
     void GivenAnEntryWhoseAddressAnotherAccountHolds_WhenSeeded_ThenItFailsNamingBothIds() {
-        AccountId other = id(9);
-        accounts.holding(anAccount()
+        AccountId other = accountId(9);
+        accounts.addSaved(anAccount()
                 .withId(other)
                 .withEmail(DRIVER.email())
                 .withRoles(Role.DRIVER)
                 .build());
 
         assertThatIllegalStateException()
-                .isThrownBy(() -> seedAccounts().seed(List.of(DRIVER), CALL))
+                .isThrownBy(() -> seedAccountsUseCase().seed(List.of(DRIVER), CALL))
                 .withMessageContaining(DRIVER.id().value().toString())
                 .withMessageContaining(other.value().toString())
                 .withMessageNotContaining(DRIVER.email().value());
@@ -139,13 +139,13 @@ class SeedAccountsTest {
     /** Each entry has its transaction, so the ones before a failure stay stored, and the next start adds the rest. */
     @Test
     void GivenTheSecondEntrysAddressHeldByAnotherAccount_WhenSeeded_ThenTheFirstStaysStoredAndItFails() {
-        accounts.holding(anAccount()
-                .withId(id(9))
+        accounts.addSaved(anAccount()
+                .withId(accountId(9))
                 .withEmail(DRIVER.email())
                 .withRoles(Role.DISPATCHER)
                 .build());
 
-        assertThatIllegalStateException().isThrownBy(() -> seedAccounts().seed(List.of(ADMIN, DRIVER), CALL));
+        assertThatIllegalStateException().isThrownBy(() -> seedAccountsUseCase().seed(List.of(ADMIN, DRIVER), CALL));
 
         assertStoredAsListed(ADMIN);
         assertThat(accounts.find(DRIVER.id())).isEmpty();
@@ -159,13 +159,13 @@ class SeedAccountsTest {
     void GivenAnEntryWithNoRole_WhenSeeded_ThenItsRefusalIsRecordedAndRethrown() {
         Entry roleless = entry(3, "roleless@dispatchflow.test", Language.HEBREW);
 
-        assertThatThrownBy(() -> seedAccounts().seed(List.of(roleless), CALL))
+        assertThatThrownBy(() -> seedAccountsUseCase().seed(List.of(roleless), CALL))
                 .isInstanceOfSatisfying(
                         RuleViolation.class,
                         refusal -> assertThat(refusal.error()).isEqualTo(new NoRoleGiven()));
 
         assertThat(accounts.all()).isEmpty();
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(new NoRoleGiven()));
         assertThat(record.records()).containsExactly(NamedRecord.of(roleless.id()));
         assertThat(record.user()).isEmpty();
@@ -179,7 +179,7 @@ class SeedAccountsTest {
                 ADMIN.id(), RoleSet.of(Role.DRIVER), EmailAddress.parse("other@dispatchflow.test"), Language.HEBREW);
 
         assertThatIllegalStateException()
-                .isThrownBy(() -> seedAccounts().seed(List.of(DRIVER, ADMIN, sameId), CALL))
+                .isThrownBy(() -> seedAccountsUseCase().seed(List.of(DRIVER, ADMIN, sameId), CALL))
                 .withMessageContaining(ADMIN.id().value().toString());
         assertThat(accounts.all()).isEmpty();
         assertThat(appended.records()).isEmpty();
@@ -187,10 +187,10 @@ class SeedAccountsTest {
 
     @Test
     void GivenTwoEntriesWithOneAddress_WhenSeeded_ThenItFailsBeforeStoringAny() {
-        Entry sameAddress = new Entry(id(3), RoleSet.of(Role.DRIVER), ADMIN.email(), Language.HEBREW);
+        Entry sameAddress = new Entry(accountId(3), RoleSet.of(Role.DRIVER), ADMIN.email(), Language.HEBREW);
 
         assertThatIllegalStateException()
-                .isThrownBy(() -> seedAccounts().seed(List.of(DRIVER, ADMIN, sameAddress), CALL))
+                .isThrownBy(() -> seedAccountsUseCase().seed(List.of(DRIVER, ADMIN, sameAddress), CALL))
                 .withMessageNotContaining(ADMIN.email().value());
         assertThat(accounts.all()).isEmpty();
         assertThat(appended.records()).isEmpty();
@@ -198,7 +198,7 @@ class SeedAccountsTest {
 
     @Test
     void GivenNoEntries_WhenSeeded_ThenNothingIsStored() {
-        assertThat(seedAccounts().seed(List.of(), CALL)).isEmpty();
+        assertThat(seedAccountsUseCase().seed(List.of(), CALL)).isEmpty();
         assertThat(accounts.all()).isEmpty();
         assertThat(appended.records()).isEmpty();
     }
@@ -230,10 +230,10 @@ class SeedAccountsTest {
     }
 
     private static Entry entry(int n, String address, Language language, Role... roles) {
-        return new Entry(id(n), RoleSet.of(roles), EmailAddress.parse(address), language);
+        return new Entry(accountId(n), RoleSet.of(roles), EmailAddress.parse(address), language);
     }
 
-    private static AccountId id(int n) {
+    private static AccountId accountId(int n) {
         return AccountId.of(new UUID(0x0198c3a0_5d1e_7a01L, 0x8a00_0000_0000_f000L | n));
     }
 }

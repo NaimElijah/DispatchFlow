@@ -84,21 +84,21 @@ class ConfirmOrderImportIT {
     @Test
     void GivenAConfirmationHoldingTheLock_WhenTheSameImportIsConfirmedAgain_ThenStaleVersionAndNoSecondOrder() {
         LocalDate date = DaysAhead.of(170);
-        ImportBatchId batch = previewOf(row(2, "רחוב המרוץ 1, באר שבע", date, "RACE-CLICK-1"));
+        ImportBatchId batch = previewRows(row(2, "רחוב המרוץ 1, באר שבע", date, "RACE-CLICK-1"));
 
         Throwable second = whileAConfirmationHoldsTheLock(
                 batch, () -> confirmOrderImport.confirm(dispatcher, batch, false, Version.of(0)));
 
         assertThat(second).isInstanceOf(StaleVersion.class);
-        assertThat(ordersOn(date)).isOne();
+        assertThat(countOrdersOn(date)).isOne();
     }
 
     @Test
     void GivenTwoImportsAtOneNewAddress_WhenConfirmedAtOnce_ThenOneCustomerIsCreatedAndBothOrdersAreItsOwn() {
         LocalDate date = DaysAhead.of(171);
         String address = "רחוב המרוץ 2, באר שבע";
-        ImportBatchId first = previewOf(row(2, address, date, "RACE-ADDRESS-1"));
-        ImportBatchId second = previewOf(row(2, address, date, "RACE-ADDRESS-2"));
+        ImportBatchId first = previewRows(row(2, address, date, "RACE-ADDRESS-1"));
+        ImportBatchId second = previewRows(row(2, address, date, "RACE-ADDRESS-2"));
 
         Throwable waited = whileAConfirmationHoldsTheLock(first, () -> {
             ImportOutcome outcome = confirmOrderImport.confirm(dispatcher, second, false, Version.of(0));
@@ -118,7 +118,7 @@ class ConfirmOrderImportIT {
                         .query(Integer.class)
                         .single())
                 .isOne();
-        assertThat(ordersOn(date)).isEqualTo(2);
+        assertThat(countOrdersOn(date)).isEqualTo(2);
     }
 
     /**
@@ -155,7 +155,7 @@ class ConfirmOrderImportIT {
         }
     }
 
-    private ImportBatchId previewOf(ImportRow... rows) {
+    private ImportBatchId previewRows(ImportRow... rows) {
         return previewOrderImport.preview(dispatcher, HASH, FileEncoding.UTF_8, List.of(rows));
     }
 
@@ -181,7 +181,7 @@ class ConfirmOrderImportIT {
                         details));
     }
 
-    private int ordersOn(LocalDate date) {
+    private int countOrdersOn(LocalDate date) {
         return jdbc.sql("SELECT count(*) FROM orders.customer_order WHERE date = ?")
                 .param(date)
                 .query(Integer.class)
@@ -191,7 +191,7 @@ class ConfirmOrderImportIT {
     /** Waits a bounded time, polling, until another session waits for an advisory lock. */
     private void awaitOneSessionWaitingOnAnAdvisoryLock() {
         long deadline = System.nanoTime() + RACE_WAIT.toNanos();
-        while (sessionsWaitingOnAnAdvisoryLock() < 1) {
+        while (countSessionsWaitingOnAdvisoryLock() < 1) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("no confirmation waited for the lock within " + RACE_WAIT);
             }
@@ -200,7 +200,7 @@ class ConfirmOrderImportIT {
     }
 
     /** Each statement runs in a transaction of its own, so it reads the lock table afresh. */
-    private int sessionsWaitingOnAnAdvisoryLock() {
+    private int countSessionsWaitingOnAdvisoryLock() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity
                         WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'

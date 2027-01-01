@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.application.port.out;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.fleet.domain.register.FleetRegister;
 import com.dispatchflow.shared.Version;
@@ -13,7 +13,7 @@ import java.util.Optional;
  * with {@code StaleVersion}, as a losing first save does, and {@link #save} refuses a register whose
  * version moved since it was loaded, as {@code VersionedSave} does. Both publish the register's
  * events through {@code SaveEvents.publish} and move its version, by {@link
- * com.dispatchflow.shared.AsSaved#asSaved} (ADR-126, ADR-127).
+ * com.dispatchflow.shared.AsSaved#saveInMemory} (ADR-126, ADR-127).
  */
 public final class InMemoryFleetRegisterRepository implements FleetRegisterRepository {
 
@@ -29,9 +29,9 @@ public final class InMemoryFleetRegisterRepository implements FleetRegisterRepos
      * @return this repository
      * @throws IllegalArgumentException when the register was never saved
      */
-    public InMemoryFleetRegisterRepository holding(FleetRegister saved) {
+    public InMemoryFleetRegisterRepository addSaved(FleetRegister saved) {
         this.storedVersion = saved.savedVersion()
-                .orElseThrow(() -> new IllegalArgumentException("a register held must have been saved"));
+                .orElseThrow(() -> new IllegalArgumentException("a register added as saved must have been saved"));
         this.register = saved;
         return this;
     }
@@ -60,7 +60,7 @@ public final class InMemoryFleetRegisterRepository implements FleetRegisterRepos
         if (this.register != null) {
             throw new StaleVersion(KIND, FleetRegister.KEY);
         }
-        asSaved(register);
+        saveInMemory(register);
         this.register = register;
         this.storedVersion = register.version();
     }
@@ -73,7 +73,7 @@ public final class InMemoryFleetRegisterRepository implements FleetRegisterRepos
         if (!register.version().equals(storedVersion)) {
             throw new StaleVersion(KIND, FleetRegister.KEY);
         }
-        asSaved(register);
+        saveInMemory(register);
         this.register = register;
         this.storedVersion = register.version();
     }

@@ -35,7 +35,7 @@ class AggregateRootTest {
         static Counter loadedAt(Version version) {
             Counter counter = open(NOW);
             for (long save = 0; save <= version.value(); save++) {
-                AsSaved.asSaved(counter);
+                AsSaved.saveInMemory(counter);
             }
             return counter;
         }

@@ -65,9 +65,9 @@ class ModularityTest {
      * What every module and {@code web} may use of the kernel: its base package, which no named
      * interface takes, and every named interface it publishes.
      */
-    private static final Set<String> THE_KERNEL = Set.of(KERNEL, interfaceOf(KERNEL, "*"));
+    private static final Set<String> THE_KERNEL = Set.of(KERNEL, interfaceDependency(KERNEL, "*"));
 
-    private static String interfaceOf(String module, String name) {
+    private static String interfaceDependency(String module, String name) {
         return module + " :: " + name;
     }
 
@@ -77,7 +77,7 @@ class ModularityTest {
 
     private static Stream<String> contractIfPresent(String module, String contractPackage) {
         return hasContract(module, contractPackage)
-                ? Stream.of(interfaceOf(module, CONTRACT.get(contractPackage)))
+                ? Stream.of(interfaceDependency(module, CONTRACT.get(contractPackage)))
                 : Stream.empty();
     }
 
@@ -98,7 +98,7 @@ class ModularityTest {
      * their {@code events}, and uses the others only by their {@code api} ({@code ApplicationRules}
      * rule 8).
      */
-    private static Stream<String> allowedOf(String module, String target) {
+    private static Stream<String> interfacesAllowedFrom(String module, String target) {
         if (module.equals(ApplicationRules.REPORTING)) {
             return ApplicationRules.REPORTING_SOURCES.contains(target)
                     ? contractIfPresent(target, EVENTS_PACKAGE)
@@ -109,15 +109,16 @@ class ModularityTest {
         return Stream.concat(apiAndEventsOf(target), spi);
     }
 
-    private static Set<String> expectedOf(String module) {
+    private static Set<String> expectedDependencies(String module) {
         return Stream.concat(
                         THE_KERNEL.stream(),
-                        ApplicationRules.MODULE_GRAPH.get(module).stream().flatMap(target -> allowedOf(module, target)))
+                        ApplicationRules.MODULE_GRAPH.get(module).stream()
+                                .flatMap(target -> interfacesAllowedFrom(module, target)))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
     /** {@code web}'s list: every module's {@code api} and {@code events}, and the kernel (rule 13). */
-    private static Set<String> expectedOfTheWeb() {
+    private static Set<String> expectedWebDependencies() {
         return Stream.concat(
                         THE_KERNEL.stream(),
                         ApplicationRules.MODULE_GRAPH.keySet().stream().flatMap(ModularityTest::apiAndEventsOf))
@@ -128,7 +129,7 @@ class ModularityTest {
         return Class.forName(ROOT + "." + packageBelowTheRoot + PACKAGE_INFO);
     }
 
-    private static Set<String> declaredOf(String module) throws ClassNotFoundException {
+    private static Set<String> declaredDependencies(String module) throws ClassNotFoundException {
         org.springframework.modulith.ApplicationModule annotation =
                 packageInfoOf(module).getAnnotation(org.springframework.modulith.ApplicationModule.class);
         assertThat(annotation)
@@ -229,12 +230,12 @@ class ModularityTest {
         Map<String, Set<String>> declared = new TreeMap<>();
         Map<String, Set<String>> expected = new TreeMap<>();
         for (String module : ApplicationRules.MODULE_GRAPH.keySet()) {
-            declared.put(module, declaredOf(module));
-            expected.put(module, expectedOf(module));
+            declared.put(module, declaredDependencies(module));
+            expected.put(module, expectedDependencies(module));
         }
-        declared.put(WEB, declaredOf(WEB));
-        expected.put(WEB, expectedOfTheWeb());
-        declared.put(KERNEL, declaredOf(KERNEL));
+        declared.put(WEB, declaredDependencies(WEB));
+        expected.put(WEB, expectedWebDependencies());
+        declared.put(KERNEL, declaredDependencies(KERNEL));
         expected.put(KERNEL, Set.of());
 
         assertThat(declared).isEqualTo(expected);

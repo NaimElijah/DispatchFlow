@@ -54,7 +54,7 @@ class ErrorEndpointTest {
                     .addFilters(new TraceIdFilter())
                     .build());
 
-    private MvcTestResult errorDispatch(int status, Throwable exception) {
+    private MvcTestResult dispatchError(int status, Throwable exception) {
         return mvc.get()
                 .uri(ERROR_PATH)
                 .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, status)
@@ -63,7 +63,7 @@ class ErrorEndpointTest {
                 .exchange();
     }
 
-    private MvcTestResult errorDispatch(int status) {
+    private MvcTestResult dispatchError(int status) {
         return mvc.get()
                 .uri(ERROR_PATH)
                 .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, status)
@@ -71,7 +71,7 @@ class ErrorEndpointTest {
                 .exchange();
     }
 
-    private static void isAProblem(MvcTestResult result, HttpStatus status, String code) {
+    private static void assertProblem(MvcTestResult result, HttpStatus status, String code) {
         assertThat(result).hasStatus(status);
         assertThat(result.getResponse().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(code);
@@ -90,7 +90,7 @@ class ErrorEndpointTest {
     }
 
     /** The endpoint's one line, at a level, with the status it carries. */
-    private void loggedOnceAt(Level level, int status) {
+    private void assertLoggedOnceAt(Level level, int status) {
         assertThat(logs.events()).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(level);
             assertThat(CapturedLogs.keyValues(event)).containsEntry(STATUS, status);
@@ -100,11 +100,11 @@ class ErrorEndpointTest {
     @Test
     void GivenAnErrorDispatchOfA500WithAnException_WhenTheEndpointAnswers_ThenAProblemAndAnErrorLineWithTheException()
             throws Exception {
-        MvcTestResult result = errorDispatch(500, new IllegalStateException(SECRET));
+        MvcTestResult result = dispatchError(500, new IllegalStateException(SECRET));
 
-        isAProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR);
+        assertProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR);
         assertThat(result.getResponse().getContentAsString()).doesNotContain(SECRET);
-        loggedOnceAt(Level.ERROR, 500);
+        assertLoggedOnceAt(Level.ERROR, 500);
         assertThat(CapturedLogs.keyValues(logs.events().getFirst()))
                 .containsEntry(EXCEPTION, IllegalStateException.class.getSimpleName());
         assertThat(logs.events().getFirst().getThrowableProxy().getMessage())
@@ -123,9 +123,9 @@ class ErrorEndpointTest {
         assertThat(mismatch).isInstanceOf(TypeMismatchException.class).hasMessageContaining(VALUE);
         EscapingController.Escaped escaped = new EscapingController.Escaped(mismatch);
 
-        errorDispatch(status, escaped);
+        dispatchError(status, escaped);
 
-        loggedOnceAt(Level.ERROR, status);
+        assertLoggedOnceAt(Level.ERROR, status);
         assertThat(logs.events().getFirst()).satisfies(event -> {
             assertThat(CapturedLogs.keyValues(event))
                     .containsEntry(EXCEPTION, EscapingController.Escaped.class.getSimpleName());
@@ -147,10 +147,10 @@ class ErrorEndpointTest {
 
     @Test
     void GivenAnErrorDispatchOfA404WithoutAnException_WhenTheEndpointAnswers_ThenNoSuchOperationLoggedAtInfo() {
-        MvcTestResult result = errorDispatch(404);
+        MvcTestResult result = dispatchError(404);
 
-        isAProblem(result, HttpStatus.NOT_FOUND, WebCodes.NO_SUCH_OPERATION);
-        loggedOnceAt(Level.INFO, 404);
+        assertProblem(result, HttpStatus.NOT_FOUND, WebCodes.NO_SUCH_OPERATION);
+        assertLoggedOnceAt(Level.INFO, 404);
     }
 
     @Test
@@ -168,14 +168,14 @@ class ErrorEndpointTest {
                 .extractingPath("$.instance")
                 .asString()
                 .isEqualTo("/api/v1/plans/caf%C3%A9%5B1%5D");
-        loggedOnceAt(Level.INFO, 404);
+        assertLoggedOnceAt(Level.INFO, 404);
     }
 
     @Test
     void GivenAnErrorDispatchOfA400_WhenTheEndpointAnswers_ThenItListsTheWholeRequestAsItsOneItem() {
-        MvcTestResult result = errorDispatch(400);
+        MvcTestResult result = dispatchError(400);
 
-        isAProblem(result, HttpStatus.BAD_REQUEST, Problems.INVALID_REQUEST);
+        assertProblem(result, HttpStatus.BAD_REQUEST, Problems.INVALID_REQUEST);
         assertThat(result)
                 .bodyJson()
                 .extractingPath("$.errors[0].code")
@@ -186,17 +186,17 @@ class ErrorEndpointTest {
 
     @Test
     void GivenAnErrorDispatchOfA503_WhenTheEndpointAnswers_ThenTryAgainLaterWithRetryAfter() {
-        MvcTestResult result = errorDispatch(503);
+        MvcTestResult result = dispatchError(503);
 
-        isAProblem(result, HttpStatus.SERVICE_UNAVAILABLE, WebCodes.TRY_AGAIN_LATER);
+        assertProblem(result, HttpStatus.SERVICE_UNAVAILABLE, WebCodes.TRY_AGAIN_LATER);
         assertThat(result).headers().hasValue(HttpHeaders.RETRY_AFTER, String.valueOf(Race.RETRY_AFTER_SECONDS));
     }
 
     @Test
     void GivenAnErrorDispatchOfA401_WhenTheEndpointAnswers_ThenTheOne401CodeAndExactlyTheBearerChallenge() {
-        MvcTestResult result = errorDispatch(401);
+        MvcTestResult result = dispatchError(401);
 
-        isAProblem(result, HttpStatus.UNAUTHORIZED, WebCodes.ACCESS_TOKEN_REFUSED);
+        assertProblem(result, HttpStatus.UNAUTHORIZED, WebCodes.ACCESS_TOKEN_REFUSED);
         assertThat(result).bodyJson().extractingPath("$.params").asMap().isEmpty();
         assertThat(result.getResponse().getHeaders(HttpHeaders.WWW_AUTHENTICATE))
                 .containsExactly("Bearer");
@@ -204,10 +204,10 @@ class ErrorEndpointTest {
 
     @Test
     void GivenAnErrorDispatchOfAStatusTheContractDoesNotList_WhenTheEndpointAnswers_Then500LoggedAtError() {
-        MvcTestResult result = errorDispatch(HttpStatus.GONE.value());
+        MvcTestResult result = dispatchError(HttpStatus.GONE.value());
 
-        isAProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR);
-        loggedOnceAt(Level.ERROR, HttpStatus.GONE.value());
+        assertProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR);
+        assertLoggedOnceAt(Level.ERROR, HttpStatus.GONE.value());
     }
 
     @Test
@@ -216,7 +216,7 @@ class ErrorEndpointTest {
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(WebCodes.NO_SUCH_OPERATION);
-        loggedOnceAt(Level.INFO, 404);
+        assertLoggedOnceAt(Level.INFO, 404);
     }
 
     @Test
@@ -230,10 +230,10 @@ class ErrorEndpointTest {
         Object handedOver = escaped.getRequest().getAttribute(RequestDispatcher.ERROR_EXCEPTION);
         assertThat(handedOver).isInstanceOf(EscapingController.Escaped.class);
 
-        MvcTestResult result = errorDispatch(500, (Throwable) handedOver);
+        MvcTestResult result = dispatchError(500, (Throwable) handedOver);
 
-        isAProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR);
-        loggedOnceAt(Level.ERROR, 500);
+        assertProblem(result, HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR);
+        assertLoggedOnceAt(Level.ERROR, 500);
     }
 
     @RestController

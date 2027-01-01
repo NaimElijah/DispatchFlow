@@ -6,8 +6,8 @@ import static com.dispatchflow.messaging.domain.MessagingFixtures.STOP;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TEN;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TO_MOBILE;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TO_OTHER_MOBILE;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.at;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.messageId;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.minutesAfterTen;
 import static com.dispatchflow.messaging.domain.message.MessageDescription.everyMessageOf;
 import static com.dispatchflow.messaging.domain.message.StopMessagesBuilder.aStopMessages;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
@@ -42,8 +42,8 @@ class StopMessagesSendingTest {
 
     private static final ProviderReference REFERENCE = new ProviderReference("provider-1");
     private static final DailySendCap ROOM = new DailySendCap(0);
-    private static final Instant SOON = at(5);
-    private static final MessageState ACCEPTED_TODAY = new MessageState.Accepted(at(1), REFERENCE);
+    private static final Instant SOON = minutesAfterTen(5);
+    private static final MessageState ACCEPTED_TODAY = new MessageState.Accepted(minutesAfterTen(1), REFERENCE);
 
     private static void assertRefusedUnchanged(StopMessages messages, ThrowingCallable call, DomainError expected) {
         List<MessageDescription> before = everyMessageOf(messages);
@@ -76,15 +76,16 @@ class StopMessagesSendingTest {
     private static MessageState stateFor(State state) {
         return switch (state) {
             case PENDING -> new MessageState.Pending(TEN);
-            case SENDING -> new MessageState.Sending(at(1));
-            case ACCEPTED -> new MessageState.Accepted(at(1), REFERENCE);
-            case UNKNOWN -> new MessageState.Unknown(at(1));
-            case DROPPED -> new MessageState.Dropped(at(1), DropCause.REFUSED);
-            case DROPPED_STALE_WHILE_SENDING -> new MessageState.Dropped(at(16), DropCause.STALE_WHILE_SENDING);
+            case SENDING -> new MessageState.Sending(minutesAfterTen(1));
+            case ACCEPTED -> new MessageState.Accepted(minutesAfterTen(1), REFERENCE);
+            case UNKNOWN -> new MessageState.Unknown(minutesAfterTen(1));
+            case DROPPED -> new MessageState.Dropped(minutesAfterTen(1), DropCause.REFUSED);
+            case DROPPED_STALE_WHILE_SENDING ->
+                new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE_WHILE_SENDING);
         };
     }
 
-    private static StopMessages inState(State state) {
+    private static StopMessages messagesInState(State state) {
         return aStopMessages().withOutForDelivery(1, stateFor(state)).build();
     }
 
@@ -95,7 +96,7 @@ class StopMessagesSendingTest {
         Command retryable =
                 messages -> messages.markOutcomeUnknown(messageId(1), ProviderRepeats.DROPPED_BY_REFERENCE, SOON);
         Command notRetryable = messages -> messages.markOutcomeUnknown(messageId(1), ProviderRepeats.NOT_DROPPED, SOON);
-        Command dropStale = messages -> messages.dropStale(at(16));
+        Command dropStale = messages -> messages.dropStale(minutesAfterTen(16));
         DomainError notClaimable = new MessageNotClaimable(messageId(1));
         DomainError notSending = new MessageNotSending(messageId(1));
         MessageState sending = new MessageState.Sending(SOON);
@@ -103,9 +104,9 @@ class StopMessagesSendingTest {
         MessageState refused = new MessageState.Dropped(SOON, DropCause.REFUSED);
         MessageState unknown = new MessageState.Unknown(SOON);
         MessageState lost = new MessageState.Dropped(SOON, DropCause.OUTCOME_UNKNOWN);
-        MessageState stale = new MessageState.Dropped(at(16), DropCause.STALE);
-        MessageState staleWhileSending = new MessageState.Dropped(at(16), DropCause.STALE_WHILE_SENDING);
-        MessageState staleUnknown = new MessageState.Dropped(at(16), DropCause.OUTCOME_UNKNOWN);
+        MessageState stale = new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE);
+        MessageState staleWhileSending = new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE_WHILE_SENDING);
+        MessageState staleUnknown = new MessageState.Dropped(minutesAfterTen(16), DropCause.OUTCOME_UNKNOWN);
         return Stream.of(
                 Arguments.of(State.PENDING, "claim", claim, sending, null),
                 Arguments.of(State.PENDING, "accepted", accept, null, notSending),
@@ -125,7 +126,11 @@ class StopMessagesSendingTest {
                 Arguments.of(State.ACCEPTED, "unknown, retryable", retryable, null, notSending),
                 Arguments.of(State.ACCEPTED, "unknown, not retryable", notRetryable, null, notSending),
                 Arguments.of(
-                        State.ACCEPTED, "drop stale", dropStale, new MessageState.Accepted(at(1), REFERENCE), null),
+                        State.ACCEPTED,
+                        "drop stale",
+                        dropStale,
+                        new MessageState.Accepted(minutesAfterTen(1), REFERENCE),
+                        null),
                 Arguments.of(State.UNKNOWN, "claim", claim, sending, null),
                 Arguments.of(State.UNKNOWN, "accepted", accept, null, notSending),
                 Arguments.of(State.UNKNOWN, "refused", refuse, null, notSending),
@@ -141,7 +146,7 @@ class StopMessagesSendingTest {
                         State.DROPPED,
                         "drop stale",
                         dropStale,
-                        new MessageState.Dropped(at(1), DropCause.REFUSED),
+                        new MessageState.Dropped(minutesAfterTen(1), DropCause.REFUSED),
                         null),
                 Arguments.of(State.DROPPED_STALE_WHILE_SENDING, "claim", claim, null, notClaimable),
                 Arguments.of(State.DROPPED_STALE_WHILE_SENDING, "accepted", accept, accepted, null),
@@ -153,7 +158,7 @@ class StopMessagesSendingTest {
                         State.DROPPED_STALE_WHILE_SENDING,
                         "drop stale",
                         dropStale,
-                        new MessageState.Dropped(at(16), DropCause.STALE_WHILE_SENDING),
+                        new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE_WHILE_SENDING),
                         null));
     }
 
@@ -161,7 +166,7 @@ class StopMessagesSendingTest {
     @MethodSource("lifecycle")
     void GivenAMessageInEachState_WhenEachSenderCommandRuns_ThenItReachesTheAllowedStateOrRefusesWithTheNamedError(
             State state, String name, Command command, MessageState reached, DomainError error) {
-        StopMessages messages = inState(state);
+        StopMessages messages = messagesInState(state);
 
         if (error != null) {
             assertRefusedUnchanged(messages, () -> command.run(messages), error);
@@ -186,7 +191,7 @@ class StopMessagesSendingTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("everySenderCommand")
     void GivenAStopWithoutTheMessage_WhenTheSenderNamesIt_ThenUnknownMessage(String name, Command command) {
-        StopMessages messages = inState(State.PENDING);
+        StopMessages messages = messagesInState(State.PENDING);
 
         assertRefusedUnchanged(messages, () -> command.run(messages), new UnknownMessage(messageId(9)));
     }
@@ -194,7 +199,7 @@ class StopMessagesSendingTest {
     @ParameterizedTest
     @MethodSource("notClaimableStates")
     void GivenAMessageNeitherPendingNorUnknown_WhenClaimed_ThenMessageNotClaimable(State state) {
-        StopMessages messages = inState(state);
+        StopMessages messages = messagesInState(state);
 
         assertRefusedUnchanged(
                 messages,
@@ -219,7 +224,7 @@ class StopMessagesSendingTest {
     @MethodSource("answersForAMessageNotSending")
     void GivenAMessageNotSending_WhenAProviderAnswerIsReported_ThenMessageNotSending(
             State state, String name, Command command) {
-        StopMessages messages = inState(state);
+        StopMessages messages = messagesInState(state);
 
         assertRefusedUnchanged(messages, () -> command.run(messages), new MessageNotSending(messageId(1)));
     }
@@ -228,17 +233,17 @@ class StopMessagesSendingTest {
 
     @Test
     void GivenAMessageExactly15MinutesPastItsTrigger_WhenClaimed_ThenItIsSending() {
-        StopMessages messages = inState(State.PENDING);
+        StopMessages messages = messagesInState(State.PENDING);
 
-        assertThat(messages.claim(messageId(1), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(15)))
+        assertThat(messages.claim(messageId(1), ROOM, PhoneConsent.MAY_BE_MESSAGED, minutesAfterTen(15)))
                 .isEqualTo(Claim.CLAIMED);
-        assertThat(stateOf(messages)).isEqualTo(new MessageState.Sending(at(15)));
+        assertThat(stateOf(messages)).isEqualTo(new MessageState.Sending(minutesAfterTen(15)));
     }
 
     @Test
     void GivenAMessageASecondPast15Minutes_WhenClaimed_ThenItIsDroppedAsStale() {
-        StopMessages messages = inState(State.PENDING);
-        Instant late = at(15).plusSeconds(1);
+        StopMessages messages = messagesInState(State.PENDING);
+        Instant late = minutesAfterTen(15).plusSeconds(1);
 
         assertThat(messages.claim(messageId(1), ROOM, PhoneConsent.MAY_BE_MESSAGED, late))
                 .isEqualTo(Claim.DROPPED);
@@ -247,7 +252,7 @@ class StopMessagesSendingTest {
 
     @Test
     void GivenAPhoneThatOptedOutAfterTheTrigger_WhenClaimed_ThenTheMessageIsDropped() {
-        StopMessages messages = inState(State.PENDING);
+        StopMessages messages = messagesInState(State.PENDING);
 
         assertThat(messages.claim(messageId(1), ROOM, PhoneConsent.OPTED_OUT, SOON))
                 .isEqualTo(Claim.DROPPED);
@@ -257,7 +262,7 @@ class StopMessagesSendingTest {
     @Test
     void
             GivenAMessageOfUnknownOutcome_WhenClaimedAfterItsPhoneOptedOut_ThenItIsDroppedWithItsOutcomeUnknownAndStillCounts() {
-        StopMessages messages = inState(State.UNKNOWN);
+        StopMessages messages = messagesInState(State.UNKNOWN);
 
         assertThat(messages.claim(messageId(1), ROOM, PhoneConsent.OPTED_OUT, SOON))
                 .isEqualTo(Claim.DROPPED);
@@ -271,7 +276,7 @@ class StopMessagesSendingTest {
 
     @Test
     void GivenTheDaysCapReached_WhenClaimed_ThenTheMessageWaitsUnchanged() {
-        StopMessages messages = inState(State.PENDING);
+        StopMessages messages = messagesInState(State.PENDING);
         List<MessageDescription> before = everyMessageOf(messages);
 
         assertThat(messages.claim(messageId(1), new DailySendCap(1_000), PhoneConsent.MAY_BE_MESSAGED, SOON))
@@ -287,14 +292,14 @@ class StopMessagesSendingTest {
     void GivenMessagesOfEveryState_WhenStaleOnesAreDropped_ThenEveryUnendedOnePast15MinutesIsDroppedAndCounted() {
         // "Arriving soon" first: after an arrival was sent, its projection would add "time changed".
         StopMessages messages = aStopMessages()
-                .with(2, MessageType.ARRIVING_SOON, new MessageState.Unknown(at(1)))
-                .withOutForDelivery(1, new MessageState.Sending(at(1)))
+                .with(2, MessageType.ARRIVING_SOON, new MessageState.Unknown(minutesAfterTen(1)))
+                .withOutForDelivery(1, new MessageState.Sending(minutesAfterTen(1)))
                 .with(3, MessageType.DELIVERY_CHANGED, new MessageState.Pending(TEN))
-                .with(4, MessageType.DELIVERED, new MessageState.Accepted(at(1), REFERENCE))
+                .with(4, MessageType.DELIVERED, new MessageState.Accepted(minutesAfterTen(1), REFERENCE))
                 .build();
-        Instant late = at(15).plusSeconds(1);
+        Instant late = minutesAfterTen(15).plusSeconds(1);
 
-        assertThat(messages.dropStale(at(15))).isZero();
+        assertThat(messages.dropStale(minutesAfterTen(15))).isZero();
         assertThat(messages.dropStale(late)).isEqualTo(3);
 
         assertThat(messages.messages())
@@ -303,13 +308,13 @@ class StopMessagesSendingTest {
                         tuple(messageId(2), new MessageState.Dropped(late, DropCause.OUTCOME_UNKNOWN)),
                         tuple(messageId(1), new MessageState.Dropped(late, DropCause.STALE_WHILE_SENDING)),
                         tuple(messageId(3), new MessageState.Dropped(late, DropCause.STALE)),
-                        tuple(messageId(4), new MessageState.Accepted(at(1), REFERENCE)));
+                        tuple(messageId(4), new MessageState.Accepted(minutesAfterTen(1), REFERENCE)));
     }
 
     @Test
     void GivenAMessageOfUnknownOutcomeASecondPast15Minutes_WhenClaimed_ThenItIsDroppedWithItsOutcomeUnknown() {
-        StopMessages messages = inState(State.UNKNOWN);
-        Instant late = at(15).plusSeconds(1);
+        StopMessages messages = messagesInState(State.UNKNOWN);
+        Instant late = minutesAfterTen(15).plusSeconds(1);
 
         assertThat(messages.claim(messageId(1), ROOM, PhoneConsent.MAY_BE_MESSAGED, late))
                 .isEqualTo(Claim.DROPPED);
@@ -319,12 +324,12 @@ class StopMessagesSendingTest {
     @Test
     void GivenAMessageDroppedWhilePending_WhenTheProviderReportsItAccepted_ThenMessageNotSending() {
         StopMessages messages = aStopMessages()
-                .withOutForDelivery(1, new MessageState.Dropped(at(16), DropCause.STALE))
+                .withOutForDelivery(1, new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE))
                 .build();
 
         assertRefusedUnchanged(
                 messages,
-                () -> messages.markAccepted(messageId(1), REFERENCE, at(17)),
+                () -> messages.markAccepted(messageId(1), REFERENCE, minutesAfterTen(17)),
                 new MessageNotSending(messageId(1)));
     }
 
@@ -332,13 +337,13 @@ class StopMessagesSendingTest {
     void
             GivenADeliveredMessageDroppedAsStaleWhileSending_WhenTheProviderAcceptsIt_ThenItIsAcceptedAndOpensItsRatingRequest() {
         StopMessages messages = aStopMessages()
-                .withDeliveredAskingForARating(1, TO_MOBILE, new MessageState.Sending(at(14)))
+                .withDeliveredAskingForARating(1, TO_MOBILE, new MessageState.Sending(minutesAfterTen(14)))
                 .build();
-        messages.dropStale(at(16));
+        messages.dropStale(minutesAfterTen(16));
 
-        assertThat(messages.markAccepted(messageId(1), REFERENCE, at(17)))
-                .contains(new RatingQuestion(STOP, MOBILE, at(17)));
-        assertThat(stateOf(messages)).isEqualTo(new MessageState.Accepted(at(17), REFERENCE));
+        assertThat(messages.markAccepted(messageId(1), REFERENCE, minutesAfterTen(17)))
+                .contains(new RatingQuestion(STOP, MOBILE, minutesAfterTen(17)));
+        assertThat(stateOf(messages)).isEqualTo(new MessageState.Accepted(minutesAfterTen(17), REFERENCE));
         assertThat(stateOf(messages).countsTowardTheDailyCap()).isTrue();
     }
 
@@ -347,7 +352,7 @@ class StopMessagesSendingTest {
     @Test
     void GivenADeliveredMessageThatAsksForARating_WhenAccepted_ThenItGivesTheQuestionToOpenARequestFor() {
         StopMessages messages = aStopMessages()
-                .withDeliveredAskingForARating(1, TO_MOBILE, new MessageState.Sending(at(1)))
+                .withDeliveredAskingForARating(1, TO_MOBILE, new MessageState.Sending(minutesAfterTen(1)))
                 .build();
 
         assertThat(messages.markAccepted(messageId(1), REFERENCE, SOON))
@@ -358,7 +363,7 @@ class StopMessagesSendingTest {
     void GivenADeliveredMessageToAnotherPhoneThanAnEarlierMessage_WhenAccepted_ThenTheQuestionGoesToItsOwnPhone() {
         StopMessages messages = aStopMessages()
                 .withOutForDelivery(1, ACCEPTED_TODAY)
-                .withDeliveredAskingForARating(2, TO_OTHER_MOBILE, new MessageState.Sending(at(1)))
+                .withDeliveredAskingForARating(2, TO_OTHER_MOBILE, new MessageState.Sending(minutesAfterTen(1)))
                 .build();
 
         assertThat(messages.markAccepted(messageId(2), REFERENCE, SOON))
@@ -367,7 +372,7 @@ class StopMessagesSendingTest {
 
     @Test
     void GivenAnyOtherMessage_WhenAccepted_ThenThereIsNoQuestion() {
-        StopMessages messages = inState(State.SENDING);
+        StopMessages messages = messagesInState(State.SENDING);
 
         assertThat(messages.markAccepted(messageId(1), REFERENCE, SOON)).isEmpty();
     }
@@ -377,8 +382,8 @@ class StopMessagesSendingTest {
     @Test
     void GivenMessages_WhenTheirRetentionIsAsked_ThenItEnds90DaysAfterTheLastStateChange() {
         StopMessages messages = aStopMessages()
-                .withOutForDelivery(1, new MessageState.Accepted(at(1), REFERENCE))
-                .with(2, MessageType.DELIVERED, new MessageState.Dropped(at(20), DropCause.STALE))
+                .withOutForDelivery(1, new MessageState.Accepted(minutesAfterTen(1), REFERENCE))
+                .with(2, MessageType.DELIVERED, new MessageState.Dropped(minutesAfterTen(20), DropCause.STALE))
                 .build();
 
         assertThat(messages.retentionEndsAt()).contains(Instant.parse("2027-09-13T07:20:00Z"));

@@ -154,7 +154,7 @@ class Ledger extends AggregateRoot {
     }
 
     /** Sets the kernel values no other method sets, before the first save; it raises nothing. */
-    void describe(Priority newPriority, PlanId newPlan, PhoneNumber newPhone, EventId newCause) {
+    void setKernelValues(Priority newPriority, PlanId newPlan, PhoneNumber newPhone, EventId newCause) {
         priority = newPriority;
         plan = newPlan;
         phone = newPhone;

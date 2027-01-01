@@ -58,12 +58,12 @@ class DayRosterPersistenceIT {
     private static final DeliveryDate NEXT_SPRING_FORWARD = DeliveryDate.of(LocalDate.of(2032, 3, 26));
     private static final ShiftHours DAY = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
     private static final ShiftHours EARLY = ShiftHours.of(LocalTime.of(6, 0), LocalTime.of(14, 0));
-    private static final AccountId DANA = driver(1);
-    private static final AccountId OMER = driver(2);
-    private static final AccountId NOA = driver(3);
-    private static final VehicleId V1 = vehicle(1);
-    private static final VehicleId V2 = vehicle(2);
-    private static final VehicleId V3 = vehicle(3);
+    private static final AccountId DANA = driverId(1);
+    private static final AccountId OMER = driverId(2);
+    private static final AccountId NOA = driverId(3);
+    private static final VehicleId V1 = vehicleId(1);
+    private static final VehicleId V2 = vehicleId(2);
+    private static final VehicleId V3 = vehicleId(3);
     private static final List<VehicleId> ALL_ACTIVE = List.of(V1, V2, V3);
 
     @Autowired
@@ -105,7 +105,7 @@ class DayRosterPersistenceIT {
             switch (scenario) {
                 case EMPTY -> {}
                 case A_DRIVER_IN_EACH_STATE -> {
-                    roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
+                    roster.fill(List.of(activeDefault(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
                     roster.changeShift(OMER, EARLY, ActiveState.ACTIVE, FIRST_DAY);
                     roster.changeShift(NOA, DAY, ActiveState.ACTIVE, FIRST_DAY);
                     roster.markDriverUnavailable(NOA, FIRST_DAY);
@@ -113,14 +113,15 @@ class DayRosterPersistenceIT {
                 case NO_VEHICLE_AND_A_VEHICLE -> {
                     roster.changeShift(DANA, DAY, ActiveState.ACTIVE, FIRST_DAY);
                     roster.unassignVehicle(DANA, FIRST_DAY);
-                    roster.fill(List.of(working(OMER, V2)), ALL_ACTIVE, FIRST_DAY);
+                    roster.fill(List.of(activeDefault(OMER, V2)), ALL_ACTIVE, FIRST_DAY);
                 }
                 case UNAVAILABLE_VEHICLES -> {
-                    roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
+                    roster.fill(List.of(activeDefault(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
                     roster.markVehicleUnavailable(V3, ActiveState.ACTIVE, FIRST_DAY);
                     roster.markVehicleUnavailable(V1, ActiveState.ACTIVE, FIRST_DAY);
                 }
-                case ON_THE_DAY_THE_CLOCKS_GO_FORWARD -> roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
+                case ON_THE_DAY_THE_CLOCKS_GO_FORWARD ->
+                    roster.fill(List.of(activeDefault(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
                 case ON_THE_DAY_THE_CLOCKS_GO_BACK -> roster.changeShift(DANA, DAY, ActiveState.ACTIVE, FIRST_DAY);
             }
             repository.add(roster);
@@ -191,7 +192,7 @@ class DayRosterPersistenceIT {
         DeliveryDate date = dayOf(n);
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(DayRosterId.of(rosterId(n)), date);
-            roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
+            roster.fill(List.of(activeDefault(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
             roster.changeShift(OMER, EARLY, ActiveState.ACTIVE, FIRST_DAY);
             roster.unassignVehicle(OMER, FIRST_DAY);
             roster.changeShift(NOA, DAY, ActiveState.ACTIVE, FIRST_DAY);
@@ -405,13 +406,13 @@ class DayRosterPersistenceIT {
     /** Dana drives V1 and Omer V2, and V1 and V2 are marked unavailable, in that order. */
     private static DayRoster twoDriversAndTwoUnavailableVehicles(int n, DeliveryDate date) {
         DayRoster roster = DayRoster.open(DayRosterId.of(rosterId(n)), date);
-        roster.fill(List.of(working(DANA, V1), working(OMER, V2)), ALL_ACTIVE, FIRST_DAY);
+        roster.fill(List.of(activeDefault(DANA, V1), activeDefault(OMER, V2)), ALL_ACTIVE, FIRST_DAY);
         roster.markVehicleUnavailable(V1, ActiveState.ACTIVE, FIRST_DAY);
         roster.markVehicleUnavailable(V2, ActiveState.ACTIVE, FIRST_DAY);
         return roster;
     }
 
-    private static RosterDefault working(AccountId driver, VehicleId vehicle) {
+    private static RosterDefault activeDefault(AccountId driver, VehicleId vehicle) {
         return RosterDefault.forWorkday(driver, DAY, vehicle, ActiveState.ACTIVE);
     }
 
@@ -421,11 +422,11 @@ class DayRosterPersistenceIT {
         return new UUID(KEY_PREFIX, n);
     }
 
-    private static AccountId driver(int n) {
+    private static AccountId driverId(int n) {
         return AccountId.of(new UUID(KEY_PREFIX + 1, n));
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(new UUID(KEY_PREFIX + 2, n));
     }
 

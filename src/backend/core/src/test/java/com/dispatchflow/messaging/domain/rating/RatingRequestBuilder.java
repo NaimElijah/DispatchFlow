@@ -3,9 +3,9 @@ package com.dispatchflow.messaging.domain.rating;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.MOBILE;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.STOP;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TEN;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.on;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.messagesOn;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.uuid;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.messaging.domain.RatingQuestion;
 import com.dispatchflow.messaging.domain.rating.Answer.Counted;
@@ -40,7 +40,7 @@ final class RatingRequestBuilder {
 
     /** A bare rating, which also sends the thank-you when it is the first. */
     RatingRequestBuilder rated(int value, Instant at) {
-        steps.add(request -> request.receiveReply(Reply.parse(Integer.toString(value)), on(), at));
+        steps.add(request -> request.receiveReply(Reply.parse(Integer.toString(value)), messagesOn(), at));
         return this;
     }
 
@@ -50,7 +50,7 @@ final class RatingRequestBuilder {
      */
     RatingRequestBuilder withComment(String text, Instant at) {
         steps.add(request -> {
-            if (request.receiveReply(Reply.parse(text), on(), at).countedAs() != Counted.COMMENT) {
+            if (request.receiveReply(Reply.parse(text), messagesOn(), at).countedAs() != Counted.COMMENT) {
                 throw new AssertionError("a builder comment is kept as a comment alone");
             }
         });
@@ -67,6 +67,6 @@ final class RatingRequestBuilder {
     RatingRequest build() {
         RatingRequest request = RatingRequest.open(REQUEST, new RatingQuestion(STOP, MOBILE, TEN));
         steps.forEach(step -> step.accept(request));
-        return asSaved(request);
+        return saveInMemory(request);
     }
 }

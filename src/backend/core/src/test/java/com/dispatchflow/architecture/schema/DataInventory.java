@@ -98,7 +98,7 @@ public final class DataInventory {
      */
     static List<PersonalColumnEntry> parse(List<String> lines) {
         for (int line = 0; line < lines.size(); line++) {
-            if (startOf(lines.get(line)).startsWith(HEADER_START)
+            if (normalizeLine(lines.get(line)).startsWith(HEADER_START)
                     && !lines.get(line).equals(HEADER)) {
                 throw new IllegalStateException("data-inventory.md line " + (line + 1)
                         + " starts a table of personal columns under another header than " + HEADER
@@ -108,7 +108,7 @@ public final class DataInventory {
         List<PersonalColumnEntry> entries = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Set<Integer> rowsRead = new HashSet<>();
-        for (int header = lines.indexOf(HEADER); header >= 0; header = indexOf(lines, header + 1)) {
+        for (int header = lines.indexOf(HEADER); header >= 0; header = indexOfHeader(lines, header + 1)) {
             requireSeparator(lines, header);
             int row = header + 2;
             for (; row < lines.size() && lines.get(row).startsWith("|"); row++) {
@@ -123,13 +123,14 @@ public final class DataInventory {
             // The first line that doesn't start with a bar ends the table; an indented row would end
             // it early, and every row after it would go unread.
             if (row < lines.size() && lines.get(row).strip().startsWith("|")) {
-                throw unreadableRow(lines.get(row), row + 1, "it is indented inside a table");
+                throw unreadableRowError(lines.get(row), row + 1, "it is indented inside a table");
             }
         }
         // A column's row cut off from its table, by a blank line or text, would go unread too.
         for (int line = 0; line < lines.size(); line++) {
             if (listsAColumn(lines.get(line)) && !rowsRead.contains(line)) {
-                throw unreadableRow(lines.get(line), line + 1, "it lists a column outside a table of personal columns");
+                throw unreadableRowError(
+                        lines.get(line), line + 1, "it lists a column outside a table of personal columns");
             }
         }
         if (entries.isEmpty()) {
@@ -138,8 +139,8 @@ public final class DataInventory {
         return List.copyOf(entries);
     }
 
-    /** How a line starts, read in lower case with its white space and quote marks left out. */
-    private static String startOf(String line) {
+    /** A line in lower case, with its white space and quote marks left out. */
+    private static String normalizeLine(String line) {
         return WHITE_SPACE_AND_QUOTE_MARKS.matcher(line).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
@@ -161,7 +162,7 @@ public final class DataInventory {
         }
     }
 
-    private static int indexOf(List<String> lines, int from) {
+    private static int indexOfHeader(List<String> lines, int from) {
         int found = lines.subList(from, lines.size()).indexOf(HEADER);
         return found < 0 ? -1 : from + found;
     }
@@ -170,22 +171,23 @@ public final class DataInventory {
         String[] cells = line.strip().split("\\|", -1);
         // A row "| a | b |" splits into an empty cell before the first bar and after the last.
         if (cells.length != CELLS + 2) {
-            throw unreadableRow(line, lineNumber, "it has " + (cells.length - 2) + " cells, not " + CELLS);
+            throw unreadableRowError(line, lineNumber, "it has " + (cells.length - 2) + " cells, not " + CELLS);
         }
         Matcher column = COLUMN.matcher(cells[1].strip());
         Matcher field = FIELD.matcher(cells[2].strip());
         if (!column.matches() || !field.matches()) {
-            throw unreadableRow(line, lineNumber, "its first two cells are not a column and a field in code quotes");
+            throw unreadableRowError(
+                    line, lineNumber, "its first two cells are not a column and a field in code quotes");
         }
         for (int cell = 3; cell <= CELLS; cell++) {
             if (cells[cell].isBlank()) {
-                throw unreadableRow(line, lineNumber, "cell " + cell + " is empty");
+                throw unreadableRowError(line, lineNumber, "cell " + cell + " is empty");
             }
         }
         return new PersonalColumnEntry(column.group(1), field.group(1));
     }
 
-    private static IllegalStateException unreadableRow(String line, int lineNumber, String why) {
+    private static IllegalStateException unreadableRowError(String line, int lineNumber, String why) {
         return new IllegalStateException("data-inventory.md line " + lineNumber
                 + " is not a personal column's row, because " + why + ": " + line);
     }

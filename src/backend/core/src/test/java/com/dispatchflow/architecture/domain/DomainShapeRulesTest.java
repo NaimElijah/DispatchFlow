@@ -71,7 +71,7 @@ class DomainShapeRulesTest {
 
     private static final String FIXTURE_ROOT = FixtureClasses.ROOT;
 
-    private static boolean flags(ArchRule rule, Class<?>... fixtures) {
+    private static boolean reportsViolation(ArchRule rule, Class<?>... fixtures) {
         return rule.evaluate(FixtureClasses.only(fixtures)).hasViolation();
     }
 
@@ -87,7 +87,7 @@ class DomainShapeRulesTest {
                 ValidatedSolution.class
             })
     void GivenARestrictedTypeWithAVisibleConstructor_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.restrictedConstructorsArePrivate(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.restrictedConstructorsArePrivate(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
@@ -102,7 +102,7 @@ class DomainShapeRulesTest {
                 com.dispatchflow.archfixture.beta.domain.Evaluation.class
             })
     void GivenPrivateConstructorsOrAnUnrestrictedType_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.restrictedConstructorsArePrivate(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.restrictedConstructorsArePrivate(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
@@ -114,7 +114,7 @@ class DomainShapeRulesTest {
                 ExtendsAnAggregate.class
             })
     void GivenAnAggregateBuiltOutsideItsRoot_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.aggregatesAreBuiltOnlyByTheirRoot(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.aggregatesAreBuiltOnlyByTheirRoot(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
@@ -127,14 +127,14 @@ class DomainShapeRulesTest {
                 AlphaRecord.class
             })
     void GivenAnAggregateBuiltWithinItsRootOrNoAggregate_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.aggregatesAreBuiltOnlyByTheirRoot(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.aggregatesAreBuiltOnlyByTheirRoot(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {ExtendsAnAggregate.class, AggregateWithANestedVariant.Variant.class})
     void GivenASubclassOfAConcreteRoot_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.aggregateRootsAreNotExtended(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.aggregateRootsAreNotExtended(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
@@ -147,21 +147,21 @@ class DomainShapeRulesTest {
                 AlphaRecord.class
             })
     void GivenARootThatExtendsAggregateRootOrNoAggregate_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.aggregateRootsAreNotExtended(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.aggregateRootsAreNotExtended(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {EventOutsideEvents.class})
     void GivenAnEventOutsideAnEventsPackage_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.eventsLiveInEventsPackages(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.eventsLiveInEventsPackages(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {CleanEvent.class, Reported.class, CleanError.class})
     void GivenAnEventInItsEventsPackageOrNoEvent_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.eventsLiveInEventsPackages(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.eventsLiveInEventsPackages(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
@@ -185,14 +185,14 @@ class DomainShapeRulesTest {
                 EventWithABoxedFlag.class
             })
     void GivenAnEventFieldOfAForbiddenType_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.eventFieldsAreClosed(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.eventFieldsAreClosed(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {CleanEvent.class, Reported.class})
     void GivenAnEventWithOnlyAllowedFields_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.eventFieldsAreClosed(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.eventFieldsAreClosed(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
@@ -215,14 +215,14 @@ class DomainShapeRulesTest {
                 ErrorWithAnOptionalListOfContactNames.class
             })
     void GivenAnErrorParameterThatCouldCarryPersonalData_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {CleanError.class, CleanEvent.class, ErrorWithARuleCode.class})
     void GivenAnErrorWithAllowedParametersOrNoError_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
@@ -232,67 +232,71 @@ class DomainShapeRulesTest {
      */
     @Test
     void GivenPersonalDataInsideAnUnmarkedWrapper_WhenEvaluated_ThenTheErrorIsFlagged() {
-        assertThat(flags(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithAContact.class))
+        assertThat(reportsViolation(
+                        DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithAContact.class))
                 .isTrue();
     }
 
     @Test
     void GivenPersonalValuesInAnArrayInsideAWrapper_WhenEvaluated_ThenTheErrorIsFlagged() {
-        assertThat(flags(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithRecipients.class))
+        assertThat(reportsViolation(
+                        DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithRecipients.class))
                 .isTrue();
     }
 
     @Test
     void GivenASealedTypeWhoseVariantHoldsAPersonalValue_WhenEvaluated_ThenTheErrorIsFlagged() {
-        assertThat(flags(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithARecipient.class))
+        assertThat(reportsViolation(
+                        DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithARecipient.class))
                 .isTrue();
     }
 
     @Test
     void GivenAValueThatRefersToItsOwnType_WhenEvaluated_ThenTheSearchEndsAndNothingIsFlagged() {
-        assertThat(flags(DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithALinkedCode.class))
+        assertThat(reportsViolation(
+                        DomainShapeRules.errorParametersCarryNoPersonalData(FIXTURE_ROOT), ErrorWithALinkedCode.class))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {UnredactedContactName.class, UnredactedNote.class})
     void GivenAPersonalValueWithoutItsOwnToString_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.personalValuesPrintRedacted(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.personalValuesPrintRedacted(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {ContactName.class, CleanError.class})
     void GivenAPersonalValueWithItsOwnToStringOrNoPersonalValue_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.personalValuesPrintRedacted(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.personalValuesPrintRedacted(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {OpenError.class})
     void GivenAnErrorInterfaceThatIsNotSealed_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.errorInterfacesAreSealed(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.errorInterfacesAreSealed(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {AlphaError.class, CleanError.class})
     void GivenASealedErrorInterfaceOrARecord_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.errorInterfacesAreSealed(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.errorInterfacesAreSealed(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {ErrorWithItsOwnCode.class})
     void GivenAnErrorThatDeclaresItsOwnCode_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.errorCodesAreDerived(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.errorCodesAreDerived(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {CleanError.class, ErrorWithAText.class})
     void GivenAnErrorWithADerivedCode_WhenEvaluated_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainShapeRules.errorCodesAreDerived(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainShapeRules.errorCodesAreDerived(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 }

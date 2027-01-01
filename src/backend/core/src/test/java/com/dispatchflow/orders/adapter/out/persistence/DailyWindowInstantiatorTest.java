@@ -22,13 +22,13 @@ class DailyWindowInstantiatorTest {
 
     @Test
     void GivenAStoredDailyWindow_WhenRebuilt_ThenItIsTheWindowStored() {
-        assertThat(new DailyWindowInstantiator().instantiate(stored(FIVE_PM, NINE)))
+        assertThat(new DailyWindowInstantiator().instantiate(storedValues(FIVE_PM, NINE)))
                 .isEqualTo(DailyWindow.of(NINE, FIVE_PM));
     }
 
     @Test
     void GivenAStoredDailyWindowThatEndsBeforeItStarts_WhenRebuilt_ThenStoredStateInvalidNamesIt() {
-        assertThatThrownBy(() -> new DailyWindowInstantiator().instantiate(stored(NINE, FIVE_PM)))
+        assertThatThrownBy(() -> new DailyWindowInstantiator().instantiate(storedValues(NINE, FIVE_PM)))
                 .isInstanceOfSatisfying(
                         StoredStateInvalid.class,
                         invalid -> assertThat(invalid.subject()).isEqualTo("DailyWindow"));
@@ -36,12 +36,12 @@ class DailyWindowInstantiatorTest {
 
     @Test
     void GivenAStoredDailyWindowMissingItsEnd_WhenRebuilt_ThenStoredStateInvalid() {
-        assertThatThrownBy(() -> new DailyWindowInstantiator().instantiate(stored(null, NINE)))
+        assertThatThrownBy(() -> new DailyWindowInstantiator().instantiate(storedValues(null, NINE)))
                 .isInstanceOf(StoredStateInvalid.class);
     }
 
     /** Stored values in the alphabetical order of the attributes' names, as Hibernate hands them. */
-    private static ValueAccess stored(@Nullable Object... values) {
+    private static ValueAccess storedValues(@Nullable Object... values) {
         return () -> values;
     }
 }

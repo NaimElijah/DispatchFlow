@@ -3,7 +3,7 @@ package com.dispatchflow.messaging.domain.message;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.MOBILE;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TEN;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.messageId;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.quarter;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.quarterHourAfterTen;
 
 import com.dispatchflow.messaging.domain.MessageText;
 import com.dispatchflow.messaging.domain.MessagingFixtures;
@@ -84,8 +84,8 @@ public record MessageDescription(
                 MessageType.OUT_FOR_DELIVERY,
                 1,
                 MOBILE,
-                MessagingFixtures.text(new Wording.OutForDelivery(quarter(60))),
-                Optional.of(quarter(60)),
+                MessagingFixtures.text(new Wording.OutForDelivery(quarterHourAfterTen(60))),
+                Optional.of(quarterHourAfterTen(60)),
                 false,
                 TEN,
                 state);

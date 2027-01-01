@@ -75,7 +75,7 @@ public class TestcontainersConfiguration {
      * @param roles the roles, with their passwords
      * @return the container
      */
-    static PostgreSQLContainer postgres(DatabaseRoles roles) {
+    static PostgreSQLContainer buildPostgresContainer(DatabaseRoles roles) {
         return roles.createIn(new PostgreSQLContainer(POSTGRES_IMAGE)
                         .withCommand(POSTGRES_COMMAND)
                         .withPassword(UUID.randomUUID().toString()))
@@ -90,7 +90,7 @@ public class TestcontainersConfiguration {
 
     @Bean
     PostgreSQLContainer postgresContainer(DatabaseRoles roles) {
-        return postgres(roles);
+        return buildPostgresContainer(roles);
     }
 
     @Bean

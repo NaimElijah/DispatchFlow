@@ -10,9 +10,9 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V3;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -86,7 +86,10 @@ class ApplySolveResultTest {
             new DroppedOrder(OrderId.of(uuid(304)), Attempt.FIRST, new DropReason.Displaced());
     private static final ExcludedVehicle EXCLUDED = new ExcludedVehicle(V3, ExclusionCause.NO_DRIVER);
     private static final ValidatedSolution SOLUTION = ValidatedSolution.of(ValidationReport.of(
-            List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)), List.of(DROPPED), List.of(EXCLUDED)));
+            List.of(),
+            List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
+            List.of(DROPPED),
+            List.of(EXCLUDED)));
 
     private final InMemoryPlanRepository plans = new InMemoryPlanRepository();
     private final InMemorySolveJobRepository jobs = new InMemorySolveJobRepository();
@@ -103,10 +106,10 @@ class ApplySolveResultTest {
 
     @Test
     void GivenASolvingPlanAndItsSucceededJob_WhenApplied_ThenThePlanIsReadyWithTheJobsRoutes() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
         Version solving = plan.version();
 
-        applySolveResult.on(succeeded(plan, SOLUTION), CALL);
+        applySolveResult.on(saveSucceededJob(plan, SOLUTION), CALL);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Ready());
         assertThat(plan.version()).isEqualTo(solving.next());
@@ -121,12 +124,12 @@ class ApplySolveResultTest {
 
     @Test
     void GivenASolvingPlanAndItsSucceededJob_WhenApplied_ThenOneRecordOfTheServerStepNamesThePlanAndTheJob() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
         JobId job = EndedJobs.jobOf(plan);
 
-        applySolveResult.on(succeeded(plan, SOLUTION), CALL);
+        applySolveResult.on(saveSucceededJob(plan, SOLUTION), CALL);
 
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(record.records()).containsExactly(NamedRecord.of(plan.id()), NamedRecord.of(job));
         assertThat(record.at()).isEqualTo(NOW);
@@ -137,9 +140,9 @@ class ApplySolveResultTest {
 
     @Test
     void GivenASolvingPlanAndItsSucceededJob_WhenApplied_ThenTheOpenScreensAreToldOnce() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
 
-        applySolveResult.on(succeeded(plan, SOLUTION), CALL);
+        applySolveResult.on(saveSucceededJob(plan, SOLUTION), CALL);
 
         assertThat(liveUpdates.sent()).containsExactly(new PlanChanged(plan.id()));
     }
@@ -148,16 +151,16 @@ class ApplySolveResultTest {
     @Test
     void GivenAPlanWaitingForAnotherJob_WhenApplied_ThenNothingChanges() {
         Plan firstSolve = aPlan().solving();
-        SolveSucceeded late = succeeded(firstSolve, SOLUTION);
-        Plan plan = held(aPlan().solvingAgain());
+        SolveSucceeded late = saveSucceededJob(firstSolve, SOLUTION);
+        Plan plan = keepInRepository(aPlan().solvingAgain());
 
         assertNothingChanges(plan, late);
     }
 
     @Test
     void GivenTheSameEventTwice_WhenApplied_ThenTheSecondChangesNothing() {
-        Plan plan = held(aPlan().solving());
-        SolveSucceeded event = succeeded(plan, SOLUTION);
+        Plan plan = keepInRepository(aPlan().solving());
+        SolveSucceeded event = saveSucceededJob(plan, SOLUTION);
         applySolveResult.on(event, CALL);
         PlanDescription once = PlanDescription.of(plan);
         Version onceVersion = plan.version();
@@ -173,8 +176,8 @@ class ApplySolveResultTest {
     /** The same event but for its lane, so the lane alone decides. */
     @Test
     void GivenAReoptimizationEvent_WhenApplied_ThenNoPlanChanges() {
-        Plan plan = held(aPlan().solving());
-        SolveSucceeded daily = succeeded(plan, SOLUTION);
+        Plan plan = keepInRepository(aPlan().solving());
+        SolveSucceeded daily = saveSucceededJob(plan, SOLUTION);
 
         assertNothingChanges(
                 plan,
@@ -184,8 +187,8 @@ class ApplySolveResultTest {
 
     @Test
     void GivenAPlanAbandonedWhileItsJobRan_WhenApplied_ThenNothingChanges() {
-        Plan plan = held(aPlan().solving());
-        SolveSucceeded late = succeeded(plan, SOLUTION);
+        Plan plan = keepInRepository(aPlan().solving());
+        SolveSucceeded late = saveSucceededJob(plan, SOLUTION);
         plan.abandon(PLANS_DATE.plusDays(1));
         plans.save(plan);
 
@@ -198,7 +201,7 @@ class ApplySolveResultTest {
         Plan plan = aPlan().ready();
         RouteId locked = routeId(plan, V1);
         plan.lockRoute(locked, RouteLock.WHOLE_ROUTE, PLANS_DATE);
-        asSaved(plan);
+        saveInMemory(plan);
         plan.requestSolve(
                 JobId.of(uuid(12)),
                 SolverName.OR_TOOLS,
@@ -207,11 +210,14 @@ class ApplySolveResultTest {
                 LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
                 PLANS_DATE,
                 JOB_ENDED);
-        held(asSaved(plan));
-        SolveSucceeded event = succeeded(
+        keepInRepository(saveInMemory(plan));
+        SolveSucceeded event = saveSucceededJob(
                 plan,
                 ValidatedSolution.of(ValidationReport.of(
-                        List.of(), List.of(solved(V1, D1, O2, O1), solved(V2, D2, O3)), List.of(), List.of())));
+                        List.of(),
+                        List.of(solvedRoute(V1, D1, O2, O1), solvedRoute(V2, D2, O3)),
+                        List.of(),
+                        List.of())));
 
         assertRefused(() -> applySolveResult.on(event, CALL), new RouteLocked(locked));
 
@@ -222,14 +228,14 @@ class ApplySolveResultTest {
 
     @Test
     void GivenNoPlanWithTheEventsId_WhenApplied_ThenNotFoundNamesThePlan() {
-        SolveSucceeded event = succeeded(aPlan().solving(), SOLUTION);
+        SolveSucceeded event = saveSucceededJob(aPlan().solving(), SOLUTION);
 
         assertNotFound(event, "Plan", event.plan().value());
     }
 
     @Test
     void GivenNoJobWithTheEventsId_WhenApplied_ThenNotFoundNamesTheJob() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
 
         assertNotFound(successOf(plan), "SolveJob", EndedJobs.jobOf(plan).value());
     }
@@ -237,7 +243,7 @@ class ApplySolveResultTest {
     /** A broken store: the plan would ignore the job, so saving would record a change nobody made. */
     @Test
     void GivenAJobStoredForAnotherPlan_WhenApplied_ThenItFailsAndNothingIsRecorded() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
         Plan another = aPlan().keyed(ANOTHER_PLANS_PREFIX, plan.date()).solving();
         assertThat(EndedJobs.jobOf(another))
                 .as("every fixture's plan waits for one job")
@@ -249,7 +255,7 @@ class ApplySolveResultTest {
 
     @Test
     void GivenASuccessWhoseJobKeepsNoResult_WhenApplied_ThenItFailsAndNothingIsRecorded() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
         jobs.add(EndedJobs.failedFor(plan, SolveFailure.of(SolveFailureReason.SOLVER_FAILED), JOB_ENDED));
 
         assertBrokenStore(plan, "keeps no result");
@@ -274,13 +280,13 @@ class ApplySolveResultTest {
                 new EventId("SolveSucceeded", job.value(), Version.of(3), 0), JOB_ENDED, job, solving.id(), Lane.DAILY);
     }
 
-    private Plan held(Plan plan) {
-        plans.holding(plan);
+    private Plan keepInRepository(Plan plan) {
+        plans.addSaved(plan);
         return plan;
     }
 
     /** Ends the job the plan waits for with a solution, and stores it, as the worker does. */
-    private SolveSucceeded succeeded(Plan solving, ValidatedSolution solution) {
+    private SolveSucceeded saveSucceededJob(Plan solving, ValidatedSolution solution) {
         jobs.add(EndedJobs.succeededFor(solving, solution, JOB_ENDED));
         return (SolveSucceeded) jobs.published().getLast();
     }

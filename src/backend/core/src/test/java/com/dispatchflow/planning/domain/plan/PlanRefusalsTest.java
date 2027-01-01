@@ -27,10 +27,10 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.noChanges;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizationResult;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.roomIn;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.planning.domain.PinTarget;
 import com.dispatchflow.planning.domain.PlanningError.DateInPast;
@@ -304,7 +304,7 @@ class PlanRefusalsTest {
         Plan ready = aPlan().ready();
         RouteId v2 = routeId(ready, V2);
         ready.lockRoute(v2, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
 
         assertPlanRefused(
                 plan,
@@ -347,7 +347,7 @@ class PlanRefusalsTest {
         assertPlanRefused(
                 plan,
                 () -> plan.accept(
-                        proposalOf(List.of(solved(V1, D1, O1), solved(V2, D2, O1))),
+                        proposalOf(List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O1))),
                         noChanges(V1, V2),
                         freshIds(700),
                         DISPATCHER,
@@ -357,7 +357,7 @@ class PlanRefusalsTest {
     }
 
     private static ReoptimizationProposal proposal() {
-        return proposalOf(List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)));
+        return proposalOf(List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)));
     }
 
     private static ReoptimizationProposal proposalOf(List<SolvedRoute> routes) {
@@ -369,18 +369,18 @@ class PlanRefusalsTest {
     private static Plan pinnedReady() {
         Plan plan = aPlan().ready();
         plan.pin(O1, new PinTarget.ToVehicle(V1), evaluationOf(plan).build(), TODAY);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
     private static Plan lockedAndJournaled() {
         Plan plan = aPlan().ready();
         plan.lockRoute(routeId(plan, V1), RouteLock.WHOLE_ROUTE, TODAY);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
     private static Plan lockedThenUndone() {
         Plan plan = lockedAndJournaled();
         plan.undo(evaluationOf(plan).build(), TODAY);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 }

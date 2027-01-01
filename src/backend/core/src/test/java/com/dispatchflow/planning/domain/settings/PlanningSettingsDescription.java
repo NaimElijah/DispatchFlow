@@ -47,7 +47,7 @@ public record PlanningSettingsDescription(
      * @param stored the version they are expected at
      * @return the description with that version
      */
-    public PlanningSettingsDescription at(Version stored) {
+    public PlanningSettingsDescription withVersion(Version stored) {
         return new PlanningSettingsDescription(
                 Optional.of(stored), travelBuckets, buffer, defaultSolveLimit, fixedVehicleCost, departureAllowance);
     }

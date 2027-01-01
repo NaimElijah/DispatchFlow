@@ -76,7 +76,7 @@ class RouteQueriesTest {
 
     @Test
     void GivenARoute_WhenTheShapeIsRead_ThenTheWaypointsRunStartDepotStopsEndDepot() {
-        store(READY, O2, O1);
+        addPlanToViews(READY, O2, O1);
 
         RouteShapeView shape = queries().getShape(dispatcher, ROUTE);
 
@@ -86,7 +86,7 @@ class RouteQueriesTest {
 
     @Test
     void GivenARouteWithNoStops_WhenTheShapeIsRead_ThenTheLineIsEmptyAndTheRoadNetworkIsNotAsked() {
-        store(READY);
+        addPlanToViews(READY);
 
         RouteShapeView shape = queries().getShape(dispatcher, ROUTE);
 
@@ -97,7 +97,7 @@ class RouteQueriesTest {
     @Test
     void GivenAStopWhoseOrderIsCancelledOrHasNoPlace_WhenTheShapeIsRead_ThenTheLineJoinsTheOtherPoints() {
         orders = List.of(order(O1, FIRST_PLACE), orderAt(O2, Optional.empty()));
-        store(READY, O3, O1, O2);
+        addPlanToViews(READY, O3, O1, O2);
 
         queries().getShape(dispatcher, ROUTE);
 
@@ -107,7 +107,7 @@ class RouteQueriesTest {
     @Test
     void GivenAnEndDepotWithNoPlace_WhenTheShapeIsRead_ThenTheLineEndsAtTheLastStop() {
         register = registerEndingAt(Optional.empty());
-        store(READY, O1);
+        addPlanToViews(READY, O1);
 
         queries().getShape(dispatcher, ROUTE);
 
@@ -117,7 +117,7 @@ class RouteQueriesTest {
     @Test
     void GivenOnlyOnePlaceIsKnown_WhenTheShapeIsRead_ThenTheLineIsEmptyAndTheRoadNetworkIsNotAsked() {
         register = new RegisterFacts(List.of(), register.vehicles());
-        store(READY, O1);
+        addPlanToViews(READY, O1);
 
         assertThat(queries().getShape(dispatcher, ROUTE).shape().line()).isEmpty();
         assertThat(roads.asked).isEmpty();
@@ -125,7 +125,7 @@ class RouteQueriesTest {
 
     @Test
     void GivenTheRoadNetworkIsDown_WhenTheShapeIsRead_ThenRoadNetworkUnavailable() {
-        store(READY, O1);
+        addPlanToViews(READY, O1);
         roads.down = true;
 
         assertThatThrownBy(() -> queries().getShape(dispatcher, ROUTE)).isInstanceOf(RoadNetworkUnavailable.class);
@@ -140,7 +140,7 @@ class RouteQueriesTest {
 
     @Test
     void GivenADriverOnlyAndAnUnpublishedPlansRoute_WhenTheShapeIsRead_ThenNotFound() {
-        store(READY, O1);
+        addPlanToViews(READY, O1);
 
         assertNotFound(driver);
     }
@@ -156,7 +156,7 @@ class RouteQueriesTest {
     @ParameterizedTest
     @MethodSource("notInForce")
     void GivenADriversOwnRouteOfAPlanNotInForce_WhenTheShapeIsRead_ThenNotFound(Plan.Status status) {
-        store(status, O1);
+        addPlanToViews(status, O1);
 
         assertNotFound(driver);
     }
@@ -168,7 +168,7 @@ class RouteQueriesTest {
     @ParameterizedTest
     @MethodSource("inForce")
     void GivenADriversOwnRouteOfAPlanInForce_WhenTheShapeIsRead_ThenTheySeeTheLine(Plan.Status status) {
-        store(status, O1);
+        addPlanToViews(status, O1);
 
         assertThat(queries().getShape(driver, ROUTE).shape().line()).isEqualTo(ROAD);
     }
@@ -176,14 +176,14 @@ class RouteQueriesTest {
     /** A published route keeps its driver after they lose the role (ADR-062), but they no longer see it. */
     @Test
     void GivenAnAccountWithNoRoleAndItsOwnPublishedRoute_WhenTheShapeIsRead_ThenNotFound() {
-        store(PUBLISHED, O1);
+        addPlanToViews(PUBLISHED, O1);
 
         assertNotFound(new Actor(driver.account(), Set.of(), driver.callContext()));
     }
 
     @Test
     void GivenAnotherDriversPublishedRoute_WhenTheShapeIsRead_ThenNotFound() {
-        store(PUBLISHED, O1);
+        addPlanToViews(PUBLISHED, O1);
 
         assertNotFound(TestActors.of("driver-2"));
     }
@@ -203,7 +203,7 @@ class RouteQueriesTest {
                         new FixedFleetFacts(register, DayToSolve.roster())));
     }
 
-    private void store(Plan.Status status, OrderId... stops) {
+    private void addPlanToViews(Plan.Status status, OrderId... stops) {
         views.add(workspace(status, driver.account(), stops), WHEN);
     }
 

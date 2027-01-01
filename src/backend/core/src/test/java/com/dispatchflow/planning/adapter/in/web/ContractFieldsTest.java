@@ -59,13 +59,16 @@ class ContractFieldsTest {
     static Stream<Arguments> dropReasonsWithFacts() {
         return Stream.of(
                 Arguments.of(
-                        new DropReason.TimeWindow(PlanningFixtures.dayAt(NINE), PlanningFixtures.at(TWENTY_PAST_NINE)),
+                        new DropReason.TimeWindow(
+                                PlanningFixtures.daySeconds(NINE), PlanningFixtures.solveTime(TWENTY_PAST_NINE)),
                         new DropTimeWindowDto(DropTimeWindowDto.KindEnum.TIME_WINDOW, LIMIT, EARLIEST)),
                 Arguments.of(
-                        new DropReason.Shift(PlanningFixtures.dayAt(NINE), PlanningFixtures.at(TWENTY_PAST_NINE)),
+                        new DropReason.Shift(
+                                PlanningFixtures.daySeconds(NINE), PlanningFixtures.solveTime(TWENTY_PAST_NINE)),
                         new DropShiftDto(DropShiftDto.KindEnum.SHIFT, LIMIT, EARLIEST)),
                 Arguments.of(
-                        new DropReason.DepotHours(PlanningFixtures.dayAt(NINE), PlanningFixtures.at(TWENTY_PAST_NINE)),
+                        new DropReason.DepotHours(
+                                PlanningFixtures.daySeconds(NINE), PlanningFixtures.solveTime(TWENTY_PAST_NINE)),
                         new DropDepotHoursDto(DropDepotHoursDto.KindEnum.DEPOT_HOURS, LIMIT, EARLIEST)),
                 Arguments.of(
                         new DropReason.PinNotHonoured(new PinTarget.ToVehicle(PlanningFixtures.V1), true),

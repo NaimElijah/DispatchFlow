@@ -48,7 +48,7 @@ class LogScrubberTest {
 
     @BeforeEach
     void startTheEncoderFromTheApplicationsProperties() throws IOException {
-        encoder = started(ECS, Map.of());
+        encoder = startEncoder(ECS, Map.of());
     }
 
     @AfterEach
@@ -62,7 +62,7 @@ class LogScrubberTest {
      * the given exported variables. Only these count: a variable exported on this machine changes
      * nothing here.
      */
-    private StructuredLogEncoder started(String format, Map<String, Object> exported) throws IOException {
+    private StructuredLogEncoder startEncoder(String format, Map<String, Object> exported) throws IOException {
         StandardEnvironment environment = new StandardEnvironment();
         MutablePropertySources sources = environment.getPropertySources();
         sources.replace(
@@ -79,9 +79,9 @@ class LogScrubberTest {
         return started;
     }
 
-    private void restart(String format, Map<String, Object> exported) throws IOException {
+    private void restartEncoder(String format, Map<String, Object> exported) throws IOException {
         encoder.stop();
-        encoder = started(format, exported);
+        encoder = startEncoder(format, exported);
     }
 
     private JsonNode lineOf(Map<String, String> mdc, KeyValuePair... pairs) {
@@ -262,7 +262,7 @@ class LogScrubberTest {
     @CsvSource({"logstash, customer.phone", "gelf, _customer.phone"})
     void GivenAFlatFormatAndADottedKeyEndingInAListedName_WhenItIsLogged_ThenTheValueIsMasked(
             String format, String writtenKey) throws IOException {
-        restart(format, Map.of());
+        restartEncoder(format, Map.of());
 
         JsonNode line = lineOf(new KeyValuePair("customer.phone", PHONE));
 
@@ -275,7 +275,7 @@ class LogScrubberTest {
     @CsvSource({"ecs, phone", "logstash, phone.number", "gelf, _phone.number"})
     void GivenADottedKeyStartingWithAListedName_WhenItIsLoggedInAnyFormat_ThenTheValueIsMasked(
             String format, String writtenKey) throws IOException {
-        restart(format, Map.of());
+        restartEncoder(format, Map.of());
 
         JsonNode line = lineOf(new KeyValuePair("phone.number", PHONE));
 
@@ -286,7 +286,7 @@ class LogScrubberTest {
 
     @Test
     void GivenAFlatFormatAndAKeyNamedLikeTheFormattersOwnMember_WhenItIsLogged_ThenItIsMasked() throws IOException {
-        restart("logstash", Map.of());
+        restartEncoder("logstash", Map.of());
 
         JsonNode line = lineOf(new KeyValuePair("service.name", "Dana Cohen"));
 
@@ -321,7 +321,7 @@ class LogScrubberTest {
     @ValueSource(strings = {"com.dispatchflow.web.LogScrubberTest$KeepsEveryMember", ""})
     void GivenAnExportedCustomizerSetting_WhenALineIsWritten_ThenTheScrubberStillMasks(String customizer)
             throws IOException {
-        restart(ECS, Map.of("LOGGING_STRUCTURED_JSON_CUSTOMIZER", customizer));
+        restartEncoder(ECS, Map.of("LOGGING_STRUCTURED_JSON_CUSTOMIZER", customizer));
 
         JsonNode line = lineOf(new KeyValuePair("phone", PHONE));
 

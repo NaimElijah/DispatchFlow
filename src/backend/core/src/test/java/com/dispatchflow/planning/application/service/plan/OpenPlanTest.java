@@ -127,7 +127,7 @@ class OpenPlanTest {
     @Test
     void GivenADateWithAPlan_WhenOpen_ThenPlanAlreadyExists() {
         Plan existing = aPlan().draft();
-        plans.holding(existing);
+        plans.addSaved(existing);
         PlanAlreadyExists refusal = new PlanAlreadyExists(existing.date(), existing.id());
 
         assertRefused(() -> openPlan().open(dispatcher, existing.date().value()), refusal);
@@ -139,7 +139,7 @@ class OpenPlanTest {
     @Test
     void GivenADateWhosePlanWasCancelled_WhenOpen_ThenADraftPlanIsAdded() {
         Plan cancelled = aPlan().cancelled();
-        plans.holding(cancelled);
+        plans.addSaved(cancelled);
 
         OpenedPlan opened = openPlan().open(dispatcher, cancelled.date().value());
 
@@ -154,7 +154,7 @@ class OpenPlanTest {
     }
 
     private void assertRecorded(AuditOutcome outcome, List<NamedRecord> named) {
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(named);
         assertThat(record.at()).isEqualTo(NOW);

@@ -19,13 +19,13 @@ class CheckedValuesTest {
     private static final String TABLE = "planning.plan_drop";
     private static final Set<String> REASON = Set.of("reason");
 
-    private static Map<String, Set<String>> read(String definition, Set<String> columns) {
-        return CheckedValues.read(NAME, TABLE, definition, columns);
+    private static Map<String, Set<String>> parse(String definition, Set<String> columns) {
+        return CheckedValues.parse(NAME, TABLE, definition, columns);
     }
 
     @Test
     void GivenAnEqualityWithOneValue_WhenRead_ThenTheValueIsReturned() {
-        assertThat(read("CHECK (((reason = 'PIN_NOT_HONOURED'::text) = (pin_target IS NOT NULL)))", REASON))
+        assertThat(parse("CHECK (((reason = 'PIN_NOT_HONOURED'::text) = (pin_target IS NOT NULL)))", REASON))
                 .isEqualTo(Map.of("reason", Set.of("PIN_NOT_HONOURED")));
     }
 
@@ -37,7 +37,7 @@ class CheckedValuesTest {
                 "CHECK (((reason <> ALL (ARRAY['SHIFT'::text, 'DEPOT_HOURS'::text])) OR (limit_date IS NOT NULL)))"
             })
     void GivenAListOfValues_WhenRead_ThenEveryValueIsReturned(String definition) {
-        assertThat(read(definition, REASON)).isEqualTo(Map.of("reason", Set.of("SHIFT", "DEPOT_HOURS")));
+        assertThat(parse(definition, REASON)).isEqualTo(Map.of("reason", Set.of("SHIFT", "DEPOT_HOURS")));
     }
 
     /** PostgreSQL prints {@code IS NOT DISTINCT FROM} as {@code NOT (… IS DISTINCT FROM …)}. */
@@ -49,12 +49,12 @@ class CheckedValuesTest {
                 "CHECK (((reason IS NOT DISTINCT FROM 'CAPACITY'::text) OR (weight IS NULL)))"
             })
     void GivenAnInequalityOrADistinctness_WhenRead_ThenTheValueIsReturned(String definition) {
-        assertThat(read(definition, REASON)).isEqualTo(Map.of("reason", Set.of("CAPACITY")));
+        assertThat(parse(definition, REASON)).isEqualTo(Map.of("reason", Set.of("CAPACITY")));
     }
 
     @Test
     void GivenTheColumnInSeveralComparisons_WhenRead_ThenTheValuesOfEveryOneAreReturned() {
-        assertThat(read(
+        assertThat(parse(
                         "CHECK ((((reason = 'CAPACITY'::text) AND (weight IS NOT NULL))"
                                 + " OR ((reason = ANY (ARRAY['SHIFT'::text, 'CAPACITY'::text])) AND (weight IS NULL))))",
                         REASON))
@@ -64,7 +64,7 @@ class CheckedValuesTest {
     @ParameterizedTest
     @ValueSource(strings = {"CHECK (((reason IS NULL) = (pin_target IS NULL)))", "CHECK ((reason IS NOT NULL))"})
     void GivenTheColumnOnlyTestedForNull_WhenRead_ThenItNamesNoValue(String definition) {
-        assertThat(read(definition, REASON)).isEqualTo(Map.of("reason", Set.of()));
+        assertThat(parse(definition, REASON)).isEqualTo(Map.of("reason", Set.of()));
     }
 
     /**
@@ -74,13 +74,13 @@ class CheckedValuesTest {
     @ParameterizedTest
     @ValueSource(strings = {"((reason = 'CAPACITY'::text) AND (weight IS NULL))", "reason = 'CAPACITY'::text"})
     void GivenAnIndexConditionOrADefault_WhenRead_ThenItsValueIsReturned(String expression) {
-        assertThat(read(expression, REASON)).isEqualTo(Map.of("reason", Set.of("CAPACITY")));
+        assertThat(parse(expression, REASON)).isEqualTo(Map.of("reason", Set.of("CAPACITY")));
     }
 
     /** A default that isn't a plain value, such as a function's result, names nothing to check. */
     @Test
     void GivenADefaultThatIsNoValue_WhenRead_ThenItIsRefused() {
-        assertThatIllegalArgumentException().isThrownBy(() -> read("reason = upper('capacity'::text)", REASON));
+        assertThatIllegalArgumentException().isThrownBy(() -> parse("reason = upper('capacity'::text)", REASON));
     }
 
     /** An anonymization's CHECK counts the nulls among the columns it clears. */
@@ -91,18 +91,18 @@ class CheckedValuesTest {
                 "CHECK ((num_nulls(reason) = 1))"
             })
     void GivenTheColumnCountedAmongNulls_WhenRead_ThenItNamesNoValue(String definition) {
-        assertThat(read(definition, REASON)).isEqualTo(Map.of("reason", Set.of()));
+        assertThat(parse(definition, REASON)).isEqualTo(Map.of("reason", Set.of()));
     }
 
     @Test
     void GivenTheColumnCountedAmongNullsAndComparedElsewhere_WhenRead_ThenTheComparisonsValueIsReturned() {
-        assertThat(read("CHECK (((reason <> 'GONE'::text) OR (num_nonnulls(reason, phone) = 1)))", REASON))
+        assertThat(parse("CHECK (((reason <> 'GONE'::text) OR (num_nonnulls(reason, phone) = 1)))", REASON))
                 .isEqualTo(Map.of("reason", Set.of("GONE")));
     }
 
     @Test
     void GivenACheckThatDoesntNameTheColumn_WhenRead_ThenTheColumnIsLeftOut() {
-        assertThat(read("CHECK ((weight > 0))", REASON)).isEmpty();
+        assertThat(parse("CHECK ((weight > 0))", REASON)).isEmpty();
     }
 
     @ParameterizedTest
@@ -112,29 +112,29 @@ class CheckedValuesTest {
                 "CHECK (((old_reason = 'A'::text) OR (reason = 'B'::text)))"
             })
     void GivenAColumnWhoseNameHoldsTheColumnsName_WhenRead_ThenOnlyTheColumnItselfIsRead(String definition) {
-        assertThat(read(definition, REASON)).isEqualTo(Map.of("reason", Set.of("B")));
+        assertThat(parse(definition, REASON)).isEqualTo(Map.of("reason", Set.of("B")));
     }
 
     @Test
     void GivenTheColumnsNameInsideAText_WhenRead_ThenItIsNoUseOfTheColumn() {
-        assertThat(read("CHECK ((note <> 'reason = 1'::text))", REASON)).isEmpty();
+        assertThat(parse("CHECK ((note <> 'reason = 1'::text))", REASON)).isEmpty();
     }
 
     @Test
     void GivenAValueWithAQuoteInIt_WhenRead_ThenTheQuoteIsReturnedOnce() {
-        assertThat(read("CHECK ((reason = 'O''CLOCK'::text))", REASON)).isEqualTo(Map.of("reason", Set.of("O'CLOCK")));
+        assertThat(parse("CHECK ((reason = 'O''CLOCK'::text))", REASON)).isEqualTo(Map.of("reason", Set.of("O'CLOCK")));
     }
 
     /** PostgreSQL quotes a name it reserves, such as {@code order}. */
     @Test
     void GivenAQuotedColumnName_WhenRead_ThenItsValueIsReturned() {
-        assertThat(read("CHECK ((\"order\" = 'FIRST'::text))", Set.of("order")))
+        assertThat(parse("CHECK ((\"order\" = 'FIRST'::text))", Set.of("order")))
                 .isEqualTo(Map.of("order", Set.of("FIRST")));
     }
 
     @Test
     void GivenTwoColumnsAskedFor_WhenRead_ThenEachHasItsOwnValues() {
-        assertThat(read(
+        assertThat(parse(
                         "CHECK (((reason = 'CAPACITY'::text) = (kind = ANY (ARRAY['A'::text, 'B'::text]))))",
                         Set.of("reason", "kind")))
                 .isEqualTo(Map.of("reason", Set.of("CAPACITY"), "kind", Set.of("A", "B")));
@@ -159,7 +159,7 @@ class CheckedValuesTest {
             })
     void GivenAUseOfTheColumnThatIsntAComparisonWithText_WhenRead_ThenItIsRefused(String definition) {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> read(definition, REASON))
+                .isThrownBy(() -> parse(definition, REASON))
                 .withMessageContaining(NAME)
                 .withMessageContaining(TABLE)
                 .withMessageContaining("uses reason");

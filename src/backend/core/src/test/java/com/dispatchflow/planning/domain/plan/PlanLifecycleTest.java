@@ -29,7 +29,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.freshIds;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.noChanges;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizationResult;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.roomIn;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.succeededJob;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
@@ -140,7 +140,7 @@ class PlanLifecycleTest {
         STATES.put("abandoned", () -> aPlan().abandoned());
 
         // Each row's cells are in STATES' order: draft, solving, ready, published, completed, cancelled, abandoned.
-        row(
+        addRow(
                 "requestSolve",
                 NO_SETUP,
                 plan -> plan.requestSolve(
@@ -151,7 +151,7 @@ class PlanLifecycleTest {
                         roomIn(Lane.DAILY),
                         TODAY,
                         LATER),
-                (plan, job) -> queuedIn((SolveJob) job, Lane.DAILY),
+                (plan, job) -> assertQueuedIn((SolveJob) job, Lane.DAILY),
                 SOLVING_AGAIN,
                 NOT_DRAFT_OR_READY,
                 SOLVING_AGAIN,
@@ -159,13 +159,13 @@ class PlanLifecycleTest {
                 NOT_DRAFT_OR_READY,
                 NOT_DRAFT_OR_READY,
                 NOT_DRAFT_OR_READY);
-        row(
+        addRow(
                 "requestReoptimization",
                 NO_SETUP,
                 plan -> plan.requestReoptimization(
                         SECOND_JOB, SolverName.OR_TOOLS, Seed.of(1), roomIn(Lane.REOPTIMIZATION), TODAY, LATER),
                 (plan, job) -> {
-                    queuedIn((SolveJob) job, Lane.REOPTIMIZATION);
+                    assertQueuedIn((SolveJob) job, Lane.REOPTIMIZATION);
                     assertThat(((SolveJob) job).basisRevision()).contains(RevisionNo.FIRST);
                 },
                 NOT_PUBLISHED,
@@ -175,7 +175,7 @@ class PlanLifecycleTest {
                 NOT_PUBLISHED,
                 NOT_PUBLISHED,
                 NOT_PUBLISHED);
-        row(
+        addRow(
                 "applySolveResult",
                 NO_SETUP,
                 plan -> run(() -> plan.applySolveResult(succeededJob(JOB, standardSolution()), freshIds(400), LATER)),
@@ -187,7 +187,7 @@ class PlanLifecycleTest {
                 SAME,
                 SAME,
                 SAME);
-        row(
+        addRow(
                 "endFailedSolve",
                 NO_SETUP,
                 plan -> run(() -> plan.endFailedSolve(JOB)),
@@ -199,7 +199,7 @@ class PlanLifecycleTest {
                 SAME,
                 SAME,
                 SAME);
-        row(
+        addRow(
                 "moveStop",
                 NO_SETUP,
                 PlanLifecycleTest::moveStop,
@@ -211,7 +211,7 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "takeOffRoute",
                 NO_SETUP,
                 PlanLifecycleTest::takeOff,
@@ -223,7 +223,7 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "placeDropped",
                 NO_SETUP,
                 PlanLifecycleTest::place,
@@ -235,7 +235,7 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "pin",
                 NO_SETUP,
                 PlanLifecycleTest::pin,
@@ -247,7 +247,7 @@ class PlanLifecycleTest {
                 NOT_DRAFT_OR_READY,
                 NOT_DRAFT_OR_READY,
                 NOT_DRAFT_OR_READY);
-        row(
+        addRow(
                 "unpin",
                 PlanLifecycleTest::pin,
                 plan -> run(() -> plan.unpin(O1, evaluationOf(plan).build(), TODAY)),
@@ -259,7 +259,7 @@ class PlanLifecycleTest {
                 NOT_DRAFT_OR_READY,
                 NOT_DRAFT_OR_READY,
                 NOT_DRAFT_OR_READY);
-        row(
+        addRow(
                 "lockRoute",
                 NO_SETUP,
                 PlanLifecycleTest::lock,
@@ -271,10 +271,10 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "unlockRoute",
                 PlanLifecycleTest::lock,
-                plan -> run(() -> plan.unlockRoute(route(plan, V1), TODAY)),
+                plan -> run(() -> plan.unlockRoute(routeIdOrUnknown(plan, V1), TODAY)),
                 NOTHING_RETURNED,
                 NOT_READY,
                 NOT_READY,
@@ -283,7 +283,7 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "undo",
                 PlanLifecycleTest::lock,
                 plan -> run(() -> plan.undo(evaluationOf(plan).build(), TODAY)),
@@ -295,7 +295,7 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "redo",
                 plan -> {
                     lock(plan);
@@ -310,7 +310,7 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "publish",
                 NO_SETUP,
                 plan -> run(() -> plan.publish(checksFor(plan), DISPATCHER, TODAY, LATER)),
@@ -322,7 +322,7 @@ class PlanLifecycleTest {
                 NOT_READY,
                 NOT_READY,
                 NOT_READY);
-        row(
+        addRow(
                 "accept",
                 NO_SETUP,
                 plan -> run(() -> plan.accept(proposal(), noChanges(V1, V2), freshIds(400), DISPATCHER, TODAY, LATER)),
@@ -334,11 +334,11 @@ class PlanLifecycleTest {
                 NOT_PUBLISHED,
                 NOT_PUBLISHED,
                 NOT_PUBLISHED);
-        row(
+        addRow(
                 "handOver",
                 NO_SETUP,
                 plan -> run(() -> plan.handOver(
-                        route(plan, V1),
+                        routeIdOrUnknown(plan, V1),
                         new NewDriver(D3, true, true),
                         Optional.empty(),
                         false,
@@ -353,7 +353,7 @@ class PlanLifecycleTest {
                 NOT_PUBLISHED,
                 NOT_PUBLISHED,
                 NOT_PUBLISHED);
-        row(
+        addRow(
                 "removeStopOf",
                 NO_SETUP,
                 plan -> run(() -> plan.removeStopOf(O1, FIRST, RemovalCause.ORDER_CANCELLED, LATER)),
@@ -365,7 +365,7 @@ class PlanLifecycleTest {
                 SAME,
                 SAME,
                 SAME);
-        row(
+        addRow(
                 "removePutBackOrder",
                 NO_SETUP,
                 plan -> run(() -> plan.removePutBackOrder(O4, FIRST)),
@@ -377,11 +377,12 @@ class PlanLifecycleTest {
                 SAME,
                 SAME,
                 SAME);
-        row(
+        addRow(
                 "reconcileLateOutcome",
                 NO_SETUP,
-                plan -> plan.reconcileLateOutcome(new LateFact(stop(plan, O1), O1, FIRST, route(plan, V2)), LATER),
-                PlanLifecycleTest::reconciled,
+                plan -> plan.reconcileLateOutcome(
+                        new LateFact(stopIdOrUnknown(plan, O1), O1, FIRST, routeIdOrUnknown(plan, V2)), LATER),
+                PlanLifecycleTest::assertReconciled,
                 NOT_PUBLISHED,
                 NOT_PUBLISHED,
                 NOT_PUBLISHED,
@@ -389,7 +390,7 @@ class PlanLifecycleTest {
                 COMPLETED_2,
                 SAME,
                 NOT_PUBLISHED);
-        row(
+        addRow(
                 "recordRouteCheck",
                 NO_SETUP,
                 plan -> run(() -> plan.recordRouteCheck(evaluationOf(plan).build())),
@@ -401,7 +402,7 @@ class PlanLifecycleTest {
                 SAME,
                 SAME,
                 SAME);
-        row(
+        addRow(
                 "cancel",
                 NO_SETUP,
                 plan -> run(() -> plan.cancel(StartedRoutes.none(), TODAY, LATER)),
@@ -413,7 +414,7 @@ class PlanLifecycleTest {
                 NOT_PUBLISHED,
                 NOT_PUBLISHED,
                 NOT_PUBLISHED);
-        row(
+        addRow(
                 "complete",
                 NO_SETUP,
                 plan -> run(() -> plan.complete(TOMORROW)),
@@ -425,7 +426,7 @@ class PlanLifecycleTest {
                 NOT_PUBLISHED,
                 NOT_PUBLISHED,
                 NOT_PUBLISHED);
-        row(
+        addRow(
                 "abandon",
                 NO_SETUP,
                 plan -> run(() -> plan.abandon(TOMORROW)),
@@ -439,7 +440,7 @@ class PlanLifecycleTest {
                 NOT_UNPUBLISHED);
     }
 
-    private static void row(
+    private static void addRow(
             String command,
             Consumer<Plan> setup,
             Function<Plan, Object> run,
@@ -502,12 +503,12 @@ class PlanLifecycleTest {
         return null;
     }
 
-    private static void queuedIn(SolveJob job, Lane lane) {
+    private static void assertQueuedIn(SolveJob job, Lane lane) {
         assertThat(job.lane()).isEqualTo(lane);
         assertThat(job.phase()).isEqualTo(new SolveJob.Phase.Queued());
     }
 
-    private static void reconciled(Plan plan, Object result) {
+    private static void assertReconciled(Plan plan, Object result) {
         Reconciliation reconciliation = (Reconciliation) result;
         if (plan.status() instanceof Plan.Status.Cancelled) {
             assertThat(reconciliation).isEqualTo(Reconciliation.of(ReconciliationKind.PLAN_CANCELLED));
@@ -518,21 +519,22 @@ class PlanLifecycleTest {
     }
 
     private static Object moveStop(Plan plan) {
-        StopId stop = stop(plan, O1);
-        RouteId to = route(plan, V2);
-        return run(() -> plan.moveStop(stop, to, 0, judging(plan, builder -> builder.moving(stop, to, 0)), TODAY));
+        StopId stop = stopIdOrUnknown(plan, O1);
+        RouteId to = routeIdOrUnknown(plan, V2);
+        return run(() ->
+                plan.moveStop(stop, to, 0, evaluationOfChange(plan, builder -> builder.moving(stop, to, 0)), TODAY));
     }
 
     private static Object takeOff(Plan plan) {
-        StopId stop = stop(plan, O3);
-        return run(() -> plan.takeOffRoute(stop, judging(plan, builder -> builder.removing(stop)), TODAY));
+        StopId stop = stopIdOrUnknown(plan, O3);
+        return run(() -> plan.takeOffRoute(stop, evaluationOfChange(plan, builder -> builder.removing(stop)), TODAY));
     }
 
     private static Object place(Plan plan) {
         StopId stop = StopId.of(uuid(4_242));
-        RouteId to = route(plan, V2);
+        RouteId to = routeIdOrUnknown(plan, V2);
         return run(() -> plan.placeDropped(
-                O4, FIRST, to, 0, stop, judging(plan, builder -> builder.inserting(to, 0, stop)), TODAY));
+                O4, FIRST, to, 0, stop, evaluationOfChange(plan, builder -> builder.inserting(to, 0, stop)), TODAY));
     }
 
     private static Object pin(Plan plan) {
@@ -541,11 +543,11 @@ class PlanLifecycleTest {
     }
 
     private static Object lock(Plan plan) {
-        return run(() -> plan.lockRoute(route(plan, V1), RouteLock.WHOLE_ROUTE, TODAY));
+        return run(() -> plan.lockRoute(routeIdOrUnknown(plan, V1), RouteLock.WHOLE_ROUTE, TODAY));
     }
 
     /** An evaluation of the change when the plan has routes; otherwise of the plan as it is. */
-    private static Evaluation judging(Plan plan, Consumer<PlanningFixtures.EvaluationBuilder> change) {
+    private static Evaluation evaluationOfChange(Plan plan, Consumer<PlanningFixtures.EvaluationBuilder> change) {
         PlanningFixtures.EvaluationBuilder builder = evaluationOf(plan);
         if (!PlanDescription.of(plan).routes().isEmpty()) {
             change.accept(builder);
@@ -553,7 +555,7 @@ class PlanLifecycleTest {
         return builder.build();
     }
 
-    private static RouteId route(Plan plan, VehicleId vehicle) {
+    private static RouteId routeIdOrUnknown(Plan plan, VehicleId vehicle) {
         return PlanDescription.of(plan).routes().stream()
                 .filter(candidate -> candidate.vehicle().equals(vehicle))
                 .map(PlanDescription.RouteDescription::id)
@@ -561,7 +563,7 @@ class PlanLifecycleTest {
                 .orElse(RouteId.of(uuid(4_000)));
     }
 
-    private static StopId stop(Plan plan, OrderId order) {
+    private static StopId stopIdOrUnknown(Plan plan, OrderId order) {
         return PlanDescription.of(plan).routes().stream()
                 .flatMap(candidate -> candidate.stops().stream())
                 .filter(candidate -> candidate.order().equals(order))
@@ -574,7 +576,7 @@ class PlanLifecycleTest {
         SolveJob job = aJob().reoptimizing().running();
         ValidatedSolution solution = ValidatedSolution.of(ValidationReport.of(
                 List.of(),
-                List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                 List.of(dropped(O4, new DropReason.Displaced()), dropped(O5, new DropReason.MissingLocation())),
                 List.of()));
         return job.succeed(PROPOSAL, reoptimizationResult(solution), LATER);

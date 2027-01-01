@@ -22,7 +22,7 @@ import static com.dispatchflow.orders.domain.OrdersTestData.TOMORROW;
 import static com.dispatchflow.orders.domain.OrdersTestData.YESTERDAY;
 import static com.dispatchflow.orders.domain.OrdersTestData.bareDetails;
 import static com.dispatchflow.orders.domain.OrdersTestData.customerId;
-import static com.dispatchflow.orders.domain.OrdersTestData.dateWith;
+import static com.dispatchflow.orders.domain.OrdersTestData.dateWithOrders;
 import static com.dispatchflow.orders.domain.OrdersTestData.dateWithReference;
 import static com.dispatchflow.orders.domain.OrdersTestData.details;
 import static com.dispatchflow.orders.domain.OrdersTestData.emptyDate;
@@ -93,7 +93,7 @@ class ImportBatchTest {
                 .toList());
     }
 
-    private static UUID fresh(int n) {
+    private static UUID freshId(int n) {
         return new UUID(0x0190a5e200007000L, 0x80000000000f0000L | n);
     }
 
@@ -112,7 +112,7 @@ class ImportBatchTest {
         assertThat(batch.pendingEvents()).isEmpty();
     }
 
-    private static RejectedRow rejected(int row, DomainError... errors) {
+    private static RejectedRow rejectedRow(int row, DomainError... errors) {
         return new RejectedRow(RowNumber.of(row), new RowErrors(List.of(errors)));
     }
 
@@ -188,7 +188,7 @@ class ImportBatchTest {
 
             assertThat(result.customers()).hasSize(1);
             Customer created = result.customers().get(0);
-            assertThat(created.id()).isEqualTo(CustomerId.of(fresh(1)));
+            assertThat(created.id()).isEqualTo(CustomerId.of(freshId(1)));
             assertThat(created.flags()).containsExactly(AddressFlag.CREATED_BY_IMPORT);
             assertThat(created.orderDefaults()).isEqualTo(DEFAULTS);
             assertThat(created.name()).contains(ImportBatchBuilder.NAME);
@@ -198,8 +198,8 @@ class ImportBatchTest {
             assertThat(result.orders())
                     .extracting(Order::id, Order::customer)
                     .containsExactly(
-                            tuple(OrderId.of(fresh(2)), CustomerId.of(fresh(1))),
-                            tuple(OrderId.of(fresh(3)), KNOWN_CUSTOMER.id()));
+                            tuple(OrderId.of(freshId(2)), CustomerId.of(freshId(1))),
+                            tuple(OrderId.of(freshId(3)), KNOWN_CUSTOMER.id()));
             assertThat(result.orders().get(0).serviceTime()).isEqualTo(OrdersTestData.FIVE_MINUTES);
             assertThat(result.orders())
                     .allSatisfy(order -> assertThat(order.lastChangedAt()).isEqualTo(HALF_AN_HOUR_LATER));
@@ -300,7 +300,7 @@ class ImportBatchTest {
                     .confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
 
             assertThat(result.customers()).hasSize(1);
-            assertThat(result.orders()).extracting(Order::customer).containsOnly(CustomerId.of(fresh(1)));
+            assertThat(result.orders()).extracting(Order::customer).containsOnly(CustomerId.of(freshId(1)));
             assertThat(result.orders().get(0).recipient()).isEqualTo(Recipient.NONE);
             assertThat(result.orders().get(1).recipient())
                     .isEqualTo(new Recipient(
@@ -505,7 +505,7 @@ class ImportBatchTest {
             ImportResult result = batch.confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
 
             assertThat(result.orders()).hasSize(2);
-            assertThat(result.rejected()).containsExactly(rejected(4, new QuantityOutOfRange(Measure.WEIGHT)));
+            assertThat(result.rejected()).containsExactly(rejectedRow(4, new QuantityOutOfRange(Measure.WEIGHT)));
             assertThat(batch.rejectedRows()).isEqualTo(result.rejected());
         }
 
@@ -521,16 +521,16 @@ class ImportBatchTest {
 
             ImportResult result = batch.confirm(context(), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
 
-            assertThat(result.customers()).extracting(Customer::id).containsExactly(CustomerId.of(fresh(1)));
+            assertThat(result.customers()).extracting(Customer::id).containsExactly(CustomerId.of(freshId(1)));
             assertThat(result.orders())
                     .extracting(Order::id, Order::customer)
                     .containsExactly(
-                            tuple(OrderId.of(fresh(2)), CustomerId.of(fresh(1))),
-                            tuple(OrderId.of(fresh(3)), KNOWN_CUSTOMER.id()));
-            assertThat(result.rejected()).containsExactly(rejected(3, tooLong));
+                            tuple(OrderId.of(freshId(2)), CustomerId.of(freshId(1))),
+                            tuple(OrderId.of(freshId(3)), KNOWN_CUSTOMER.id()));
+            assertThat(result.rejected()).containsExactly(rejectedRow(3, tooLong));
             assertThat(batch.state()).isEqualTo(new ImportBatch.State.Confirmed(HALF_AN_HOUR_LATER));
             assertThat(batch.rows()).isEmpty();
-            assertThat(batch.rejectedRows()).containsExactly(rejected(3, tooLong));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(3, tooLong));
         }
 
         @Test
@@ -543,7 +543,7 @@ class ImportBatchTest {
             ImportResult result = batch.confirm(context(), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
 
             assertThat(result.orders()).hasSize(1);
-            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new TextTooLong(TextKind.NAME, 100)));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(3, new TextTooLong(TextKind.NAME, 100)));
         }
 
         @Test
@@ -633,14 +633,14 @@ class ImportBatchTest {
             ImportResult result = batch.confirm(
                     context(emptyDate(TOMORROW), emptyDate(YESTERDAY)), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
 
-            assertThat(result.orders()).extracting(Order::id).containsExactly(OrderId.of(fresh(1)));
+            assertThat(result.orders()).extracting(Order::id).containsExactly(OrderId.of(freshId(1)));
             assertThat(result.customers()).isEmpty();
             assertThat(batch.rejectedRows())
                     .containsExactly(
-                            rejected(3, new AmbiguousAddress(List.of(customerId(2), customerId(3)))),
-                            rejected(4, new NewCustomerNeedsNameAndPhone(), new DateInPast(YESTERDAY)),
-                            rejected(5, new DuplicateOrderReference(TOMORROW)),
-                            rejected(6, new NoServiceTime()));
+                            rejectedRow(3, new AmbiguousAddress(List.of(customerId(2), customerId(3)))),
+                            rejectedRow(4, new NewCustomerNeedsNameAndPhone(), new DateInPast(YESTERDAY)),
+                            rejectedRow(5, new DuplicateOrderReference(TOMORROW)),
+                            rejectedRow(6, new NoServiceTime()));
         }
 
         @Test
@@ -700,8 +700,8 @@ class ImportBatchTest {
             ImportResult result = batch.confirm(
                     context(dateWithReference(TOMORROW, REFERENCE)), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
 
-            assertThat(result.orders()).extracting(Order::customer).containsExactly(CustomerId.of(fresh(1)));
-            assertThat(batch.rejectedRows()).containsExactly(rejected(2, new DuplicateOrderReference(TOMORROW)));
+            assertThat(result.orders()).extracting(Order::customer).containsExactly(CustomerId.of(freshId(1)));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(2, new DuplicateOrderReference(TOMORROW)));
         }
 
         @Test
@@ -712,9 +712,9 @@ class ImportBatchTest {
 
             ImportResult result = batch.confirm(context(), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
 
-            assertThat(result.orders()).extracting(Order::id).containsExactly(OrderId.of(fresh(1)));
+            assertThat(result.orders()).extracting(Order::id).containsExactly(OrderId.of(freshId(1)));
             assertThat(result.orders().get(0).reference()).contains(REFERENCE);
-            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new DuplicateOrderReference(TOMORROW)));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(3, new DuplicateOrderReference(TOMORROW)));
         }
 
         @Test
@@ -728,7 +728,7 @@ class ImportBatchTest {
             assertThat(result.orders()).extracting(Order::customer).containsExactly(KNOWN_CUSTOMER.id());
             assertThat(result.orders().get(0).reference()).contains(REFERENCE);
             assertThat(batch.rejectedRows())
-                    .containsExactly(rejected(2, new AmbiguousAddress(List.of(customerId(2), customerId(3)))));
+                    .containsExactly(rejectedRow(2, new AmbiguousAddress(List.of(customerId(2), customerId(3)))));
         }
 
         @Test
@@ -759,10 +759,10 @@ class ImportBatchTest {
                     anImportBatch().withRows(cleanRow(2), cleanRow(3)).previewed();
 
             ImportResult result =
-                    batch.confirm(context(dateWith(TOMORROW, 199)), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
+                    batch.confirm(context(dateWithOrders(TOMORROW, 199)), false, ids(2), TODAY, HALF_AN_HOUR_LATER);
 
             assertThat(result.orders()).hasSize(1);
-            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new DateFull(TOMORROW, 200)));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(3, new DateFull(TOMORROW, 200)));
         }
 
         /** An address no customer has, given by a row with no phone, which needs a new customer. */
@@ -781,7 +781,7 @@ class ImportBatchTest {
         }
 
         /** Tomorrow has room for one more order; no customer has {@link #NO_PHONE_ADDRESS}. */
-        private static ImportContext roomForOne() {
+        private static ImportContext contextWithRoomForOne() {
             return ImportContext.of(
                     List.of(
                             new ImportContext.AddressMatch(
@@ -789,7 +789,7 @@ class ImportBatchTest {
                             new ImportContext.AddressMatch(
                                     NormalizedAddress.of(KNOWN_ADDRESS),
                                     new CustomerMatch.OneCustomer(KNOWN_CUSTOMER))),
-                    List.of(dateWith(TOMORROW, 199)),
+                    List.of(dateWithOrders(TOMORROW, 199)),
                     DEFAULTS);
         }
 
@@ -798,19 +798,19 @@ class ImportBatchTest {
                 GivenARowRejectedForAnotherReason_WhenALaterValidRowJoinsADateWithRoomForOne_ThenTheLaterRowTakesTheSlot() {
             ImportBatch batch = anImportBatch()
                     .withRows(noPhoneRow(2), row(3, KNOWN_ADDRESS, TOMORROW, details(TOMORROW)))
-                    .previewedWith(roomForOne());
+                    .previewedWith(contextWithRoomForOne());
 
-            ImportResult result = batch.confirm(roomForOne(), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
+            ImportResult result = batch.confirm(contextWithRoomForOne(), false, ids(1), TODAY, HALF_AN_HOUR_LATER);
 
             assertThat(result.orders()).extracting(Order::customer).containsExactly(KNOWN_CUSTOMER.id());
-            assertThat(batch.rejectedRows()).containsExactly(rejected(2, new NewCustomerNeedsNameAndPhone()));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(2, new NewCustomerNeedsNameAndPhone()));
         }
 
         @Test
         void GivenARowRejectedForAnotherReason_WhenPreviewedOnADateWithRoomForOne_ThenTheLaterValidRowShowsNoError() {
             ImportBatch batch = anImportBatch()
                     .withRows(noPhoneRow(2), row(3, KNOWN_ADDRESS, TOMORROW, details(TOMORROW)))
-                    .previewedWith(roomForOne());
+                    .previewedWith(contextWithRoomForOne());
 
             assertThat(batch.rows())
                     .extracting(PreviewRow::errors)
@@ -824,12 +824,12 @@ class ImportBatchTest {
                     .previewed();
 
             ImportResult result =
-                    batch.confirm(context(dateWith(TOMORROW, 198)), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
+                    batch.confirm(context(dateWithOrders(TOMORROW, 198)), false, ids(3), TODAY, HALF_AN_HOUR_LATER);
 
             assertThat(result.orders())
                     .extracting(Order::id)
-                    .containsExactly(OrderId.of(fresh(2)), OrderId.of(fresh(3)));
-            assertThat(batch.rejectedRows()).containsExactly(rejected(4, new DateFull(TOMORROW, 200)));
+                    .containsExactly(OrderId.of(freshId(2)), OrderId.of(freshId(3)));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(4, new DateFull(TOMORROW, 200)));
         }
 
         /** A rejected row's reasons are the confirmation's check, not the preview's (ADR-172 decision 2). */
@@ -847,14 +847,14 @@ class ImportBatchTest {
                             new ImportContext.AddressMatch(
                                     NormalizedAddress.of(SHARED_ADDRESS),
                                     new CustomerMatch.OneCustomer(KNOWN_CUSTOMER))),
-                    List.of(dateWith(TOMORROW, 199)),
+                    List.of(dateWithOrders(TOMORROW, 199)),
                     DEFAULTS);
 
             ImportResult result = batch.confirm(fixedButFull, false, ids(2), TODAY, HALF_AN_HOUR_LATER);
 
             assertThat(previewed).containsExactly(new AmbiguousAddress(List.of(customerId(2), customerId(3))));
-            assertThat(result.orders()).extracting(Order::customer).containsExactly(CustomerId.of(fresh(1)));
-            assertThat(batch.rejectedRows()).containsExactly(rejected(3, new DateFull(TOMORROW, 200)));
+            assertThat(result.orders()).extracting(Order::customer).containsExactly(CustomerId.of(freshId(1)));
+            assertThat(batch.rejectedRows()).containsExactly(rejectedRow(3, new DateFull(TOMORROW, 200)));
         }
 
         @Test
@@ -863,7 +863,8 @@ class ImportBatchTest {
 
             assertAllRefusedUnchanged(
                     batch,
-                    () -> batch.confirm(context(dateWith(TOMORROW, 200)), false, ids(2), TODAY, HALF_AN_HOUR_LATER),
+                    () -> batch.confirm(
+                            context(dateWithOrders(TOMORROW, 200)), false, ids(2), TODAY, HALF_AN_HOUR_LATER),
                     new NothingToImport(1),
                     List.of(new RowRefused(RowNumber.of(2), new DateFull(TOMORROW, 200))));
         }
@@ -886,12 +887,12 @@ class ImportBatchTest {
 
             assertThat(result.customers()).hasSize(1);
             Customer created = result.customers().get(0);
-            assertThat(created.id()).isEqualTo(CustomerId.of(fresh(1)));
+            assertThat(created.id()).isEqualTo(CustomerId.of(freshId(1)));
             assertThat(created.name()).contains(ImportBatchBuilder.NAME);
             assertThat(created.phone()).contains(ImportBatchBuilder.PHONE);
             assertThat(result.orders()).extracting(Order::customer).containsExactly(created.id());
             assertThat(result.orders().get(0).recipient()).isEqualTo(Recipient.NONE);
-            assertThat(result.rejected()).containsExactly(rejected(2, new DateInPast(YESTERDAY)));
+            assertThat(result.rejected()).containsExactly(rejectedRow(2, new DateInPast(YESTERDAY)));
         }
 
         @Test
@@ -910,8 +911,8 @@ class ImportBatchTest {
             assertThat(batch.rows()).isEmpty();
             assertThat(batch.rejectedRows())
                     .containsExactly(
-                            rejected(3, new QuantityOutOfRange(Measure.WEIGHT)),
-                            rejected(5, new NewCustomerNeedsNameAndPhone(), new DateInPast(YESTERDAY)));
+                            rejectedRow(3, new QuantityOutOfRange(Measure.WEIGHT)),
+                            rejectedRow(5, new NewCustomerNeedsNameAndPhone(), new DateInPast(YESTERDAY)));
         }
 
         @Test

@@ -78,15 +78,15 @@ class EsriClientTest {
         return new EsriClient(URI.create(esri.baseUrl() + SERVER_PATH), KEY, Duration.ofSeconds(2), SHORT_READ_TIMEOUT);
     }
 
-    private static void answer(ResponseDefinitionBuilder response) {
+    private static void stubEsriAnswer(ResponseDefinitionBuilder response) {
         esri.stubFor(post(urlPathEqualTo(SERVER_PATH + EsriClient.OPERATION)).willReturn(response));
     }
 
-    private static LoggedRequest sent() {
+    private static LoggedRequest sentRequest() {
         return esri.getAllServeEvents().getFirst().getRequest();
     }
 
-    private static Map<String, String> form(LoggedRequest request) {
+    private static Map<String, String> formFieldsOf(LoggedRequest request) {
         return Arrays.stream(request.getBodyAsString().split("&"))
                 .map(pair -> pair.split("=", 2))
                 .collect(Collectors.toMap(
@@ -96,11 +96,11 @@ class EsriClientTest {
 
     @Test
     void GivenALookUp_WhenSent_ThenItIsAPostWithAFormBodyAndTheUrlHasNoQueryString() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         client().lookUp(QUERY);
 
-        LoggedRequest request = sent();
+        LoggedRequest request = sentRequest();
         assertThat(request.getMethod().getName()).isEqualTo("POST");
         assertThat(request.getUrl()).isEqualTo(SERVER_PATH + EsriClient.OPERATION);
         assertThat(request.getHeader("Content-Type")).startsWith("application/x-www-form-urlencoded");
@@ -108,21 +108,21 @@ class EsriClientTest {
 
     @Test
     void GivenALookUp_WhenSent_ThenTheAuthorizationHeaderCarriesTheKeyAsABearer() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         client().lookUp(QUERY);
 
-        assertThat(sent().getHeader("Authorization")).isEqualTo("Bearer " + KEY);
-        assertThat(form(sent())).doesNotContainKey("token");
+        assertThat(sentRequest().getHeader("Authorization")).isEqualTo("Bearer " + KEY);
+        assertThat(formFieldsOf(sentRequest())).doesNotContainKey("token");
     }
 
     @Test
     void GivenALookUp_WhenSent_ThenTheFormCarriesForStorageTwoLocationsAndOnlyTheNormalizedText() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         client().lookUp(QUERY);
 
-        assertThat(form(sent()))
+        assertThat(formFieldsOf(sentRequest()))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
                         "SingleLine", TEXT,
                         "sourceCountry", "ISR",
@@ -134,18 +134,18 @@ class EsriClientTest {
 
     @Test
     void GivenTheFakeWithNoKey_WhenSent_ThenNoAuthorizationHeaderGoes() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
         EsriClient fake =
                 new EsriClient(URI.create(esri.baseUrl() + SERVER_PATH), null, Duration.ofSeconds(2), READ_TIMEOUT);
 
         fake.lookUp(QUERY);
 
-        assertThat(sent().containsHeader("Authorization")).isFalse();
+        assertThat(sentRequest().containsHeader("Authorization")).isFalse();
     }
 
     @Test
     void GivenAPointAddressAnswer_WhenLookingUp_ThenTheMatchIsExactWithEsrisAnswerTypeAndScore() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         Optional<ProviderAnswer> found = client().lookUp(QUERY);
 
@@ -160,7 +160,7 @@ class EsriClientTest {
 
     @Test
     void GivenNoCandidate_WhenLookingUp_ThenNoMatchAndNoLine() {
-        answer(okJson("{\"spatialReference\": {\"wkid\": 4326, \"latestWkid\": 4326}, \"candidates\": []}"));
+        stubEsriAnswer(okJson("{\"spatialReference\": {\"wkid\": 4326, \"latestWkid\": 4326}, \"candidates\": []}"));
 
         assertThat(client().lookUp(QUERY)).isEmpty();
         assertThat(logs.events()).isEmpty();
@@ -169,7 +169,7 @@ class EsriClientTest {
     @Test
     void
             GivenAForcedTimeout_WhenLookingUp_ThenGeocoderUnavailableAndNeitherTheCapturedLogNorTheExceptionTextHoldsTheKeyOrTheAddress() {
-        answer(okJson(ONE_POINT_ADDRESS)
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS)
                 .withFixedDelay((int) SHORT_READ_TIMEOUT.multipliedBy(4).toMillis()));
 
         assertThatThrownBy(() -> clientThatTimesOutSoon().lookUp(QUERY))
@@ -184,7 +184,7 @@ class EsriClientTest {
 
     @Test
     void GivenA403_WhenLookingUp_ThenGeocoderUnavailableLoggedAtErrorWithEsrisCodeOnly() {
-        answer(aResponse()
+        stubEsriAnswer(aResponse()
                 .withStatus(403)
                 .withHeader("Content-Type", "application/json")
                 .withBody(
@@ -203,7 +203,7 @@ class EsriClientTest {
 
     @Test
     void GivenA200WithAnErrorBody_WhenLookingUp_ThenGeocoderUnavailableLoggedAtErrorWithEsrisCodeOnly() {
-        answer(okJson("{\"error\": {\"code\": 498, \"details\": [], \"message\": \"Invalid Token\"}}"));
+        stubEsriAnswer(okJson("{\"error\": {\"code\": 498, \"details\": [], \"message\": \"Invalid Token\"}}"));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -218,7 +218,7 @@ class EsriClientTest {
     @ParameterizedTest
     @ValueSource(ints = {429, 500, 502, 503})
     void GivenEsriBusyOrDown_WhenLookingUp_ThenGeocoderUnavailableLoggedAtWarn(int status) {
-        answer(aResponse().withStatus(status));
+        stubEsriAnswer(aResponse().withStatus(status));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -231,7 +231,8 @@ class EsriClientTest {
     @ParameterizedTest
     @ValueSource(ints = {429, 503})
     void GivenEsriBusyOrDownWithAPageLargerThanTheCap_WhenLookingUp_ThenItIsBusyOrDownNotUnreadable(int status) {
-        answer(aResponse().withStatus(status).withBody("<html>" + " ".repeat(EsriClient.MOST_BYTES) + "</html>"));
+        stubEsriAnswer(
+                aResponse().withStatus(status).withBody("<html>" + " ".repeat(EsriClient.MOST_BYTES) + "</html>"));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -260,7 +261,7 @@ class EsriClientTest {
                         + " \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}"
             })
     void GivenAMalformedBody_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError(String body) {
-        answer(okJson(body));
+        stubEsriAnswer(okJson(body));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -272,7 +273,7 @@ class EsriClientTest {
     @ParameterizedTest(name = "x {0}, y {1}")
     @CsvSource({"181, 31.5", "-181, 31.5", "34.5, 91", "34.5, -91"})
     void GivenAPointOutOfRange_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError(String x, String y) {
-        answer(okJson("{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": " + x
+        stubEsriAnswer(okJson("{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": [{\"location\": {\"x\": " + x
                 + ", \"y\": " + y + "}, \"score\": 99, \"attributes\": {\"Addr_type\": \"PointAddress\"}}]}"));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
@@ -287,7 +288,7 @@ class EsriClientTest {
     @Test
     void GivenAnAnswerLargerThanTheCap_WhenLookingUp_ThenGeocoderUnavailableLoggedAtError() {
         // A valid answer, padded past the cap: without the cap it would map to a match.
-        answer(okJson(ONE_POINT_ADDRESS + " ".repeat(EsriClient.MOST_BYTES)));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS + " ".repeat(EsriClient.MOST_BYTES)));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -300,11 +301,11 @@ class EsriClientTest {
 
     @Test
     void GivenALookUp_WhenSent_ThenNoCompressedAnswerIsAskedFor() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         client().lookUp(QUERY);
 
-        assertThat(sent().getHeader("Accept-Encoding"))
+        assertThat(sentRequest().getHeader("Accept-Encoding"))
                 .satisfiesAnyOf(
                         encoding -> assertThat(encoding).isNull(),
                         encoding -> assertThat(encoding).doesNotContain("gzip").doesNotContain("deflate"));
@@ -312,7 +313,7 @@ class EsriClientTest {
 
     @Test
     void GivenA404WithAnHtmlBody_WhenLookingUp_ThenGeocoderUnavailableLoggedAtErrorWithItsStatus() {
-        answer(aResponse()
+        stubEsriAnswer(aResponse()
                 .withStatus(404)
                 .withHeader("Content-Type", "text/html")
                 .withBody("<html><body>Not Found</body></html>"));
@@ -327,7 +328,7 @@ class EsriClientTest {
 
     @Test
     void GivenAWebMercatorWkidWithAWgs84LatestWkid_WhenLookingUp_ThenTheAnswerIsReadAsWgs84() {
-        answer(okJson(ONE_POINT_ADDRESS.replace(
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS.replace(
                 "\"wkid\": 4326, \"latestWkid\": 4326", "\"wkid\": 102100, \"latestWkid\": 4326")));
 
         assertThat(client().lookUp(QUERY)).hasValueSatisfying(answer -> {
@@ -339,7 +340,7 @@ class EsriClientTest {
     @Test
     void GivenAMalformedAnswerThatQuotesTheAddress_WhenLookingUp_ThenNeitherTheLogNorTheExceptionHoldsIt() {
         // An unquoted word is a token the parser names in its message, so a raw cause would quote it.
-        answer(okJson("{\"candidates\": " + TEXT + "}"));
+        stubEsriAnswer(okJson("{\"candidates\": " + TEXT + "}"));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -352,7 +353,7 @@ class EsriClientTest {
 
     @Test
     void GivenADroppedConnection_WhenLookingUp_ThenGeocoderUnavailableAsUnreachable() {
-        answer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+        stubEsriAnswer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
 
         assertThatThrownBy(() -> client().lookUp(QUERY))
                 .isInstanceOf(GeocoderUnavailable.class)
@@ -362,7 +363,7 @@ class EsriClientTest {
 
     @Test
     void GivenAnAddressOver200CharactersOnceNormalized_WhenLookingUp_ThenEsriIsNotAsked() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         assertThat(client().lookUp(new GeocodeQuery("א".repeat(EsriClient.MOST_CHARACTERS + 1))))
                 .isEmpty();
@@ -371,7 +372,7 @@ class EsriClientTest {
 
     @Test
     void GivenAnAddressOfExactly200Characters_WhenLookingUp_ThenEsriIsAsked() {
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         client().lookUp(new GeocodeQuery("א".repeat(EsriClient.MOST_CHARACTERS)));
 
@@ -387,7 +388,7 @@ class EsriClientTest {
                 aResponse().withFault(Fault.MALFORMED_RESPONSE_CHUNK));
         for (ResponseDefinitionBuilder failure : failures) {
             esri.resetAll();
-            answer(failure);
+            stubEsriAnswer(failure);
 
             assertThatThrownBy(() -> client().lookUp(QUERY))
                     .isInstanceOf(GeocoderUnavailable.class)
@@ -401,12 +402,12 @@ class EsriClientTest {
 
     @Test
     void GivenARedirect_WhenLookingUp_ThenItIsNotFollowed() {
-        answer(aResponse().withStatus(302).withHeader("Location", esri.baseUrl() + "/elsewhere"));
+        stubEsriAnswer(aResponse().withStatus(302).withHeader("Location", esri.baseUrl() + "/elsewhere"));
         esri.stubFor(post(anyUrl()).atPriority(10).willReturn(okJson(ONE_POINT_ADDRESS)));
 
         assertThatThrownBy(() -> client().lookUp(QUERY)).isInstanceOf(GeocoderUnavailable.class);
         assertThat(esri.getAllServeEvents()).hasSize(1);
-        assertThat(sent().getUrl()).isEqualTo(SERVER_PATH + EsriClient.OPERATION);
+        assertThat(sentRequest().getUrl()).isEqualTo(SERVER_PATH + EsriClient.OPERATION);
     }
 
     private void assertNoLineHoldsTheKeyOrTheAddress() {

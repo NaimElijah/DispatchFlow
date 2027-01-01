@@ -51,7 +51,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 class GeocodeRequestsPersistenceIT {
 
     /** 21 December 2026 at 10:00 in Israel. */
-    private static final Instant MORNING = israel(LocalDateTime.of(2026, 12, 21, 10, 0));
+    private static final Instant MORNING = toIsraelInstant(LocalDateTime.of(2026, 12, 21, 10, 0));
 
     private static final Duration WAIT = Duration.ofSeconds(30);
     private static final OrderDefaults DEFAULTS =
@@ -81,7 +81,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenNoTransaction_WhenClaiming_ThenItIsRefusedBeforeAnyLock() {
-        request("הרצל 5, באר שבע", MORNING);
+        addWaitingRequest("הרצל 5, באר שבע", MORNING);
 
         assertThatThrownBy(() -> requests.claimDue(MORNING, 10)).isInstanceOf(IllegalTransactionStateException.class);
         assertThat(claim(MORNING, 10)).hasSize(1);
@@ -95,7 +95,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenARequestForAnAddressWithAGeresh_WhenClaimed_ThenItComesBackWhole() {
-        GeocodeRequest written = request("רח' ז'בוטינסקי 7, באר שבע", MORNING);
+        GeocodeRequest written = addWaitingRequest("רח' ז'בוטינסקי 7, באר שבע", MORNING);
 
         List<GeocodeRequest> claimed = claim(MORNING, 10);
 
@@ -108,7 +108,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenANewRequest_WhenClaimed_ThenItIsMarkedTriedAndNotDueAgainAtOnce() {
-        request("הרצל 1, באר שבע", MORNING);
+        addWaitingRequest("הרצל 1, באר שבע", MORNING);
 
         assertThat(claim(MORNING, 10)).hasSize(1);
         assertThat(claim(MORNING.plusSeconds(10), 10)).isEmpty();
@@ -116,7 +116,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenARequestTriedTenMinutesAgo_WhenClaiming_ThenItIsNotDue() {
-        request("הרצל 2, באר שבע", MORNING);
+        addWaitingRequest("הרצל 2, באר שבע", MORNING);
         claim(MORNING, 10);
 
         assertThat(claim(MORNING.plus(Duration.ofMinutes(10)), 10)).isEmpty();
@@ -124,7 +124,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenARequestMadeAfterTheRunsNow_WhenClaiming_ThenItIsLeftForTheNextRun() {
-        request("הרצל 20, באר שבע", MORNING.plusMillis(5));
+        addWaitingRequest("הרצל 20, באר שבע", MORNING.plusMillis(5));
 
         assertThat(claim(MORNING, 10)).isEmpty();
         assertThat(claim(MORNING.plusSeconds(10), 10)).hasSize(1);
@@ -132,7 +132,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenARequestTriedJustUnderFifteenMinutesAgo_WhenClaiming_ThenItIsNotDue() {
-        request("הרצל 21, באר שבע", MORNING);
+        addWaitingRequest("הרצל 21, באר שבע", MORNING);
         claim(MORNING, 10);
 
         assertThat(claim(MORNING.plus(Duration.ofMinutes(14).plusSeconds(59)), 10))
@@ -141,16 +141,18 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenTheOlderRequestWrittenSecond_WhenClaimingOne_ThenTheOlderIsClaimed() {
-        request("הרצל 22, באר שבע", MORNING.minusSeconds(10));
-        GeocodeRequest older = request("הרצל 23, באר שבע", MORNING.minusSeconds(30));
+        addWaitingRequest("הרצל 22, באר שבע", MORNING.minusSeconds(10));
+        GeocodeRequest older = addWaitingRequest("הרצל 23, באר שבע", MORNING.minusSeconds(30));
 
         assertThat(claim(MORNING, 1)).extracting(GeocodeRequest::customer).containsExactly(older.customer());
     }
 
     @Test
     void GivenARunHoldingARow_WhenAnotherClaimsOnTheNextIsraelDay_ThenItSkipsTheRowWithoutWaiting() throws Exception {
-        CustomerId held = request("הרצל 24, באר שבע", MORNING.minusSeconds(20)).customer();
-        CustomerId free = request("הרצל 25, באר שבע", MORNING.minusSeconds(10)).customer();
+        CustomerId held =
+                addWaitingRequest("הרצל 24, באר שבע", MORNING.minusSeconds(20)).customer();
+        CustomerId free =
+                addWaitingRequest("הרצל 25, באר שבע", MORNING.minusSeconds(10)).customer();
         Instant nextDay = MORNING.plus(Duration.ofDays(1));
         try (ExecutorService secondRun = Executors.newSingleThreadExecutor()) {
             ClaimedWhileHeld claims = transactions.inTransaction(() -> {
@@ -194,7 +196,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenARequestTriedFifteenMinutesAgo_WhenClaiming_ThenItIsDueAgain() {
-        request("הרצל 3, באר שבע", MORNING);
+        addWaitingRequest("הרצל 3, באר שבע", MORNING);
         claim(MORNING, 10);
 
         assertThat(claim(MORNING.plus(Duration.ofMinutes(15)), 10)).hasSize(1);
@@ -202,9 +204,9 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenMoreRequestsThanTheMost_WhenClaiming_ThenTheOldestAreClaimed() {
-        GeocodeRequest oldest = request("הרצל 4, באר שבע", MORNING.minusSeconds(30));
-        GeocodeRequest middle = request("הרצל 5, באר שבע", MORNING.minusSeconds(20));
-        request("הרצל 6, באר שבע", MORNING.minusSeconds(10));
+        GeocodeRequest oldest = addWaitingRequest("הרצל 4, באר שבע", MORNING.minusSeconds(30));
+        GeocodeRequest middle = addWaitingRequest("הרצל 5, באר שבע", MORNING.minusSeconds(20));
+        addWaitingRequest("הרצל 6, באר שבע", MORNING.minusSeconds(10));
 
         assertThat(claim(MORNING, 2))
                 .extracting(GeocodeRequest::customer)
@@ -214,9 +216,9 @@ class GeocodeRequestsPersistenceIT {
     @Test
     void GivenTwoRunsAtOnce_WhenClaiming_ThenEachRequestGoesToOneRun() throws Exception {
         List<CustomerId> all = List.of(
-                request("הרצל 7, באר שבע", MORNING.minusSeconds(30)).customer(),
-                request("הרצל 8, באר שבע", MORNING.minusSeconds(20)).customer(),
-                request("הרצל 9, באר שבע", MORNING.minusSeconds(10)).customer());
+                addWaitingRequest("הרצל 7, באר שבע", MORNING.minusSeconds(30)).customer(),
+                addWaitingRequest("הרצל 8, באר שבע", MORNING.minusSeconds(20)).customer(),
+                addWaitingRequest("הרצל 9, באר שבע", MORNING.minusSeconds(10)).customer());
         List<GeocodeRequest> first;
         List<GeocodeRequest> second;
         try (ExecutorService secondRun = Executors.newSingleThreadExecutor()) {
@@ -233,7 +235,7 @@ class GeocodeRequestsPersistenceIT {
 
         assertThat(first).extracting(GeocodeRequest::customer).containsExactly(all.get(0), all.get(1));
         assertThat(second).extracting(GeocodeRequest::customer).containsExactly(all.get(2));
-        assertThat(triedOn(LocalDate.of(2026, 12, 21))).isEqualTo(3);
+        assertThat(countTriesOn(LocalDate.of(2026, 12, 21))).isEqualTo(3);
     }
 
     /** What the first run claimed, and the second run's claim, still running. */
@@ -241,7 +243,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenAClaimedRequest_WhenDeleted_ThenItIsGoneAndNotClaimedAgain() {
-        request("הרצל 10, באר שבע", MORNING);
+        addWaitingRequest("הרצל 10, באר שבע", MORNING);
         GeocodeRequest claimed = claim(MORNING, 10).getFirst();
 
         transactions.inTransaction(() -> requests.delete(claimed));
@@ -251,7 +253,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenTwoRequestsForOneCustomer_WhenOneIsDone_ThenTheOtherStays() {
-        GeocodeRequest older = request("הרצל 11, באר שבע", MORNING.minusSeconds(60));
+        GeocodeRequest older = addWaitingRequest("הרצל 11, באר שבע", MORNING.minusSeconds(60));
         GeocodeRequest newer =
                 new GeocodeRequest(older.customer(), NormalizedAddress.of(Address.of("הרצל 12, באר שבע")), MORNING);
         transactions.inTransaction(() -> requests.add(newer.customer(), newer.address(), newer.requestedAt()));
@@ -265,42 +267,42 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenTriesBeforeMidnightInIsrael_WhenCountingToday_ThenTheyDontCount() {
-        Instant justBeforeMidnight = israel(LocalDateTime.of(2026, 12, 21, 23, 59));
-        Instant justAfterMidnight = israel(LocalDateTime.of(2026, 12, 22, 0, 1));
-        request("הרצל 13, באר שבע", justBeforeMidnight.minusSeconds(60));
+        Instant justBeforeMidnight = toIsraelInstant(LocalDateTime.of(2026, 12, 21, 23, 59));
+        Instant justAfterMidnight = toIsraelInstant(LocalDateTime.of(2026, 12, 22, 0, 1));
+        addWaitingRequest("הרצל 13, באר שבע", justBeforeMidnight.minusSeconds(60));
         claim(justBeforeMidnight, 10);
-        request("הרצל 14, באר שבע", justBeforeMidnight);
-        request("הרצל 15, באר שבע", justBeforeMidnight);
+        addWaitingRequest("הרצל 14, באר שבע", justBeforeMidnight);
+        addWaitingRequest("הרצל 15, באר שבע", justBeforeMidnight);
         claim(justAfterMidnight, 10);
 
-        assertThat(triedOn(LocalDate.of(2026, 12, 21))).isEqualTo(1);
-        assertThat(triedOn(LocalDate.of(2026, 12, 22))).isEqualTo(2);
+        assertThat(countTriesOn(LocalDate.of(2026, 12, 21))).isEqualTo(1);
+        assertThat(countTriesOn(LocalDate.of(2026, 12, 22))).isEqualTo(2);
     }
 
     @Test
     void GivenTriesBeforeMidnightInIsraelInSummer_WhenCountingToday_ThenTheyDontCount() {
-        Instant justBeforeMidnight = israel(LocalDateTime.of(2027, 7, 14, 23, 59));
-        Instant justAfterMidnight = israel(LocalDateTime.of(2027, 7, 15, 0, 1));
-        request("הרצל 27, באר שבע", justBeforeMidnight.minusSeconds(60));
+        Instant justBeforeMidnight = toIsraelInstant(LocalDateTime.of(2027, 7, 14, 23, 59));
+        Instant justAfterMidnight = toIsraelInstant(LocalDateTime.of(2027, 7, 15, 0, 1));
+        addWaitingRequest("הרצל 27, באר שבע", justBeforeMidnight.minusSeconds(60));
         claim(justBeforeMidnight, 10);
-        request("הרצל 28, באר שבע", justBeforeMidnight);
+        addWaitingRequest("הרצל 28, באר שבע", justBeforeMidnight);
         claim(justAfterMidnight, 10);
 
-        assertThat(triedOn(LocalDate.of(2027, 7, 14))).isEqualTo(1);
-        assertThat(triedOn(LocalDate.of(2027, 7, 15))).isEqualTo(1);
+        assertThat(countTriesOn(LocalDate.of(2027, 7, 14))).isEqualTo(1);
+        assertThat(countTriesOn(LocalDate.of(2027, 7, 15))).isEqualTo(1);
     }
 
     @Test
     void GivenNoTriesOnADay_WhenCounting_ThenItIsZero() {
-        assertThat(triedOn(LocalDate.of(2026, 12, 25))).isZero();
+        assertThat(countTriesOn(LocalDate.of(2026, 12, 25))).isZero();
     }
 
     @Test
     void GivenOneStoredAddressNotInNormalFormAmongThree_WhenClaimed_ThenTheOtherTwoAreClaimedAndItIsLoggedByItsCustomer(
             CapturedOutput output) {
-        GeocodeRequest before = request("הרצל 18, באר שבע", MORNING.minusSeconds(30));
-        GeocodeRequest damaged = request("הרצל 16, באר שבע", MORNING.minusSeconds(20));
-        GeocodeRequest after = request("הרצל 19, באר שבע", MORNING.minusSeconds(10));
+        GeocodeRequest before = addWaitingRequest("הרצל 18, באר שבע", MORNING.minusSeconds(30));
+        GeocodeRequest damaged = addWaitingRequest("הרצל 16, באר שבע", MORNING.minusSeconds(20));
+        GeocodeRequest after = addWaitingRequest("הרצל 19, באר שבע", MORNING.minusSeconds(10));
         owner.sql("UPDATE orders.geocode_request SET address_norm = 'הרצל, 16' WHERE customer_id = ?")
                 .param(damaged.customer().value())
                 .update();
@@ -308,7 +310,7 @@ class GeocodeRequestsPersistenceIT {
         List<GeocodeRequest> claimed = claim(MORNING, 10);
 
         assertThat(claimed).extracting(GeocodeRequest::customer).containsExactly(before.customer(), after.customer());
-        assertThat(triedOn(LocalDate.of(2026, 12, 21))).isEqualTo(2);
+        assertThat(countTriesOn(LocalDate.of(2026, 12, 21))).isEqualTo(2);
         assertThat(claim(MORNING.plusSeconds(10), 10)).isEmpty();
         assertThat(output.getAll().lines().filter(line -> line.contains("could not be rebuilt")))
                 .isNotEmpty()
@@ -320,7 +322,7 @@ class GeocodeRequestsPersistenceIT {
 
     @Test
     void GivenATryBeforeItsRequest_WhenWritten_ThenItIsRefused() {
-        GeocodeRequest written = request("הרצל 17, באר שבע", MORNING);
+        GeocodeRequest written = addWaitingRequest("הרצל 17, באר שבע", MORNING);
 
         assertThatThrownBy(() -> owner.sql(
                                 "UPDATE orders.geocode_request SET tried_at = requested_at - interval '1 second' WHERE customer_id = ?")
@@ -331,7 +333,7 @@ class GeocodeRequestsPersistenceIT {
     }
 
     /** Registers a customer of its own at {@code typed}, and writes its request in that transaction. */
-    private GeocodeRequest request(String typed, Instant at) {
+    private GeocodeRequest addWaitingRequest(String typed, Instant at) {
         CustomerId id = CustomerId.of(UUID.randomUUID());
         Address address = Address.of(typed);
         transactions.inTransaction(() -> {
@@ -352,7 +354,7 @@ class GeocodeRequestsPersistenceIT {
         return transactions.inTransaction(() -> requests.claimDue(now, max));
     }
 
-    private int triedOn(LocalDate day) {
+    private int countTriesOn(LocalDate day) {
         return transactions.inTransaction(() -> requests.countTriesUnderLock(day));
     }
 
@@ -381,7 +383,7 @@ class GeocodeRequestsPersistenceIT {
         }
     }
 
-    private static Instant israel(LocalDateTime local) {
+    private static Instant toIsraelInstant(LocalDateTime local) {
         return local.atZone(IsraelDateTime.ZONE).toInstant();
     }
 }

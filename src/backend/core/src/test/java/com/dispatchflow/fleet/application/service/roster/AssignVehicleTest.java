@@ -46,9 +46,9 @@ class AssignVehicleTest {
 
     @Test
     void GivenARosteredDriver_WhenAssignedAVehicle_ThenTheyDriveIt() {
-        activeDriver(DANA);
-        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        addActiveDriver(DANA);
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(2).build());
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         Version version = assign(DANA, V2, Optional.of(Version.of(0)));
 
@@ -56,17 +56,17 @@ class AssignVehicleTest {
         assertThat(fixtures.rosters.find(DATE).orElseThrow().entryOf(DANA))
                 .map(RosterEntry::vehicle)
                 .contains(new RosterVehicle.Assigned(V2));
-        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(fixtures.appended.only().records())
+        assertThat(fixtures.appended.onlyRecord().outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(fixtures.appended.onlyRecord().records())
                 .containsExactly(fixtures.storedRosterOn(DATE), NamedRecord.of(DANA), NamedRecord.of(V2));
-        assertThat(fixtures.appended.only().at()).isEqualTo(RosterFixtures.NOW);
+        assertThat(fixtures.appended.onlyRecord().at()).isEqualTo(RosterFixtures.NOW);
     }
 
     @Test
     void GivenAVehicleAnotherDriverHas_WhenAssigned_ThenVehicleAlreadyAssigned() {
-        activeDriver(DANA);
-        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
-        fixtures.rosters.holding(DayRosterBuilder.aRoster()
+        addActiveDriver(DANA);
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(2).build());
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster()
                 .withDriverDriving(OMER, V1)
                 .withDriver(DANA)
                 .build());
@@ -76,26 +76,26 @@ class AssignVehicleTest {
 
     @Test
     void GivenAVehicleTheRegisterHasRetired_WhenAssignVehicle_ThenVehicleNotActive() {
-        activeDriver(DANA);
-        fixtures.registers.holding(
+        addActiveDriver(DANA);
+        fixtures.registers.addSaved(
                 aRegister().withVehicle(FleetRegisterBuilder.retiredVehicle(1)).build());
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         assertAssignRefused(() -> assign(DANA, V1, Optional.of(Version.of(0))), new VehicleNotActive(V1));
     }
 
     @Test
     void GivenNoRegister_WhenAssignVehicle_ThenVehicleNotActive() {
-        activeDriver(DANA);
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        addActiveDriver(DANA);
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         assertAssignRefused(() -> assign(DANA, V1, Optional.of(Version.of(0))), new VehicleNotActive(V1));
     }
 
     @Test
     void GivenADateWithNoRoster_WhenAssignVehicle_ThenDriverNotRostered() {
-        activeDriver(DANA);
-        fixtures.registers.holding(aRegister().withActiveVehicles(1).build());
+        addActiveDriver(DANA);
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(1).build());
 
         assertAssignRefused(() -> assign(DANA, V1, Optional.empty()), new DriverNotRostered(DANA));
         assertThat(fixtures.rosters.find(DATE)).isEmpty();
@@ -103,9 +103,9 @@ class AssignVehicleTest {
 
     @Test
     void GivenAStaleIfMatch_WhenAssignVehicle_ThenStaleVersion() {
-        activeDriver(DANA);
-        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        addActiveDriver(DANA);
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(2).build());
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         assertThatThrownBy(() -> assign(DANA, V1, Optional.of(Version.of(7)))).isInstanceOf(StaleVersion.class);
 
@@ -117,10 +117,10 @@ class AssignVehicleTest {
 
     @Test
     void GivenAnActiveRecordWhoseAccountLostTheDriverRole_WhenAssignVehicle_ThenNotAnActiveDriver() {
-        fixtures.drivers.holding(aDriver().withId(DANA).build());
-        fixtures.accounts.withoutTheDriverRole(DANA);
-        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        fixtures.drivers.addSaved(aDriver().withId(DANA).build());
+        fixtures.accounts.addAccountWithoutDriverRole(DANA);
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(2).build());
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         assertAssignRefused(() -> assign(DANA, V1, Optional.of(Version.of(0))), new NotAnActiveDriver(DANA));
         assertThat(fixtures.rosters.storedVersion(DATE)).contains(Version.of(0));
@@ -128,10 +128,10 @@ class AssignVehicleTest {
 
     @Test
     void GivenYesterdaysRoster_WhenAssignVehicle_ThenDateInPast() {
-        activeDriver(DANA);
-        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
+        addActiveDriver(DANA);
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(2).build());
         DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
-        fixtures.rosters.holding(
+        fixtures.rosters.addSaved(
                 DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
 
         assertAssignRefused(
@@ -144,10 +144,10 @@ class AssignVehicleTest {
     /** The contract answers a stale version and a missing account before it reads the date. */
     @Test
     void GivenYesterdaysRosterAndAStaleIfMatch_WhenAssignVehicle_ThenStaleVersion() {
-        activeDriver(DANA);
-        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
+        addActiveDriver(DANA);
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(2).build());
         DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
-        fixtures.rosters.holding(
+        fixtures.rosters.addSaved(
                 DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
 
         assertThatThrownBy(() -> fixtures.assignVehicle()
@@ -164,9 +164,9 @@ class AssignVehicleTest {
                 .isInstanceOf(NotFound.class);
     }
 
-    private void activeDriver(AccountId account) {
-        fixtures.drivers.holding(aDriver().withId(account).build());
-        fixtures.accounts.withActiveDriver(account, account.value() + "@dispatchflow.test");
+    private void addActiveDriver(AccountId account) {
+        fixtures.drivers.addSaved(aDriver().withId(account).build());
+        fixtures.accounts.addActiveDriver(account, account.value() + "@dispatchflow.test");
     }
 
     private Version assign(AccountId driver, VehicleId vehicle, Optional<Version> expected) {
@@ -180,7 +180,7 @@ class AssignVehicleTest {
 
     /** Every test assigns DANA a vehicle, V1 or V2, which the record names after her. */
     private void assertRecorded(AuditOutcome outcome) {
-        var record = fixtures.appended.only();
+        var record = fixtures.appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).hasSize(2).first().isEqualTo(NamedRecord.of(DANA));
         assertThat(record.records().get(1)).isIn(NamedRecord.of(V1), NamedRecord.of(V2));

@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.domain.roster;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.ShiftHours;
@@ -127,6 +127,6 @@ public final class DayRosterBuilder {
         if (!RosterDescription.of(roster).equals(description())) {
             throw new AssertionError("the commands reached " + RosterDescription.of(roster) + ", not " + description());
         }
-        return asSaved(roster);
+        return saveInMemory(roster);
     }
 }

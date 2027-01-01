@@ -24,13 +24,13 @@ class ActorTest {
     private static final String OPERATION = "publishPlan";
     private static final String TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";
 
-    private static CallContext call(Optional<AccountId> user, Optional<SessionId> session) {
+    private static CallContext callContext(Optional<AccountId> user, Optional<SessionId> session) {
         return new CallContext(user, session, Optional.empty(), OPERATION, TRACE);
     }
 
     @Test
     void GivenTheAccountsOwnSessionInTheCall_WhenAnActorIsBuilt_ThenItIsKept() {
-        CallContext own = call(Optional.of(ACCOUNT), Optional.of(SESSION));
+        CallContext own = callContext(Optional.of(ACCOUNT), Optional.of(SESSION));
 
         Actor actor = new Actor(ACCOUNT, Set.of(ActorRole.DISPATCHER), own);
 
@@ -41,7 +41,7 @@ class ActorTest {
 
     @Test
     void GivenACallThatNamesAnotherUser_WhenAnActorIsBuilt_ThenItIsRefused() {
-        CallContext another = call(Optional.of(OTHER), Optional.of(SESSION));
+        CallContext another = callContext(Optional.of(OTHER), Optional.of(SESSION));
 
         assertThatThrownBy(() -> new Actor(ACCOUNT, Set.of(ActorRole.ADMIN), another))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -49,7 +49,7 @@ class ActorTest {
 
     @Test
     void GivenACallWithNoUser_WhenAnActorIsBuilt_ThenItIsRefused() {
-        CallContext noUser = call(Optional.empty(), Optional.of(SESSION));
+        CallContext noUser = callContext(Optional.empty(), Optional.of(SESSION));
 
         assertThatThrownBy(() -> new Actor(ACCOUNT, Set.of(ActorRole.ADMIN), noUser))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -57,7 +57,7 @@ class ActorTest {
 
     @Test
     void GivenACallWithNoSession_WhenAnActorIsBuilt_ThenItIsRefused() {
-        CallContext noSession = call(Optional.of(ACCOUNT), Optional.empty());
+        CallContext noSession = callContext(Optional.of(ACCOUNT), Optional.empty());
 
         assertThatThrownBy(() -> new Actor(ACCOUNT, Set.of(ActorRole.ADMIN), noSession))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -65,7 +65,7 @@ class ActorTest {
 
     @Test
     void GivenNoRoles_WhenAnActorIsBuilt_ThenItHoldsAnEmptySetThatCannotChange() {
-        Actor actor = new Actor(ACCOUNT, Set.of(), call(Optional.of(ACCOUNT), Optional.of(SESSION)));
+        Actor actor = new Actor(ACCOUNT, Set.of(), callContext(Optional.of(ACCOUNT), Optional.of(SESSION)));
 
         assertThat(actor.roles()).isEmpty();
         assertThatThrownBy(() -> actor.roles().add(ActorRole.ADMIN)).isInstanceOf(UnsupportedOperationException.class);
@@ -74,7 +74,7 @@ class ActorTest {
     @Test
     void GivenAMutableRoleSet_WhenItChangesAfterTheActorIsBuilt_ThenTheActorKeepsItsCopy() {
         Set<ActorRole> roles = EnumSet.of(ActorRole.DRIVER);
-        Actor actor = new Actor(ACCOUNT, roles, call(Optional.of(ACCOUNT), Optional.of(SESSION)));
+        Actor actor = new Actor(ACCOUNT, roles, callContext(Optional.of(ACCOUNT), Optional.of(SESSION)));
 
         roles.add(ActorRole.ADMIN);
 
@@ -94,7 +94,7 @@ class ActorTest {
     @MethodSource("roleSets")
     void GivenAnActorsRoles_WhenAskedIfAdminOrDispatcher_ThenDrivingAloneOrNoRoleIsNeither(
             Set<ActorRole> roles, boolean adminOrDispatcher) {
-        Actor actor = new Actor(ACCOUNT, roles, call(Optional.of(ACCOUNT), Optional.of(SESSION)));
+        Actor actor = new Actor(ACCOUNT, roles, callContext(Optional.of(ACCOUNT), Optional.of(SESSION)));
 
         assertThat(actor.isAdminOrDispatcher()).isEqualTo(adminOrDispatcher);
     }

@@ -84,7 +84,7 @@ class DomainPackageTest {
 
     @Test
     void GivenTheProductionClasses_WhenNullMarkedSubjectsAreListed_ThenTheKernelADomainAndEventsAreAmongThem() {
-        assertThat(DomainPackageRules.nullMarkedSubjects(ROOT, ProductionClasses.ALL))
+        assertThat(DomainPackageRules.packagesCheckedForNullMarked(ROOT, ProductionClasses.ALL))
                 .contains(ROOT + ".shared", ROOT + ".planning.domain", ROOT + ".planning.events");
     }
 

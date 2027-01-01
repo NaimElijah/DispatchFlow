@@ -108,7 +108,7 @@ class TransactionRulesTest {
     private static final String FIXTURE_ROOT = FixtureClasses.ROOT;
 
     /** The package-private queries the theta adapters call, named so the rule can read their SQL. */
-    private static final Class<?> LEDGER_ROWS = ledgerRows();
+    private static final Class<?> LEDGER_ROWS = loadLedgerRowsClass();
 
     /** The ports and values every fixture names, so a rule sees the types its fields hold. */
     private static final Class<?>[] PORTS = {
@@ -121,7 +121,7 @@ class TransactionRulesTest {
         SolvesLedgers.class
     };
 
-    private static Class<?> ledgerRows() {
+    private static Class<?> loadLedgerRowsClass() {
         try {
             return Class.forName("com.dispatchflow.archfixture.theta.adapter.out.persistence.LedgerRows");
         } catch (ClassNotFoundException missing) {
@@ -129,7 +129,7 @@ class TransactionRulesTest {
         }
     }
 
-    private static boolean flags(ArchRule rule, Class<?>... fixtures) {
+    private static boolean reportsViolation(ArchRule rule, Class<?>... fixtures) {
         Class<?>[] all = new Class<?>[fixtures.length + PORTS.length];
         System.arraycopy(fixtures, 0, all, 0, fixtures.length);
         System.arraycopy(PORTS, 0, all, fixtures.length, PORTS.length);
@@ -155,25 +155,26 @@ class TransactionRulesTest {
                 OpensATransaction.class
             })
     void GivenATransactionOutsideTheServices_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(TransactionRules.transactionsStartOnlyInServices(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(TransactionRules.transactionsStartOnlyInServices(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenTransactionsOnlyInTheServices_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.transactionsStartOnlyInServices(FIXTURE_ROOT), CLEAN))
+        assertThat(reportsViolation(TransactionRules.transactionsStartOnlyInServices(FIXTURE_ROOT), CLEAN))
                 .isFalse();
     }
 
     @Test
     void GivenAServiceWithNoTransaction_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), ForgetsItsTransaction.class))
+        assertThat(reportsViolation(
+                        TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), ForgetsItsTransaction.class))
                 .isTrue();
     }
 
     @Test
     void GivenASplitUseCaseWithATransactionalMethod_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT),
                         SplitWithATransactionalMethod.class,
                         SplitWithATransactionalMethodChange.class))
@@ -182,13 +183,14 @@ class TransactionRulesTest {
 
     @Test
     void GivenAServiceTransactionalOnAMethodOnly_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), TransactionalOnAMethodOnly.class))
+        assertThat(reportsViolation(
+                        TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), TransactionalOnAMethodOnly.class))
                 .isTrue();
     }
 
     @Test
     void GivenASplitUseCaseThatOpensATransactionToo_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT),
                         SplitButTransactional.class,
                         SplitButTransactionalChange.class))
@@ -197,22 +199,23 @@ class TransactionRulesTest {
 
     @Test
     void GivenTransactionalServicesASplitUseCaseAndAValue_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), CLEAN))
+        assertThat(reportsViolation(TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), CLEAN))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {CallsASplitUseCase.class, CallsASplitApi.class})
     void GivenATransactionalServiceCallingASplitUseCase_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenADelegateCallingASplitUseCaseWithNoTransaction_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), DelegatesToASplitApi.class))
+        assertThat(reportsViolation(
+                        TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT), DelegatesToASplitApi.class))
                 .isFalse();
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aServiceWithoutATransactionTouchesNoData(FIXTURE_ROOT),
                         DelegatesToASplitApi.class))
                 .isFalse();
@@ -220,7 +223,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAServiceWithoutATransactionThatTouchesData_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aServiceWithoutATransactionTouchesNoData(FIXTURE_ROOT),
                         SplitButHoldsLedgers.class,
                         SplitButHoldsLedgersChange.class))
@@ -229,15 +232,15 @@ class TransactionRulesTest {
 
     @Test
     void GivenAUseCaseWithoutATransactionThatRecordsItsRefusal_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.everyServiceIsTransactional(FIXTURE_ROOT),
                         DelegatesAndRecordsItsRefusal.class))
                 .isFalse();
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aServiceWithoutATransactionTouchesNoData(FIXTURE_ROOT),
                         DelegatesAndRecordsItsRefusal.class))
                 .isFalse();
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.successIsRecordedOnlyInATransactionalService(FIXTURE_ROOT),
                         DelegatesAndRecordsItsRefusal.class))
                 .isFalse();
@@ -255,7 +258,7 @@ class TransactionRulesTest {
                 RecordsASuccessWithoutATransaction.class
             })
     void GivenASuccessRecordedOutsideAReadWriteTransactionOfAService_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.successIsRecordedOnlyInATransactionalService(FIXTURE_ROOT),
                         fixture,
                         AuditLogService.class))
@@ -264,18 +267,18 @@ class TransactionRulesTest {
 
     @Test
     void GivenSuccessesRecordedOnlyInTransactionalServices_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.successIsRecordedOnlyInATransactionalService(FIXTURE_ROOT), CLEAN))
+        assertThat(reportsViolation(TransactionRules.successIsRecordedOnlyInATransactionalService(FIXTURE_ROOT), CLEAN))
                 .isFalse();
     }
 
     @Test
     void GivenASuccessRecordedInANestedClass_WhenChecked_ThenItCountsAsTheClassItSitsIn() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.successIsRecordedOnlyInATransactionalService(FIXTURE_ROOT),
                         RecordsInANestedClass.class,
                         RecordsInANestedClass.Step.class))
                 .isFalse();
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.successIsRecordedOnlyInATransactionalService(FIXTURE_ROOT),
                         NestsASuccessWithNoTransaction.class,
                         NestsASuccessWithNoTransaction.Step.class))
@@ -284,7 +287,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenATransactionalServiceThatRecordsItsRefusal_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         RecordsItsRefusalInsideItsTransaction.class))
                 .isTrue();
@@ -292,7 +295,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenATransactionalServiceThatRunsItsWorkThroughTheRefusalHelper_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         RecordsItsRefusalThroughTheHelperInsideItsTransaction.class))
                 .isTrue();
@@ -300,7 +303,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenATransactionalServiceThatReferencesTheRefusalHelper_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         ReferencesTheRefusalHelperInsideItsTransaction.class))
                 .isTrue();
@@ -308,7 +311,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenARefusalRecordedInATransactionalMethodOfAClassWithNoTransaction_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         RecordsItsRefusalInATransactionalMethod.class))
                 .isTrue();
@@ -316,7 +319,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAListedChangeThatRunsItsWorkThroughTheRefusalHelper_WhenChecked_ThenTheListDoesNotExcuseIt() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(
                                 FIXTURE_ROOT, Set.of(AnswersAlikeThroughTheHelperChange.class.getSimpleName())),
                         AnswersAlikeThroughTheHelperChange.class))
@@ -325,7 +328,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenARefusalRecordedInANestedClassOfATransactionalService_WhenChecked_ThenItCountsAsTheService() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         RecordsItsRefusalInANestedClass.class,
                         RecordsItsRefusalInANestedClass.Step.class))
@@ -334,11 +337,11 @@ class TransactionRulesTest {
 
     @Test
     void GivenAChangeThatAnswersARefusalAlike_WhenChecked_ThenItIsFlaggedUnlessListed() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         AnswersAlikeChange.class))
                 .isTrue();
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(
                                 FIXTURE_ROOT, Set.of(AnswersAlikeChange.class.getSimpleName())),
                         AnswersAlikeChange.class))
@@ -347,13 +350,14 @@ class TransactionRulesTest {
 
     @Test
     void GivenRefusalsRecordedOnlyOutsideATransaction_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()), CLEAN))
+        assertThat(reportsViolation(
+                        TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()), CLEAN))
                 .isFalse();
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         DelegatesAndRecordsItsRefusal.class))
                 .isFalse();
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.refusalIsNeverRecordedInsideATransaction(FIXTURE_ROOT, Set.of()),
                         DelegatesAndRecordsItsRefusalThroughTheHelper.class))
                 .isFalse();
@@ -361,20 +365,20 @@ class TransactionRulesTest {
 
     @Test
     void GivenSplitUseCasesThatTouchNoData_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.aServiceWithoutATransactionTouchesNoData(FIXTURE_ROOT), CLEAN))
+        assertThat(reportsViolation(TransactionRules.aServiceWithoutATransactionTouchesNoData(FIXTURE_ROOT), CLEAN))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {FinalService.class, FinalMethodService.class, TransactionalRecord.class})
     void GivenAFinalTransactionalClassOrMethod_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(TransactionRules.transactionalClassesCanBeProxied(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(TransactionRules.transactionalClassesCanBeProxied(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenTransactionalClassesSpringCanSubclass_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.transactionalClassesCanBeProxied(FIXTURE_ROOT), CLEAN))
+        assertThat(reportsViolation(TransactionRules.transactionalClassesCanBeProxied(FIXTURE_ROOT), CLEAN))
                 .isFalse();
     }
 
@@ -391,7 +395,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenATransactionalServiceHoldingAnOutsideCallPort_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.noTransactionWaitsOnAnOutsideCall(
                                 FIXTURE_ROOT, TransactionRules.OUTSIDE_CALL_PORTS),
                         WaitsOnTheOptimizer.class))
@@ -400,7 +404,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenOutsideCallsOnlyBeforeTheTransaction_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.noTransactionWaitsOnAnOutsideCall(
                                 FIXTURE_ROOT, TransactionRules.OUTSIDE_CALL_PORTS),
                         CLEAN))
@@ -409,13 +413,14 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadOnlyServiceThatAudits_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(TransactionRules.anAuditingServiceIsNeverReadOnly(FIXTURE_ROOT), ReadOnlyButAuditing.class))
+        assertThat(reportsViolation(
+                        TransactionRules.anAuditingServiceIsNeverReadOnly(FIXTURE_ROOT), ReadOnlyButAuditing.class))
                 .isTrue();
     }
 
     @Test
     void GivenAnAdapterTakingALockWithoutTheCheck_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.lockTakingMethodsRequireATransaction(FIXTURE_ROOT),
                         LocksWithoutTheCheck.class,
                         LEDGER_ROWS))
@@ -425,13 +430,14 @@ class TransactionRulesTest {
     @ParameterizedTest
     @ValueSource(classes = {LocksBeforeTheCheck.class, LocksARowWithoutTheCheck.class})
     void GivenAnAdapterLockingBeforeOrWithoutTheCheck_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(TransactionRules.lockTakingMethodsRequireATransaction(FIXTURE_ROOT), fixture, LEDGER_ROWS))
+        assertThat(reportsViolation(
+                        TransactionRules.lockTakingMethodsRequireATransaction(FIXTURE_ROOT), fixture, LEDGER_ROWS))
                 .isTrue();
     }
 
     @Test
     void GivenAnAdapterCheckingBeforeItsLock_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.lockTakingMethodsRequireATransaction(FIXTURE_ROOT),
                         LocksAfterTheCheck.class,
                         LEDGER_ROWS))
@@ -440,20 +446,20 @@ class TransactionRulesTest {
 
     @Test
     void GivenAListenerThatRunsSynchronouslyAfterTheCommit_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(TransactionRules.everyListenerIsAsync(FIXTURE_ROOT), ListensWithoutAsync.class))
+        assertThat(reportsViolation(TransactionRules.everyListenerIsAsync(FIXTURE_ROOT), ListensWithoutAsync.class))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {ListensUnderNoId.class, ModuleListenerUnderNoId.class})
     void GivenAListenerUnderNoIdOfItsOwn_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenAListenerDeclaredOnAnAbstractClass_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT),
                         InheritedListenerUnderAnId.class))
                 .isTrue();
@@ -461,7 +467,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAListenerOnAConcreteClassAnotherExtends_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT),
                         ConcreteListenerUnderAnId.class,
                         ExtendsTheConcreteListener.class))
@@ -470,13 +476,14 @@ class TransactionRulesTest {
 
     @Test
     void GivenAListenerDeclaredOnAnInterface_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT), ListenerOnAnInterface.class))
+        assertThat(reportsViolation(
+                        TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT), ListenerOnAnInterface.class))
                 .isTrue();
     }
 
     @Test
     void GivenTwoListenersUnderOneId_WhenChecked_ThenTheyAreFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT),
                         SharesAnId.class,
                         SharesAnIdToo.class))
@@ -485,7 +492,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenListenersThatNameTheirIds_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.everyListenerNamesAUniqueStableId(FIXTURE_ROOT),
                         ListensUnderAnId.class,
                         ModuleListenerUnderAnId.class,
@@ -495,13 +502,14 @@ class TransactionRulesTest {
 
     @Test
     void GivenAnAsyncListener_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.everyListenerIsAsync(FIXTURE_ROOT), ListensAsync.class, PlainListener.class))
+        assertThat(reportsViolation(
+                        TransactionRules.everyListenerIsAsync(FIXTURE_ROOT), ListensAsync.class, PlainListener.class))
                 .isFalse();
     }
 
     @Test
     void GivenReadOnlyServicesThatDoNotAudit_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(TransactionRules.anAuditingServiceIsNeverReadOnly(FIXTURE_ROOT), CLEAN))
+        assertThat(reportsViolation(TransactionRules.anAuditingServiceIsNeverReadOnly(FIXTURE_ROOT), CLEAN))
                 .isFalse();
     }
 
@@ -555,7 +563,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadOnlyServiceWithoutAViewsPortAtRepeatableRead_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
                         ReadsWithoutAViewAtRepeatableRead.class))
                 .isFalse();
@@ -563,7 +571,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadOnlyServiceWithoutAViewsPortAtTheDefaultLevel_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
                         ReadsLedgers.class))
                 .isFalse();
@@ -598,7 +606,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadOnlyServiceReadingItsModulesViewsAtRepeatableRead_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
                         ReadsAViewAtRepeatableRead.class,
                         ThetaViews.class))
@@ -607,7 +615,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadWriteServiceWithARepeatableReadMethodReadingItsModulesViews_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
                         ChangesBesideAView.class,
                         ThetaViews.class))
@@ -616,7 +624,7 @@ class TransactionRulesTest {
 
     @Test
     void GivenAReadOnlyServiceHoldingAViewsNamedTypeOutsideThePorts_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         TransactionRules.aViewReadsAtRepeatableReadAndAWriteAtTheLoginsLevel(FIXTURE_ROOT),
                         HoldsAViewsNamedTypeOutsideThePorts.class,
                         LedgerViews.class))

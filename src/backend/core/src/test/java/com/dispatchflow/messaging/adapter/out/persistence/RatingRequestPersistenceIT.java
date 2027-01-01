@@ -53,8 +53,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * is due, the stored states the load check refuses, and the half rating the database refuses.
  *
  * <p>The database is shared and never cleaned, and the retention query reads every request. So test
- * {@code n} keys its own requests ({@code request(n)}, {@code request(100 + n)}, …) and phones, and
- * its questions are accepted on its own day, years after the one test that reads retention.
+ * {@code n} keys its own requests ({@code requestId(n)}, {@code requestId(100 + n)}, …) and phones,
+ * and its questions are accepted on its own day, years after the one test that reads retention.
  */
 @IntegrationTest
 class RatingRequestPersistenceIT {
@@ -66,8 +66,8 @@ class RatingRequestPersistenceIT {
     private static final Duration ANSWER_WINDOW = RatingRequest.ANSWER_WINDOW;
     private static final CompanyName COMPANY = CompanyName.of("Shefa Deliveries");
     private static final DispatchPhone DISPATCH = DispatchPhone.of(PhoneNumber.ofStored("+97235551234"));
-    private static final SendingConditions MESSAGES_ON = conditions(Switch.ON);
-    private static final SendingConditions MESSAGES_OFF = conditions(Switch.OFF);
+    private static final SendingConditions MESSAGES_ON = conditionsWithMessages(Switch.ON);
+    private static final SendingConditions MESSAGES_OFF = conditionsWithMessages(Switch.OFF);
 
     @Autowired
     private RatingRequestRepository repository;
@@ -102,19 +102,19 @@ class RatingRequestPersistenceIT {
         COMMENTED_WITH_THE_PHONE_REMOVED,
         TWENTY_COMMENTS;
 
-        void reach(RatingRequest request, Instant accepted) {
+        void applyTo(RatingRequest request, Instant accepted) {
             Instant windowEnd = accepted.plus(ANSWER_WINDOW);
             switch (this) {
                 case OPEN -> {}
-                case COMMENTED_WITH_THE_REMINDER_SKIPPED -> answer(request, "hi", MESSAGES_OFF, accepted);
-                case RATED_AND_COMMENTED_AT_THE_WINDOWS_END -> answer(request, "10 wow", MESSAGES_ON, windowEnd);
-                case RATED_WITH_THE_THANK_YOU_SKIPPED -> answer(request, "1", MESSAGES_OFF, accepted);
+                case COMMENTED_WITH_THE_REMINDER_SKIPPED -> receiveReply(request, "hi", MESSAGES_OFF, accepted);
+                case RATED_AND_COMMENTED_AT_THE_WINDOWS_END -> receiveReply(request, "10 wow", MESSAGES_ON, windowEnd);
+                case RATED_WITH_THE_THANK_YOU_SKIPPED -> receiveReply(request, "1", MESSAGES_OFF, accepted);
                 case RATED_AND_REMOVED -> {
-                    answer(request, "4", MESSAGES_ON, accepted);
+                    receiveReply(request, "4", MESSAGES_ON, accepted);
                     request.eraseExpiredData(MessagingRetention.endOf(accepted));
                 }
                 case COMMENTED_WITH_THE_PHONE_REMOVED -> {
-                    answer(request, "second", MESSAGES_ON, windowEnd);
+                    receiveReply(request, "second", MESSAGES_ON, windowEnd);
                     request.eraseExpiredData(MessagingRetention.endOf(accepted));
                 }
                 case TWENTY_COMMENTS -> commentTwentyTimes(request, accepted);
@@ -127,25 +127,25 @@ class RatingRequestPersistenceIT {
     void GivenARequest_WhenAddedAndLoadedInAnotherTransaction_ThenEveryPartComesBackAsAdded(Scenario scenario) {
         int n = 1 + scenario.ordinal();
         RatingRequest added = transactions.inTransaction(() -> {
-            RatingRequest request = opened(n, tenOn(n), phone(n));
-            scenario.reach(request, tenOn(n));
+            RatingRequest request = opened(n, tenOnDayOf(n), phone(n));
+            scenario.applyTo(request, tenOnDayOf(n));
             repository.add(request);
             return request;
         });
 
         RatingRequest loaded =
-                transactions.inTransaction(() -> repository.find(request(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(requestId(n)).orElseThrow());
 
         assertThat(RatingRequestDescription.of(loaded)).isEqualTo(RatingRequestDescription.of(added));
-        assertThat(loaded.id()).isEqualTo(request(n));
+        assertThat(loaded.id()).isEqualTo(requestId(n));
         assertThat(loaded.version()).isEqualTo(Version.of(0));
-        assertThat(loaded.statusAt(tenOn(n))).isEqualTo(added.statusAt(tenOn(n)));
+        assertThat(loaded.statusAt(tenOnDayOf(n))).isEqualTo(added.statusAt(tenOnDayOf(n)));
         assertThat(loaded.pendingEvents()).isEmpty();
     }
 
     @Test
     void GivenNoRequestWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(request(8))))
+        assertThat(transactions.inTransaction(() -> repository.find(requestId(8))))
                 .isEmpty();
     }
 
@@ -154,56 +154,56 @@ class RatingRequestPersistenceIT {
     @Test
     void GivenAnAddedRequest_WhenItIsRatedAndThenCommented_ThenTheVersionIsZeroThenOneThenTwo() {
         int n = 9;
-        Instant ten = tenOn(n);
+        Instant ten = tenOnDayOf(n);
         transactions.inTransaction(() -> repository.add(opened(n, ten, phone(n))));
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            RatingRequest request = repository.find(request(n)).orElseThrow();
-            answer(request, "9", MESSAGES_ON, ten.plusSeconds(60));
+            RatingRequest request = repository.find(requestId(n)).orElseThrow();
+            receiveReply(request, "9", MESSAGES_ON, ten.plusSeconds(60));
             repository.save(request);
         });
         long rated = storedVersion(n);
         transactions.inTransaction(() -> {
-            RatingRequest request = repository.find(request(n)).orElseThrow();
-            answer(request, "thanks", MESSAGES_ON, ten.plusSeconds(120));
+            RatingRequest request = repository.find(requestId(n)).orElseThrow();
+            receiveReply(request, "thanks", MESSAGES_ON, ten.plusSeconds(120));
             repository.save(request);
         });
 
         assertThat(List.of(added, rated, storedVersion(n))).containsExactly(0L, 1L, 2L);
         assertThat(events.committed())
                 .containsExactly(new RatingReceived(
-                        new EventId("RatingReceived", request(n).value(), Version.of(1), 0),
+                        new EventId("RatingReceived", requestId(n).value(), Version.of(1), 0),
                         ten.plusSeconds(60),
-                        request(n),
-                        stop(n),
+                        requestId(n),
+                        stopId(n),
                         9));
     }
 
     @Test
     void GivenTwoTransactionsOnOneRequest_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstRatingStands() {
         int n = 10;
-        Instant ten = tenOn(n);
+        Instant ten = tenOnDayOf(n);
         transactions.inTransaction(() -> repository.add(opened(n, ten, phone(n))));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    RatingRequest mine = repository.find(request(n)).orElseThrow();
+                    RatingRequest mine = repository.find(requestId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        RatingRequest theirs = repository.find(request(n)).orElseThrow();
-                        answer(theirs, "8", MESSAGES_ON, ten.plusSeconds(60));
+                        RatingRequest theirs = repository.find(requestId(n)).orElseThrow();
+                        receiveReply(theirs, "8", MESSAGES_ON, ten.plusSeconds(60));
                         repository.save(theirs);
                     });
-                    answer(mine, "3", MESSAGES_ON, ten.plusSeconds(60));
+                    receiveReply(mine, "3", MESSAGES_ON, ten.plusSeconds(60));
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("RatingRequest");
-                    assertThat(stale.id()).isEqualTo(request(n).value());
+                    assertThat(stale.id()).isEqualTo(requestId(n).value());
                 });
 
         assertThat(storedVersion(n)).isEqualTo(1L);
         assertThat(jdbc.sql("SELECT rating FROM messaging.rating_request WHERE id = ?")
-                        .param(request(n).value())
+                        .param(requestId(n).value())
                         .query(Integer.class)
                         .single())
                 .isEqualTo(8);
@@ -214,11 +214,11 @@ class RatingRequestPersistenceIT {
     @Test
     void GivenTwoRequestsToAPhoneAndOneToAnother_WhenAReplyComes_ThenItAnswersTheLatestToItsPhoneLoadedWhole() {
         int n = 11;
-        Instant ten = tenOn(n);
+        Instant ten = tenOnDayOf(n);
         transactions.inTransaction(() -> {
             repository.add(opened(n, ten, phone(n)));
             RatingRequest later = opened(100 + n, ten.plusSeconds(3_600), phone(n));
-            answer(later, "a comment", MESSAGES_ON, ten.plusSeconds(3_700));
+            receiveReply(later, "a comment", MESSAGES_ON, ten.plusSeconds(3_700));
             repository.add(later);
             repository.add(opened(200 + n, ten.plusSeconds(7_000), phone(200 + n)));
         });
@@ -227,29 +227,29 @@ class RatingRequestPersistenceIT {
                 .findRequestAnsweredBy(phone(n), ten.plusSeconds(7_200))
                 .orElseThrow());
 
-        assertThat(open.id()).isEqualTo(request(100 + n));
+        assertThat(open.id()).isEqualTo(requestId(100 + n));
         assertThat(open.comments()).hasSize(1);
     }
 
     @Test
     void GivenARequestAcceptedExactly48HoursBeforeAReply_WhenTheReplyComes_ThenItAnswersThatRequest() {
         int n = 12;
-        Instant accepted = tenOn(n);
+        Instant accepted = tenOnDayOf(n);
         transactions.inTransaction(() -> repository.add(opened(n, accepted, phone(n))));
 
         assertThat(transactions.inTransaction(
                         () -> repository.findRequestAnsweredBy(phone(n), accepted.plus(ANSWER_WINDOW))))
                 .map(RatingRequest::id)
-                .contains(request(n));
+                .contains(requestId(n));
         assertThat(transactions.inTransaction(() -> repository.findRequestAnsweredBy(phone(n), accepted)))
                 .map(RatingRequest::id)
-                .contains(request(n));
+                .contains(requestId(n));
     }
 
     @Test
     void GivenARequestAcceptedMoreThan48HoursBeforeAReplyOrAfterIt_WhenTheReplyComes_ThenItAnswersNone() {
         int n = 13;
-        Instant accepted = tenOn(n);
+        Instant accepted = tenOnDayOf(n);
         transactions.inTransaction(() -> repository.add(opened(n, accepted, phone(n))));
 
         assertThat(transactions.inTransaction(() -> repository.findRequestAnsweredBy(
@@ -282,28 +282,33 @@ class RatingRequestPersistenceIT {
         transactions.inTransaction(() -> {
             repository.add(opened(phoneDue, hourLater, phone(phoneDue)));
             RatingRequest comment = opened(commentDue, accepted, phone(commentDue));
-            answer(comment, "late comment", MESSAGES_ON, hourLater);
+            receiveReply(comment, "late comment", MESSAGES_ON, hourLater);
             comment.eraseExpiredData(MessagingRetention.endOf(accepted));
             repository.add(comment);
             RatingRequest both = opened(bothDue, accepted, phone(bothDue));
-            answer(both, "early comment", MESSAGES_ON, accepted);
+            receiveReply(both, "early comment", MESSAGES_ON, accepted);
             repository.add(both);
             repository.add(opened(notYet, hourLater.plusSeconds(1), phone(notYet)));
             RatingRequest removed = opened(nothingLeft, accepted, phone(nothingLeft));
             removed.eraseExpiredData(MessagingRetention.endOf(accepted));
             repository.add(removed);
         });
-        Set<RatingRequestId> ours =
-                Set.of(request(phoneDue), request(commentDue), request(bothDue), request(notYet), request(nothingLeft));
+        Set<RatingRequestId> ours = Set.of(
+                requestId(phoneDue),
+                requestId(commentDue),
+                requestId(bothDue),
+                requestId(notYet),
+                requestId(nothingLeft));
 
-        List<RatingRequestId> beforeTheEnd = transactions.inTransaction(() -> dueInAUtcSession(end.minusSeconds(1)));
-        List<RatingRequestId> atTheEnd = transactions.inTransaction(() -> dueInAUtcSession(end));
+        List<RatingRequestId> beforeTheEnd =
+                transactions.inTransaction(() -> listExpiredIdsInUtcSession(end.minusSeconds(1)));
+        List<RatingRequestId> atTheEnd = transactions.inTransaction(() -> listExpiredIdsInUtcSession(end));
 
         assertThat(end).isEqualTo(hourLater.plus(Duration.ofDays(90)).minus(Duration.ofHours(1)));
-        assertThat(beforeTheEnd).filteredOn(ours::contains).containsExactly(request(bothDue));
+        assertThat(beforeTheEnd).filteredOn(ours::contains).containsExactly(requestId(bothDue));
         assertThat(atTheEnd)
                 .filteredOn(ours::contains)
-                .containsExactlyInAnyOrder(request(phoneDue), request(commentDue), request(bothDue));
+                .containsExactlyInAnyOrder(requestId(phoneDue), requestId(commentDue), requestId(bothDue));
     }
 
     // --- the load check (ADR-127 decision 1), mirroring the domain's damaged snapshots
@@ -373,14 +378,14 @@ class RatingRequestPersistenceIT {
     void GivenAStoredRequestBreakingAnInvariantAtRest_WhenLoaded_ThenStoredStateInvalid(
             String broken, int n, Scenario scenario, String damage, String detail) {
         transactions.inTransaction(() -> {
-            RatingRequest request = opened(n, tenOn(n), phone(n));
-            scenario.reach(request, tenOn(n));
+            RatingRequest request = opened(n, tenOnDayOf(n), phone(n));
+            scenario.applyTo(request, tenOnDayOf(n));
             repository.add(request);
         });
 
-        owner.sql(damage).param(request(n).value()).update();
+        owner.sql(damage).param(requestId(n).value()).update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(request(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(requestId(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("RatingRequest");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -405,12 +410,12 @@ class RatingRequestPersistenceIT {
     @MethodSource("halfRatings")
     void GivenARatedRequest_WhenHalfItsRatingIsCleared_ThenTheDatabaseRefusesIt(String broken, int n, String damage) {
         transactions.inTransaction(() -> {
-            RatingRequest request = opened(n, tenOn(n), phone(n));
-            Scenario.RATED_WITH_THE_THANK_YOU_SKIPPED.reach(request, tenOn(n));
+            RatingRequest request = opened(n, tenOnDayOf(n), phone(n));
+            Scenario.RATED_WITH_THE_THANK_YOU_SKIPPED.applyTo(request, tenOnDayOf(n));
             repository.add(request);
         });
 
-        assertThatThrownBy(() -> owner.sql(damage).param(request(n).value()).update())
+        assertThatThrownBy(() -> owner.sql(damage).param(requestId(n).value()).update())
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("rating_request_rated_whole");
     }
@@ -419,32 +424,32 @@ class RatingRequestPersistenceIT {
 
     /** Request {@code r}, whose question went to {@code phone} for stop {@code r}. */
     private static RatingRequest opened(int r, Instant accepted, PhoneNumber phone) {
-        return RatingRequest.open(request(r), new RatingQuestion(stop(r), phone, accepted));
+        return RatingRequest.open(requestId(r), new RatingQuestion(stopId(r), phone, accepted));
     }
 
-    private static void answer(RatingRequest request, String reply, SendingConditions conditions, Instant at) {
+    private static void receiveReply(RatingRequest request, String reply, SendingConditions conditions, Instant at) {
         request.receiveReply(Reply.parse(reply), conditions, at);
     }
 
     private static void commentTwentyTimes(RatingRequest request, Instant accepted) {
         for (int comment = 1; comment <= RatingRequest.MOST_COMMENTS; comment++) {
-            answer(request, "comment " + comment, MESSAGES_ON, accepted.plusSeconds(comment));
+            receiveReply(request, "comment " + comment, MESSAGES_ON, accepted.plusSeconds(comment));
         }
     }
 
     /** The phone not opted out, the rating question on, and messages as given. */
-    private static SendingConditions conditions(Switch messages) {
+    private static SendingConditions conditionsWithMessages(Switch messages) {
         return new SendingConditions(
                 messages, Switch.ON, DISPATCH, COMPANY, MessageLanguage.HEBREW, PhoneConsent.MAY_BE_MESSAGED);
     }
 
     // --- keys, times and stored values
 
-    private static RatingRequestId request(int r) {
+    private static RatingRequestId requestId(int r) {
         return RatingRequestId.of(new UUID(KEY_PREFIX, r));
     }
 
-    private static StopId stop(int r) {
+    private static StopId stopId(int r) {
         return StopId.of(new UUID(KEY_PREFIX + 1, r));
     }
 
@@ -454,7 +459,7 @@ class RatingRequestPersistenceIT {
     }
 
     /** 10:00 in Israel on test {@code n}'s day. */
-    private static Instant tenOn(int n) {
+    private static Instant tenOnDayOf(int n) {
         return FIRST_DAY
                 .plusDays((long) DAYS_APART * n)
                 .atTime(TEN)
@@ -466,14 +471,14 @@ class RatingRequestPersistenceIT {
      * The requests whose personal data is due, read in a session whose zone is UTC, not the JVM's,
      * so the result shows the SQL keeps Israel's calendar whatever the session's zone.
      */
-    private List<RatingRequestId> dueInAUtcSession(Instant now) {
+    private List<RatingRequestId> listExpiredIdsInUtcSession(Instant now) {
         jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
         return repository.listIdsWithExpiredData(now);
     }
 
     private long storedVersion(int r) {
         return jdbc.sql("SELECT version FROM messaging.rating_request WHERE id = ?")
-                .param(request(r).value())
+                .param(requestId(r).value())
                 .query(Long.class)
                 .single();
     }

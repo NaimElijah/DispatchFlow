@@ -3,13 +3,13 @@ package com.dispatchflow.messaging.domain.message;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.STOP;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TEN;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TO_MOBILE;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.at;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.carriedForward;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.conditions;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.freshIds;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.messageId;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.on;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.projected;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.messagesOn;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.minutesAfterTen;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.messaging.domain.MessagingFixtures;
 import com.dispatchflow.messaging.domain.OutgoingMessageId;
@@ -52,19 +52,25 @@ final class StopMessagesBuilder {
 
     /** "Out for delivery" for 11:00, its route started at 10:00. */
     StopMessagesBuilder withOutForDelivery(int n, MessageState state) {
-        return adding(
+        return addStep(
                 n,
                 state,
                 messages -> messages.onRouteStarted(
-                        messageId(n), TO_MOBILE, on(), StopProgress.NOT_REACHED, projected(at(60)), TEN));
+                        messageId(n),
+                        TO_MOBILE,
+                        messagesOn(),
+                        StopProgress.NOT_REACHED,
+                        carriedForward(minutesAfterTen(60)),
+                        TEN));
     }
 
     /** "Time changed" for 11:30, projected at 10:00; it follows this builder's "out for delivery". */
     StopMessagesBuilder withTimeChanged(int n, MessageState state) {
-        return adding(
+        return addStep(
                 n,
                 state,
-                messages -> messages.onArrivalProjected(freshIds(n), TO_MOBILE, on(), inProgress(at(90)), TEN));
+                messages -> messages.onArrivalProjected(
+                        freshIds(n), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(90)), TEN));
     }
 
     /**
@@ -75,23 +81,30 @@ final class StopMessagesBuilder {
     StopMessagesBuilder with(int n, MessageType type, MessageState state) {
         Consumer<StopMessages> trigger = switch (type) {
             case ARRIVING_SOON ->
-                messages -> messages.onArrivalProjected(freshIds(n), TO_MOBILE, on(), inProgress(at(10)), TEN);
+                messages -> messages.onArrivalProjected(
+                        freshIds(n), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(10)), TEN);
             case DELIVERY_CHANGED ->
                 messages -> messages.onDeliveryChanged(
-                        messageId(n), TO_MOBILE, on(), RouteProgress.IN_PROGRESS, StopProgress.NOT_REACHED, TEN);
+                        messageId(n),
+                        TO_MOBILE,
+                        messagesOn(),
+                        RouteProgress.IN_PROGRESS,
+                        StopProgress.NOT_REACHED,
+                        TEN);
             case MISSED_YOU ->
-                messages -> messages.onOutcome(messageId(n), TO_MOBILE, on(), new ReportedOutcome.Failed(), TEN);
-            case DELIVERED ->
                 messages ->
-                        messages.onOutcome(messageId(n), TO_MOBILE, on(), new ReportedOutcome.Delivered(false), TEN);
+                        messages.onOutcome(messageId(n), TO_MOBILE, messagesOn(), new ReportedOutcome.Failed(), TEN);
+            case DELIVERED ->
+                messages -> messages.onOutcome(
+                        messageId(n), TO_MOBILE, messagesOn(), new ReportedOutcome.Delivered(false), TEN);
             case OUT_FOR_DELIVERY, TIME_CHANGED -> throw new AssertionError("gives an arrival");
         };
-        return adding(n, state, trigger);
+        return addStep(n, state, trigger);
     }
 
     /** "Delivered" with the rating question on, so it asks for a rating, to the phone given. */
     StopMessagesBuilder withDeliveredAskingForARating(int n, RecipientPhone to, MessageState state) {
-        return adding(
+        return addStep(
                 n,
                 state,
                 messages -> messages.onOutcome(
@@ -106,17 +119,17 @@ final class StopMessagesBuilder {
     StopMessages build() {
         StopMessages messages = StopMessages.open(STOP);
         steps.forEach(step -> step.accept(messages));
-        return asSaved(messages);
+        return saveInMemory(messages);
     }
 
-    private StopMessagesBuilder adding(int n, MessageState state, Consumer<StopMessages> trigger) {
+    private StopMessagesBuilder addStep(int n, MessageState state, Consumer<StopMessages> trigger) {
         steps.add(messages -> {
             int before = messages.messages().size();
             trigger.accept(messages);
             if (messages.messages().size() != before + 1) {
                 throw new AssertionError("a builder step adds exactly one message");
             }
-            reach(messages, messageId(n), state);
+            bringToState(messages, messageId(n), state);
             if (messages.messages().stream()
                     .noneMatch(message ->
                             message.id().equals(messageId(n)) && message.state().equals(state))) {
@@ -127,7 +140,7 @@ final class StopMessagesBuilder {
     }
 
     /** Runs the sender's commands that take a pending message to {@code state}, at its time. */
-    private static void reach(StopMessages messages, OutgoingMessageId id, MessageState state) {
+    private static void bringToState(StopMessages messages, OutgoingMessageId id, MessageState state) {
         switch (state) {
             case MessageState.Pending pending -> {}
             case MessageState.Sending sending -> claim(messages, id, sending);
@@ -169,8 +182,8 @@ final class StopMessagesBuilder {
         }
     }
 
-    private static ArrivalFacts inProgress(Instant arrival) {
+    private static ArrivalFacts factsOnRouteInProgress(Instant arrival) {
         return new ArrivalFacts(
-                RouteProgress.IN_PROGRESS, PreviousStop.HAS_OUTCOME, StopProgress.NOT_REACHED, projected(arrival));
+                RouteProgress.IN_PROGRESS, PreviousStop.HAS_OUTCOME, StopProgress.NOT_REACHED, carriedForward(arrival));
     }
 }

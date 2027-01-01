@@ -70,7 +70,7 @@ final class StoredSolutions {
      */
     static ValidatedSolution everyKindOfSolution() {
         TravelLeg leg = TravelLeg.of(Duration.ofSeconds(600).plusNanos(1), 5_000);
-        RoutePlan plan = new RoutePlan(at(25_200), at(90_000), leg);
+        RoutePlan plan = new RoutePlan(solveTime(25_200), solveTime(90_000), leg);
         List<SolvedRoute> routes = List.of(
                 new SolvedRoute(
                         V1,
@@ -91,14 +91,14 @@ final class StoredSolutions {
                         Volume.litres(new BigDecimal("800")),
                         Weight.kilograms(new BigDecimal("100")),
                         Volume.litres(new BigDecimal("600.25"))),
-                new DropReason.TimeWindow(DaySeconds.of(DATE, 43_200), at(90_001)),
-                new DropReason.Shift(DaySeconds.of(DATE, 64_800), at(70_000)),
-                new DropReason.DepotHours(DaySeconds.of(DATE, 72_000), at(80_000)),
+                new DropReason.TimeWindow(DaySeconds.of(DATE, 43_200), solveTime(90_001)),
+                new DropReason.Shift(DaySeconds.of(DATE, 64_800), solveTime(70_000)),
+                new DropReason.DepotHours(DaySeconds.of(DATE, 72_000), solveTime(80_000)),
                 new DropReason.VehicleLimit(),
                 new DropReason.Displaced());
         List<DroppedOrder> drops = new ArrayList<>();
         for (int i = 0; i < reasons.size(); i++) {
-            drops.add(new DroppedOrder(order(10 + i), Attempt.FIRST, reasons.get(i)));
+            drops.add(new DroppedOrder(orderId(10 + i), Attempt.FIRST, reasons.get(i)));
         }
         List<ExcludedVehicle> excluded = List.of(
                 new ExcludedVehicle(VehicleId.of(uuid(4)), ExclusionCause.DEPOT_WITHOUT_LOCATION),
@@ -125,7 +125,7 @@ final class StoredSolutions {
                 new Violation(
                         RuleCode.of("BR-05"),
                         Optional.of(ROUTE),
-                        Optional.of(order(1)),
+                        Optional.of(orderId(1)),
                         Optional.of(V1),
                         Optional.of(D1),
                         Optional.of(Duration.ofSeconds(90).plusNanos(5)),
@@ -156,12 +156,12 @@ final class StoredSolutions {
                         Duration.ofMillis(1_500),
                         Duration.ofSeconds(240),
                         Duration.ofNanos(7)),
-                List.of(new LateStop(order(1), Attempt.FIRST, Duration.ofMinutes(5))),
+                List.of(new LateStop(orderId(1), Attempt.FIRST, Duration.ofMinutes(5))),
                 List.of(V2),
                 List.of(
-                        new DriverChange(D1, List.of(order(1), order(4)), List.of(order(5)), List.of(order(2))),
+                        new DriverChange(D1, List.of(orderId(1), orderId(4)), List.of(orderId(5)), List.of(orderId(2))),
                         new DriverChange(D2, List.of(), List.of(), List.of())),
-                List.of(order(3), order(1)));
+                List.of(orderId(3), orderId(1)));
     }
 
     /**
@@ -190,20 +190,20 @@ final class StoredSolutions {
      * @param n the order's number
      * @return the order's ID
      */
-    static OrderId order(int n) {
+    static OrderId orderId(int n) {
         return OrderId.of(uuid(100 + n));
     }
 
     private static SolvedStop stop(int order, Attempt attempt, long arrival) {
         return new SolvedStop(
-                order(order),
+                orderId(order),
                 attempt,
                 new StopPlan(
-                        StopTimes.of(at(arrival), at(arrival + 60), at(arrival + 360)),
+                        StopTimes.of(solveTime(arrival), solveTime(arrival + 60), solveTime(arrival + 360)),
                         TravelLeg.of(Duration.ofSeconds(420), 3_200)));
     }
 
-    private static SolveTime at(long seconds) {
+    private static SolveTime solveTime(long seconds) {
         return SolveTime.of(DATE, seconds);
     }
 

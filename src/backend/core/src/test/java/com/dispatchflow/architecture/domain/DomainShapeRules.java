@@ -354,7 +354,7 @@ final class DomainShapeRules {
     /** Whether a type's constructors must be private. */
     static boolean isRestricted(JavaClass type) {
         return RestrictedTypes.isAggregate(type)
-                || RestrictedTypes.readsUnderLock(type)
+                || RestrictedTypes.isReadUnderLock(type)
                 || RestrictedTypes.optimizerResultOf(type).isPresent()
                 || RestrictedTypes.isValidatedSolution(type);
     }

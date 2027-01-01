@@ -181,8 +181,8 @@ class SolveJobPersistenceIT {
     @ParameterizedTest
     @EnumSource(Scenario.class)
     void GivenAJob_WhenAddedAndLoadedInAnotherTransaction_ThenItsWholeStateComesBackAsAdded(Scenario scenario) {
-        JobId id = job(1 + scenario.ordinal());
-        PlanId plan = storedPlan(1 + scenario.ordinal());
+        JobId id = jobId(1 + scenario.ordinal());
+        PlanId plan = storeDraftPlan(1 + scenario.ordinal());
         SolveJobDescription added = transactions.inTransaction(() -> {
             SolveJob job = scenario.build(id, plan);
             SolveJobDescription before = SolveJobDescription.of(job);
@@ -193,7 +193,7 @@ class SolveJobPersistenceIT {
         SolveJob loaded = transactions.inTransaction(() -> repository.find(id).orElseThrow());
 
         // Read outside the transaction, so a collection the load left unfetched fails here.
-        assertThat(SolveJobDescription.of(loaded)).isEqualTo(added.at(Version.of(0)));
+        assertThat(SolveJobDescription.of(loaded)).isEqualTo(added.withVersion(Version.of(0)));
         assertThat(loaded.id()).isEqualTo(id);
         assertThat(loaded.plan()).isEqualTo(plan);
         assertThat(loaded.result()).isEqualTo(added.result());
@@ -202,15 +202,15 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenNoJobWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(job(19)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(jobId(19)))).isEmpty();
     }
 
     // --- versions and conflicts
 
     @Test
     void GivenAnAddedJob_WhenEachPhaseIsSavedInItsOwnTransaction_ThenTheVersionMovesByOneAndTheEventCarriesIt() {
-        JobId id = job(20);
-        PlanId plan = storedPlan(20);
+        JobId id = jobId(20);
+        PlanId plan = storeDraftPlan(20);
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(id, plan, Lane.DAILY, REQUESTED)));
         long queued = storedVersion(id);
 
@@ -231,8 +231,8 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenTwoTransactionsOnOneJob_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstChangeStands() {
-        JobId id = job(21);
-        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(id, plan(21), Lane.DAILY, REQUESTED)));
+        JobId id = jobId(21);
+        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(id, planId(21), Lane.DAILY, REQUESTED)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     SolveJob mine = repository.find(id).orElseThrow();
@@ -259,22 +259,22 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenAPlansQueuedReoptimization_WhenAnotherIsAddedPastTheLock_ThenReoptimizationAlreadyRunning() {
-        PlanId plan = plan(30);
+        PlanId plan = planId(30);
         transactions.inTransaction(
-                () -> repository.add(QueuedJobs.queue(job(30), plan, Lane.REOPTIMIZATION, REQUESTED)));
-        SolveJob second = QueuedJobs.queue(job(31), plan, Lane.REOPTIMIZATION, REQUESTED);
+                () -> repository.add(QueuedJobs.queue(jobId(30), plan, Lane.REOPTIMIZATION, REQUESTED)));
+        SolveJob second = QueuedJobs.queue(jobId(31), plan, Lane.REOPTIMIZATION, REQUESTED);
 
         DomainAssertions.assertRefused(
                 () -> transactions.inTransaction(() -> repository.add(second)), new ReoptimizationAlreadyRunning(plan));
 
-        assertThat(transactions.inTransaction(() -> repository.find(job(31)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(jobId(31)))).isEmpty();
     }
 
     @Test
     void GivenAPlansStartedReoptimization_WhenAnotherIsAddedPastTheLock_ThenReoptimizationAlreadyRunning() {
-        PlanId plan = plan(32);
-        transactions.inTransaction(() -> repository.add(Scenario.REOPTIMIZATION_RUNNING.build(job(32), plan)));
-        SolveJob second = QueuedJobs.queue(job(33), plan, Lane.REOPTIMIZATION, REQUESTED);
+        PlanId plan = planId(32);
+        transactions.inTransaction(() -> repository.add(Scenario.REOPTIMIZATION_RUNNING.build(jobId(32), plan)));
+        SolveJob second = QueuedJobs.queue(jobId(33), plan, Lane.REOPTIMIZATION, REQUESTED);
 
         DomainAssertions.assertRefused(
                 () -> transactions.inTransaction(() -> repository.add(second)), new ReoptimizationAlreadyRunning(plan));
@@ -282,24 +282,25 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenAPlansEndedReoptimizationAndADailyJob_WhenAReoptimizationIsAdded_ThenItIsStored() {
-        PlanId plan = plan(34);
+        PlanId plan = planId(34);
         transactions.inTransaction(() -> {
-            repository.add(Scenario.REOPTIMIZATION_SUCCEEDED.build(job(34), plan));
-            repository.add(QueuedJobs.queue(job(35), plan, Lane.DAILY, REQUESTED));
+            repository.add(Scenario.REOPTIMIZATION_SUCCEEDED.build(jobId(34), plan));
+            repository.add(QueuedJobs.queue(jobId(35), plan, Lane.DAILY, REQUESTED));
         });
 
         transactions.inTransaction(
-                () -> repository.add(QueuedJobs.queue(job(36), plan, Lane.REOPTIMIZATION, REQUESTED)));
+                () -> repository.add(QueuedJobs.queue(jobId(36), plan, Lane.REOPTIMIZATION, REQUESTED)));
 
-        assertThat(transactions.inTransaction(() -> repository.find(job(36)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(jobId(36)))).isPresent();
     }
 
     @Test
     void GivenAStoredJob_WhenAJobWithItsIdIsAdded_ThenTheConstraintViolationPassesThrough() {
-        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(37), plan(37), Lane.DAILY, REQUESTED)));
+        transactions.inTransaction(
+                () -> repository.add(QueuedJobs.queue(jobId(37), planId(37), Lane.DAILY, REQUESTED)));
 
         Throwable refused = catchThrowable(() -> transactions.inTransaction(
-                () -> repository.add(QueuedJobs.queue(job(37), plan(38), Lane.DAILY, REQUESTED))));
+                () -> repository.add(QueuedJobs.queue(jobId(37), planId(38), Lane.DAILY, REQUESTED))));
 
         assertThat(refused).isNotInstanceOf(RuleViolation.class);
         assertThat(Stream.iterate(refused, Objects::nonNull, Throwable::getCause))
@@ -311,38 +312,38 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenAPlansUnfinishedDailyJob_WhenAnotherIsAddedPastItsStatus_ThenTheConstraintViolationPassesThrough() {
-        PlanId plan = storedPlan(80);
-        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(80), plan, Lane.DAILY, REQUESTED)));
+        PlanId plan = storeDraftPlan(80);
+        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(jobId(80), plan, Lane.DAILY, REQUESTED)));
 
         try {
             Throwable refused = catchThrowable(() -> transactions.inTransaction(
-                    () -> repository.add(QueuedJobs.queue(job(81), plan, Lane.DAILY, REQUESTED))));
+                    () -> repository.add(QueuedJobs.queue(jobId(81), plan, Lane.DAILY, REQUESTED))));
 
             assertThat(refused).isNotInstanceOf(RuleViolation.class);
             assertThat(Stream.iterate(refused, Objects::nonNull, Throwable::getCause))
                     .anyMatch(cause -> cause instanceof ConstraintViolationException violation
                             && "solve_job_one_daily_per_plan".equals(violation.getConstraintName()));
-            assertThat(transactions.inTransaction(() -> repository.find(job(81))))
+            assertThat(transactions.inTransaction(() -> repository.find(jobId(81))))
                     .isEmpty();
         } finally {
             // The shared database's daily lane holds 5 queued jobs at most, so this one leaves it,
             // whether the assertions held or not.
-            changeAndSave(job(80), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
+            changeAndSave(jobId(80), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
         }
     }
 
     @Test
     void GivenAPlansEndedDailyJob_WhenAnotherDailyJobIsAdded_ThenItIsStored() {
-        PlanId plan = storedPlan(82);
-        transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(job(82), plan)));
+        PlanId plan = storeDraftPlan(82);
+        transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(jobId(82), plan)));
 
-        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(job(83), plan, Lane.DAILY, REQUESTED)));
+        transactions.inTransaction(() -> repository.add(QueuedJobs.queue(jobId(83), plan, Lane.DAILY, REQUESTED)));
 
         try {
-            assertThat(transactions.inTransaction(() -> repository.find(job(83))))
+            assertThat(transactions.inTransaction(() -> repository.find(jobId(83))))
                     .isPresent();
         } finally {
-            changeAndSave(job(83), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
+            changeAndSave(jobId(83), job -> job.fail(SolveFailure.of(SolveFailureReason.INTERRUPTED), ENDED));
         }
     }
 
@@ -353,12 +354,12 @@ class SolveJobPersistenceIT {
         transactions.inTransaction(() -> {
             assertThat(repository.readCapacityUnderLock(Lane.DAILY).lane()).isEqualTo(Lane.DAILY);
             assertThatThrownBy(() -> transactions.inANewTransaction(() -> {
-                        shortLockTimeout();
+                        setShortLockTimeout();
                         repository.readCapacityUnderLock(Lane.DAILY);
                     }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
             transactions.inANewTransaction(() -> {
-                shortLockTimeout();
+                setShortLockTimeout();
                 assertThat(repository.readCapacityUnderLock(Lane.REOPTIMIZATION).lane())
                         .isEqualTo(Lane.REOPTIMIZATION);
             });
@@ -377,14 +378,14 @@ class SolveJobPersistenceIT {
         inATransactionRolledBack(() -> {
             endEveryUnfinishedJob();
             for (int n = 40; n < 44; n++) {
-                repository.add(QueuedJobs.queue(job(n), plan(n), Lane.DAILY, REQUESTED));
+                repository.add(QueuedJobs.queue(jobId(n), planId(n), Lane.DAILY, REQUESTED));
             }
             repository.add(QueuedJobs.queue(
-                    job(44), plan(44), Lane.DAILY, repository.readCapacityUnderLock(Lane.DAILY), REQUESTED));
+                    jobId(44), planId(44), Lane.DAILY, repository.readCapacityUnderLock(Lane.DAILY), REQUESTED));
             LaneCapacity full = repository.readCapacityUnderLock(Lane.DAILY);
 
             DomainAssertions.assertRefused(
-                    () -> QueuedJobs.queue(job(45), plan(45), Lane.DAILY, full, REQUESTED),
+                    () -> QueuedJobs.queue(jobId(45), planId(45), Lane.DAILY, full, REQUESTED),
                     new SolveQueueFull(Lane.DAILY, LaneCapacity.QUEUE_LIMIT));
         });
     }
@@ -394,13 +395,13 @@ class SolveJobPersistenceIT {
         inATransactionRolledBack(() -> {
             endEveryUnfinishedJob();
             for (int n = 46; n < 50; n++) {
-                repository.add(QueuedJobs.queue(job(n), plan(n), Lane.DAILY, REQUESTED));
+                repository.add(QueuedJobs.queue(jobId(n), planId(n), Lane.DAILY, REQUESTED));
             }
-            repository.add(Scenario.DAILY_BUILDING_MATRIX.build(job(50), plan(50)));
-            repository.add(Scenario.DAILY_RUNNING.build(job(51), plan(51)));
+            repository.add(Scenario.DAILY_BUILDING_MATRIX.build(jobId(50), planId(50)));
+            repository.add(Scenario.DAILY_RUNNING.build(jobId(51), planId(51)));
             LaneCapacity capacity = repository.readCapacityUnderLock(Lane.DAILY);
 
-            assertThat(QueuedJobs.queue(job(52), plan(52), Lane.DAILY, capacity, REQUESTED))
+            assertThat(QueuedJobs.queue(jobId(52), planId(52), Lane.DAILY, capacity, REQUESTED))
                     .isNotNull();
         });
     }
@@ -409,21 +410,21 @@ class SolveJobPersistenceIT {
     void GivenAPlansQueuedOrStartedReoptimization_WhenTheCapacityIsRead_ThenItHoldsThatPlanAndNoOther() {
         inATransactionRolledBack(() -> {
             endEveryUnfinishedJob();
-            repository.add(QueuedJobs.queue(job(53), plan(53), Lane.REOPTIMIZATION, REQUESTED));
-            repository.add(Scenario.REOPTIMIZATION_RUNNING.build(job(54), plan(54)));
-            repository.add(Scenario.REOPTIMIZATION_SUCCEEDED.build(job(55), plan(55)));
-            repository.add(QueuedJobs.queue(job(56), plan(56), Lane.DAILY, REQUESTED));
+            repository.add(QueuedJobs.queue(jobId(53), planId(53), Lane.REOPTIMIZATION, REQUESTED));
+            repository.add(Scenario.REOPTIMIZATION_RUNNING.build(jobId(54), planId(54)));
+            repository.add(Scenario.REOPTIMIZATION_SUCCEEDED.build(jobId(55), planId(55)));
+            repository.add(QueuedJobs.queue(jobId(56), planId(56), Lane.DAILY, REQUESTED));
             LaneCapacity capacity = repository.readCapacityUnderLock(Lane.REOPTIMIZATION);
 
             DomainAssertions.assertRefused(
-                    () -> QueuedJobs.queue(job(57), plan(53), Lane.REOPTIMIZATION, capacity, REQUESTED),
-                    new ReoptimizationAlreadyRunning(plan(53)));
+                    () -> QueuedJobs.queue(jobId(57), planId(53), Lane.REOPTIMIZATION, capacity, REQUESTED),
+                    new ReoptimizationAlreadyRunning(planId(53)));
             DomainAssertions.assertRefused(
-                    () -> QueuedJobs.queue(job(58), plan(54), Lane.REOPTIMIZATION, capacity, REQUESTED),
-                    new ReoptimizationAlreadyRunning(plan(54)));
-            assertThat(QueuedJobs.queue(job(59), plan(55), Lane.REOPTIMIZATION, capacity, REQUESTED))
+                    () -> QueuedJobs.queue(jobId(58), planId(54), Lane.REOPTIMIZATION, capacity, REQUESTED),
+                    new ReoptimizationAlreadyRunning(planId(54)));
+            assertThat(QueuedJobs.queue(jobId(59), planId(55), Lane.REOPTIMIZATION, capacity, REQUESTED))
                     .isNotNull();
-            assertThat(QueuedJobs.queue(job(60), plan(56), Lane.REOPTIMIZATION, capacity, REQUESTED))
+            assertThat(QueuedJobs.queue(jobId(60), planId(56), Lane.REOPTIMIZATION, capacity, REQUESTED))
                     .isNotNull();
         });
     }
@@ -432,18 +433,18 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenTwoQueuedJobs_WhenTwoTransactionsEachClaimTheNext_ThenEachTakesADifferentJobOldestFirstWithoutWaiting() {
-        JobId older = job(61);
-        JobId newer = job(62);
+        JobId older = jobId(61);
+        JobId newer = jobId(62);
         transactions.inTransaction(() -> {
-            repository.add(QueuedJobs.queue(newer, plan(62), Lane.DAILY, LONG_AGO.plusSeconds(1)));
-            repository.add(QueuedJobs.queue(older, plan(61), Lane.DAILY, LONG_AGO));
+            repository.add(QueuedJobs.queue(newer, planId(62), Lane.DAILY, LONG_AGO.plusSeconds(1)));
+            repository.add(QueuedJobs.queue(older, planId(61), Lane.DAILY, LONG_AGO));
         });
         List<JobId> claimed = new ArrayList<>();
 
         transactions.inTransaction(() -> {
             SolveJob first = repository.lockOldestQueued(Lane.DAILY).orElseThrow();
             transactions.inANewTransaction(() -> {
-                shortLockTimeout();
+                setShortLockTimeout();
                 SolveJob second = repository.lockOldestQueued(Lane.DAILY).orElseThrow();
                 second.claim(CLAIMED);
                 repository.save(second);
@@ -471,12 +472,12 @@ class SolveJobPersistenceIT {
     void GivenALaneWithNoQueuedJob_WhenItsOldestQueuedJobIsLocked_ThenThereIsNone() {
         inATransactionRolledBack(() -> {
             endEveryUnfinishedJob();
-            repository.add(Scenario.DAILY_RUNNING.build(job(63), plan(63)));
-            repository.add(QueuedJobs.queue(job(64), plan(64), Lane.REOPTIMIZATION, REQUESTED));
+            repository.add(Scenario.DAILY_RUNNING.build(jobId(63), planId(63)));
+            repository.add(QueuedJobs.queue(jobId(64), planId(64), Lane.REOPTIMIZATION, REQUESTED));
 
             assertThat(repository.lockOldestQueued(Lane.DAILY)).isEmpty();
             assertThat(repository.lockOldestQueued(Lane.REOPTIMIZATION).map(SolveJob::id))
-                    .contains(job(64));
+                    .contains(jobId(64));
         });
     }
 
@@ -486,14 +487,14 @@ class SolveJobPersistenceIT {
     void GivenJobsInEveryPhase_WhenTheUnfinishedAreRead_ThenTheyAreTheQueuedAndStartedOnesOldestFirst() {
         inATransactionRolledBack(() -> {
             endEveryUnfinishedJob();
-            repository.add(QueuedJobs.queue(job(65), plan(65), Lane.DAILY, REQUESTED.plusSeconds(3)));
-            repository.add(Scenario.DAILY_SUCCEEDED.build(job(66), plan(66)));
-            repository.add(Scenario.DAILY_REJECTED.build(job(67), plan(67)));
-            repository.add(Scenario.REOPTIMIZATION_RUNNING.build(job(68), plan(68)));
-            repository.add(QueuedJobs.queue(job(69), plan(69), Lane.REOPTIMIZATION, REQUESTED.minusSeconds(1)));
-            repository.add(Scenario.DAILY_BUILDING_MATRIX.build(job(70), plan(70)));
+            repository.add(QueuedJobs.queue(jobId(65), planId(65), Lane.DAILY, REQUESTED.plusSeconds(3)));
+            repository.add(Scenario.DAILY_SUCCEEDED.build(jobId(66), planId(66)));
+            repository.add(Scenario.DAILY_REJECTED.build(jobId(67), planId(67)));
+            repository.add(Scenario.REOPTIMIZATION_RUNNING.build(jobId(68), planId(68)));
+            repository.add(QueuedJobs.queue(jobId(69), planId(69), Lane.REOPTIMIZATION, REQUESTED.minusSeconds(1)));
+            repository.add(Scenario.DAILY_BUILDING_MATRIX.build(jobId(70), planId(70)));
 
-            assertThat(repository.listUnfinished()).containsExactly(job(69), job(68), job(70), job(65));
+            assertThat(repository.listUnfinished()).containsExactly(jobId(69), jobId(68), jobId(70), jobId(65));
         });
     }
 
@@ -501,7 +502,7 @@ class SolveJobPersistenceIT {
     void GivenNoUnfinishedJob_WhenTheUnfinishedAreRead_ThenThereAreNone() {
         inATransactionRolledBack(() -> {
             endEveryUnfinishedJob();
-            repository.add(Scenario.DAILY_FAILED_IN_THE_QUEUE.build(job(71), plan(71)));
+            repository.add(Scenario.DAILY_FAILED_IN_THE_QUEUE.build(jobId(71), planId(71)));
 
             assertThat(repository.listUnfinished()).isEmpty();
         });
@@ -513,9 +514,9 @@ class SolveJobPersistenceIT {
     void GivenJobsOfPlansOnTwoDates_WhenADatesUnfinishedAreRead_ThenTheyAreThatDatesQueuedAndStartedOnesOldestFirst() {
         DeliveryDate day = DeliveryDate.of(LocalDate.of(2040, 3, 1));
         DeliveryDate nextDay = DeliveryDate.of(day.value().plusDays(1));
-        PlanId cancelled = plan(72);
-        PlanId open = plan(73);
-        PlanId later = plan(74);
+        PlanId cancelled = planId(72);
+        PlanId open = planId(73);
+        PlanId later = planId(74);
         transactions.inTransaction(() -> plans.add(opened(cancelled, day)));
         owner.sql("UPDATE planning.plan SET status = 'CANCELLED', revision = 1, cancelled_at = opened_at WHERE id = ?")
                 .param(cancelled.value())
@@ -525,22 +526,22 @@ class SolveJobPersistenceIT {
             plans.add(opened(later, nextDay));
         });
         transactions.inTransaction(() -> {
-            repository.add(QueuedJobs.queue(job(72), open, Lane.DAILY, REQUESTED.plusSeconds(2)));
-            repository.add(Scenario.REOPTIMIZATION_RUNNING.build(job(73), cancelled));
-            repository.add(Scenario.DAILY_SUCCEEDED.build(job(74), open));
-            repository.add(QueuedJobs.queue(job(75), later, Lane.DAILY, REQUESTED.minusSeconds(1)));
+            repository.add(QueuedJobs.queue(jobId(72), open, Lane.DAILY, REQUESTED.plusSeconds(2)));
+            repository.add(Scenario.REOPTIMIZATION_RUNNING.build(jobId(73), cancelled));
+            repository.add(Scenario.DAILY_SUCCEEDED.build(jobId(74), open));
+            repository.add(QueuedJobs.queue(jobId(75), later, Lane.DAILY, REQUESTED.minusSeconds(1)));
         });
 
         assertThat(transactions.inTransaction(() -> repository.listUnfinishedOn(day)))
-                .containsExactly(job(73), job(72));
+                .containsExactly(jobId(73), jobId(72));
     }
 
     @Test
     void GivenADateWhosePlansHaveNoUnfinishedJob_WhenItsUnfinishedAreRead_ThenThereAreNone() {
         DeliveryDate day = DeliveryDate.of(LocalDate.of(2040, 3, 5));
-        PlanId ended = plan(76);
+        PlanId ended = planId(76);
         transactions.inTransaction(() -> plans.add(opened(ended, day)));
-        transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(job(76), ended)));
+        transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(jobId(76), ended)));
 
         assertThat(transactions.inTransaction(() -> repository.listUnfinishedOn(day)))
                 .isEmpty();
@@ -632,14 +633,14 @@ class SolveJobPersistenceIT {
                         "violations on a failure that lists none",
                         1009,
                         Scenario.DAILY_FAILED_IN_THE_QUEUE,
-                        (Damage) rows -> rows.violation(0),
+                        (Damage) rows -> rows.insertViolation(0),
                         "SolveFailure",
                         violationsMatch),
                 Arguments.of(
                         "violations on a job that hasn't failed",
                         1010,
                         Scenario.DAILY_RUNNING,
-                        (Damage) rows -> rows.violation(0),
+                        (Damage) rows -> rows.insertViolation(0),
                         "SolveJob",
                         "violations belong to a failed job"),
                 Arguments.of(
@@ -695,10 +696,11 @@ class SolveJobPersistenceIT {
                         (Damage) rows -> rows.update("solve_job_route", "position = position + 1"),
                         "SolveJob",
                         StoredLists.GAP),
-                shifted("failure violations", 1018, Scenario.DAILY_REJECTED, "solve_job_violation"),
-                shifted("result stops", 1019, Scenario.DAILY_SUCCEEDED, "solve_job_stop"),
-                shifted("result drops", 1020, Scenario.DAILY_SUCCEEDED, "solve_job_drop"),
-                shifted("result excluded vehicles", 1021, Scenario.DAILY_SUCCEEDED, "solve_job_excluded_vehicle"));
+                shiftedRowsCase("failure violations", 1018, Scenario.DAILY_REJECTED, "solve_job_violation"),
+                shiftedRowsCase("result stops", 1019, Scenario.DAILY_SUCCEEDED, "solve_job_stop"),
+                shiftedRowsCase("result drops", 1020, Scenario.DAILY_SUCCEEDED, "solve_job_drop"),
+                shiftedRowsCase(
+                        "result excluded vehicles", 1021, Scenario.DAILY_SUCCEEDED, "solve_job_excluded_vehicle"));
     }
 
     // Each sets every column of the objective or of the stats, so a phase rule refuses it, never a
@@ -715,7 +717,7 @@ class SolveJobPersistenceIT {
             "solver_version = 'v', reached_counted = 'ITERATIONS', reached_count = 1, search_time = 1";
 
     /** A gap case: every row of one of the job's lists moved one position on, so none holds the first. */
-    private static Arguments shifted(String list, int n, Scenario scenario, String table) {
+    private static Arguments shiftedRowsCase(String list, int n, Scenario scenario, String table) {
         return Arguments.of(
                 list + " whose positions start past the first",
                 n,
@@ -729,8 +731,8 @@ class SolveJobPersistenceIT {
     @MethodSource("damagedRows")
     void GivenAStoredJobBreakingAnInvariantAtRest_WhenLoaded_ThenStoredStateInvalid(
             String broken, int n, Scenario scenario, Damage damage, String subject, String detail) {
-        JobId id = job(n);
-        PlanId plan = storedPlan(n);
+        JobId id = jobId(n);
+        PlanId plan = storeDraftPlan(n);
         transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
 
         damage.apply(new Rows(owner, id));
@@ -768,8 +770,8 @@ class SolveJobPersistenceIT {
     @MethodSource("damagedColumns")
     void GivenAStoredColumnItsValueRefuses_WhenTheJobIsLoaded_ThenItsConverterRaisesStoredStateInvalid(
             String broken, int n, Scenario scenario, Damage damage, String subject) {
-        JobId id = job(n);
-        PlanId plan = storedPlan(n);
+        JobId id = jobId(n);
+        PlanId plan = storeDraftPlan(n);
         transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
 
         damage.apply(new Rows(owner, id));
@@ -871,8 +873,8 @@ class SolveJobPersistenceIT {
     @MethodSource("damageTheSchemaForbids")
     void GivenAStoredJob_WhenARowIsDamagedAsTheSchemaForbids_ThenTheDatabaseRefusesTheWrite(
             String broken, int n, Scenario scenario, Damage damage) {
-        JobId id = job(n);
-        PlanId plan = storedPlan(n);
+        JobId id = jobId(n);
+        PlanId plan = storeDraftPlan(n);
         transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
         Rows rows = new Rows(owner, id);
 
@@ -904,7 +906,7 @@ class SolveJobPersistenceIT {
         }
 
         /** Stores a violation of BR-05 on a route at a position of the job's violations. */
-        void violation(int position) {
+        void insertViolation(int position) {
             jdbc.sql("""
                             INSERT INTO planning.solve_job_violation (solve_job_id, position, rule, route_id)
                             VALUES (?, ?, 'BR-05', gen_random_uuid())
@@ -953,7 +955,7 @@ class SolveJobPersistenceIT {
                 """).update();
     }
 
-    private void shortLockTimeout() {
+    private void setShortLockTimeout() {
         jdbc.sql("SET LOCAL lock_timeout = '200ms'").update();
     }
 
@@ -982,11 +984,11 @@ class SolveJobPersistenceIT {
 
     // --- keys
 
-    private static JobId job(int n) {
+    private static JobId jobId(int n) {
         return JobId.of(uuid(n));
     }
 
-    private static PlanId plan(int n) {
+    private static PlanId planId(int n) {
         return PlanId.of(uuid(100_000 + n));
     }
 
@@ -995,8 +997,8 @@ class SolveJobPersistenceIT {
      * Planning's listener hears that end, and fails on a plan that doesn't exist. A draft waits for
      * no job, so the listener leaves it alone and never loads the job, which the test may damage.
      */
-    private PlanId storedPlan(int n) {
-        PlanId plan = plan(n);
+    private PlanId storeDraftPlan(int n) {
+        PlanId plan = planId(n);
         DeliveryDate date = DeliveryDate.of(STORED_PLANS_FROM.plusDays(n));
         transactions.inTransaction(() -> plans.add(opened(plan, date)));
         return plan;

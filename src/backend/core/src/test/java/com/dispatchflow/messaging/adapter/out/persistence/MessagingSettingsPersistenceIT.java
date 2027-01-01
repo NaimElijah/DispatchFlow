@@ -71,7 +71,7 @@ class MessagingSettingsPersistenceIT {
         MessagingSettings loaded =
                 transactions.inTransaction(() -> repository.find().orElseThrow());
 
-        assertThat(stored(loaded)).isEqualTo(new Stored(Version.of(0), Switch.ON, Switch.ON, MOBILE));
+        assertThat(toStored(loaded)).isEqualTo(new Stored(Version.of(0), Switch.ON, Switch.ON, MOBILE));
         assertThat(jdbc.sql("SELECT id FROM messaging.messaging_settings")
                         .query(UUID.class)
                         .single())
@@ -113,7 +113,7 @@ class MessagingSettingsPersistenceIT {
                     assertThat(stale.id()).isEqualTo(MessagingSettings.KEY);
                 });
 
-        assertThat(transactions.inTransaction(() -> stored(repository.find().orElseThrow())))
+        assertThat(transactions.inTransaction(() -> toStored(repository.find().orElseThrow())))
                 .isEqualTo(new Stored(Version.of(1), Switch.ON, Switch.OFF, DISPATCH));
     }
 
@@ -129,7 +129,7 @@ class MessagingSettingsPersistenceIT {
                     assertThat(stale.id()).isEqualTo(MessagingSettings.KEY);
                 });
 
-        assertThat(transactions.inTransaction(() -> stored(repository.find().orElseThrow())))
+        assertThat(transactions.inTransaction(() -> toStored(repository.find().orElseThrow())))
                 .isEqualTo(new Stored(Version.of(0), Switch.OFF, Switch.OFF, MOBILE));
     }
 
@@ -149,7 +149,7 @@ class MessagingSettingsPersistenceIT {
     /** What the test reads of loaded settings, through their getters. */
     private record Stored(Version version, Switch messages, Switch ratingQuestion, DispatchPhone dispatchPhone) {}
 
-    private static Stored stored(MessagingSettings settings) {
+    private static Stored toStored(MessagingSettings settings) {
         return new Stored(settings.version(), settings.messages(), settings.ratingQuestion(), settings.dispatchPhone());
     }
 

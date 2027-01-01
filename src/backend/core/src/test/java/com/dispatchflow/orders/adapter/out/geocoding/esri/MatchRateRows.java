@@ -20,7 +20,7 @@ final class MatchRateRows {
 
     private MatchRateRows() {}
 
-    static Row hebrew(String id) {
+    static Row hebrewRow(String id) {
         return row(id, "רחוב הדוגמה 1, עיר הדוגמה", "he");
     }
 
@@ -33,13 +33,13 @@ final class MatchRateRows {
         return new EsriCandidate(LONGITUDE, LATITUDE + metresNorth / METRES_PER_DEGREE, score, addrType);
     }
 
-    static Measured answered(Row row, EsriCandidate... candidates) {
+    static Measured answeredWith(Row row, EsriCandidate... candidates) {
         return Measured.of(row, List.of(candidates));
     }
 
     /** The row, found at its own house, that many metres off. */
-    static Measured found(Row row, double metresOff) {
-        return answered(row, candidate("PointAddress", 100, metresOff));
+    static Measured foundMetresOff(Row row, double metresOff) {
+        return answeredWith(row, candidate("PointAddress", 100, metresOff));
     }
 
     static Measured unavailable(Row row) {

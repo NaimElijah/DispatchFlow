@@ -34,13 +34,13 @@ class SeededAccountsFileTest {
         }
     }
 
-    private static Set<String> entries() {
+    private static Set<String> entryNames() {
         return LIST.stringPropertyNames().stream()
                 .map(name -> name.substring(PREFIX.length(), name.lastIndexOf('.')))
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    private static String part(String entry, String part) {
+    private static String readProperty(String entry, String part) {
         return LIST.getProperty(PREFIX + entry + "." + part);
     }
 
@@ -50,28 +50,34 @@ class SeededAccountsFileTest {
             assertThat(name).startsWith(PREFIX);
             assertThat(PARTS).contains(name.substring(name.lastIndexOf('.') + 1));
         });
-        assertThat(entries()).contains("admin", "dispatcher", "driver");
-        assertThat(entries())
+        assertThat(entryNames()).contains("admin", "dispatcher", "driver");
+        assertThat(entryNames())
                 .allSatisfy(entry -> assertThat(PARTS)
-                        .allSatisfy(part -> assertThat(part(entry, part))
+                        .allSatisfy(part -> assertThat(readProperty(entry, part))
                                 .as("%s's %s", entry, part)
                                 .isNotBlank()));
     }
 
     @Test
     void GivenEachEntry_WhenItsValuesAreParsed_ThenAccessAcceptsEveryOne() {
-        assertThat(entries()).allSatisfy(entry -> {
-            UUID.fromString(part(entry, "id"));
-            Arrays.stream(part(entry, "roles").split(",")).map(String::strip).forEach(ActorRole::valueOf);
-            assertThat(EmailAddress.parse(part(entry, "address")).value()).endsWith(".test");
-            Language.valueOf(part(entry, "language"));
+        assertThat(entryNames()).allSatisfy(entry -> {
+            UUID.fromString(readProperty(entry, "id"));
+            Arrays.stream(readProperty(entry, "roles").split(","))
+                    .map(String::strip)
+                    .forEach(ActorRole::valueOf);
+            assertThat(EmailAddress.parse(readProperty(entry, "address")).value())
+                    .endsWith(".test");
+            Language.valueOf(readProperty(entry, "language"));
         });
     }
 
     @Test
     void GivenTheEntries_WhenTheirIdsAndAddressesAreCompared_ThenNoneRepeats() {
-        assertThat(entries().stream().map(entry -> part(entry, "id")).toList()).doesNotHaveDuplicates();
-        assertThat(entries().stream().map(entry -> part(entry, "address")).toList())
+        assertThat(entryNames().stream().map(entry -> readProperty(entry, "id")).toList())
+                .doesNotHaveDuplicates();
+        assertThat(entryNames().stream()
+                        .map(entry -> readProperty(entry, "address"))
+                        .toList())
                 .doesNotHaveDuplicates();
     }
 }

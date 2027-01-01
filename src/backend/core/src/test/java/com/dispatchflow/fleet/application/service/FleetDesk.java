@@ -51,7 +51,7 @@ public record FleetDesk(
      * @param at where it is, inside the service area
      * @return the depot
      */
-    public DepotId depotAt(GeoPoint at) {
+    public DepotId addDepotAt(GeoPoint at) {
         return addDepot.add(
                         dispatcher(),
                         "FleetDesk depot",
@@ -62,14 +62,14 @@ public record FleetDesk(
     }
 
     /**
-     * Adds a van of 1,000 kg and 5,000 litres, whose routes start and end at a depot.
+     * Adds a vehicle of 1,000 kg and 5,000 litres, whose routes start and end at a depot.
      *
      * @param name its name, unique among the active vehicles
      * @param plate its plate, unique among the active vehicles
      * @param depot where its routes start and end
      * @return the vehicle
      */
-    public VehicleId van(String name, String plate, DepotId depot) {
+    public VehicleId addVehicleAt(String name, String plate, DepotId depot) {
         return addVehicle
                 .add(
                         dispatcher(),
@@ -87,7 +87,7 @@ public record FleetDesk(
      * @param account the driver's account
      * @param vehicle the vehicle a date gets by default
      */
-    public void driver(AccountId account, VehicleId vehicle) {
+    public void registerDriverWithVehicle(AccountId account, VehicleId vehicle) {
         registerDriver.register(
                 dispatcher(),
                 account,
@@ -100,7 +100,7 @@ public record FleetDesk(
      * @param date the date, on no other test's day
      * @return the drivers filled and skipped
      */
-    public FilledRoster fill(LocalDate date) {
+    public FilledRoster fillRoster(LocalDate date) {
         return fillDayRoster.fill(dispatcher(), date);
     }
 

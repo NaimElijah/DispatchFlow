@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.domain.driver;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.fleet.domain.ActiveState;
 import com.dispatchflow.fleet.domain.PlanUses;
@@ -137,7 +137,7 @@ public final class DriverBuilder {
         if (!DriverDescription.of(driver).equals(description())) {
             throw new AssertionError("the commands reached " + DriverDescription.of(driver) + ", not " + description());
         }
-        return asSaved(driver);
+        return saveInMemory(driver);
     }
 
     private static void retire(Driver driver, Instant at) {

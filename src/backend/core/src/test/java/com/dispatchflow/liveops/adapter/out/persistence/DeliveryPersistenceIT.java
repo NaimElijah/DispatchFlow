@@ -26,9 +26,9 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.SIGNATURE;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.TYPO;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0800;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0900;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byB;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byC;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByB;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -90,10 +90,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * due for erasure, and the stored states the load check refuses.
  *
  * <p>The database is shared and never cleaned, and the retention lookup reads every delivery. So
- * test {@code n} keys its own stops ({@code stop(n)}, {@code stop(100 + n)}, …), orders and held
- * reports, and the retention test checks only its own stops. Held report {@code k} of stop {@code s}
- * is {@code held(s, k)}. Each getter is read outside the transaction that loaded the delivery, which
- * shows the delivery was loaded whole.
+ * test {@code n} keys its own stops ({@code stopId(n)}, {@code stopId(100 + n)}, …), orders and
+ * held reports, and the retention test checks only its own stops. Held report {@code k} of stop
+ * {@code s} is {@code heldReportId(s, k)}. Each getter is read outside the transaction that loaded
+ * the delivery, which shows the delivery was loaded whole.
  */
 @IntegrationTest
 class DeliveryPersistenceIT {
@@ -158,17 +158,17 @@ class DeliveryPersistenceIT {
                 case DELIVERED -> delivered(n);
                 case DELIVERED_AT_THE_DOOR_WITH_A_NOTE -> deliveredAtTheDoor(n);
                 case FAILED -> failed(n);
-                case FAILED_FOR_ANOTHER_REASON -> failedForAnotherReason(n, ONLINE);
+                case FAILED_FOR_ANOTHER_REASON -> failedForOtherReason(n, ONLINE);
                 case HELD -> held(n);
                 case HELD_AFTER_ARRIVAL -> {
                     Delivery arrived = arrived(n);
-                    holdLate(arrived, n, 1);
+                    holdLateReport(arrived, n, 1);
                     yield arrived;
                 }
                 case HELD_OVER_A_CANCELLATION -> heldOverACancellation(n);
                 case PENDING_AFTER_REFUSAL -> {
                     Delivery refused = held(n);
-                    refused.refuseHeldReport(held(n, 1), DISPATCHER, LATER);
+                    refused.refuseHeldReport(heldReportId(n, 1), DISPATCHER, LATER);
                     yield refused;
                 }
                 case FAILED_THEN_CORRECTED -> failedThenCorrected(n);
@@ -205,10 +205,10 @@ class DeliveryPersistenceIT {
         });
 
         Delivery loaded =
-                transactions.inTransaction(() -> repository.find(stop(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(stopId(n)).orElseThrow());
 
         assertThat(DeliveryDescription.of(loaded)).isEqualTo(DeliveryDescription.of(added));
-        assertThat(loaded.stop()).isEqualTo(stop(n));
+        assertThat(loaded.stop()).isEqualTo(stopId(n));
         assertThat(loaded.status()).isEqualTo(added.status());
         assertThat(loaded.effectiveOutcome()).isEqualTo(added.effectiveOutcome());
         assertThat(loaded.outcomeTime()).isEqualTo(added.outcomeTime());
@@ -233,13 +233,13 @@ class DeliveryPersistenceIT {
                         (Builder) s -> {
                             Delivery delivery = arrived(s);
                             delivery.recordOrHoldDelivered(
-                                    byA(ONLINE),
+                                    reportByA(ONLINE),
                                     Optional.of(PHOTO),
                                     true,
                                     LeaveAtDoor.ALLOWED,
                                     ON_ROUTE,
                                     NO_HOLD,
-                                    held(s, 1),
+                                    heldReportId(s, 1),
                                     NOW);
                             return delivery;
                         },
@@ -251,7 +251,7 @@ class DeliveryPersistenceIT {
                         "failed for another reason, then corrected to a stated time",
                         18,
                         (Builder) s -> {
-                            Delivery delivery = failedForAnotherReason(s, ONLINE);
+                            Delivery delivery = failedForOtherReason(s, ONLINE);
                             delivery.correct(
                                     new DispatcherOutcome.Delivered(false),
                                     TYPO,
@@ -294,7 +294,7 @@ class DeliveryPersistenceIT {
                         Optional.empty(),
                         List.of(),
                         List.of(new HeldReport(
-                                held(20, 1),
+                                heldReportId(20, 1),
                                 signed,
                                 DRIVER_A,
                                 ROUTE_A,
@@ -307,10 +307,11 @@ class DeliveryPersistenceIT {
                         21,
                         (Builder) DeliveryPersistenceIT::confirmedOverAnother,
                         Optional.empty(),
-                        List.of(new OutcomeRecord(signed, DRIVER_B, T_0800, new Origin.ConfirmedHeld(held(21, 1)))),
+                        List.of(new OutcomeRecord(
+                                signed, DRIVER_B, T_0800, new Origin.ConfirmedHeld(heldReportId(21, 1)))),
                         List.of(
                                 new HeldReport(
-                                        held(21, 1),
+                                        heldReportId(21, 1),
                                         signed,
                                         DRIVER_B,
                                         ROUTE_B,
@@ -319,7 +320,7 @@ class DeliveryPersistenceIT {
                                         Optional.empty(),
                                         new HeldState.Confirmed(DISPATCHER, LATER)),
                                 new HeldReport(
-                                        held(21, 2),
+                                        heldReportId(21, 2),
                                         new Outcome.Failed(ABSENT),
                                         DRIVER_C,
                                         ROUTE_C,
@@ -332,13 +333,13 @@ class DeliveryPersistenceIT {
                         22,
                         (Builder) s -> {
                             Delivery delivery = held(s);
-                            delivery.refuseHeldReport(held(s, 1), DISPATCHER, LATER);
+                            delivery.refuseHeldReport(heldReportId(s, 1), DISPATCHER, LATER);
                             return delivery;
                         },
                         Optional.empty(),
                         List.of(),
                         List.of(new HeldReport(
-                                held(22, 1),
+                                heldReportId(22, 1),
                                 signed,
                                 DRIVER_B,
                                 ROUTE_B,
@@ -371,10 +372,10 @@ class DeliveryPersistenceIT {
         transactions.inTransaction(() -> repository.add(builder.build(n)));
 
         Delivery loaded =
-                transactions.inTransaction(() -> repository.find(stop(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(stopId(n)).orElseThrow());
 
         assertThat(DeliveryDescription.of(loaded))
-                .isEqualTo(new DeliveryDescription(stop(n), order(n), FIRST, arrival, outcomes, heldReports));
+                .isEqualTo(new DeliveryDescription(stopId(n), orderId(n), FIRST, arrival, outcomes, heldReports));
         assertThat(loaded.version()).isEqualTo(Version.of(0));
     }
 
@@ -391,7 +392,8 @@ class DeliveryPersistenceIT {
         transactions.inTransaction(() -> repository.add(delivered(n)));
 
         assertThat(events.committed())
-                .filteredOn(event -> event.eventId().aggregateId().equals(stop(n).value()))
+                .filteredOn(
+                        event -> event.eventId().aggregateId().equals(stopId(n).value()))
                 .singleElement()
                 .isInstanceOfSatisfying(
                         OutcomeRecorded.class,
@@ -412,9 +414,9 @@ class DeliveryPersistenceIT {
                 T_0800.minusSeconds(4).plusNanos(654_321_400),
                 T_0800);
 
-        transactions.inTransaction(() -> repository.add(failedForAnotherReason(n, time)));
+        transactions.inTransaction(() -> repository.add(failedForOtherReason(n, time)));
         Delivery loaded =
-                transactions.inTransaction(() -> repository.find(stop(n))).orElseThrow();
+                transactions.inTransaction(() -> repository.find(stopId(n))).orElseThrow();
 
         assertThat(time.corrected()).isEqualTo(Instant.parse("2027-03-01T07:59:58.469135Z"));
         assertThat(loaded.outcomes().getFirst().factTime()).isEqualTo(time.corrected());
@@ -422,7 +424,8 @@ class DeliveryPersistenceIT {
 
     @Test
     void GivenNoFactForAStop_WhenItsDeliveryIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(stop(30)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(stopId(30))))
+                .isEmpty();
     }
 
     // --- versions and conflicts
@@ -435,13 +438,13 @@ class DeliveryPersistenceIT {
 
         // Only the held report's row changes, so the save forces the version up.
         transactions.inTransaction(() -> {
-            Delivery delivery = repository.find(stop(n)).orElseThrow();
-            delivery.refuseHeldReport(held(n, 1), DISPATCHER, LATER);
+            Delivery delivery = repository.find(stopId(n)).orElseThrow();
+            delivery.refuseHeldReport(heldReportId(n, 1), DISPATCHER, LATER);
             repository.save(delivery);
         });
         long refused = storedVersion(n);
         transactions.inTransaction(() -> {
-            Delivery delivery = repository.find(stop(n)).orElseThrow();
+            Delivery delivery = repository.find(stopId(n)).orElseThrow();
             deliverOnRouteA(delivery, n);
             repository.save(delivery);
         });
@@ -455,10 +458,11 @@ class DeliveryPersistenceIT {
         transactions.inTransaction(() -> repository.add(arrived(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Delivery mine = repository.find(stop(n)).orElseThrow();
+                    Delivery mine = repository.find(stopId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Delivery theirs = repository.find(stop(n)).orElseThrow();
-                        theirs.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, held(n, 1), NOW);
+                        Delivery theirs = repository.find(stopId(n)).orElseThrow();
+                        theirs.recordOrHoldFailed(
+                                reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, heldReportId(n, 1), NOW);
                         repository.save(theirs);
                     });
                     deliverOnRouteA(mine, n);
@@ -466,12 +470,12 @@ class DeliveryPersistenceIT {
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Delivery");
-                    assertThat(stale.id()).isEqualTo(stop(n).value());
+                    assertThat(stale.id()).isEqualTo(stopId(n).value());
                 });
 
         assertThat(storedVersion(n)).isEqualTo(1L);
         assertThat(transactions
-                        .inTransaction(() -> repository.find(stop(n)).orElseThrow())
+                        .inTransaction(() -> repository.find(stopId(n)).orElseThrow())
                         .status())
                 .isEqualTo(DeliveryStatus.FAILED);
     }
@@ -487,11 +491,11 @@ class DeliveryPersistenceIT {
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Delivery");
-                    assertThat(stale.id()).isEqualTo(stop(n).value());
+                    assertThat(stale.id()).isEqualTo(stopId(n).value());
                 });
 
         Delivery stored =
-                transactions.inTransaction(() -> repository.find(stop(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(stopId(n)).orElseThrow());
         assertThat(stored.status()).isEqualTo(DeliveryStatus.FAILED);
         assertThat(stored.hasArrival()).isFalse();
     }
@@ -507,15 +511,15 @@ class DeliveryPersistenceIT {
         });
 
         List<Delivery> found = transactions.inTransaction(
-                () -> repository.listForStops(List.of(stop(n), stop(100 + n), stop(200 + n))));
+                () -> repository.listForStops(List.of(stopId(n), stopId(100 + n), stopId(200 + n))));
 
-        assertThat(found).extracting(Delivery::stop).containsExactlyInAnyOrder(stop(n), stop(100 + n));
+        assertThat(found).extracting(Delivery::stop).containsExactlyInAnyOrder(stopId(n), stopId(100 + n));
         Delivery heldOne = found.stream()
-                .filter(delivery -> delivery.stop().equals(stop(n)))
+                .filter(delivery -> delivery.stop().equals(stopId(n)))
                 .findFirst()
                 .orElseThrow();
         Delivery corrected = found.stream()
-                .filter(delivery -> delivery.stop().equals(stop(100 + n)))
+                .filter(delivery -> delivery.stop().equals(stopId(100 + n)))
                 .findFirst()
                 .orElseThrow();
         assertThat(heldOne.heldReports()).hasSize(1);
@@ -528,11 +532,11 @@ class DeliveryPersistenceIT {
      */
     @Test
     void GivenTwiceAsManyDeliveries_WhenTheirStopsAreRead_ThenTheSameNumberOfStatementsRuns() {
-        List<StopId> two = List.of(stop(43), stop(44));
-        List<StopId> four = List.of(stop(45), stop(46), stop(47), stop(48));
+        List<StopId> two = List.of(stopId(43), stopId(44));
+        List<StopId> four = List.of(stopId(45), stopId(46), stopId(47), stopId(48));
         transactions.inTransaction(() -> IntStream.rangeClosed(43, 48).forEach(s -> repository.add(held(s))));
 
-        assertThat(statementsToRead(four)).isEqualTo(statementsToRead(two));
+        assertThat(countStatementsToRead(four)).isEqualTo(countStatementsToRead(two));
     }
 
     @Test
@@ -546,12 +550,12 @@ class DeliveryPersistenceIT {
         int n = 35;
         transactions.inTransaction(() -> repository.add(held(n)));
 
-        Optional<Delivery> first = transactions.inTransaction(() -> repository.findForAttempt(order(n), FIRST));
-        Optional<Delivery> second = transactions.inTransaction(() -> repository.findForAttempt(order(n), SECOND));
+        Optional<Delivery> first = transactions.inTransaction(() -> repository.findForAttempt(orderId(n), FIRST));
+        Optional<Delivery> second = transactions.inTransaction(() -> repository.findForAttempt(orderId(n), SECOND));
         Optional<Delivery> otherOrder =
-                transactions.inTransaction(() -> repository.findForAttempt(order(100 + n), FIRST));
+                transactions.inTransaction(() -> repository.findForAttempt(orderId(100 + n), FIRST));
 
-        assertThat(first).map(Delivery::stop).contains(stop(n));
+        assertThat(first).map(Delivery::stop).contains(stopId(n));
         assertThat(first.orElseThrow().heldReports()).hasSize(1);
         assertThat(second).isEmpty();
         assertThat(otherOrder).isEmpty();
@@ -566,30 +570,30 @@ class DeliveryPersistenceIT {
         CorrectedTime receivedAMinuteLate = CorrectedTime.of(aMinuteLate, aMinuteLate, aMinuteLate);
         transactions.inTransaction(() -> {
             repository.add(delivered(n));
-            repository.add(failedForAnotherReason(100 + n, ONLINE));
+            repository.add(failedForOtherReason(100 + n, ONLINE));
             repository.add(failedThenCorrected(200 + n));
             repository.add(confirmedOverAnother(300 + n));
             repository.add(onBehalf(400 + n, NOW));
-            repository.add(failedForAnotherReason(500 + n, receivedAMinuteLate));
+            repository.add(failedForOtherReason(500 + n, receivedAMinuteLate));
             repository.add(onBehalf(600 + n, aMinuteLate));
             repository.add(failed(700 + n));
             Delivery erased = delivered(800 + n);
             erased.eraseExpiredData(NINETY_DAYS_AFTER_NOW);
             repository.add(erased);
         });
-        Set<StopId> due = Set.of(stop(n), stop(100 + n), stop(200 + n), stop(300 + n), stop(400 + n));
-        Set<StopId> notDue = Set.of(stop(500 + n), stop(600 + n), stop(700 + n), stop(800 + n));
+        Set<StopId> due = Set.of(stopId(n), stopId(100 + n), stopId(200 + n), stopId(300 + n), stopId(400 + n));
+        Set<StopId> notDue = Set.of(stopId(500 + n), stopId(600 + n), stopId(700 + n), stopId(800 + n));
 
-        List<StopId> listed = transactions.inTransaction(() -> withExpiredDataInAUtcSession(NINETY_DAYS_AFTER_NOW));
+        List<StopId> listed = transactions.inTransaction(() -> listExpiredStopsInUtcSession(NINETY_DAYS_AFTER_NOW));
         List<StopId> aSecondEarlier =
-                transactions.inTransaction(() -> withExpiredDataInAUtcSession(NINETY_DAYS_AFTER_NOW.minusSeconds(1)));
+                transactions.inTransaction(() -> listExpiredStopsInUtcSession(NINETY_DAYS_AFTER_NOW.minusSeconds(1)));
 
         assertThat(listed).containsAll(due).doesNotContainAnyElementsOf(notDue).doesNotHaveDuplicates();
         // The correction, the held reports and the record on behalf were made at NOW, a second past
         // that cutoff; the first delivery's report arrived two hours before it.
         assertThat(aSecondEarlier)
-                .doesNotContain(stop(200 + n), stop(300 + n), stop(400 + n))
-                .contains(stop(n), stop(100 + n));
+                .doesNotContain(stopId(200 + n), stopId(300 + n), stopId(400 + n))
+                .contains(stopId(n), stopId(100 + n));
     }
 
     @Test
@@ -597,18 +601,18 @@ class DeliveryPersistenceIT {
         int n = 37;
         transactions.inTransaction(() -> repository.add(confirmedOverAnother(n)));
         assertThat(transactions.inTransaction(() -> repository.listStopsWithExpiredData(NINETY_DAYS_AFTER_NOW)))
-                .contains(stop(n));
+                .contains(stopId(n));
 
         transactions.inTransaction(() -> {
-            Delivery delivery = repository.find(stop(n)).orElseThrow();
+            Delivery delivery = repository.find(stopId(n)).orElseThrow();
             delivery.eraseExpiredData(NINETY_DAYS_AFTER_NOW);
             repository.save(delivery);
         });
 
         assertThat(transactions.inTransaction(() -> repository.listStopsWithExpiredData(NINETY_DAYS_AFTER_NOW)))
-                .doesNotContain(stop(n));
+                .doesNotContain(stopId(n));
         Outcome.Delivered stated = (Outcome.Delivered) transactions
-                .inTransaction(() -> repository.find(stop(n)).orElseThrow())
+                .inTransaction(() -> repository.find(stopId(n)).orElseThrow())
                 .effectiveOutcome()
                 .orElseThrow();
         assertThat(stated.proof()).map(Proof::isErased).contains(true);
@@ -629,7 +633,7 @@ class DeliveryPersistenceIT {
                         Base.FAILED_THEN_CORRECTED,
                         (Damage) rows -> {
                             rows.deleteOutcome(0);
-                            rows.outcome(1, "position = 0");
+                            rows.updateOutcome(1, "position = 0");
                         },
                         original),
                 Arguments.of("two originals", 1_002, Base.FAILED, (Damage) rows -> rows.copyOutcome(0, 1), original),
@@ -637,27 +641,28 @@ class DeliveryPersistenceIT {
                         "a correction that changes nothing",
                         1_003,
                         Base.FAILED_THEN_CORRECTED,
-                        (Damage) rows -> rows.outcome(
+                        (Damage) rows -> rows.updateOutcome(
                                 1, "outcome = 'FAILED', left_at_door = NULL, failure_reason = 'CUSTOMER_ABSENT'"),
                         "a correction changes the outcome it corrects (FR-333)"),
                 Arguments.of(
                         "an open held report beside an outcome",
                         1_004,
                         Base.OVERTAKEN,
-                        (Damage) rows -> rows.held(1, "state = 'OPEN', state_at = NULL"),
+                        (Damage) rows -> rows.updateHeldReport(1, "state = 'OPEN', state_at = NULL"),
                         "no report stays held once the stop has an outcome (BR-134, BR-18)"),
                 Arguments.of(
                         "a confirmed held report the outcome does not cite",
                         1_006,
                         Base.CONFIRMED,
-                        (Damage) rows -> rows.outcome(
-                                0, "confirmed_report = '" + held(1_006, 9).value() + "'"),
+                        (Damage) rows -> rows.updateOutcome(
+                                0,
+                                "confirmed_report = '" + heldReportId(1_006, 9).value() + "'"),
                         confirmedOnce),
                 Arguments.of(
                         "a confirmed outcome that differs from its held report",
                         1_007,
                         Base.CONFIRMED,
-                        (Damage) rows -> rows.outcome(
+                        (Damage) rows -> rows.updateOutcome(
                                 0,
                                 "outcome = 'FAILED', left_at_door = NULL, proof_kind = NULL, proof_file = NULL,"
                                         + " failure_reason = 'CUSTOMER_ABSENT'"),
@@ -666,43 +671,43 @@ class DeliveryPersistenceIT {
                         "two confirmed held reports",
                         1_008,
                         Base.CONFIRMED,
-                        (Damage) rows -> rows.held(2, "state = 'CONFIRMED', state_by = " + dispatcher),
+                        (Damage) rows -> rows.updateHeldReport(2, "state = 'CONFIRMED', state_by = " + dispatcher),
                         confirmedOnce),
                 Arguments.of(
                         "a confirmed outcome by another account",
                         1_009,
                         Base.CONFIRMED,
-                        (Damage) rows -> rows.outcome(0, "recorded_by = " + dispatcher),
+                        (Damage) rows -> rows.updateOutcome(0, "recorded_by = " + dispatcher),
                         confirmedAsHeld),
                 Arguments.of(
                         "a confirmed outcome at another time",
                         1_010,
                         Base.CONFIRMED,
-                        (Damage) rows -> rows.outcome(0, "fact_time = fact_time + interval '1 hour'"),
+                        (Damage) rows -> rows.updateOutcome(0, "fact_time = fact_time + interval '1 hour'"),
                         confirmedAsHeld),
                 Arguments.of(
                         "a reported outcome that does not count from its report",
                         1_011,
                         Base.FAILED,
-                        (Damage) rows -> rows.outcome(0, "fact_time = fact_time + interval '1 hour'"),
+                        (Damage) rows -> rows.updateOutcome(0, "fact_time = fact_time + interval '1 hour'"),
                         "a reported outcome counts from its report's corrected time (BR-114)"),
                 Arguments.of(
                         "a driver's delivered with no proof",
                         1_012,
                         Base.DELIVERED,
-                        (Damage) rows -> rows.outcome(0, "proof_kind = NULL, proof_file = NULL"),
+                        (Damage) rows -> rows.updateOutcome(0, "proof_kind = NULL, proof_file = NULL"),
                         proof),
                 Arguments.of(
                         "a held door delivery with a signature",
                         1_013,
                         Base.HELD,
-                        (Damage) rows -> rows.held(1, "left_at_door = true"),
+                        (Damage) rows -> rows.updateHeldReport(1, "left_at_door = true"),
                         proof),
                 Arguments.of(
                         "an overtaken held report and no outcome",
                         1_014,
                         Base.HELD,
-                        (Damage) rows -> rows.held(1, "state = 'OVERTAKEN', state_at = received_at"),
+                        (Damage) rows -> rows.updateHeldReport(1, "state = 'OVERTAKEN', state_at = received_at"),
                         "a held report is overtaken only by an outcome (BR-134, BR-18)"),
                 Arguments.of(
                         "outcomes whose positions start past the first",
@@ -726,7 +731,7 @@ class DeliveryPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stop(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stopId(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Delivery");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -736,15 +741,16 @@ class DeliveryPersistenceIT {
     static Stream<Arguments> damageTheSchemaForbids() {
         return Stream.of(
                 Arguments.of("two held reports with one ID", 1_005, Base.CONFIRMED, (Damage)
-                        rows -> rows.held(2, "id = '" + held(1_005, 1).value() + "'")),
+                        rows -> rows.updateHeldReport(
+                                2, "id = '" + heldReportId(1_005, 1).value() + "'")),
                 Arguments.of("a proof note without its file", 1_015, Base.DELIVERED_AT_THE_DOOR, (Damage)
-                        rows -> rows.outcome(0, "proof_file = NULL")),
+                        rows -> rows.updateOutcome(0, "proof_file = NULL")),
                 Arguments.of("a report without its receipt time", 1_016, Base.FAILED, (Damage)
-                        rows -> rows.outcome(0, "report_received_at = NULL")),
+                        rows -> rows.updateOutcome(0, "report_received_at = NULL")),
                 Arguments.of("an arrival without its route", 1_017, Base.ARRIVED, (Damage)
-                        rows -> rows.delivery("arrival_route = NULL")),
+                        rows -> rows.updateDelivery("arrival_route = NULL")),
                 Arguments.of("a refused held report that names no dispatcher", 1_018, Base.CONFIRMED, (Damage)
-                        rows -> rows.held(1, "state = 'REFUSED_BY_DISPATCHER', state_by = NULL")));
+                        rows -> rows.updateHeldReport(1, "state = 'REFUSED_BY_DISPATCHER', state_by = NULL")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -755,7 +761,7 @@ class DeliveryPersistenceIT {
         Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.find(stop(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(stopId(n)))).isPresent();
     }
 
     static Stream<Arguments> damagedValues() {
@@ -763,13 +769,13 @@ class DeliveryPersistenceIT {
                 Arguments.of(
                         "a revision below 1",
                         1_019,
-                        (Damage) rows -> rows.outcome(0, "revision = 0"),
+                        (Damage) rows -> rows.updateOutcome(0, "revision = 0"),
                         "RevisionNo",
                         "a stored value is refused with INVALID_REVISION"),
                 Arguments.of(
                         "a device time past the year 9999",
                         1_020,
-                        (Damage) rows -> rows.outcome(0, "report_device_time = '10000-01-01 00:00:00+00'"),
+                        (Damage) rows -> rows.updateOutcome(0, "report_device_time = '10000-01-01 00:00:00+00'"),
                         "CorrectedTime",
                         "a stored value is refused with DEVICE_TIME_OUT_OF_RANGE"));
     }
@@ -782,7 +788,7 @@ class DeliveryPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stop(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stopId(n))))
                 .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown)).satisfies(invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -824,44 +830,44 @@ class DeliveryPersistenceIT {
     record Rows(JdbcClient jdbc, int s) {
 
         /** Sets columns of the delivery's own row. */
-        void delivery(String assignments) {
+        void updateDelivery(String assignments) {
             jdbc.sql("UPDATE liveops.delivery SET " + assignments + " WHERE id = ?")
-                    .param(stop(s).value())
+                    .param(stopId(s).value())
                     .update();
         }
 
         /** Sets columns of the outcome record at a position. */
-        void outcome(int position, String assignments) {
+        void updateOutcome(int position, String assignments) {
             jdbc.sql("UPDATE liveops.delivery_outcome SET " + assignments + " WHERE delivery_id = ? AND position = ?")
-                    .params(stop(s).value(), position)
+                    .params(stopId(s).value(), position)
                     .update();
         }
 
         /** Sets columns of held report {@code k}. */
-        void held(int k, String assignments) {
+        void updateHeldReport(int k, String assignments) {
             jdbc.sql("UPDATE liveops.held_report SET " + assignments + " WHERE id = ?")
-                    .param(DeliveryPersistenceIT.held(s, k).value())
+                    .param(DeliveryPersistenceIT.heldReportId(s, k).value())
                     .update();
         }
 
         /** Moves every outcome record one position on, so no record holds the first. */
         void shiftOutcomePositions() {
             jdbc.sql("UPDATE liveops.delivery_outcome SET position = position + 1 WHERE delivery_id = ?")
-                    .param(stop(s).value())
+                    .param(stopId(s).value())
                     .update();
         }
 
         /** Moves every held report one position on, so no report holds the first. */
         void shiftHeldReportPositions() {
             jdbc.sql("UPDATE liveops.held_report SET position = position + 1 WHERE delivery_id = ?")
-                    .param(stop(s).value())
+                    .param(stopId(s).value())
                     .update();
         }
 
         /** Deletes the outcome record at a position. */
         void deleteOutcome(int position) {
             jdbc.sql("DELETE FROM liveops.delivery_outcome WHERE delivery_id = ? AND position = ?")
-                    .params(stop(s).value(), position)
+                    .params(stopId(s).value(), position)
                     .update();
         }
 
@@ -878,24 +884,24 @@ class DeliveryPersistenceIT {
                                    report_device_time, report_device_clock_at_send, report_received_at, served_after,
                                    confirmed_report, correction_reason, corrected_at
                             FROM liveops.delivery_outcome WHERE delivery_id = ? AND position = ?
-                            """).params(to, stop(s).value(), from).update();
+                            """).params(to, stopId(s).value(), from).update();
         }
     }
 
     // --- states, reached through the domain's commands
 
     private static Delivery fresh(int s) {
-        return Delivery.createEmpty(stop(s), order(s), FIRST);
+        return Delivery.createEmpty(stopId(s), orderId(s), FIRST);
     }
 
     private static Delivery arrived(int s) {
         Delivery delivery = fresh(s);
-        delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
+        delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING);
         return delivery;
     }
 
     /** The JDBC statements one transaction prepares to read the stops' deliveries. */
-    private long statementsToRead(List<StopId> stops) {
+    private long countStatementsToRead(List<StopId> stops) {
         Statistics statistics =
                 entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
@@ -918,25 +924,33 @@ class DeliveryPersistenceIT {
     private static Delivery deliveredAtTheDoor(int s) {
         Delivery delivery = fresh(s);
         delivery.recordOrHoldDelivered(
-                byA(ONLINE), Optional.of(PHOTO), true, LeaveAtDoor.ALLOWED, ON_ROUTE, NO_HOLD, held(s, 1), NOW);
+                reportByA(ONLINE),
+                Optional.of(PHOTO),
+                true,
+                LeaveAtDoor.ALLOWED,
+                ON_ROUTE,
+                NO_HOLD,
+                heldReportId(s, 1),
+                NOW);
         return delivery;
     }
 
     private static Delivery failed(int s) {
         Delivery delivery = fresh(s);
-        delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, held(s, 1), NOW);
+        delivery.recordOrHoldFailed(reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, heldReportId(s, 1), NOW);
         return delivery;
     }
 
-    private static Delivery failedForAnotherReason(int s, CorrectedTime time) {
+    private static Delivery failedForOtherReason(int s, CorrectedTime time) {
         Delivery delivery = fresh(s);
-        delivery.recordOrHoldFailed(byA(time), FailureReason.other("gate locked"), ON_ROUTE, NO_HOLD, held(s, 1), NOW);
+        delivery.recordOrHoldFailed(
+                reportByA(time), FailureReason.other("gate locked"), ON_ROUTE, NO_HOLD, heldReportId(s, 1), NOW);
         return delivery;
     }
 
     /** Failed for another reason, then corrected to another text of it (FR-333). */
     private static Delivery correctedToAnotherText(int s) {
-        Delivery delivery = failedForAnotherReason(s, ONLINE);
+        Delivery delivery = failedForOtherReason(s, ONLINE);
         delivery.correct(
                 new DispatcherOutcome.Failed(FailureReason.other("dog in the yard")),
                 TYPO,
@@ -948,10 +962,12 @@ class DeliveryPersistenceIT {
         return delivery;
     }
 
-    /** Driver B's late delivered for a stop now on A's route, held as {@code held(s, 1)}. */
+    /**
+     * Driver B's late delivered for a stop now on A's route, held as {@code heldReportId(s, 1)}.
+     */
     private static Delivery held(int s) {
         Delivery delivery = fresh(s);
-        holdLate(delivery, s, 1);
+        holdLateReport(delivery, s, 1);
         return delivery;
     }
 
@@ -961,13 +977,13 @@ class DeliveryPersistenceIT {
         HoldCheck cancelledAtNine =
                 HoldCheck.of(new StopWhereabouts.Cancelled(CancellationKind.ORDER_CANCELLED, T_0900), List.of(T_0900));
         delivery.recordOrHoldDelivered(
-                byA(LATE),
+                reportByA(LATE),
                 Optional.of(SIGNATURE),
                 false,
                 LeaveAtDoor.NOT_ALLOWED,
                 ON_ROUTE,
                 cancelledAtNine,
-                held(s, 1),
+                heldReportId(s, 1),
                 NOW);
         return delivery;
     }
@@ -988,8 +1004,9 @@ class DeliveryPersistenceIT {
     /** Held reports from B and from C, then B's confirmed, which overtakes C's (BR-132). */
     private static Delivery confirmedOverAnother(int s) {
         Delivery delivery = held(s);
-        delivery.recordOrHoldFailed(byC(LATE), ABSENT, ON_ROUTE_C, MOVED_TO_A_WITH_CONTACT, held(s, 2), NOW);
-        delivery.confirmHeldReport(held(s, 1), DISPATCHER, LATER);
+        delivery.recordOrHoldFailed(
+                reportByC(LATE), ABSENT, ON_ROUTE_C, MOVED_TO_A_WITH_CONTACT, heldReportId(s, 2), NOW);
+        delivery.confirmHeldReport(heldReportId(s, 1), DISPATCHER, LATER);
         return delivery;
     }
 
@@ -1017,19 +1034,19 @@ class DeliveryPersistenceIT {
         HoldCheck cancelledAtNine =
                 HoldCheck.of(new StopWhereabouts.Cancelled(CancellationKind.ORDER_CANCELLED, T_0900), List.of());
         delivery.recordOrHoldDelivered(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 Optional.of(SIGNATURE),
                 false,
                 LeaveAtDoor.NOT_ALLOWED,
                 ON_ROUTE,
                 cancelledAtNine,
-                held(s, 1),
+                heldReportId(s, 1),
                 NOW);
         return delivery;
     }
 
-    private static void holdLate(Delivery delivery, int s, int k) {
-        DriverReport late = byB(LATE);
+    private static void holdLateReport(Delivery delivery, int s, int k) {
+        DriverReport late = reportByB(LATE);
         delivery.recordOrHoldDelivered(
                 late,
                 Optional.of(SIGNATURE),
@@ -1037,33 +1054,33 @@ class DeliveryPersistenceIT {
                 LeaveAtDoor.NOT_ALLOWED,
                 ON_ROUTE_B,
                 MOVED_TO_A_WITH_CONTACT,
-                held(s, k),
+                heldReportId(s, k),
                 NOW);
     }
 
     private static void deliverOnRouteA(Delivery delivery, int s) {
         delivery.recordOrHoldDelivered(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 Optional.of(SIGNATURE),
                 false,
                 LeaveAtDoor.NOT_ALLOWED,
                 ON_ROUTE,
                 NO_HOLD,
-                held(s, 8),
+                heldReportId(s, 8),
                 NOW);
     }
 
     // --- keys and stored values
 
-    private static StopId stop(int s) {
+    private static StopId stopId(int s) {
         return StopId.of(new UUID(KEY_PREFIX, s));
     }
 
-    private static OrderId order(int s) {
+    private static OrderId orderId(int s) {
         return OrderId.of(new UUID(KEY_PREFIX + 1, s));
     }
 
-    private static HeldReportId held(int s, int k) {
+    private static HeldReportId heldReportId(int s, int k) {
         return HeldReportId.of(new UUID(KEY_PREFIX + 2, 100L * s + k));
     }
 
@@ -1081,14 +1098,14 @@ class DeliveryPersistenceIT {
      * Lists the stops with expired data in a session whose zone is UTC, not the JVM's, so the result
      * shows the query depends on no session zone.
      */
-    private List<StopId> withExpiredDataInAUtcSession(Instant now) {
+    private List<StopId> listExpiredStopsInUtcSession(Instant now) {
         jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
         return repository.listStopsWithExpiredData(now);
     }
 
     private long storedVersion(int s) {
         return jdbc.sql("SELECT version FROM liveops.delivery WHERE id = ?")
-                .param(stop(s).value())
+                .param(stopId(s).value())
                 .query(Long.class)
                 .single();
     }

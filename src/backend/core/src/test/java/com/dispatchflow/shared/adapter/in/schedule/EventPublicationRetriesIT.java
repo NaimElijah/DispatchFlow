@@ -57,8 +57,8 @@ class EventPublicationRetriesIT {
     void GivenAListenerThatFailedOnce_WhenIncompletePublicationsAreResubmitted_ThenItIsDeliveredAgainAndMarkedComplete(
             Scenario scenario) {
         UUID probe = key(1);
-        listener.failTimes(probe, 1);
-        failed(scenario, probe, 1);
+        listener.failNextDeliveries(probe, 1);
+        publishAndAwaitFailure(scenario, probe, 1);
 
         scenario.stimulate((tx, events) -> {
                     retries.resubmitFailed();
@@ -67,15 +67,15 @@ class EventPublicationRetriesIT {
                 .andWaitForStateChange(() -> publications.of(probe), stored -> hasStatus(stored, Status.COMPLETED))
                 .andVerify(stored ->
                         assertThat(stored.orElseThrow().completionAttempts()).isEqualTo(2));
-        assertThat(listener.deliveries(probe)).isEqualTo(2);
+        assertThat(listener.countDeliveries(probe)).isEqualTo(2);
     }
 
     @Test
     void GivenAListenerThatKeepsFailing_WhenResubmittedPastTheLimit_ThenThePublicationStaysIncomplete(
             Scenario scenario) {
         UUID probe = key(2);
-        listener.failTimes(probe, ALWAYS);
-        failed(scenario, probe, 1);
+        listener.failNextDeliveries(probe, ALWAYS);
+        publishAndAwaitFailure(scenario, probe, 1);
 
         for (int resubmission = 1; resubmission <= EventPublicationRetries.MAX_RESUBMISSIONS; resubmission++) {
             int attempts = 1 + resubmission;
@@ -92,7 +92,7 @@ class EventPublicationRetriesIT {
         StoredPublication stored = publications.of(probe).orElseThrow();
         assertThat(stored.status()).isEqualTo(Status.FAILED);
         assertThat(stored.completionAttempts()).isEqualTo(1 + EventPublicationRetries.MAX_RESUBMISSIONS);
-        assertThat(listener.deliveries(probe)).isEqualTo(1 + EventPublicationRetries.MAX_RESUBMISSIONS);
+        assertThat(listener.countDeliveries(probe)).isEqualTo(1 + EventPublicationRetries.MAX_RESUBMISSIONS);
     }
 
     @Test
@@ -100,10 +100,10 @@ class EventPublicationRetriesIT {
         UUID old = key(3);
         UUID recent = key(4);
         UUID oldButFailed = key(5);
-        completed(scenario, old);
-        completed(scenario, recent);
-        listener.failTimes(oldButFailed, ALWAYS);
-        failed(scenario, oldButFailed, 1);
+        publishAndAwaitCompletion(scenario, old);
+        publishAndAwaitCompletion(scenario, recent);
+        listener.failNextDeliveries(oldButFailed, ALWAYS);
+        publishAndAwaitFailure(scenario, oldButFailed, 1);
         publications.backdateCompletion(old, JUST_PAST_THE_RETENTION);
         publications.backdateCompletion(recent, JUST_WITHIN_THE_RETENTION);
         publications.backdatePublication(oldButFailed, JUST_PAST_THE_RETENTION);
@@ -139,8 +139,8 @@ class EventPublicationRetriesIT {
                 .param("rows", MODULITH_DEFAULT_BATCH)
                 .update();
         UUID probe = key(6);
-        listener.failTimes(probe, 1);
-        failed(scenario, probe, 1);
+        listener.failNextDeliveries(probe, 1);
+        publishAndAwaitFailure(scenario, probe, 1);
 
         scenario.stimulate((tx, events) -> {
                     retries.resubmitFailed();
@@ -152,7 +152,7 @@ class EventPublicationRetriesIT {
     }
 
     /** Publishes a probe in a transaction of its own and waits for its listener to complete it. */
-    private void completed(Scenario scenario, UUID probe) {
+    private void publishAndAwaitCompletion(Scenario scenario, UUID probe) {
         scenario.publish(new RegistryProbe(probe))
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> publications.of(probe), stored -> hasStatus(stored, Status.COMPLETED))
@@ -160,7 +160,7 @@ class EventPublicationRetriesIT {
     }
 
     /** Publishes a probe in a transaction of its own and waits for its listener to fail it. */
-    private void failed(Scenario scenario, UUID probe, int attempts) {
+    private void publishAndAwaitFailure(Scenario scenario, UUID probe, int attempts) {
         scenario.publish(new RegistryProbe(probe))
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> publications.of(probe), stored -> isFailedAfter(stored, attempts))

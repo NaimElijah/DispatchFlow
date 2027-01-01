@@ -25,35 +25,37 @@ class KernelInstantiatorsTest {
     private static final long AN_HOUR = 3_600;
 
     /** Stored values in the alphabetical order of the attributes' names, as Hibernate hands them. */
-    private static ValueAccess stored(@Nullable Object... values) {
+    private static ValueAccess storedValues(@Nullable Object... values) {
         return () -> values;
     }
 
     @Test
     void GivenAStoredWindow_WhenRebuilt_ThenItIsTheWindowStored() {
-        assertThat(new TimeWindowInstantiator().instantiate(stored(FIVE, NINE))).isEqualTo(new TimeWindow(NINE, FIVE));
+        assertThat(new TimeWindowInstantiator().instantiate(storedValues(FIVE, NINE)))
+                .isEqualTo(new TimeWindow(NINE, FIVE));
     }
 
     @Test
     void GivenAStoredPoint_WhenRebuilt_ThenItIsThePointStored() {
-        assertThat(new GeoPointInstantiator().instantiate(stored(LATITUDE, LONGITUDE)))
+        assertThat(new GeoPointInstantiator().instantiate(storedValues(LATITUDE, LONGITUDE)))
                 .isEqualTo(GeoPoint.of(LATITUDE, LONGITUDE));
     }
 
     @Test
     void GivenStoredDaySeconds_WhenRebuilt_ThenTheyAreTheSecondsStored() {
-        assertThat(new DaySecondsInstantiator().instantiate(stored(DATE, AN_HOUR)))
+        assertThat(new DaySecondsInstantiator().instantiate(storedValues(DATE, AN_HOUR)))
                 .isEqualTo(DaySeconds.of(DATE, AN_HOUR));
     }
 
     @Test
     void GivenEveryColumnNull_WhenRebuilt_ThenTheValueIsNull() {
-        assertThat(new TimeWindowInstantiator().instantiate(stored(null, null))).isNull();
+        assertThat(new TimeWindowInstantiator().instantiate(storedValues(null, null)))
+                .isNull();
     }
 
     @Test
     void GivenOnlySomeColumnsNull_WhenRebuilt_ThenStoredStateInvalid() {
-        assertThatThrownBy(() -> new GeoPointInstantiator().instantiate(stored(LATITUDE, null)))
+        assertThatThrownBy(() -> new GeoPointInstantiator().instantiate(storedValues(LATITUDE, null)))
                 .isInstanceOfSatisfying(
                         StoredStateInvalid.class,
                         invalid -> assertThat(invalid.subject()).isEqualTo("GeoPoint"));
@@ -61,7 +63,7 @@ class KernelInstantiatorsTest {
 
     @Test
     void GivenAStoredWindowThatEndsBeforeItStarts_WhenRebuilt_ThenStoredStateInvalid() {
-        assertThatThrownBy(() -> new TimeWindowInstantiator().instantiate(stored(NINE, FIVE)))
+        assertThatThrownBy(() -> new TimeWindowInstantiator().instantiate(storedValues(NINE, FIVE)))
                 .isInstanceOfSatisfying(
                         StoredStateInvalid.class,
                         invalid -> assertThat(invalid.subject()).isEqualTo("TimeWindow"));
@@ -69,7 +71,7 @@ class KernelInstantiatorsTest {
 
     @Test
     void GivenStoredSecondsBeforeTheDay_WhenRebuilt_ThenStoredStateInvalid() {
-        assertThatThrownBy(() -> new DaySecondsInstantiator().instantiate(stored(DATE, -1L)))
+        assertThatThrownBy(() -> new DaySecondsInstantiator().instantiate(storedValues(DATE, -1L)))
                 .isInstanceOf(StoredStateInvalid.class);
     }
 

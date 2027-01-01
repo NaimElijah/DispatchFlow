@@ -77,46 +77,48 @@ class ImportedCustomersIT {
 
     @Test
     void GivenARowWithAnUnknownAddressAndANameAndPhone_WhenConfirmed_ThenAFlaggedCustomerIsCreated() {
-        String id = previewed(row(nameOf(0, 1), addressOf(0), PHONE, dateOf(0)));
+        String id = uploadRows(row(nameOf(0, 1), addressOf(0), PHONE, dateOf(0)));
 
         MvcTestResult confirmed = confirm(id);
 
         assertThat(confirmed).hasStatus(HttpStatus.OK);
-        List<String> created = list(confirmed, "$.newCustomers");
+        List<String> created = readList(confirmed, "$.newCustomers");
         assertThat(created).hasSize(1);
-        Customer customer = stored(created.getFirst());
+        Customer customer = storedCustomer(created.getFirst());
         assertThat(customer.flags()).containsExactly(AddressFlag.CREATED_BY_IMPORT);
         assertThat(customer.name()).contains(ContactName.of(nameOf(0, 1)));
         assertThat(customer.phone()).contains(PhoneNumber.parse(PHONE));
         assertThat(customer.address()).contains(Address.of(addressOf(0)));
-        assertThat(list(search(nameOf(0, 1)), "$.customers[*].customerId")).containsExactly(created.getFirst());
+        assertThat(readList(searchCustomers(nameOf(0, 1)), "$.customers[*].customerId"))
+                .containsExactly(created.getFirst());
     }
 
     @Test
     void GivenTwoRowsWhoseAddressesNormalizeAlike_WhenConfirmed_ThenOneCustomerIsCreated() {
-        String id = previewed(
+        String id = uploadRows(
                 row(nameOf(1, 1), "\"רח' " + streetOf(1) + " 5, באר שבע\"", PHONE, dateOf(1)),
                 row(nameOf(1, 1), "רחוב  " + streetOf(1) + " 5 באר-שבע", PHONE, dateOf(1)));
 
         MvcTestResult confirmed = confirm(id);
 
         assertThat(confirmed).hasStatus(HttpStatus.OK);
-        assertThat(list(confirmed, "$.orders")).hasSize(2);
-        List<String> created = list(confirmed, "$.newCustomers");
+        assertThat(readList(confirmed, "$.orders")).hasSize(2);
+        List<String> created = readList(confirmed, "$.newCustomers");
         assertThat(created).hasSize(1);
         assertThat(customerIdsOfOrdersOn(dateOf(1))).containsOnly(UUID.fromString(created.getFirst()));
     }
 
     @Test
     void GivenARowWhoseNameAndPhoneDifferFromItsNewCustomers_WhenConfirmed_ThenTheyBecomeItsOrdersRecipient() {
-        String id = previewed(
+        String id = uploadRows(
                 row(nameOf(2, 1), addressOf(2), PHONE, dateOf(2)),
                 row(nameOf(2, 2), addressOf(2), OTHER_PHONE, dateOf(2)));
 
         MvcTestResult confirmed = confirm(id);
 
         assertThat(confirmed).hasStatus(HttpStatus.OK);
-        Customer customer = stored(list(confirmed, "$.newCustomers").getFirst().toString());
+        Customer customer =
+                storedCustomer(readList(confirmed, "$.newCustomers").getFirst().toString());
         assertThat(customer.name()).contains(ContactName.of(nameOf(2, 1)));
         assertThat(recipientsOn(dateOf(2)))
                 .containsExactlyInAnyOrder(
@@ -127,18 +129,18 @@ class ImportedCustomersIT {
     @Test
     void GivenARejectedFirstRowAndAValidSecondRowAtOneNewAddress_WhenConfirmed_ThenTheCustomerIsMadeFromTheSecondRow() {
         LocalDate tooFarAhead = SettableClock.startDay().plusYears(1).plusDays(5);
-        String id = previewed(
+        String id = uploadRows(
                 row(nameOf(3, 1), addressOf(3), PHONE, tooFarAhead),
                 row(nameOf(3, 2), addressOf(3), OTHER_PHONE, dateOf(3)));
 
         MvcTestResult confirmed = confirm(id);
 
         assertThat(confirmed).hasStatus(HttpStatus.OK);
-        assertThat(list(confirmed, "$.rejected[*].row")).containsExactly(2);
-        assertThat(text(confirmed, "$.rejected[0].errors[0].code")).isEqualTo("DATE_TOO_FAR_AHEAD");
-        List<String> created = list(confirmed, "$.newCustomers");
+        assertThat(readList(confirmed, "$.rejected[*].row")).containsExactly(2);
+        assertThat(readText(confirmed, "$.rejected[0].errors[0].code")).isEqualTo("DATE_TOO_FAR_AHEAD");
+        List<String> created = readList(confirmed, "$.newCustomers");
         assertThat(created).hasSize(1);
-        Customer customer = stored(created.getFirst());
+        Customer customer = storedCustomer(created.getFirst());
         assertThat(customer.name()).contains(ContactName.of(nameOf(3, 2)));
         assertThat(customer.phone()).contains(PhoneNumber.parse(OTHER_PHONE));
         assertThat(recipientsOn(dateOf(3))).containsExactly("- -");
@@ -147,7 +149,7 @@ class ImportedCustomersIT {
     @Test
     void
             GivenRowsWithAnUnknownAddressAndNoPhoneOrNoName_WhenConfirmed_ThenEachIsRejectedWithNewCustomerNeedsNameAndPhoneAndTheOtherRowImports() {
-        String id = previewed(
+        String id = uploadRows(
                 row(nameOf(4, 1), addressOf(4) + " בית 1", "", dateOf(4)),
                 row(nameOf(4, 2), addressOf(4) + " בית 2", PHONE, dateOf(4)),
                 row("", addressOf(4) + " בית 3", PHONE, dateOf(4)));
@@ -155,17 +157,17 @@ class ImportedCustomersIT {
         MvcTestResult confirmed = confirm(id);
 
         assertThat(confirmed).hasStatus(HttpStatus.OK);
-        assertThat(list(confirmed, "$.rejected[*].row")).containsExactly(2, 4);
-        assertThat(list(confirmed, "$.rejected[*].errors[*].code"))
+        assertThat(readList(confirmed, "$.rejected[*].row")).containsExactly(2, 4);
+        assertThat(readList(confirmed, "$.rejected[*].errors[*].code"))
                 .containsExactly("NEW_CUSTOMER_NEEDS_NAME_AND_PHONE", "NEW_CUSTOMER_NEEDS_NAME_AND_PHONE");
-        assertThat(list(confirmed, "$.orders")).hasSize(1);
-        List<String> created = list(confirmed, "$.newCustomers");
+        assertThat(readList(confirmed, "$.orders")).hasSize(1);
+        List<String> created = readList(confirmed, "$.newCustomers");
         assertThat(created).hasSize(1);
-        assertThat(stored(created.getFirst()).name()).contains(ContactName.of(nameOf(4, 2)));
-        assertThat(list(search(nameOf(4, 1)), "$.customers")).isEmpty();
+        assertThat(storedCustomer(created.getFirst()).name()).contains(ContactName.of(nameOf(4, 2)));
+        assertThat(readList(searchCustomers(nameOf(4, 1)), "$.customers")).isEmpty();
     }
 
-    private String previewed(String... rows) {
+    private String uploadRows(String... rows) {
         String file = HEADER + "\n" + String.join("\n", rows) + "\n";
         MvcTestResult uploaded = mvc.post()
                 .uri(IMPORTS)
@@ -174,7 +176,7 @@ class ImportedCustomersIT {
                 .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
                 .exchange();
         assertThat(uploaded).hasStatus(HttpStatus.CREATED);
-        return text(uploaded, "$.importId");
+        return readText(uploaded, "$.importId");
     }
 
     private MvcTestResult confirm(String id) {
@@ -187,7 +189,7 @@ class ImportedCustomersIT {
                 .exchange();
     }
 
-    private MvcTestResult search(String text) {
+    private MvcTestResult searchCustomers(String text) {
         MvcTestResult found = mvc.post()
                 .uri("/api/v1/customers/search")
                 .header(HttpHeaders.ACCEPT, APPS_ACCEPT)
@@ -198,7 +200,7 @@ class ImportedCustomersIT {
         return found;
     }
 
-    private Customer stored(String customerId) {
+    private Customer storedCustomer(String customerId) {
         return transactions
                 .inTransaction(() -> customers.find(CustomerId.of(UUID.fromString(customerId))))
                 .orElseThrow();
@@ -252,12 +254,12 @@ class ImportedCustomersIT {
     }
 
     /** One string of an answer's JSON body. */
-    private static String text(MvcTestResult result, String path) {
+    private static String readText(MvcTestResult result, String path) {
         return JsonPath.read(body(result), path);
     }
 
     /** One list of an answer's JSON body. */
-    private static <T> List<T> list(MvcTestResult result, String path) {
+    private static <T> List<T> readList(MvcTestResult result, String path) {
         return JsonPath.read(body(result), path);
     }
 }
