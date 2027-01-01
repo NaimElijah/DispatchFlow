@@ -10,7 +10,7 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.PHOTO;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.REV_1;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.TYPO;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.aDelivery;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.liveops.domain.LiveOpsFixtures;
@@ -38,7 +38,7 @@ class DeliveryErasureTest {
     void GivenProofsReceivedExactlyNinetyDaysAgoInIsraelTime_WhenErased_ThenFileAndNoteGoAndTheKindStays() {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOrHoldDelivered(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 Optional.of(PHOTO),
                 true,
                 LeaveAtDoor.ALLOWED,
@@ -60,7 +60,7 @@ class DeliveryErasureTest {
     void GivenProofsReceivedOneSecondShortOfNinetyDays_WhenErased_ThenTheyStay() {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOrHoldDelivered(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 Optional.of(PHOTO),
                 true,
                 LeaveAtDoor.ALLOWED,
@@ -78,7 +78,7 @@ class DeliveryErasureTest {
     void GivenAnOtherReasonAndACorrectionReasonNinetyDaysOld_WhenErased_ThenTheirTextsGoAndTheKindsStay() {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOrHoldFailed(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 FailureReason.other("gate locked"),
                 new Entitlement.OnRoute(REV_1, DRIVER_A, DRIVER_A),
                 LiveOpsFixtures.NO_HOLD,
@@ -107,7 +107,7 @@ class DeliveryErasureTest {
     void GivenReasonsOneSecondShortOfNinetyDays_WhenErased_ThenTheirTextsStay() {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOrHoldFailed(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 FailureReason.other("gate locked"),
                 new Entitlement.OnRoute(REV_1, DRIVER_A, DRIVER_A),
                 LiveOpsFixtures.NO_HOLD,
@@ -123,7 +123,7 @@ class DeliveryErasureTest {
     void GivenACorrectionReasonOneSecondShortOfNinetyDays_WhenErased_ThenItsTextStaysWhileTheOriginalsGoes() {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOrHoldFailed(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 FailureReason.other("gate locked"),
                 new Entitlement.OnRoute(REV_1, DRIVER_A, DRIVER_A),
                 LiveOpsFixtures.NO_HOLD,

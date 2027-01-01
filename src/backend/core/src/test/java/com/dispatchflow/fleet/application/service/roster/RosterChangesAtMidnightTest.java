@@ -91,7 +91,7 @@ class RosterChangesAtMidnightTest {
     void GivenMidnightFallsOnAnyReadingOfTheClock_WhenARosterChanges_ThenNoSuccessIsDatedAfterItsDate(
             String name, Change change) {
         List<AuditRecord> successes = IntStream.rangeClosed(0, MOST_READINGS)
-                .mapToObj(readingsBefore -> recordOf(change, MIDNIGHT.minusSeconds(readingsBefore)))
+                .mapToObj(readingsBefore -> runAndGetAuditRecord(change, MIDNIGHT.minusSeconds(readingsBefore)))
                 .filter(record -> record.outcome().equals(AuditOutcome.succeeded()))
                 .toList();
 
@@ -101,13 +101,13 @@ class RosterChangesAtMidnightTest {
     }
 
     /** The audit record a change leaves, stored or refused, when the clock's first reading is this. */
-    private static AuditRecord recordOf(Change change, Instant firstReading) {
+    private static AuditRecord runAndGetAuditRecord(Change change, Instant firstReading) {
         RosterFixtures fixtures = new RosterFixtures(new TickingClock(firstReading));
-        fixtures.drivers.holding(aDriver().withId(DANA).build());
-        fixtures.accounts.withActiveDriver(DANA, "dana@dispatchflow.test");
-        fixtures.registers.holding(aRegister().withActiveVehicles(1).build());
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        fixtures.drivers.addSaved(aDriver().withId(DANA).build());
+        fixtures.accounts.addActiveDriver(DANA, "dana@dispatchflow.test");
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(1).build());
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
         catchThrowableOfType(RuleViolation.class, () -> change.run(fixtures));
-        return fixtures.appended.only();
+        return fixtures.appended.onlyRecord();
     }
 }

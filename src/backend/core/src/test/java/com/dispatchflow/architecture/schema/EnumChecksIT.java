@@ -207,9 +207,9 @@ class EnumChecksIT {
         List<String> tables = jdbc.sql(TABLES).query(String.class).list();
 
         assertThat(readKnownChecks().stream()
-                        .filter(check -> !tableItsNameStartsWith(check, tables).equals(Optional.of(check.table())))
+                        .filter(check -> !findTableNamedByCheck(check, tables).equals(Optional.of(check.table())))
                         .map(check -> check.name() + " on " + check.table() + ", where its name starts with "
-                                + tableItsNameStartsWith(check, tables).orElse("no table's name"))
+                                + findTableNamedByCheck(check, tables).orElse("no table's name"))
                         .sorted())
                 .as("a *_known CHECK is named <table>_…_known after its own table, not one whose name starts"
                         + " another's, so its name says where it is (ADR-180 decision 4)")
@@ -270,7 +270,7 @@ class EnumChecksIT {
         List<NamedValue> named = new ArrayList<>();
         for (OtherPlace place : places) {
             Set<String> columns = enumColumnsByTable.getOrDefault(place.table(), Set.of());
-            CheckedValues.read(place.place(), place.table(), place.expression(), columns)
+            CheckedValues.parse(place.place(), place.table(), place.expression(), columns)
                     .forEach((column, values) -> values.forEach(
                             value -> named.add(new NamedValue(place.place(), place.table() + "." + column, value))));
         }
@@ -304,7 +304,7 @@ class EnumChecksIT {
     }
 
     /** The table, in the CHECK's schema, with the longest name the CHECK's name starts with. */
-    private static Optional<String> tableItsNameStartsWith(KnownCheck check, List<String> tables) {
+    private static Optional<String> findTableNamedByCheck(KnownCheck check, List<String> tables) {
         String schema = check.table().substring(0, check.table().lastIndexOf('.') + 1);
         return tables.stream()
                 .filter(table -> table.startsWith(schema) && check.name().startsWith(nameOf(table) + "_"))

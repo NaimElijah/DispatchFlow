@@ -69,7 +69,7 @@ class ChangeVehicleTest {
 
     @Test
     void GivenAnActiveVehicle_WhenChanged_ThenEveryDetailIsSavedAtTheNextVersion() {
-        registers.holding(aRegister().withActiveVehicles(1).build());
+        registers.addSaved(aRegister().withActiveVehicles(1).build());
 
         Version after = changeVehicle()
                 .change(
@@ -81,7 +81,7 @@ class ChangeVehicleTest {
 
         assertThat(after).isEqualTo(Version.of(1));
         assertThat(registers.storedVersion()).contains(Version.of(1));
-        assertThat(vehicles())
+        assertThat(storedVehicles())
                 .containsExactly(new VehicleDescription(
                         FIRST,
                         new VehicleDetails(
@@ -98,106 +98,106 @@ class ChangeVehicleTest {
 
     @Test
     void GivenAnActiveVehicle_WhenChangedWithItsOwnNameAndPlate_ThenItIsSaved() {
-        registers.holding(aRegister().withActiveVehicles(2).build());
+        registers.addSaved(aRegister().withActiveVehicles(2).build());
 
-        Version after =
-                changeVehicle().change(dispatcher, FIRST, proposed("Vehicle 1", "P1", SOUTH, SOUTH), Version.of(0));
+        Version after = changeVehicle()
+                .change(dispatcher, FIRST, proposedVehicle("Vehicle 1", "P1", SOUTH, SOUTH), Version.of(0));
 
         assertThat(after).isEqualTo(Version.of(1));
-        assertThat(vehicles().getFirst().details().startDepot()).isEqualTo(SOUTH);
+        assertThat(storedVehicles().getFirst().details().startDepot()).isEqualTo(SOUTH);
     }
 
     @Test
     void GivenAnActiveVehicleWithAName_WhenAnotherIsRenamedToIt_ThenDuplicateVehicleName() {
-        registers.holding(aRegister().withActiveVehicles(2).build());
+        registers.addSaved(aRegister().withActiveVehicles(2).build());
 
-        assertChangeRefused(SECOND, proposed("Vehicle 1", "P2", NORTH, NORTH), new DuplicateVehicleName(FIRST));
+        assertChangeRefused(SECOND, proposedVehicle("Vehicle 1", "P2", NORTH, NORTH), new DuplicateVehicleName(FIRST));
     }
 
     @Test
     void GivenAnActiveVehicleWithAPlate_WhenAnotherIsGivenItHyphenated_ThenDuplicatePlate() {
-        registers.holding(aRegister().withActiveVehicles(2).build());
+        registers.addSaved(aRegister().withActiveVehicles(2).build());
 
-        assertChangeRefused(SECOND, proposed("Vehicle 2", "p-1", NORTH, NORTH), new DuplicatePlate(FIRST));
+        assertChangeRefused(SECOND, proposedVehicle("Vehicle 2", "p-1", NORTH, NORTH), new DuplicatePlate(FIRST));
     }
 
     @Test
     void GivenAnUnknownVehicle_WhenChanged_ThenUnknownVehicle() {
-        registers.holding(aRegister().withActiveVehicles(1).build());
+        registers.addSaved(aRegister().withActiveVehicles(1).build());
 
-        assertChangeRefused(SECOND, proposed("Renamed", "NEW1", NORTH, NORTH), new UnknownVehicle(SECOND));
+        assertChangeRefused(SECOND, proposedVehicle("Renamed", "NEW1", NORTH, NORTH), new UnknownVehicle(SECOND));
     }
 
     @Test
     void GivenARetiredVehicle_WhenChanged_ThenVehicleNotActive() {
-        registers.holding(aRegister().withVehicle(retiredVehicle(1)).build());
+        registers.addSaved(aRegister().withVehicle(retiredVehicle(1)).build());
 
-        assertChangeRefused(FIRST, proposed("Renamed", "NEW1", NORTH, NORTH), new VehicleNotActive(FIRST));
+        assertChangeRefused(FIRST, proposedVehicle("Renamed", "NEW1", NORTH, NORTH), new VehicleNotActive(FIRST));
     }
 
     @Test
     void GivenARetiredDepot_WhenAVehicleIsMovedThere_ThenUnknownDepot() {
-        registers.holding(
+        registers.addSaved(
                 aRegister().withRetiredDepot(EAST, "East").withActiveVehicles(1).build());
 
-        assertChangeRefused(FIRST, proposed("Vehicle 1", "P1", NORTH, EAST), new UnknownDepot(EAST));
+        assertChangeRefused(FIRST, proposedVehicle("Vehicle 1", "P1", NORTH, EAST), new UnknownDepot(EAST));
     }
 
     @Test
     void GivenABlankName_WhenChanged_ThenBlankVehicleName() {
-        registers.holding(aRegister().withActiveVehicles(1).build());
+        registers.addSaved(aRegister().withActiveVehicles(1).build());
 
-        assertChangeRefused(FIRST, proposed("   ", "P1", NORTH, NORTH), new BlankVehicleName());
+        assertChangeRefused(FIRST, proposedVehicle("   ", "P1", NORTH, NORTH), new BlankVehicleName());
     }
 
     @Test
     void GivenAStaleVersion_WhenAVehicleIsChanged_ThenStaleVersion() {
-        registers.holding(aRegister().withActiveVehicles(1).build());
-        List<VehicleDescription> before = vehicles();
+        registers.addSaved(aRegister().withActiveVehicles(1).build());
+        List<VehicleDescription> before = storedVehicles();
 
         assertThatThrownBy(() -> changeVehicle()
-                        .change(dispatcher, FIRST, proposed("Renamed", "P1", NORTH, NORTH), Version.of(5)))
+                        .change(dispatcher, FIRST, proposedVehicle("Renamed", "P1", NORTH, NORTH), Version.of(5)))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("FleetRegister");
                     assertThat(stale.id()).isEqualTo(FleetRegister.KEY);
                     assertThat(stale.comparedTheRequestsVersion()).isTrue();
                 });
-        assertThat(vehicles()).isEqualTo(before);
+        assertThat(storedVehicles()).isEqualTo(before);
     }
 
     @Test
     void GivenNoRegister_WhenAVehicleIsChanged_ThenNotFoundNamesTheRegister() {
         assertThatThrownBy(() -> changeVehicle()
-                        .change(dispatcher, FIRST, proposed("Renamed", "P1", NORTH, NORTH), Version.of(0)))
+                        .change(dispatcher, FIRST, proposedVehicle("Renamed", "P1", NORTH, NORTH), Version.of(0)))
                 .isInstanceOfSatisfying(NotFound.class, missing -> {
                     assertThat(missing.kind()).isEqualTo("FleetRegister");
                     assertThat(missing.id()).isEqualTo(FleetRegister.KEY);
                 });
-        assertThat(appended.only().records()).isEqualTo(List.of(NamedRecord.of(FIRST)));
+        assertThat(appended.onlyRecord().records()).isEqualTo(List.of(NamedRecord.of(FIRST)));
     }
 
-    private static ProposedVehicle proposed(String name, String plate, DepotId start, DepotId end) {
+    private static ProposedVehicle proposedVehicle(String name, String plate, DepotId start, DepotId end) {
         return new ProposedVehicle(name, plate, new BigDecimal("800"), new BigDecimal("6000"), start, end);
     }
 
     private void assertChangeRefused(VehicleId vehicle, ProposedVehicle proposed, DomainError error) {
-        List<VehicleDescription> before = vehicles();
+        List<VehicleDescription> before = storedVehicles();
 
         assertRefused(() -> changeVehicle().change(dispatcher, vehicle, proposed, Version.of(0)), error);
 
-        assertThat(vehicles()).isEqualTo(before);
+        assertThat(storedVehicles()).isEqualTo(before);
         assertThat(registers.storedVersion()).contains(Version.of(0));
         assertRecorded(AuditOutcome.refused(error), vehicle);
     }
 
-    private List<VehicleDescription> vehicles() {
+    private List<VehicleDescription> storedVehicles() {
         return registers.find().orElseThrow().vehicles().stream()
                 .map(VehicleDescription::of)
                 .toList();
     }
 
     private void assertRecorded(AuditOutcome outcome, VehicleId vehicle) {
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(List.of(NamedRecord.of(vehicle)));
         assertThat(record.at()).isEqualTo(NOW);

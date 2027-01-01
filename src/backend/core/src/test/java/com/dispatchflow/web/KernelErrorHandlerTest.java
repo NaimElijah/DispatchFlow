@@ -393,13 +393,13 @@ class KernelErrorHandlerTest {
             throw switch (failure) {
                 case "date-in-past" -> new RuleViolation(new OrdersError.DateInPast(DATE));
                 case "text-too-long-in-a-field" ->
-                    thrown(() -> RuleViolation.buildOrRefuseField(
+                    catchExceptionFrom(() -> RuleViolation.buildOrRefuseField(
                             "floor",
                             () -> PlainText.of(TextKind.NAME, REFUSED_TEXT.repeat(TextKind.NAME.maxLength()))));
                 case "nothing-to-import" -> violations();
                 case "not-found" -> new NotFound("Plan", ID);
                 case "require-current" ->
-                    thrown(() -> StaleVersion.requireCurrent("Plan", ID, Version.of(4), Version.of(3)));
+                    catchExceptionFrom(() -> StaleVersion.requireCurrent("Plan", ID, Version.of(4), Version.of(3)));
                 case "save-conflict" -> new StaleVersion("Plan", ID, new IllegalStateException("optimistic lock"));
                 case "spring-lock" -> new PessimisticLockingFailureException("lock wait");
                 case "jpa-lock" -> new PessimisticLockException("lock wait");
@@ -411,13 +411,13 @@ class KernelErrorHandlerTest {
                 case "refresh-refused" -> new RuleViolation(new AccessError.RefreshRefused());
                 case "session-revoked" -> new RuleViolation(new AccessError.SessionRevoked());
                 case "session-revoked-with-reasons" ->
-                    thrown(() -> RuleViolations.throwIfAny(
+                    catchExceptionFrom(() -> RuleViolations.throwIfAny(
                             new AccessError.SessionRevoked(), List.of(new AccessError.SessionRevoked())));
                 case "refresh-refused-with-reasons" ->
-                    thrown(() -> RuleViolations.throwIfAny(
+                    catchExceptionFrom(() -> RuleViolations.throwIfAny(
                             new AccessError.RefreshRefused(), List.of(new AccessError.SessionRevoked())));
                 case "step-up-required-with-reasons" ->
-                    thrown(() -> RuleViolations.throwIfAny(
+                    catchExceptionFrom(() -> RuleViolations.throwIfAny(
                             new AccessError.StepUpRequired(), List.of(new AccessError.SessionRevoked())));
                 case "stale-after-lock-wait" -> new StaleVersion("Plan", ID, new PessimisticLockException("lock wait"));
                 case "wrapped-lock" -> new IllegalStateException("wrapped", new PessimisticLockException("lock wait"));
@@ -427,7 +427,7 @@ class KernelErrorHandlerTest {
                 case "wrapped-rule-violations" -> new IllegalStateException("a bug", violations());
                 case "wrapped-not-found" -> new IllegalStateException("a bug", new NotFound("Plan", ID));
                 case "audit-refuses-a-part" ->
-                    thrown(() -> new AuditLogService(new AppendedAuditRecords())
+                    catchExceptionFrom(() -> new AuditLogService(new AppendedAuditRecords())
                             .recordRefusal(
                                     CallContext.serverStep("kernelErrorHandlerTest", TestActors.TRACE_ID),
                                     AT,
@@ -438,14 +438,14 @@ class KernelErrorHandlerTest {
         }
 
         private static RuntimeException violations() {
-            return thrown(() -> RuleViolations.throwIfAny(
+            return catchExceptionFrom(() -> RuleViolations.throwIfAny(
                     new OrdersError.NothingToImport(2),
                     List.of(
                             new OrdersError.RowRefused(new RowNumber(2), new OrdersError.DateInPast(DATE)),
                             new OrdersError.RowRefused(new RowNumber(5), new OrdersError.DateInPast(DATE)))));
         }
 
-        private static RuntimeException thrown(Runnable throwing) {
+        private static RuntimeException catchExceptionFrom(Runnable throwing) {
             try {
                 throwing.run();
             } catch (RuntimeException expected) {

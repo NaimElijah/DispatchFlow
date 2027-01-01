@@ -111,7 +111,7 @@ class FleetDriverControllerIT {
         assertThat(result).headers().hasValue(HttpHeaders.LOCATION, "/api/v1/fleet/drivers/" + FIRST.value());
         assertThat(this.<String>read(result, "$.accountId"))
                 .isEqualTo(FIRST.value().toString());
-        assertThat(listed())
+        assertThat(listDrivers())
                 .containsExactly(Map.of(
                         "accountId",
                         FIRST.value().toString(),
@@ -273,7 +273,7 @@ class FleetDriverControllerIT {
         assertThat(result).headers().hasValue(HttpHeaders.ETAG, "\"1\"");
         assertThat(result).headers().hasValue(HttpHeaders.CACHE_CONTROL, NO_STORE_NO_TRANSFORM);
         assertThat(successesNamingFirst("changeDriverDetails")).isEqualTo(changesBefore + 1);
-        assertThat(listed())
+        assertThat(listDrivers())
                 .containsExactly(Map.of(
                         "accountId",
                         FIRST.value().toString(),
@@ -311,7 +311,7 @@ class FleetDriverControllerIT {
                 .uri("/api/v1/fleet/drivers/{accountId}", FIRST.value())
                 .accept(APPS_ACCEPT)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(JSON.writeValueAsString(details(Map.of())))
+                .content(JSON.writeValueAsString(detailsWith(Map.of())))
                 .exchange();
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
@@ -333,10 +333,10 @@ class FleetDriverControllerIT {
         register(FIRST, Map.of());
         register(SECOND, Map.of());
         Instant at = Instant.parse("2030-06-11T07:00:00Z");
-        alter(FIRST, driver -> driver.retire(PlanUses.none(), LocalDate.of(2030, 6, 11), at));
-        alter(SECOND, driver -> driver.anonymizeWithAccount(at));
+        changeStoredDriver(FIRST, driver -> driver.retire(PlanUses.none(), LocalDate.of(2030, 6, 11), at));
+        changeStoredDriver(SECOND, driver -> driver.anonymizeWithAccount(at));
 
-        List<Map<String, Object>> drivers = listed();
+        List<Map<String, Object>> drivers = listDrivers();
 
         assertThat(drivers).extracting(driver -> driver.get("active")).containsExactly(false, false);
         assertThat(drivers.getFirst()).containsEntry("name", "Dana Levi");
@@ -346,7 +346,7 @@ class FleetDriverControllerIT {
     @Test
     void GivenARetiredDriver_WhenChangeDriverDetails_ThenNotAnActiveDriver() {
         register(FIRST, Map.of());
-        alter(
+        changeStoredDriver(
                 FIRST,
                 driver -> driver.retire(
                         PlanUses.none(), LocalDate.of(2030, 6, 11), Instant.parse("2030-06-11T07:00:00Z")));
@@ -401,7 +401,7 @@ class FleetDriverControllerIT {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"accountId", "name", "phone", "defaultShift", "defaultVehicleId"})
     void GivenAMissingDetail_WhenRegisterDriver_Then400Required(String detail) {
-        Map<String, Object> body = details(Map.of("accountId", FIRST.value()));
+        Map<String, Object> body = detailsWith(Map.of("accountId", FIRST.value()));
         body.remove(detail);
 
         MvcTestResult result = post(body);
@@ -414,7 +414,7 @@ class FleetDriverControllerIT {
     @ValueSource(strings = {"name", "phone", "defaultShift", "defaultVehicleId"})
     void GivenAMissingDetail_WhenChangeDriverDetails_Then400Required(String detail) {
         register(FIRST, Map.of());
-        Map<String, Object> body = details(Map.of("name", "Renamed"));
+        Map<String, Object> body = detailsWith(Map.of("name", "Renamed"));
         body.remove(detail);
 
         MvcTestResult result = put(FIRST.value(), "\"0\"", body);
@@ -467,7 +467,7 @@ class FleetDriverControllerIT {
     }
 
     /** Changes a stored driver through the domain, for a state no operation reaches yet. */
-    private void alter(AccountId account, Consumer<Driver> change) {
+    private void changeStoredDriver(AccountId account, Consumer<Driver> change) {
         transactions.inTransaction(() -> {
             Driver driver = drivers.find(account).orElseThrow();
             change.accept(driver);
@@ -476,7 +476,7 @@ class FleetDriverControllerIT {
     }
 
     /** A driver's details as a request sends them, with some of its properties replaced. */
-    private static Map<String, Object> details(Map<String, Object> replaced) {
+    private static Map<String, Object> detailsWith(Map<String, Object> replaced) {
         Map<String, Object> body = new HashMap<>(Map.of(
                 "name",
                 "Dana Levi",
@@ -491,7 +491,7 @@ class FleetDriverControllerIT {
     }
 
     private MvcTestResult register(AccountId account, Map<String, Object> replaced) {
-        Map<String, Object> body = details(replaced);
+        Map<String, Object> body = detailsWith(replaced);
         body.put("accountId", account.value());
         return post(body);
     }
@@ -506,7 +506,7 @@ class FleetDriverControllerIT {
     }
 
     private MvcTestResult change(UUID account, String ifMatch, Map<String, Object> replaced) {
-        return put(account, ifMatch, details(replaced));
+        return put(account, ifMatch, detailsWith(replaced));
     }
 
     private MvcTestResult put(UUID account, String ifMatch, Map<String, Object> body) {
@@ -523,7 +523,7 @@ class FleetDriverControllerIT {
         return mvc.get().uri(path).accept(APPS_ACCEPT).exchange();
     }
 
-    private List<Map<String, Object>> listed() {
+    private List<Map<String, Object>> listDrivers() {
         MvcTestResult result = get("/api/v1/fleet/drivers");
         assertThat(result).hasStatusOk();
         return read(result, "$.drivers");

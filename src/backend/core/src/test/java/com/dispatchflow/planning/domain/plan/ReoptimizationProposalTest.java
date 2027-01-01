@@ -12,7 +12,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aJob;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.dropped;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizationResult;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,8 +68,8 @@ class ReoptimizationProposalTest {
     @Test
     void GivenASolutionGivingAWithdrawnVehicleTwoRoutes_WhenItBecomesAProposal_ThenVehicleRoutedTwice() {
         SolveJob job = aJob().reoptimizing().running();
-        ValidatedSolution twice = ValidatedSolution.of(
-                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V1, D1, O2)), List.of(), List.of()));
+        ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V1, D1, O2)), List.of(), List.of()));
         ReoptimizationResult result =
                 reoptimizationResult(twice, new VehicleWithdrawal(V1, WithdrawalCause.VEHICLE_UNAVAILABLE));
 
@@ -84,7 +84,7 @@ class ReoptimizationProposalTest {
     @Test
     void GivenASolutionServingAnOrderTwice_WhenItBecomesAProposal_ThenOrderAlreadyInPlan() {
         SolveJob job = aJob().reoptimizing().running();
-        ReoptimizationResult result = resultOf(List.of(solved(V1, D1, O1), solved(V2, D2, O1)), List.of());
+        ReoptimizationResult result = resultOf(List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O1)), List.of());
 
         PlanAssertions.assertJobRefused(
                 job,
@@ -96,7 +96,7 @@ class ReoptimizationProposalTest {
     void GivenASolutionServingAndDroppingAnOrder_WhenItBecomesAProposal_ThenOrderAlreadyInPlan() {
         SolveJob job = aJob().reoptimizing().running();
         ReoptimizationResult result =
-                resultOf(List.of(solved(V1, D1, O1)), List.of(dropped(O1, new DropReason.Displaced())));
+                resultOf(List.of(solvedRoute(V1, D1, O1)), List.of(dropped(O1, new DropReason.Displaced())));
 
         PlanAssertions.assertJobRefused(
                 job,
@@ -107,7 +107,7 @@ class ReoptimizationProposalTest {
     @Test
     void GivenASolutionPuttingADriverOnTwoRoutes_WhenItBecomesAProposal_ThenDriverRoutedTwice() {
         SolveJob job = aJob().reoptimizing().running();
-        ReoptimizationResult result = resultOf(List.of(solved(V1, D1, O1), solved(V2, D1, O2)), List.of());
+        ReoptimizationResult result = resultOf(List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D1, O2)), List.of());
 
         PlanAssertions.assertJobRefused(
                 job, () -> job.succeed(PROPOSAL, result, LATER), new PlanningError.DriverRoutedTwice(D1));
@@ -116,8 +116,8 @@ class ReoptimizationProposalTest {
     @Test
     void GivenADriverOnAWithdrawnRouteAndOnANewOne_WhenItBecomesAProposal_ThenItIsReady() {
         SolveJob job = aJob().reoptimizing().running();
-        ValidatedSolution solution = ValidatedSolution.of(
-                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V2, D1, O2)), List.of(), List.of()));
+        ValidatedSolution solution = ValidatedSolution.of(ValidationReport.of(
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D1, O2)), List.of(), List.of()));
 
         ReoptimizationProposal proposal = job.succeed(
                 PROPOSAL,

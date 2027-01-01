@@ -30,13 +30,13 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.reoptimizat
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.roomIn;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeOf;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.standardSolution;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.succeededJob;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.tuple;
@@ -95,7 +95,7 @@ class PlanRoutesAndFactsTest {
         StopId o2 = stopId(plan, O2);
         ReoptimizationProposal proposal = proposal(
                 RevisionNo.FIRST,
-                List.of(solved(V2, D2, O3, O1, O2), solved(V3, D3, O4)),
+                List.of(solvedRoute(V2, D2, O3, O1, O2), solvedRoute(V3, D3, O4)),
                 O5_DROPPED,
                 new VehicleWithdrawal(V1, WithdrawalCause.VEHICLE_UNAVAILABLE));
 
@@ -119,7 +119,10 @@ class PlanRoutesAndFactsTest {
         Plan plan = withV3Withdrawn();
 
         plan.accept(
-                proposal(RevisionNo.of(2), List.of(solved(V1, D1), solved(V2, D2), solved(V3, D3, O4)), List.of()),
+                proposal(
+                        RevisionNo.of(2),
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2), solvedRoute(V3, D3, O4)),
+                        List.of()),
                 noChanges(V1, V2, V3),
                 freshIds(700),
                 DISPATCHER,
@@ -141,7 +144,7 @@ class PlanRoutesAndFactsTest {
         plan.accept(
                 proposal(
                         RevisionNo.of(2),
-                        List.of(solved(V1, D1), solved(V2, D2, O3, O2)),
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2, O3, O2)),
                         BOTH_DROPS,
                         new VehicleWithdrawal(V1, WithdrawalCause.VEHICLE_UNAVAILABLE)),
                 noChanges(V2),
@@ -174,7 +177,7 @@ class PlanRoutesAndFactsTest {
         PlanAssertions.assertPlanRefused(
                 plan,
                 () -> plan.accept(
-                        proposal(RevisionNo.of(2), List.of(solved(V2, D2, O3, O2, O1)), BOTH_DROPS),
+                        proposal(RevisionNo.of(2), List.of(solvedRoute(V2, D2, O3, O2, O1)), BOTH_DROPS),
                         noChanges(V2),
                         freshIds(800),
                         DISPATCHER,
@@ -191,7 +194,7 @@ class PlanRoutesAndFactsTest {
         StopId o1 = stopId(plan, O1);
 
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O2), solved(V2, D2, O3)), BOTH_DROPS),
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V1, D1, O2), solvedRoute(V2, D2, O3)), BOTH_DROPS),
                 noChanges(V1, V2),
                 freshIds(500),
                 DISPATCHER,
@@ -212,7 +215,7 @@ class PlanRoutesAndFactsTest {
         plan.accept(
                 proposal(
                         RevisionNo.FIRST,
-                        List.of(solved(V1, D1), solved(V2, D2, O2, O3)),
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2, O2, O3)),
                         BOTH_DROPS,
                         new VehicleWithdrawal(V1, WithdrawalCause.VEHICLE_UNAVAILABLE)),
                 noChanges(V2),
@@ -241,7 +244,7 @@ class PlanRoutesAndFactsTest {
                 noChanges(V1, V2).vehiclesAsSolved());
 
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O2), solved(V2, D2, O3)), BOTH_DROPS),
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V1, D1, O2), solvedRoute(V2, D2, O3)), BOTH_DROPS),
                 reportedO2,
                 freshIds(500),
                 DISPATCHER,
@@ -258,13 +261,13 @@ class PlanRoutesAndFactsTest {
         RouteId v2 = routeId(plan, V2);
         StopId o3 = stopId(plan, O3);
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O1, O2, O3)), BOTH_DROPS),
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V1, D1, O1, O2, O3)), BOTH_DROPS),
                 noChanges(V1),
                 freshIds(500),
                 DISPATCHER,
                 TODAY,
                 LATER);
-        Plan accepted = asSaved(plan);
+        Plan accepted = saveInMemory(plan);
 
         Reconciliation reconciled =
                 accepted.reconcileLateOutcome(new LateFact(o3, O3, FIRST, v2), LATER.plusSeconds(120));
@@ -281,7 +284,7 @@ class PlanRoutesAndFactsTest {
         plan.accept(
                 proposal(
                         RevisionNo.FIRST,
-                        List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                        List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                         List.of(BOTH_DROPS.get(0))),
                 noChanges(V1, V2),
                 freshIds(500),
@@ -307,7 +310,7 @@ class PlanRoutesAndFactsTest {
                         new SolvedStop(O4, second, PlanningFixtures.stopPlan(30_000))));
 
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O1, O2), v2), O5_DROPPED),
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V1, D1, O1, O2), v2), O5_DROPPED),
                 noChanges(V1, V2),
                 freshIds(500),
                 DISPATCHER,
@@ -331,7 +334,7 @@ class PlanRoutesAndFactsTest {
         plan.accept(
                 proposal(
                         RevisionNo.FIRST,
-                        List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                        List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                         List.of(secondDrop, O5_DROPPED.get(0))),
                 noChanges(V1, V2),
                 freshIds(500),
@@ -347,12 +350,12 @@ class PlanRoutesAndFactsTest {
         Plan plan = aPlan().published();
         plan.removePutBackOrder(O4, FIRST);
         ReoptimizationProposal first =
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)), O5_DROPPED);
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)), O5_DROPPED);
         plan.accept(first, noChanges(V1, V2), freshIds(500), DISPATCHER, TODAY, LATER);
-        Plan revised = asSaved(plan);
+        Plan revised = saveInMemory(plan);
 
         revised.accept(
-                proposal(RevisionNo.of(2), List.of(solved(V1, D1, O2, O1), solved(V2, D2, O3)), O5_DROPPED),
+                proposal(RevisionNo.of(2), List.of(solvedRoute(V1, D1, O2, O1), solvedRoute(V2, D2, O3)), O5_DROPPED),
                 noChanges(V1, V2),
                 freshIds(700),
                 DISPATCHER,
@@ -370,7 +373,7 @@ class PlanRoutesAndFactsTest {
         RouteId v2 = routeId(plan, V2);
 
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O1, O2, O3)), BOTH_DROPS),
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V1, D1, O1, O2, O3)), BOTH_DROPS),
                 noChanges(V1),
                 freshIds(500),
                 DISPATCHER,
@@ -390,7 +393,7 @@ class PlanRoutesAndFactsTest {
         PlanDescription.RouteDescription before = route(plan, v1);
 
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V2, D2, O3, O2)), BOTH_DROPS),
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V2, D2, O3, O2)), BOTH_DROPS),
                 noChanges(V2),
                 freshIds(500),
                 DISPATCHER,
@@ -412,7 +415,7 @@ class PlanRoutesAndFactsTest {
         PlanDescription.RouteDescription before = route(plan, v2);
 
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1, O1, O2)), BOTH_DROPS),
+                proposal(RevisionNo.FIRST, List.of(solvedRoute(V1, D1, O1, O2)), BOTH_DROPS),
                 noChanges(V1),
                 freshIds(500),
                 DISPATCHER,
@@ -430,7 +433,7 @@ class PlanRoutesAndFactsTest {
         plan.accept(
                 proposal(
                         RevisionNo.FIRST,
-                        List.of(solved(V3, D3, O4), solved(V2, D2, O3, O2), solved(V1, D1, O1)),
+                        List.of(solvedRoute(V3, D3, O4), solvedRoute(V2, D2, O3, O2), solvedRoute(V1, D1, O1)),
                         O5_DROPPED),
                 noChanges(V1, V2, V3),
                 freshIds(500),
@@ -450,7 +453,7 @@ class PlanRoutesAndFactsTest {
         plan.accept(
                 proposal(
                         RevisionNo.FIRST,
-                        List.of(solved(V2, D2, O3, O1, O2)),
+                        List.of(solvedRoute(V2, D2, O3, O1, O2)),
                         BOTH_DROPS,
                         new VehicleWithdrawal(V1, WithdrawalCause.VEHICLE_UNAVAILABLE)),
                 noChanges(V2),
@@ -468,11 +471,11 @@ class PlanRoutesAndFactsTest {
     void GivenTwentyNineIndexesTaken_WhenAProposalAddsARoute_ThenTheNewRouteTakesIndexThirty() {
         Plan plan = PlanningFixtures.fifteenWithdrawnAndRoutedAgain(14);
         List<SolvedRoute> proposed = new ArrayList<>(IntStream.rangeClosed(1, 14)
-                .mapToObj(n -> solved(vehicle(n), driver(n)))
+                .mapToObj(n -> solvedRoute(vehicleId(n), driverId(n)))
                 .toList());
-        proposed.add(solved(vehicle(16), driver(16)));
+        proposed.add(solvedRoute(vehicleId(16), driverId(16)));
         VehicleId[] all = IntStream.rangeClosed(1, 16)
-                .mapToObj(PlanRoutesAndFactsTest::vehicle)
+                .mapToObj(PlanRoutesAndFactsTest::vehicleId)
                 .toArray(VehicleId[]::new);
 
         plan.accept(
@@ -483,7 +486,7 @@ class PlanRoutesAndFactsTest {
                 TODAY,
                 LATER);
 
-        assertThat(routeOf(plan, vehicle(16)).index()).isEqualTo(RouteIndex.of(30));
+        assertThat(routeOf(plan, vehicleId(16)).index()).isEqualTo(RouteIndex.of(30));
     }
 
     @Test
@@ -491,7 +494,10 @@ class PlanRoutesAndFactsTest {
         Plan plan = withAGapAtIndexTwo();
 
         plan.accept(
-                proposal(RevisionNo.FIRST, List.of(solved(V1, D1), solved(V2, D2), solved(V3, D3, O4)), List.of()),
+                proposal(
+                        RevisionNo.FIRST,
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2), solvedRoute(V3, D3, O4)),
+                        List.of()),
                 noChanges(V1, V2, V3),
                 freshIds(700),
                 DISPATCHER,
@@ -558,23 +564,23 @@ class PlanRoutesAndFactsTest {
         Plan plan = confirmedHandOver();
 
         plan.accept(
-                proposal(RevisionNo.of(2), List.of(solved(V1, D3, O1, O2), solved(V2, D2, O3)), BOTH_DROPS),
+                proposal(RevisionNo.of(2), List.of(solvedRoute(V1, D3, O1, O2), solvedRoute(V2, D2, O3)), BOTH_DROPS),
                 noChanges(V1, V2),
                 freshIds(700),
                 DISPATCHER,
                 TODAY,
                 LATER);
 
-        assertThat(routeOf(plan, V1).confirmedReturn()).contains(PlanningFixtures.at(70_000));
+        assertThat(routeOf(plan, V1).confirmedReturn()).contains(PlanningFixtures.solveTime(70_000));
     }
 
     @Test
     void GivenARouteLockedBeforePublishing_WhenThePlanIsPublishedThenCancelled_ThenItIsCancelledWithNoLock() {
         Plan ready = aPlan().ready();
         ready.lockRoute(routeId(ready, V1), RouteLock.WHOLE_ROUTE, TODAY);
-        Plan locked = asSaved(ready);
+        Plan locked = saveInMemory(ready);
         locked.publish(PlanningFixtures.checksFor(locked), DISPATCHER, TODAY, LATER);
-        Plan plan = asSaved(locked);
+        Plan plan = saveInMemory(locked);
 
         plan.cancel(StartedRoutes.none(), TODAY, LATER);
 
@@ -588,7 +594,7 @@ class PlanRoutesAndFactsTest {
         RouteId v2 = routeId(ready, V2);
         StopId o3 = stopId(ready, O3);
         ready.lockRoute(v2, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan locked = asSaved(ready);
+        Plan locked = saveInMemory(ready);
         locked.requestSolve(
                 SECOND_JOB,
                 SolverName.OR_TOOLS,
@@ -597,9 +603,9 @@ class PlanRoutesAndFactsTest {
                 roomIn(Lane.DAILY),
                 TODAY,
                 LATER);
-        Plan plan = asSaved(locked);
+        Plan plan = saveInMemory(locked);
         ValidatedSolution honoured = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O2, O1, O4), solved(V2, D2, O3)), List.of(), List.of()));
+                List.of(), List.of(solvedRoute(V1, D1, O2, O1, O4), solvedRoute(V2, D2, O3)), List.of(), List.of()));
 
         plan.applySolveResult(succeededJob(SECOND_JOB, honoured), freshIds(500), LATER);
 
@@ -620,7 +626,7 @@ class PlanRoutesAndFactsTest {
         plan.accept(
                 proposal(
                         RevisionNo.FIRST,
-                        List.of(solved(V1, D1), solved(V2, D2, O3, O2)),
+                        List.of(solvedRoute(V1, D1), solvedRoute(V2, D2, O3, O2)),
                         BOTH_DROPS,
                         new VehicleWithdrawal(V1, WithdrawalCause.VEHICLE_UNAVAILABLE)),
                 noChanges(V2),
@@ -628,7 +634,7 @@ class PlanRoutesAndFactsTest {
                 DISPATCHER,
                 TODAY,
                 LATER);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
     private static PlanDescription.RouteDescription withdrawnRoute(Plan plan) {
@@ -647,7 +653,7 @@ class PlanRoutesAndFactsTest {
                 .returningAt(70_000)
                 .build();
         published.handOver(v1, new NewDriver(D3, true, true), Optional.of(breaks), true, DISPATCHER, TODAY, LATER);
-        return asSaved(published);
+        return saveInMemory(published);
     }
 
     private static ReoptimizationProposal proposal(
@@ -688,14 +694,14 @@ class PlanRoutesAndFactsTest {
     private static Plan withV3Withdrawn() {
         Plan plan = aPlan().solvedAs(ValidatedSolution.of(ValidationReport.of(
                         List.of(),
-                        List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3), solved(V3, D3)),
+                        List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3), solvedRoute(V3, D3)),
                         BOTH_DROPS,
                         List.of())))
                 .published();
         plan.accept(
                 proposal(
                         RevisionNo.FIRST,
-                        List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)),
+                        List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)),
                         BOTH_DROPS,
                         new VehicleWithdrawal(V3, WithdrawalCause.SHIFT_RAN_OUT)),
                 noChanges(V1, V2),
@@ -703,7 +709,7 @@ class PlanRoutesAndFactsTest {
                 DISPATCHER,
                 TODAY,
                 LATER);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
     /**
@@ -713,7 +719,7 @@ class PlanRoutesAndFactsTest {
     private static Plan withAGapAtIndexTwo() {
         Plan plan = aPlan().solvedAs(ValidatedSolution.of(ValidationReport.of(
                         List.of(),
-                        List.of(solved(V1, D1, O1, O2), solved(V3, D3), solved(V2, D2, O3)),
+                        List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V3, D3), solvedRoute(V2, D2, O3)),
                         BOTH_DROPS,
                         List.of())))
                 .ready();
@@ -725,18 +731,18 @@ class PlanRoutesAndFactsTest {
                 roomIn(Lane.DAILY),
                 TODAY,
                 LATER);
-        asSaved(plan);
+        saveInMemory(plan);
         plan.applySolveResult(succeededJob(SECOND_JOB, standardSolution()), freshIds(300), LATER);
-        asSaved(plan);
+        saveInMemory(plan);
         plan.publish(checksFor(plan), DISPATCHER, TODAY, LATER);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(uuid(5_000 + n));
     }
 
-    private static AccountId driver(int n) {
+    private static AccountId driverId(int n) {
         return AccountId.of(uuid(6_000 + n));
     }
 }

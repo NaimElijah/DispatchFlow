@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.application.service.register;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,7 +59,7 @@ class ChangeDepotHoursTest {
 
     @Test
     void GivenAnActiveDepot_WhenHoursAreChanged_ThenTheyAreSavedAtTheNextVersion() {
-        holdingADepotWithHours(Optional.empty());
+        saveDepotWithHours(Optional.empty());
 
         Version after = changeDepotHours().change(dispatcher, DEPOT, Optional.of(PROPOSED_DAY), Version.of(0));
 
@@ -71,7 +71,7 @@ class ChangeDepotHoursTest {
 
     @Test
     void GivenADepotWithHours_WhenChangedWithNoHours_ThenTheyAreCleared() {
-        holdingADepotWithHours(Optional.of(DAY));
+        saveDepotWithHours(Optional.of(DAY));
 
         Version after = changeDepotHours().change(dispatcher, DEPOT, Optional.empty(), Version.of(0));
 
@@ -82,7 +82,7 @@ class ChangeDepotHoursTest {
 
     @Test
     void GivenHoursThatCloseBeforeTheyOpen_WhenChanged_ThenInvalidDepotHoursAndTheRecordNamesTheDepot() {
-        holdingADepotWithHours(Optional.empty());
+        saveDepotWithHours(Optional.empty());
 
         assertRefused(
                 () -> changeDepotHours().change(dispatcher, DEPOT, Optional.of(CLOSES_BEFORE_IT_OPENS), Version.of(0)),
@@ -103,14 +103,14 @@ class ChangeDepotHoursTest {
         assertRecorded(AuditOutcome.refused(ErrorCode.of(NotFound.CODE)), List.of(NamedRecord.of(SOME_DEPOT)));
     }
 
-    private void holdingADepotWithHours(Optional<DepotHours> hours) {
+    private void saveDepotWithHours(Optional<DepotHours> hours) {
         FleetRegister register = FleetRegister.empty();
         register.addDepot(DEPOT, DepotName.of("North"), Optional.empty(), hours);
-        registers.holding(asSaved(register));
+        registers.addSaved(saveInMemory(register));
     }
 
     private void assertRecorded(AuditOutcome outcome, List<NamedRecord> named) {
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(named);
         assertThat(record.at()).isEqualTo(NOW);

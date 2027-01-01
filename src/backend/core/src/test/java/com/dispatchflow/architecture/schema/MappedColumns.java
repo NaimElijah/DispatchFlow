@@ -155,9 +155,9 @@ final class MappedColumns {
             EntityIdentifierMapping identifier = entity.getIdentifierMapping();
             // A composite key of several @Id fields has no one attribute, only its part's name.
             String identifierName = Objects.requireNonNullElse(identifier.getAttributeName(), identifier.getPartName());
-            addColumnsOf(identifier, root.into(entityClass, identifierName), columns);
+            addColumnsOf(identifier, root.placeOfAttribute(entityClass, identifierName), columns);
             entity.forEachAttributeMapping(attribute ->
-                    addColumnsOf(attribute, root.into(entityClass, attribute.getAttributeName()), columns));
+                    addColumnsOf(attribute, root.placeOfAttribute(entityClass, attribute.getAttributeName()), columns));
         });
         return List.copyOf(columns);
     }
@@ -165,7 +165,7 @@ final class MappedColumns {
     /** Where the walk stands: the path so far, the fields along it, and what its columns hold. */
     private record Place(String path, List<Field> fields, Role role, boolean insideAPersonalValue) {
 
-        Place into(Class<?> declaringType, String attributeName) {
+        Place placeOfAttribute(Class<?> declaringType, String attributeName) {
             List<Field> deeper = Stream.concat(fields.stream(), fieldOf(declaringType, attributeName).stream())
                     .toList();
             // An @IdClass key's attributes sit under Hibernate's own names for the key, which no field
@@ -200,8 +200,8 @@ final class MappedColumns {
             throw unlistedColumnError(place.path(), "an embeddable's discriminator");
         }
         Place inside = isOnePersonalValueOverColumns(type) ? place.markedInsideAPersonalValue() : place;
-        type.forEachAttributeMapping(
-                attribute -> addColumnsOf(attribute, inside.into(javaType, attribute.getAttributeName()), columns));
+        type.forEachAttributeMapping(attribute ->
+                addColumnsOf(attribute, inside.placeOfAttribute(javaType, attribute.getAttributeName()), columns));
     }
 
     /**
@@ -268,8 +268,8 @@ final class MappedColumns {
         }
         Class<?> javaType = javaTypeOf(selectable);
         columns.add(new MappedColumn(
-                unquoted(selectable.getContainingTableExpression()),
-                unquoted(selectable.getSelectionExpression()),
+                toCatalogName(selectable.getContainingTableExpression()),
+                toCatalogName(selectable.getSelectionExpression()),
                 javaType,
                 place.path(),
                 place.fields(),
@@ -295,7 +295,7 @@ final class MappedColumns {
     }
 
     /** PostgreSQL folds an unquoted name to lower case, and the catalog prints it that way. */
-    private static String unquoted(String name) {
+    private static String toCatalogName(String name) {
         return name.replace("\"", "").toLowerCase(Locale.ROOT);
     }
 

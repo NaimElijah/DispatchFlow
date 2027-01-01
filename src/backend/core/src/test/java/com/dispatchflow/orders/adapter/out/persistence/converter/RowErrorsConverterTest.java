@@ -78,7 +78,7 @@ class RowErrorsConverterTest {
     static Stream<Arguments> previewErrors() {
         return Stream.<DomainError>of(
                         new NewCustomerNeedsNameAndPhone(),
-                        new AmbiguousAddress(List.of(customer(2), customer(1))),
+                        new AmbiguousAddress(List.of(customerId(2), customerId(1))),
                         new DateInPast(DATE),
                         new DateTooFarAhead(DATE, DeliveryDate.of(LocalDate.of(2027, 6, 15))),
                         new WindowNotOnDate(WINDOW, DATE),
@@ -469,7 +469,7 @@ class RowErrorsConverterTest {
         }
     }
 
-    private static CustomerId customer(int n) {
+    private static CustomerId customerId(int n) {
         return CustomerId.of(new UUID(0x0190a5e2_6f72_6465L, n));
     }
 }

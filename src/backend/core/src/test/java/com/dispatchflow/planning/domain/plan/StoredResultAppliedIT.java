@@ -16,8 +16,8 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.freshIds;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.roomIn;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.DatabaseOwner;
@@ -81,11 +81,11 @@ class StoredResultAppliedIT {
     @Test
     void GivenAStoredResultServingAnOrderTwice_WhenApplied_ThenOrderAlreadyInPlan() {
         Plan draft = aPlan().draft();
-        JobId job = storeSucceeded(draft, 1, List.of(solved(V1, D1, O1), solved(V2, D2, O2)));
+        JobId job = storeSucceeded(draft, 1, List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O2)));
         assertThat(damage(job, "solve_job_stop", "order_id = '" + O1.value() + "'", "route_position = 1"))
                 .isOne();
         SolveJob stored = load(job);
-        Plan plan = asSaved(draft);
+        Plan plan = saveInMemory(draft);
 
         assertPlanRefused(
                 plan, () -> plan.applySolveResult(stored, freshIds(0), LATER), new OrderAlreadyInPlan(O1, FIRST));
@@ -94,11 +94,11 @@ class StoredResultAppliedIT {
     @Test
     void GivenAStoredResultGivingAVehicleTwoRoutes_WhenApplied_ThenVehicleAlreadyHasRoute() {
         Plan draft = aPlan().draft();
-        JobId job = storeSucceeded(draft, 2, List.of(solved(V1, D1, O1), solved(V2, D2, O2)));
+        JobId job = storeSucceeded(draft, 2, List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O2)));
         assertThat(damage(job, "solve_job_route", "vehicle_id = '" + V1.value() + "'", "position = 1"))
                 .isOne();
         SolveJob stored = load(job);
-        Plan plan = asSaved(draft);
+        Plan plan = saveInMemory(draft);
 
         assertPlanRefused(
                 plan,
@@ -109,11 +109,11 @@ class StoredResultAppliedIT {
     @Test
     void GivenAStoredResultGivingADriverTwoRoutes_WhenApplied_ThenDriverAlreadyHasRoute() {
         Plan draft = aPlan().draft();
-        JobId job = storeSucceeded(draft, 3, List.of(solved(V1, D1, O1), solved(V2, D2, O2)));
+        JobId job = storeSucceeded(draft, 3, List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O2)));
         assertThat(damage(job, "solve_job_route", "driver_id = '" + D1.value() + "'", "position = 1"))
                 .isOne();
         SolveJob stored = load(job);
-        Plan plan = asSaved(draft);
+        Plan plan = saveInMemory(draft);
 
         assertPlanRefused(
                 plan,
@@ -127,8 +127,8 @@ class StoredResultAppliedIT {
         Plan ready = aPlan().ready();
         RouteId v2 = routeId(ready, V2);
         ready.lockRoute(v2, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan locked = asSaved(ready);
-        JobId job = storeSucceeded(locked, 4, List.of(solved(V1, D1, O1), solved(V2, D2, O2, O3)));
+        Plan locked = saveInMemory(ready);
+        JobId job = storeSucceeded(locked, 4, List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O2, O3)));
         // The stored result changes the locked route anyway, so only the count shows the damage ran.
         assertThat(damage(
                         job,
@@ -137,7 +137,7 @@ class StoredResultAppliedIT {
                         "route_position = 1 AND stop_position = 0"))
                 .isOne();
         SolveJob stored = load(job);
-        Plan plan = asSaved(locked);
+        Plan plan = saveInMemory(locked);
 
         assertPlanRefused(plan, () -> plan.applySolveResult(stored, freshIds(500), LATER), new RouteLocked(v2));
     }

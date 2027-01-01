@@ -30,13 +30,13 @@ class RefusalsTest {
 
     private final RecordingAuditLog auditLog = new RecordingAuditLog();
 
-    private <T> T recorded(Supplier<T> attempt) {
+    private <T> T runAndRecordAnyRefusal(Supplier<T> attempt) {
         return Refusals.runAndRecordAnyRefusal(auditLog, CALL, AT, RECORDS, attempt);
     }
 
     @Test
     void GivenAnAttemptThatSucceeds_WhenRun_ThenItsResultIsReturnedAndNothingIsRecorded() {
-        assertThat(recorded(() -> "planned")).isEqualTo("planned");
+        assertThat(runAndRecordAnyRefusal(() -> "planned")).isEqualTo("planned");
 
         assertThat(auditLog.refusals).isEmpty();
     }
@@ -45,7 +45,7 @@ class RefusalsTest {
     void GivenARuleViolationLeavingTheAttempt_WhenRun_ThenItIsRecordedWithItsCodeAndTheRecordsAndRethrown() {
         RuleViolation refusal = new RuleViolation(new OrdersError.DateInPast(DATE));
 
-        assertThatThrownBy(() -> recorded(() -> {
+        assertThatThrownBy(() -> runAndRecordAnyRefusal(() -> {
                     throw refusal;
                 }))
                 .isSameAs(refusal);
@@ -57,7 +57,7 @@ class RefusalsTest {
     void GivenRuleViolationsLeavingTheAttempt_WhenRun_ThenTheyAreRecordedWithTheSummarysCodeAndRethrown() {
         RuleViolations refusals = violations();
 
-        assertThatThrownBy(() -> recorded(() -> {
+        assertThatThrownBy(() -> runAndRecordAnyRefusal(() -> {
                     throw refusals;
                 }))
                 .isSameAs(refusals);
@@ -71,7 +71,7 @@ class RefusalsTest {
     void GivenANotFoundLeavingTheAttempt_WhenRun_ThenItIsRecordedAsNotFoundAndRethrown() {
         NotFound missing = new NotFound("Plan", ID);
 
-        assertThatThrownBy(() -> recorded(() -> {
+        assertThatThrownBy(() -> runAndRecordAnyRefusal(() -> {
                     throw missing;
                 }))
                 .isSameAs(missing);
@@ -83,7 +83,7 @@ class RefusalsTest {
     void GivenAnApplicationRefusalLeavingTheAttempt_WhenRun_ThenItIsRecordedWithItsCodeAndRethrown() {
         KeyReused refusal = new KeyReused();
 
-        assertThatThrownBy(() -> recorded(() -> {
+        assertThatThrownBy(() -> runAndRecordAnyRefusal(() -> {
                     throw refusal;
                 }))
                 .isSameAs(refusal);
@@ -95,7 +95,7 @@ class RefusalsTest {
     void GivenARaceLeavingTheAttempt_WhenRun_ThenItPassesThroughUnrecordedForTheCallWrapper() {
         StaleVersion race = new StaleVersion("Plan", ID);
 
-        assertThatThrownBy(() -> recorded(() -> {
+        assertThatThrownBy(() -> runAndRecordAnyRefusal(() -> {
                     throw race;
                 }))
                 .isSameAs(race);
@@ -107,7 +107,7 @@ class RefusalsTest {
     void GivenABugLeavingTheAttempt_WhenRun_ThenItPassesThroughUnrecorded() {
         IllegalStateException bug = new IllegalStateException("a bug");
 
-        assertThatThrownBy(() -> recorded(() -> {
+        assertThatThrownBy(() -> runAndRecordAnyRefusal(() -> {
                     throw bug;
                 }))
                 .isSameAs(bug);

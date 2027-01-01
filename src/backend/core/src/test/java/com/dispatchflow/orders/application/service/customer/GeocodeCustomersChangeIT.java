@@ -84,8 +84,8 @@ class GeocodeCustomersChangeIT {
 
     @Test
     void GivenTwoOverlappingClaimsAt999LookupsToday_WhenBothClaim_ThenOneRequestIsClaimedInAll() throws Exception {
-        waiting("הרצל 30, באר שבע", MORNING.minusSeconds(20));
-        waiting("הרצל 31, באר שבע", MORNING.minusSeconds(10));
+        addWaitingRequest("הרצל 30, באר שבע", MORNING.minusSeconds(20));
+        addWaitingRequest("הרצל 31, באר שבע", MORNING.minusSeconds(10));
         owner.sql("INSERT INTO orders.geocode_tries (day, tried) VALUES (?, 999)")
                 .param(DAY)
                 .update();
@@ -114,31 +114,31 @@ class GeocodeCustomersChangeIT {
 
     @Test
     void GivenAnAnswer_WhenItsRecordCommits_ThenTheCustomerItsAuditRecordAndTheRequestsRemovalAllCommit() {
-        GeocodeRequest request = waiting("הרצל 32, באר שבע", MORNING.minusSeconds(10));
+        GeocodeRequest request = addWaitingRequest("הרצל 32, באר שבע", MORNING.minusSeconds(10));
         CallContext call = CallContext.serverStep("geocodeCustomers", "0c0ffee00c0ffee00c0ffee00c0ffee0");
 
-        transactions.inTransaction(() -> change.record(request, found(request), MORNING, call));
+        transactions.inTransaction(() -> change.record(request, foundResult(request), MORNING, call));
 
         assertThat(customers.find(request.customer()).orElseThrow().location())
                 .isEqualTo(new Location.Geocoded(FOUND, MatchQuality.EXACT));
-        assertThat(auditRecordsOf("0c0ffee00c0ffee00c0ffee00c0ffee0")).isEqualTo(1);
-        assertThat(requestsOf(request.customer())).isZero();
+        assertThat(countAuditRecordsOf("0c0ffee00c0ffee00c0ffee00c0ffee0")).isEqualTo(1);
+        assertThat(countRequestsOf(request.customer())).isZero();
     }
 
     @Test
     void GivenAnAnswer_WhenItsRecordRollsBack_ThenTheCustomerItsAuditRecordAndTheRequestAllStayAsTheyWere() {
-        GeocodeRequest request = waiting("הרצל 33, באר שבע", MORNING.minusSeconds(10));
+        GeocodeRequest request = addWaitingRequest("הרצל 33, באר שבע", MORNING.minusSeconds(10));
         CallContext call = CallContext.serverStep("geocodeCustomers", "0dead0000dead0000dead0000dead000");
 
-        transactions.inRolledBackTransaction(() -> change.record(request, found(request), MORNING, call));
+        transactions.inRolledBackTransaction(() -> change.record(request, foundResult(request), MORNING, call));
 
         assertThat(customers.find(request.customer()).orElseThrow().location()).isEqualTo(new Location.Missing());
-        assertThat(auditRecordsOf("0dead0000dead0000dead0000dead000")).isZero();
-        assertThat(requestsOf(request.customer())).isEqualTo(1);
+        assertThat(countAuditRecordsOf("0dead0000dead0000dead0000dead000")).isZero();
+        assertThat(countRequestsOf(request.customer())).isEqualTo(1);
     }
 
     /** Registers a customer of its own at {@code typed}, and writes its request in that transaction. */
-    private GeocodeRequest waiting(String typed, Instant at) {
+    private GeocodeRequest addWaitingRequest(String typed, Instant at) {
         CustomerId id = CustomerId.of(UUID.randomUUID());
         Address address = Address.of(typed);
         transactions.inTransaction(() -> {
@@ -155,18 +155,18 @@ class GeocodeCustomersChangeIT {
         return new GeocodeRequest(id, NormalizedAddress.of(address), at);
     }
 
-    private static GeocodeResult found(GeocodeRequest request) {
+    private static GeocodeResult foundResult(GeocodeRequest request) {
         return new GeocodeResult.Found(request.address(), FOUND, MatchQuality.EXACT, 0);
     }
 
-    private int auditRecordsOf(String traceId) {
+    private int countAuditRecordsOf(String traceId) {
         return owner.sql("SELECT count(*) FROM audit.audit_record WHERE trace_id = ?")
                 .param(traceId)
                 .query(Integer.class)
                 .single();
     }
 
-    private int requestsOf(CustomerId customer) {
+    private int countRequestsOf(CustomerId customer) {
         return owner.sql("SELECT count(*) FROM orders.geocode_request WHERE customer_id = ?")
                 .param(customer.value())
                 .query(Integer.class)

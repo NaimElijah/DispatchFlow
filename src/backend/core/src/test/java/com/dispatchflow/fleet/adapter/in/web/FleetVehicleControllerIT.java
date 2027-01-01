@@ -78,9 +78,9 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenADepot_WhenAddVehicleIsCalled_Then201WithTheNewETag() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of()));
+        MvcTestResult result = postVehicle("\"0\"", null, bodyWith(Map.of()));
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(result).headers().hasValue(HttpHeaders.ETAG, "\"1\"");
@@ -103,7 +103,7 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenADepot_WhenVehiclesAreAddedOneByOne_ThenFiveAreReadBackAndASixteenthIsRefused() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
         addVehicles(1, 5);
 
@@ -111,7 +111,7 @@ class FleetVehicleControllerIT {
         assertThat(names).containsExactly("Vehicle 1", "Vehicle 2", "Vehicle 3", "Vehicle 4", "Vehicle 5");
 
         addVehicles(6, 15);
-        MvcTestResult sixteenth = postVehicle("\"15\"", null, body(Map.of("name", "Vehicle 16", "plate", "P16")));
+        MvcTestResult sixteenth = postVehicle("\"15\"", null, bodyWith(Map.of("name", "Vehicle 16", "plate", "P16")));
 
         assertRefused(sixteenth, "FLEET_FULL", Map.of("limit", 15));
         assertThat(storedNames()).hasSize(15);
@@ -119,9 +119,9 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAWeightWithThreeDecimals_WhenAddVehicleIsCalled_ThenQuantityOutOfRange() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of("capacityKg", 800.125)));
+        MvcTestResult result = postVehicle("\"0\"", null, bodyWith(Map.of("capacityKg", 800.125)));
 
         assertRefused(result, "QUANTITY_OUT_OF_RANGE", Map.of("measure", "WEIGHT"));
         assertThat(storedNames()).isEmpty();
@@ -129,9 +129,9 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAVolumeWithThreeDecimals_WhenAddVehicleIsCalled_ThenQuantityOutOfRange() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of("capacityLitres", 6000.125)));
+        MvcTestResult result = postVehicle("\"0\"", null, bodyWith(Map.of("capacityLitres", 6000.125)));
 
         assertRefused(result, "QUANTITY_OUT_OF_RANGE", Map.of("measure", "VOLUME"));
         assertThat(storedNames()).isEmpty();
@@ -140,9 +140,9 @@ class FleetVehicleControllerIT {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"capacityKg", "capacityLitres"})
     void GivenAZeroCapacity_WhenAddVehicleIsCalled_Then400TooSmall(String capacity) {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of(capacity, 0)));
+        MvcTestResult result = postVehicle("\"0\"", null, bodyWith(Map.of(capacity, 0)));
 
         assertInvalid(result, "TOO_SMALL", capacity);
         assertThat(storedNames()).isEmpty();
@@ -151,9 +151,9 @@ class FleetVehicleControllerIT {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"capacityKg", "capacityLitres"})
     void GivenAZeroCapacity_WhenChangeVehicleIsCalled_Then400TooSmall(String capacity) {
-        String vehicle = aStoredVehicle();
+        String vehicle = addVehicleToNewRegister();
 
-        MvcTestResult result = putVehicle(vehicle, "\"1\"", body(Map.of("name", "Renamed", capacity, 0)));
+        MvcTestResult result = putVehicle(vehicle, "\"1\"", bodyWith(Map.of("name", "Renamed", capacity, 0)));
 
         assertInvalid(result, "TOO_SMALL", capacity);
         assertThat(storedNames()).containsExactly("Vehicle A");
@@ -162,7 +162,7 @@ class FleetVehicleControllerIT {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"name", "plate", "capacityKg", "capacityLitres", "startDepotId", "endDepotId"})
     void GivenAMissingDetail_WhenAddVehicleIsCalled_Then400Required(String detail) {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
         MvcTestResult result = postVehicle("\"0\"", null, bodyWithout(detail));
 
@@ -173,7 +173,7 @@ class FleetVehicleControllerIT {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"name", "plate", "capacityKg", "capacityLitres", "startDepotId", "endDepotId"})
     void GivenAMissingDetail_WhenChangeVehicleIsCalled_Then400Required(String detail) {
-        String vehicle = aStoredVehicle();
+        String vehicle = addVehicleToNewRegister();
 
         MvcTestResult result = putVehicle(vehicle, "\"1\"", bodyWithout(detail));
 
@@ -183,16 +183,16 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAnUnknownDepot_WhenAddVehicleIsCalled_Then422UnknownDepot() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of("endDepotId", UNKNOWN)));
+        MvcTestResult result = postVehicle("\"0\"", null, bodyWith(Map.of("endDepotId", UNKNOWN)));
 
         assertRefused(result, "UNKNOWN_DEPOT", Map.of("depot", UNKNOWN.toString()));
     }
 
     @Test
     void GivenNoRegister_WhenAddVehicleSendsIfNoneMatch_Then422UnknownDepotAndNothingIsStored() {
-        MvcTestResult result = postVehicle(null, "*", body(Map.of()));
+        MvcTestResult result = postVehicle(null, "*", bodyWith(Map.of()));
 
         assertRefused(result, "UNKNOWN_DEPOT", Map.of("depot", NORTH.toString()));
         assertThat(owner.sql("SELECT count(*) FROM fleet.fleet_register")
@@ -203,10 +203,10 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAnActiveVehicle_WhenAnotherIsAddedWithItsPlateUnhyphenated_Then422DuplicatePlate() {
-        aRegisterWithTwoDepots();
-        String first = read(postVehicle("\"0\"", null, body(Map.of())), "$.vehicleId");
+        saveRegisterWithTwoDepots();
+        String first = read(postVehicle("\"0\"", null, bodyWith(Map.of())), "$.vehicleId");
 
-        MvcTestResult result = postVehicle("\"1\"", null, body(Map.of("name", "Vehicle B", "plate", "1234567")));
+        MvcTestResult result = postVehicle("\"1\"", null, bodyWith(Map.of("name", "Vehicle B", "plate", "1234567")));
 
         assertRefused(result, "DUPLICATE_PLATE", Map.of("usedBy", first));
         assertThat(storedNames()).containsExactly("Vehicle A");
@@ -214,9 +214,9 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAStaleIfMatch_WhenAddVehicleIsCalled_Then412() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"5\"", null, body(Map.of()));
+        MvcTestResult result = postVehicle("\"5\"", null, bodyWith(Map.of()));
 
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(this.<String>read(result, "$.code")).isEqualTo("STALE_VERSION");
@@ -225,7 +225,7 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenNeitherPreconditionHeader_WhenAddVehicleIsCalled_Then400MissingIfMatch() {
-        MvcTestResult result = postVehicle(null, null, body(Map.of()));
+        MvcTestResult result = postVehicle(null, null, bodyWith(Map.of()));
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(this.<String>read(result, "$.errors[0].code")).isEqualTo("MISSING_PARAMETER");
@@ -234,7 +234,7 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenBothPreconditionHeaders_WhenAddVehicleIsCalled_Then400InvalidIfNoneMatch() {
-        MvcTestResult result = postVehicle("\"0\"", "*", body(Map.of()));
+        MvcTestResult result = postVehicle("\"0\"", "*", bodyWith(Map.of()));
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(this.<String>read(result, "$.errors[0].code")).isEqualTo("INVALID_VALUE");
@@ -243,9 +243,9 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAWeakIfMatch_WhenAddVehicleIsCalled_Then400WrongFormat() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("W/\"0\"", null, body(Map.of()));
+        MvcTestResult result = postVehicle("W/\"0\"", null, bodyWith(Map.of()));
 
         assertWrongFormat(result, HttpHeaders.IF_MATCH);
         assertThat(storedNames()).isEmpty();
@@ -253,19 +253,19 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAnIfNoneMatchOtherThanStar_WhenAddVehicleIsCalled_Then400WrongFormat() {
-        MvcTestResult result = postVehicle(null, "\"3\"", body(Map.of()));
+        MvcTestResult result = postVehicle(null, "\"3\"", bodyWith(Map.of()));
 
         assertWrongFormat(result, HttpHeaders.IF_NONE_MATCH);
     }
 
     @Test
     void GivenTheCurrentVersion_WhenChangeVehicleIsCalled_Then204WithTheNextETagAndEveryDetailIsReadBack() {
-        String vehicle = aStoredVehicle();
+        String vehicle = addVehicleToNewRegister();
 
         MvcTestResult result = putVehicle(
                 vehicle,
                 "\"1\"",
-                body(Map.of(
+                bodyWith(Map.of(
                         "name",
                         "Renamed",
                         "plate",
@@ -298,9 +298,9 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAStaleIfMatch_WhenChangeVehicleIsCalled_Then412AndTheVehicleIsKept() {
-        String vehicle = aStoredVehicle();
+        String vehicle = addVehicleToNewRegister();
 
-        MvcTestResult result = putVehicle(vehicle, "\"0\"", body(Map.of("name", "Renamed")));
+        MvcTestResult result = putVehicle(vehicle, "\"0\"", bodyWith(Map.of("name", "Renamed")));
 
         assertThat(result).hasStatus(HttpStatus.PRECONDITION_FAILED);
         assertThat(this.<String>read(result, "$.code")).isEqualTo("STALE_VERSION");
@@ -311,7 +311,7 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenNoRegister_WhenChangeVehicleIsCalled_Then404FleetRegister() {
-        MvcTestResult result = putVehicle(UNKNOWN.toString(), "\"0\"", body(Map.of()));
+        MvcTestResult result = putVehicle(UNKNOWN.toString(), "\"0\"", bodyWith(Map.of()));
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(this.<String>read(result, "$.code")).isEqualTo("NOT_FOUND");
@@ -320,9 +320,9 @@ class FleetVehicleControllerIT {
 
     @Test
     void GivenAnUnknownVehicle_WhenChangeVehicleIsCalled_Then422UnknownVehicle() {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = putVehicle(UNKNOWN.toString(), "\"0\"", body(Map.of()));
+        MvcTestResult result = putVehicle(UNKNOWN.toString(), "\"0\"", bodyWith(Map.of()));
 
         assertRefused(result, "UNKNOWN_VEHICLE", Map.of("vehicle", UNKNOWN.toString()));
     }
@@ -331,9 +331,9 @@ class FleetVehicleControllerIT {
     @MethodSource("refusedTexts")
     void GivenARefusedText_WhenAddVehicleIsCalled_Then422NamesItsField(
             String code, String field, String refused, Map<String, Object> params) {
-        aRegisterWithTwoDepots();
+        saveRegisterWithTwoDepots();
 
-        MvcTestResult result = postVehicle("\"0\"", null, body(Map.of(field, refused)));
+        MvcTestResult result = postVehicle("\"0\"", null, bodyWith(Map.of(field, refused)));
 
         assertRefused(result, code, params);
         assertThat(storedNames()).isEmpty();
@@ -343,9 +343,9 @@ class FleetVehicleControllerIT {
     @MethodSource("refusedTexts")
     void GivenARefusedText_WhenChangeVehicleIsCalled_Then422NamesItsField(
             String code, String field, String refused, Map<String, Object> params) {
-        String vehicle = aStoredVehicle();
+        String vehicle = addVehicleToNewRegister();
 
-        MvcTestResult result = putVehicle(vehicle, "\"1\"", body(Map.of(field, refused)));
+        MvcTestResult result = putVehicle(vehicle, "\"1\"", bodyWith(Map.of(field, refused)));
 
         assertRefused(result, code, params);
         assertThat(storedNames()).containsExactly("Vehicle A");
@@ -369,7 +369,7 @@ class FleetVehicleControllerIT {
     }
 
     /** A register at version 0 with the depots {@link #NORTH} and {@link #SOUTH}, and no vehicle. */
-    private void aRegisterWithTwoDepots() {
+    private void saveRegisterWithTwoDepots() {
         transactions.inTransaction(() -> {
             FleetRegister register = FleetRegister.empty();
             register.addDepot(DepotId.of(NORTH), DepotName.of("North"), Optional.empty(), Optional.empty());
@@ -378,24 +378,27 @@ class FleetVehicleControllerIT {
         });
     }
 
-    /** Adds {@link #body}'s vehicle to a new register, which is then at version 1, and gives its ID. */
-    private String aStoredVehicle() {
-        aRegisterWithTwoDepots();
-        return read(postVehicle("\"0\"", null, body(Map.of())), "$.vehicleId");
+    /**
+     * Adds {@link #bodyWith}'s vehicle to a new register, which is then at version 1, and gives its
+     * ID.
+     */
+    private String addVehicleToNewRegister() {
+        saveRegisterWithTwoDepots();
+        return read(postVehicle("\"0\"", null, bodyWith(Map.of())), "$.vehicleId");
     }
 
     /** Adds the vehicles numbered {@code from} to {@code to}, each at the version the last one left. */
     private void addVehicles(int from, int to) {
         IntStream.rangeClosed(from, to).forEach(n -> {
-            MvcTestResult added =
-                    postVehicle("\"" + (n - 1) + "\"", null, body(Map.of("name", "Vehicle " + n, "plate", "P" + n)));
+            MvcTestResult added = postVehicle(
+                    "\"" + (n - 1) + "\"", null, bodyWith(Map.of("name", "Vehicle " + n, "plate", "P" + n)));
             assertThat(added).hasStatus(HttpStatus.CREATED);
             assertThat(added).headers().hasValue(HttpHeaders.ETAG, "\"" + n + "\"");
         });
     }
 
     /** A whole request body, with some of its properties replaced. */
-    private static String body(Map<String, Object> replaced) {
+    private static String bodyWith(Map<String, Object> replaced) {
         Map<String, Object> body = wholeBody();
         body.putAll(replaced);
         return JSON.writeValueAsString(body);

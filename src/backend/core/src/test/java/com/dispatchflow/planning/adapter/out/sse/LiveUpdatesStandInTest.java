@@ -22,7 +22,7 @@ class LiveUpdatesStandInTest {
             .withInitializer(ProcessEnvironment.empty())
             .withUserConfiguration(LiveUpdatesStandIn.class);
 
-    private ApplicationContextRunner under(String profiles) {
+    private ApplicationContextRunner runnerWithProfiles(String profiles) {
         return runner.withPropertyValues("spring.profiles.active=" + profiles);
     }
 
@@ -33,18 +33,19 @@ class LiveUpdatesStandInTest {
     @ParameterizedTest(name = "[{0}]")
     @ValueSource(strings = {"", "prod", StandInProfiles.DEV + ",prod", StandInProfiles.TEST + ",prod"})
     void GivenADeployedProfile_WhenTheContextStarts_ThenNoLiveUpdatesStandInExists(String profiles) {
-        under(profiles).run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(LiveUpdates.class));
+        runnerWithProfiles(profiles)
+                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(LiveUpdates.class));
     }
 
     @Test
     void GivenOnlyTheTestProfile_WhenTheContextStarts_ThenTheLiveUpdatesStandInExists() {
-        under(StandInProfiles.TEST)
+        runnerWithProfiles(StandInProfiles.TEST)
                 .run(context -> assertThat(context).hasNotFailed().hasSingleBean(LiveUpdatesStandIn.class));
     }
 
     @Test
     void GivenOnlyTheDevProfile_WhenTheContextStarts_ThenTheLiveUpdatesStandInExists() {
-        under(StandInProfiles.DEV)
+        runnerWithProfiles(StandInProfiles.DEV)
                 .run(context -> assertThat(context).hasNotFailed().hasSingleBean(LiveUpdatesStandIn.class));
     }
 }

@@ -14,9 +14,9 @@ import java.util.stream.Collectors;
  * Counts how well Esri placed the public places (#175). It does no I/O, and keeps no point of
  * Esri's: only an answer's quality, type, score and distances (ADR-200).
  *
- * <p>Two groups stay out of {@link #main()}, and so out of the main rate, its distances and its
- * counts by quality and answer type: the rows with no house number, whose known location is one point
- * of a long street, and the Arabic rows, too few for a rate of their own.
+ * <p>Two groups stay out of {@link #mainGroup()}, and so out of the main rate, its distances and
+ * its counts by quality and answer type: the rows with no house number, whose known location is one
+ * point of a long street, and the Arabic rows, too few for a rate of their own.
  */
 final class MatchRateTally {
 
@@ -81,11 +81,12 @@ final class MatchRateTally {
             return new Measured(
                     row,
                     EsriCandidates.toProviderAnswer(candidates)
-                            .<Answer>map(mapped -> match(row, mapped.match().quality(), candidates))
+                            .<Answer>map(
+                                    mapped -> buildMatch(row, mapped.match().quality(), candidates))
                             .orElseGet(Miss::new));
         }
 
-        private static Match match(Row row, MatchQuality quality, List<EsriCandidate> candidates) {
+        private static Match buildMatch(Row row, MatchQuality quality, List<EsriCandidate> candidates) {
             List<EsriCandidate> ranked = EsriCandidates.sortBestFirst(candidates);
             EsriCandidate top = ranked.getFirst();
             double metresOff = EsriCandidates.metresBetween(
@@ -172,7 +173,7 @@ final class MatchRateTally {
 
         /** One Hebrew row of each place, so a place written in three ways counts once. */
         Group onePerPlace() {
-            return only(row -> row.row().firstOfItsPlace());
+            return only(row -> row.row().isFirstOfItsPlace());
         }
 
         List<Match> matches() {
@@ -215,7 +216,7 @@ final class MatchRateTally {
             return Spread.of(matches().stream().map(Match::metresOff).toList());
         }
 
-        int beyond(double metres) {
+        int countBeyond(double metres) {
             return Math.toIntExact(matches().stream()
                     .filter(match -> match.metresOff() > metres)
                     .count());
@@ -239,7 +240,7 @@ final class MatchRateTally {
     }
 
     /** The Hebrew and Latin rows with a house number, which the main rate and distances are over. */
-    Group main() {
+    Group mainGroup() {
         return all.only(row -> row.row().namesAHouse() && !row.row().script().equals(ARABIC));
     }
 
@@ -253,7 +254,7 @@ final class MatchRateTally {
 
     /** The second Hebrew spellings, which show whether FR-140 needs more than FR-398 does. */
     Group spelledAnotherWay() {
-        return all.only(row -> row.row().spelledAnotherWay());
+        return all.only(row -> row.row().isSpelledAnotherWay());
     }
 
     /** The rows whose apostrophe or geresh normalization keeps, ending the word there (FR-398). */

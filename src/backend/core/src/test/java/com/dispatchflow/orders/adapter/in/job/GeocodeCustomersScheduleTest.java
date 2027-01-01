@@ -43,7 +43,7 @@ class GeocodeCustomersScheduleTest {
     private final InMemoryGeocodeRequests requests = new InMemoryGeocodeRequests();
     private final AppendedAuditRecords appended = new AppendedAuditRecords();
 
-    private GeocodeCustomersSchedule schedule(Function<NormalizedAddress, Optional<GeocodeMatch>> lookUp) {
+    private GeocodeCustomersSchedule scheduleWithLookUp(Function<NormalizedAddress, Optional<GeocodeMatch>> lookUp) {
         Geocoder geocoder = new Geocoder() {
             @Override
             public Optional<GeocodeMatch> lookUp(NormalizedAddress address) {
@@ -61,24 +61,24 @@ class GeocodeCustomersScheduleTest {
                 new GeocodeCustomers(geocoder, point -> 0, new FixedClock(NOW, TODAY), change));
     }
 
-    private void aCustomerWaiting() {
+    private void addWaitingCustomer() {
         Customer customer = CustomerBuilder.aCustomer().build();
-        customers.holding(customer);
+        customers.addSaved(customer);
         requests.add(customer.id(), customer.normalizedAddress().orElseThrow(), NOW.minusSeconds(30));
     }
 
     @Test
     void GivenNothingDue_WhenTheScheduleRuns_ThenItLogsNothing() {
-        schedule(address -> Optional.empty()).geocodeDue();
+        scheduleWithLookUp(address -> Optional.empty()).geocodeDue();
 
         assertThat(logs.events()).isEmpty();
     }
 
     @Test
     void GivenARequestDue_WhenTheScheduleRuns_ThenItLogsHowManyItFinished() {
-        aCustomerWaiting();
+        addWaitingCustomer();
 
-        schedule(address -> Optional.empty()).geocodeDue();
+        scheduleWithLookUp(address -> Optional.empty()).geocodeDue();
 
         assertThat(logs.at(Level.INFO))
                 .singleElement()
@@ -88,12 +88,12 @@ class GeocodeCustomersScheduleTest {
 
     @Test
     void GivenARunThatFindsAMatch_WhenTheScheduleRuns_ThenItsLineAndAuditRecordShareOneTraceAndTheStep() {
-        aCustomerWaiting();
+        addWaitingCustomer();
 
-        schedule(address -> Optional.of(new GeocodeMatch(CustomerBuilder.INSIDE, MatchQuality.EXACT)))
+        scheduleWithLookUp(address -> Optional.of(new GeocodeMatch(CustomerBuilder.INSIDE, MatchQuality.EXACT)))
                 .geocodeDue();
 
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.operation()).isEqualTo(new OperationName("geocodeCustomers"));
         assertThat(logs.at(Level.INFO))
                 .singleElement()
@@ -104,9 +104,9 @@ class GeocodeCustomersScheduleTest {
 
     @Test
     void GivenTheDaysCapAlreadyReached_WhenTheScheduleRunsTwice_ThenItWarnsOnce() {
-        aCustomerWaiting();
-        requests.withTriedOn(TODAY, 1_000);
-        GeocodeCustomersSchedule schedule = schedule(address -> Optional.empty());
+        addWaitingCustomer();
+        requests.withTriesOn(TODAY, 1_000);
+        GeocodeCustomersSchedule schedule = scheduleWithLookUp(address -> Optional.empty());
 
         schedule.geocodeDue();
         schedule.geocodeDue();
@@ -119,10 +119,10 @@ class GeocodeCustomersScheduleTest {
 
     @Test
     void GivenARunThatUsesTheDaysLastLookup_WhenTheScheduleRuns_ThenItWarns() {
-        aCustomerWaiting();
-        requests.withTriedOn(TODAY, 999);
+        addWaitingCustomer();
+        requests.withTriesOn(TODAY, 999);
 
-        schedule(address -> Optional.empty()).geocodeDue();
+        scheduleWithLookUp(address -> Optional.empty()).geocodeDue();
 
         assertThat(logs.at(Level.WARN)).hasSize(1);
         assertThat(requests.waiting()).isEmpty();
@@ -130,8 +130,8 @@ class GeocodeCustomersScheduleTest {
 
     @Test
     void GivenARunThatFails_WhenTheScheduleRuns_ThenItLogsAnErrorWithNoAddressAndStopsNothing() {
-        aCustomerWaiting();
-        GeocodeCustomersSchedule failing = schedule(address -> {
+        addWaitingCustomer();
+        GeocodeCustomersSchedule failing = scheduleWithLookUp(address -> {
             throw new IllegalStateException("broken on " + address.text());
         });
 

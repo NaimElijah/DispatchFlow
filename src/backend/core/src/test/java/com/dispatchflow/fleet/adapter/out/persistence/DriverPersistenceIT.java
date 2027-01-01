@@ -58,8 +58,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * and the stored states the load check and the schema refuse.
  *
  * <p>The database is shared and never cleaned, and two of the port's lookups read every driver. So
- * test {@code n} keys its own drivers ({@code account(n)}, {@code account(100 + n)}, …) and reads
- * only its own drivers out of a lookup's answer.
+ * test {@code n} keys its own drivers ({@code accountId(n)}, {@code accountId(100 + n)}, …) and
+ * reads only its own drivers out of a lookup's answer.
  */
 @IntegrationTest
 class DriverPersistenceIT {
@@ -111,21 +111,21 @@ class DriverPersistenceIT {
         int n = 1 + scenario.ordinal();
         Driver added = transactions.inTransaction(() -> {
             Driver driver = switch (scenario) {
-                case ACTIVE -> active(n);
-                case WITH_WEEKLY_SHIFTS -> withWeeklyShifts(n);
-                case RETIRED -> retired(n, NOW);
-                case ANONYMIZED -> anonymized(n);
-                case ANONYMIZED_WITH_THEIR_ACCOUNT -> anonymizedWithTheirAccount(n);
+                case ACTIVE -> activeDriver(n);
+                case WITH_WEEKLY_SHIFTS -> driverWithWeeklyShifts(n);
+                case RETIRED -> retiredDriver(n, NOW);
+                case ANONYMIZED -> anonymizedDriver(n);
+                case ANONYMIZED_WITH_THEIR_ACCOUNT -> driverAnonymizedWithAccount(n);
             };
             repository.add(driver);
             return driver;
         });
 
         Driver loaded =
-                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(accountId(n)).orElseThrow());
 
         assertThat(DriverDescription.of(loaded)).isEqualTo(DriverDescription.of(added));
-        assertThat(loaded.id()).isEqualTo(account(n));
+        assertThat(loaded.id()).isEqualTo(accountId(n));
         assertThat(loaded.version()).isEqualTo(Version.of(0));
         assertThat(loaded.rosterDefaultOn(A_SUNDAY, ActiveState.ACTIVE))
                 .isEqualTo(added.rosterDefaultOn(A_SUNDAY, ActiveState.ACTIVE));
@@ -134,7 +134,7 @@ class DriverPersistenceIT {
 
     @Test
     void GivenAnAccountWithNoDriverRecord_WhenItsDriverIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(account(6))))
+        assertThat(transactions.inTransaction(() -> repository.find(accountId(6))))
                 .isEmpty();
     }
 
@@ -143,60 +143,60 @@ class DriverPersistenceIT {
     @Test
     void GivenAnAddedDriver_WhenTheirDetailsAndThenTheirWeeklyShiftsChange_ThenTheVersionIsZeroThenOneThenTwo() {
         int n = 7;
-        transactions.inTransaction(() -> repository.add(active(n)));
+        transactions.inTransaction(() -> repository.add(activeDriver(n)));
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            Driver driver = repository.find(account(n)).orElseThrow();
-            driver.changeDetails(contact(100 + n), MORNING, vehicle(100 + n));
+            Driver driver = repository.find(accountId(n)).orElseThrow();
+            driver.changeDetails(contact(100 + n), MORNING, vehicleId(100 + n));
             repository.save(driver);
         });
         long changed = storedVersion(n);
         transactions.inTransaction(() -> {
-            Driver driver = repository.find(account(n)).orElseThrow();
+            Driver driver = repository.find(accountId(n)).orElseThrow();
             driver.changeWeeklyShifts(SUNDAY_AND_FRIDAY);
             repository.save(driver);
         });
 
         assertThat(List.of(added, changed, storedVersion(n))).containsExactly(0L, 1L, 2L);
         assertThat(transactions.inTransaction(
-                        () -> DriverDescription.of(repository.find(account(n)).orElseThrow())))
+                        () -> DriverDescription.of(repository.find(accountId(n)).orElseThrow())))
                 .isEqualTo(new DriverDescription(
-                        account(n),
+                        accountId(n),
                         new DriverStatus.Active(),
                         Optional.of(contact(100 + n)),
                         MORNING,
-                        vehicle(100 + n),
+                        vehicleId(100 + n),
                         SUNDAY_AND_FRIDAY));
     }
 
     @Test
     void GivenAStoredDriver_WhenTheyAreRetiredAndSaved_ThenDriverRetiredIsPublishedAtTheVersionSaved() {
         int n = 8;
-        transactions.inTransaction(() -> repository.add(active(n)));
+        transactions.inTransaction(() -> repository.add(activeDriver(n)));
 
         transactions.inTransaction(() -> {
-            Driver driver = repository.find(account(n)).orElseThrow();
+            Driver driver = repository.find(accountId(n)).orElseThrow();
             driver.retire(PlanUses.none(), TODAY, NOW);
             repository.save(driver);
         });
 
         assertThat(events.committed())
                 .containsExactly(new DriverRetired(
-                        new EventId("DriverRetired", account(n).value(), Version.of(1), 0), NOW, account(n)));
+                        new EventId("DriverRetired", accountId(n).value(), Version.of(1), 0), NOW, accountId(n)));
         assertThat(storedVersion(n)).isEqualTo(1L);
     }
 
     @Test
     void GivenTwoTransactionsOnOneDriver_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstChangeStands() {
         int n = 9;
-        transactions.inTransaction(() -> repository.add(active(n)));
+        transactions.inTransaction(() -> repository.add(activeDriver(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Driver mine = repository.find(account(n)).orElseThrow();
+                    Driver mine = repository.find(accountId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Driver theirs = repository.find(account(n)).orElseThrow();
-                        theirs.changeDetails(contact(100 + n), MORNING, vehicle(n));
+                        Driver theirs = repository.find(accountId(n)).orElseThrow();
+                        theirs.changeDetails(contact(100 + n), MORNING, vehicleId(n));
                         repository.save(theirs);
                     });
                     mine.changeWeeklyShifts(SUNDAY_AND_FRIDAY);
@@ -204,11 +204,11 @@ class DriverPersistenceIT {
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Driver");
-                    assertThat(stale.id()).isEqualTo(account(n).value());
+                    assertThat(stale.id()).isEqualTo(accountId(n).value());
                 });
 
         Driver stored =
-                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(accountId(n)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.defaultShift()).isEqualTo(MORNING);
         assertThat(stored.weeklyShifts()).isEqualTo(WeeklyShifts.none());
@@ -220,18 +220,23 @@ class DriverPersistenceIT {
         int n = 10;
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Driver mine = active(n);
+                    Driver mine = activeDriver(n);
                     transactions.inANewTransaction(() -> repository.add(Driver.register(
-                            account(n), contact(100 + n), MORNING, vehicle(n), ActiveState.ACTIVE, Optional.empty())));
+                            accountId(n),
+                            contact(100 + n),
+                            MORNING,
+                            vehicleId(n),
+                            ActiveState.ACTIVE,
+                            Optional.empty())));
                     repository.add(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Driver");
-                    assertThat(stale.id()).isEqualTo(account(n).value());
+                    assertThat(stale.id()).isEqualTo(accountId(n).value());
                 });
 
         Driver stored =
-                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(accountId(n)).orElseThrow());
         assertThat(stored.defaultShift()).isEqualTo(MORNING);
         assertThat(storedVersion(n)).isZero();
     }
@@ -244,10 +249,10 @@ class DriverPersistenceIT {
         int first = 21;
         int second = 20;
         int third = 22;
-        transactions.inTransaction(() -> repository.add(withWeeklyShifts(first)));
-        transactions.inTransaction(() -> repository.add(retired(second, NOW)));
-        transactions.inTransaction(() -> repository.add(anonymized(third)));
-        Set<AccountId> ours = Set.of(account(first), account(second), account(third));
+        transactions.inTransaction(() -> repository.add(driverWithWeeklyShifts(first)));
+        transactions.inTransaction(() -> repository.add(retiredDriver(second, NOW)));
+        transactions.inTransaction(() -> repository.add(anonymizedDriver(third)));
+        Set<AccountId> ours = Set.of(accountId(first), accountId(second), accountId(third));
 
         List<Driver> registered = transactions.inTransaction(() -> repository.listAll());
 
@@ -255,9 +260,9 @@ class DriverPersistenceIT {
         assertThat(registered.stream().map(DriverDescription::of).filter(driver -> ours.contains(driver.id())))
                 .extracting(DriverDescription::id, DriverDescription::weeklyShifts)
                 .containsExactly(
-                        tuple(account(first), SUNDAY_AND_FRIDAY),
-                        tuple(account(second), WeeklyShifts.none()),
-                        tuple(account(third), WeeklyShifts.none()));
+                        tuple(accountId(first), SUNDAY_AND_FRIDAY),
+                        tuple(accountId(second), WeeklyShifts.none()),
+                        tuple(accountId(third), WeeklyShifts.none()));
     }
 
     // --- the drivers due for anonymization (BR-98, NFR-184)
@@ -270,29 +275,32 @@ class DriverPersistenceIT {
         int retiredADayLater = 33;
         // In 2025, before every other test's retirement. One Israel year from 27 March 2025, still
         // standard time, ends on 27 March 2026, already summer time: an hour before 365 days pass.
-        Instant retiredAt = israel(LocalDateTime.of(2025, 3, 27, 12, 0));
+        Instant retiredAt = toIsraelInstant(LocalDateTime.of(2025, 3, 27, 12, 0));
         Instant end =
                 retiredAt.atZone(IsraelDateTime.ZONE).plus(Driver.RETENTION).toInstant();
         transactions.inTransaction(() -> {
-            repository.add(retired(due, retiredAt));
-            repository.add(active(active));
-            Driver gone = retired(anonymized, retiredAt);
+            repository.add(retiredDriver(due, retiredAt));
+            repository.add(activeDriver(active));
+            Driver gone = retiredDriver(anonymized, retiredAt);
             gone.anonymize(end);
             repository.add(gone);
-            repository.add(retired(retiredADayLater, retiredAt.plus(Duration.ofDays(1))));
+            repository.add(retiredDriver(retiredADayLater, retiredAt.plus(Duration.ofDays(1))));
         });
-        Set<AccountId> ours = Set.of(account(due), account(active), account(anonymized), account(retiredADayLater));
+        Set<AccountId> ours =
+                Set.of(accountId(due), accountId(active), accountId(anonymized), accountId(retiredADayLater));
 
-        List<AccountId> beforeTheEnd = transactions.inTransaction(() -> dueInAUtcSession(end.minusSeconds(1)));
-        List<AccountId> atTheEnd = transactions.inTransaction(() -> dueInAUtcSession(end));
-        List<AccountId> muchLater = transactions.inTransaction(() -> dueInAUtcSession(end.plus(Duration.ofDays(400))));
+        List<AccountId> beforeTheEnd =
+                transactions.inTransaction(() -> listDueDriversInUtcSession(end.minusSeconds(1)));
+        List<AccountId> atTheEnd = transactions.inTransaction(() -> listDueDriversInUtcSession(end));
+        List<AccountId> muchLater =
+                transactions.inTransaction(() -> listDueDriversInUtcSession(end.plus(Duration.ofDays(400))));
 
         assertThat(end).isEqualTo(retiredAt.plus(Duration.ofDays(365)).minus(Duration.ofHours(1)));
         assertThat(beforeTheEnd).filteredOn(ours::contains).isEmpty();
-        assertThat(atTheEnd).filteredOn(ours::contains).containsExactly(account(due));
+        assertThat(atTheEnd).filteredOn(ours::contains).containsExactly(accountId(due));
         assertThat(muchLater)
                 .filteredOn(ours::contains)
-                .containsExactlyInAnyOrder(account(due), account(retiredADayLater));
+                .containsExactlyInAnyOrder(accountId(due), accountId(retiredADayLater));
     }
 
     // --- the load check (ADR-127 decision 1): the damaged stored states it refuses
@@ -332,13 +340,13 @@ class DriverPersistenceIT {
         // registered drivers other tests read never include a damaged row.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage(jdbc, n, damage);
-                    return repository.find(account(n));
+                    return repository.find(accountId(n));
                 }))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Driver");
                     assertThat(invalid.detail()).isEqualTo(detail);
                 });
-        assertThat(transactions.inTransaction(() -> repository.find(account(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(accountId(n))))
                 .isPresent();
     }
 
@@ -354,7 +362,7 @@ class DriverPersistenceIT {
         // The damage and the load share a transaction, which the refused load rolls back.
         Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> {
             damage(jdbc, n, "default_shift_ends_at = default_shift_starts_at");
-            return repository.find(account(n));
+            return repository.find(accountId(n));
         }));
 
         assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause))
@@ -362,7 +370,7 @@ class DriverPersistenceIT {
                     assertThat(invalid.subject()).isEqualTo("ShiftHours");
                     assertThat(invalid.detail()).isEqualTo("a stored value is refused with INVALID_SHIFT");
                 }));
-        assertThat(transactions.inTransaction(() -> repository.find(account(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(accountId(n))))
                 .isPresent();
     }
 
@@ -395,7 +403,7 @@ class DriverPersistenceIT {
         transactions.inTransaction(() -> repository.add(base.build(n)));
 
         assertThatThrownBy(() -> damage(owner, n, damage)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.find(account(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(accountId(n))))
                 .isPresent();
     }
 
@@ -407,51 +415,51 @@ class DriverPersistenceIT {
 
         Driver build(int n) {
             return switch (this) {
-                case ACTIVE -> active(n);
-                case RETIRED -> retired(n, NOW);
-                case ANONYMIZED -> anonymized(n);
+                case ACTIVE -> activeDriver(n);
+                case RETIRED -> retiredDriver(n, NOW);
+                case ANONYMIZED -> anonymizedDriver(n);
             };
         }
     }
 
     // --- states, reached through the domain's commands
 
-    private static Driver active(int n) {
-        return Driver.register(account(n), contact(n), DAY, vehicle(n), ActiveState.ACTIVE, Optional.empty());
+    private static Driver activeDriver(int n) {
+        return Driver.register(accountId(n), contact(n), DAY, vehicleId(n), ActiveState.ACTIVE, Optional.empty());
     }
 
-    private static Driver withWeeklyShifts(int n) {
-        Driver driver = active(n);
+    private static Driver driverWithWeeklyShifts(int n) {
+        Driver driver = activeDriver(n);
         driver.changeWeeklyShifts(SUNDAY_AND_FRIDAY);
         return driver;
     }
 
-    private static Driver retired(int n, Instant at) {
-        Driver driver = active(n);
+    private static Driver retiredDriver(int n, Instant at) {
+        Driver driver = activeDriver(n);
         driver.retire(PlanUses.none(), TODAY, at);
         return driver;
     }
 
     /** Retired at {@link #NOW}, and anonymized when their retention ends. */
-    private static Driver anonymized(int n) {
-        Driver driver = retired(n, NOW);
+    private static Driver anonymizedDriver(int n) {
+        Driver driver = retiredDriver(n, NOW);
         driver.anonymize(NOW.atZone(IsraelDateTime.ZONE).plus(Driver.RETENTION).toInstant());
         return driver;
     }
 
-    private static Driver anonymizedWithTheirAccount(int n) {
-        Driver driver = active(n);
+    private static Driver driverAnonymizedWithAccount(int n) {
+        Driver driver = activeDriver(n);
         driver.anonymizeWithAccount(NOW);
         return driver;
     }
 
     // --- keys, values and stored rows
 
-    private static AccountId account(int n) {
+    private static AccountId accountId(int n) {
         return AccountId.of(new UUID(KEY_PREFIX, n));
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(new UUID(KEY_PREFIX + 1, n));
     }
 
@@ -461,7 +469,7 @@ class DriverPersistenceIT {
                 DriverName.of("Driver " + n), PhoneNumber.ofStored("+97252%07d".formatted(4_000_000 + n)));
     }
 
-    private static Instant israel(LocalDateTime local) {
+    private static Instant toIsraelInstant(LocalDateTime local) {
         return local.atZone(IsraelDateTime.ZONE).toInstant();
     }
 
@@ -469,7 +477,7 @@ class DriverPersistenceIT {
      * Lists the due drivers in a session whose zone is UTC, not the JVM's, so the answer shows the
      * SQL keeps Israel's calendar whatever the session's zone.
      */
-    private List<AccountId> dueInAUtcSession(Instant now) {
+    private List<AccountId> listDueDriversInUtcSession(Instant now) {
         jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
         return repository.listIdsDueForAnonymization(now);
     }
@@ -481,13 +489,13 @@ class DriverPersistenceIT {
      */
     private void damage(JdbcClient client, int n, String assignments) {
         client.sql("UPDATE fleet.driver SET " + assignments + " WHERE id = ?")
-                .param(account(n).value())
+                .param(accountId(n).value())
                 .update();
     }
 
     private long storedVersion(int n) {
         return jdbc.sql("SELECT version FROM fleet.driver WHERE id = ?")
-                .param(account(n).value())
+                .param(accountId(n).value())
                 .query(Long.class)
                 .single();
     }

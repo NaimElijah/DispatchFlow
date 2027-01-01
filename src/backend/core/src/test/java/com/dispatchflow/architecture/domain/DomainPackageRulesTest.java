@@ -153,7 +153,8 @@ class DomainPackageRulesTest {
 
     @Test
     void GivenAnApplicationPackageWithNoPackageInfo_WhenTheNullMarkedGuardChecks_ThenItIsNotChecked() {
-        assertThat(DomainPackageRules.nullMarkedSubjects(FIXTURE_ROOT, FixtureClasses.only(AlphaUseCase.class)))
+        assertThat(DomainPackageRules.packagesCheckedForNullMarked(
+                        FIXTURE_ROOT, FixtureClasses.only(AlphaUseCase.class)))
                 .isEmpty();
     }
 

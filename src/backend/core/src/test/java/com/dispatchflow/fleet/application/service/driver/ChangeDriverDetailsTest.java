@@ -66,14 +66,14 @@ class ChangeDriverDetailsTest {
     @Test
     void GivenAnActiveDriver_WhenChanged_ThenEveryDetailIsSavedAtTheNextVersionAndTheirWeeklyShiftsStay() {
         WeeklyShifts sundays = WeeklyShifts.of(Map.of(DayOfWeek.SUNDAY, ShiftHours.of(SIX, TWO)));
-        drivers.holding(aDriver().withWeeklyShifts(sundays).build());
+        drivers.addSaved(aDriver().withWeeklyShifts(sundays).build());
 
         Version after = changeDriverDetails()
-                .change(dispatcher, DANA, proposed("Dana Cohen", "052-345-6780", SIX, TWO), Version.of(0));
+                .change(dispatcher, DANA, proposedDriver("Dana Cohen", "052-345-6780", SIX, TWO), Version.of(0));
 
         assertThat(after).isEqualTo(Version.of(1));
         assertThat(drivers.storedVersion(DANA)).contains(Version.of(1));
-        assertThat(stored())
+        assertThat(storedDriver())
                 .isEqualTo(new DriverDescription(
                         DANA,
                         new DriverStatus.Active(),
@@ -86,91 +86,91 @@ class ChangeDriverDetailsTest {
 
     @Test
     void GivenARetiredDriver_WhenChanged_ThenNotAnActiveDriver() {
-        drivers.holding(aDriver().retired().build());
+        drivers.addSaved(aDriver().retired().build());
 
-        assertChangeRefused(valid(), new NotAnActiveDriver(DANA));
+        assertChangeRefused(validDriver(), new NotAnActiveDriver(DANA));
     }
 
     @Test
     void GivenABlankName_WhenChanged_ThenBlankDriverName() {
-        drivers.holding(aDriver().build());
+        drivers.addSaved(aDriver().build());
 
-        assertChangeRefused(proposed("   ", "052-345-6780", SIX, TWO), new BlankDriverName());
+        assertChangeRefused(proposedDriver("   ", "052-345-6780", SIX, TWO), new BlankDriverName());
     }
 
     @Test
     void GivenAnInvalidPhone_WhenChanged_ThenInvalidPhoneNumber() {
-        drivers.holding(aDriver().build());
+        drivers.addSaved(aDriver().build());
 
-        assertChangeRefused(proposed("Dana Cohen", "12", SIX, TWO), new InvalidPhoneNumber());
+        assertChangeRefused(proposedDriver("Dana Cohen", "12", SIX, TWO), new InvalidPhoneNumber());
     }
 
     /** The order the contract states: the phone answers before the shift. */
     @Test
     void GivenAnInvalidPhoneAndAReversedShift_WhenChanged_ThenInvalidPhoneNumber() {
-        drivers.holding(aDriver().build());
+        drivers.addSaved(aDriver().build());
 
-        assertChangeRefused(proposed("Dana Cohen", "12", TWO, SIX), new InvalidPhoneNumber());
+        assertChangeRefused(proposedDriver("Dana Cohen", "12", TWO, SIX), new InvalidPhoneNumber());
     }
 
     @Test
     void GivenAShiftThatEndsBeforeItStarts_WhenChanged_ThenInvalidShift() {
-        drivers.holding(aDriver().build());
+        drivers.addSaved(aDriver().build());
 
-        assertChangeRefused(proposed("Dana Cohen", "052-345-6780", TWO, SIX), new InvalidShift(TWO, SIX));
+        assertChangeRefused(proposedDriver("Dana Cohen", "052-345-6780", TWO, SIX), new InvalidShift(TWO, SIX));
     }
 
     @Test
     void GivenAStaleVersion_WhenDetailsAreChanged_ThenStaleVersion() {
-        drivers.holding(aDriver().build());
-        DriverDescription before = stored();
+        drivers.addSaved(aDriver().build());
+        DriverDescription before = storedDriver();
 
-        assertThatThrownBy(() -> changeDriverDetails().change(dispatcher, DANA, valid(), Version.of(5)))
+        assertThatThrownBy(() -> changeDriverDetails().change(dispatcher, DANA, validDriver(), Version.of(5)))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Driver");
                     assertThat(stale.id()).isEqualTo(DANA.value());
                     assertThat(stale.comparedTheRequestsVersion()).isTrue();
                 });
 
-        assertThat(stored()).isEqualTo(before);
+        assertThat(storedDriver()).isEqualTo(before);
         assertThat(drivers.storedVersion(DANA)).contains(Version.of(0));
     }
 
     @Test
     void GivenAnAccountWithNoDriverRecord_WhenDetailsAreChanged_ThenNotFound() {
-        assertThatThrownBy(() -> changeDriverDetails().change(dispatcher, DANA, valid(), Version.of(0)))
+        assertThatThrownBy(() -> changeDriverDetails().change(dispatcher, DANA, validDriver(), Version.of(0)))
                 .isInstanceOfSatisfying(NotFound.class, missing -> {
                     assertThat(missing.kind()).isEqualTo("Driver");
                     assertThat(missing.id()).isEqualTo(DANA.value());
                 });
 
-        assertThat(appended.only().records()).isEqualTo(List.of(NamedRecord.of(DANA)));
+        assertThat(appended.onlyRecord().records()).isEqualTo(List.of(NamedRecord.of(DANA)));
     }
 
-    private static ProposedDriver valid() {
-        return proposed("Dana Cohen", "052-345-6780", SIX, TWO);
+    private static ProposedDriver validDriver() {
+        return proposedDriver("Dana Cohen", "052-345-6780", SIX, TWO);
     }
 
-    private static ProposedDriver proposed(String name, String phone, LocalTime start, LocalTime end) {
+    private static ProposedDriver proposedDriver(String name, String phone, LocalTime start, LocalTime end) {
         return new ProposedDriver(name, phone, start, end, OTHER_VEHICLE);
     }
 
     private void assertChangeRefused(ProposedDriver proposed, DomainError error) {
-        DriverDescription before = stored();
+        DriverDescription before = storedDriver();
 
         assertRefused(() -> changeDriverDetails().change(dispatcher, DANA, proposed, Version.of(0)), error);
 
-        assertThat(stored()).isEqualTo(before);
+        assertThat(storedDriver()).isEqualTo(before);
         assertThat(drivers.storedVersion(DANA)).contains(Version.of(0));
         assertRecorded(AuditOutcome.refused(error));
     }
 
-    private DriverDescription stored() {
+    private DriverDescription storedDriver() {
         return DriverDescription.of(drivers.find(DANA).orElseThrow());
     }
 
     private void assertRecorded(AuditOutcome outcome) {
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(List.of(NamedRecord.of(DANA)));
         assertThat(record.at()).isEqualTo(NOW);

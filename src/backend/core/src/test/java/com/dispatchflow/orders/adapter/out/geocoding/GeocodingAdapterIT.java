@@ -68,7 +68,7 @@ class GeocodingAdapterIT {
     @Autowired
     private JdbcClient jdbc;
 
-    private static String invented() {
+    private static String inventedAddress() {
         return "רחוב הדוגמה " + UUID.randomUUID().toString().replace("-", "") + " באר שבע";
     }
 
@@ -76,7 +76,7 @@ class GeocodingAdapterIT {
         return NormalizedAddress.of(Address.of(text));
     }
 
-    private static void answer(ResponseDefinitionBuilder response) {
+    private static void stubEsriAnswer(ResponseDefinitionBuilder response) {
         esri.stubFor(post(urlPathEqualTo(OPERATION)).willReturn(response));
     }
 
@@ -109,7 +109,7 @@ class GeocodingAdapterIT {
         return adapter(environment("real", "prod"));
     }
 
-    private List<Map<String, Object>> rows(String text) {
+    private List<Map<String, Object>> cacheRowsFor(String text) {
         return jdbc.sql("SELECT * FROM orders.geocode_cache WHERE address_norm = ?")
                 .param(address(text).text())
                 .query()
@@ -118,7 +118,7 @@ class GeocodingAdapterIT {
 
     @Test
     void GivenACachedAddress_WhenLookingUp_ThenEsriIsNotCalledAndLastUseMoves() {
-        String text = invented();
+        String text = inventedAddress();
         GeoPoint stored = GeoPoint.of(31.24, 34.78);
         cache.store(
                 new GeocodeQuery(address(text).text()),
@@ -128,18 +128,18 @@ class GeocodingAdapterIT {
 
         assertThat(fakeAdapter().lookUp(address(text))).contains(new GeocodeMatch(stored, MatchQuality.PARTIAL));
         assertThat(esri.getAllServeEvents()).isEmpty();
-        assertThat(((Timestamp) rows(text).getFirst().get("last_used_at")).toInstant())
+        assertThat(((Timestamp) cacheRowsFor(text).getFirst().get("last_used_at")).toInstant())
                 .isEqualTo(NOW);
     }
 
     @Test
     void GivenAMiss_WhenLookingUp_ThenTheMatchIsCachedWithEsrisAnswerTypeAndScore() {
-        String text = invented();
-        answer(okJson(ONE_POINT_ADDRESS));
+        String text = inventedAddress();
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         assertThat(fakeAdapter().lookUp(address(text)))
                 .contains(new GeocodeMatch(GeoPoint.of(31.25, 34.79), MatchQuality.EXACT));
-        assertThat(rows(text))
+        assertThat(cacheRowsFor(text))
                 .singleElement()
                 .satisfies(row -> assertThat(row)
                         .containsEntry("provider", GeocoderProperties.ESRI_FAKE)
@@ -150,39 +150,39 @@ class GeocodingAdapterIT {
 
     @Test
     void GivenEsriDown_WhenLookingUp_ThenNothingIsCached() {
-        String text = invented();
-        answer(aResponse().withStatus(503));
+        String text = inventedAddress();
+        stubEsriAnswer(aResponse().withStatus(503));
 
         assertThatThrownBy(() -> fakeAdapter().lookUp(address(text))).isInstanceOf(GeocoderUnavailable.class);
-        assertThat(rows(text)).isEmpty();
+        assertThat(cacheRowsFor(text)).isEmpty();
     }
 
     @Test
     void GivenEsriRefusesAnExpiredKey_WhenLookingUp_ThenNothingIsCached() {
-        String text = invented();
-        answer(okJson("{\"error\": {\"code\": 498, \"message\": \"Invalid Token\", \"details\": []}}"));
+        String text = inventedAddress();
+        stubEsriAnswer(okJson("{\"error\": {\"code\": 498, \"message\": \"Invalid Token\", \"details\": []}}"));
 
         assertThatThrownBy(() -> realAdapter().lookUp(address(text)))
                 .isInstanceOf(GeocoderUnavailable.class)
                 .hasMessage("esri 498");
-        assertThat(rows(text)).isEmpty();
+        assertThat(cacheRowsFor(text)).isEmpty();
     }
 
     @Test
     void GivenAnAnswerCachedFromTheFake_WhenLookingUpWithTheRealEsri_ThenEsriIsCalled() {
-        String text = invented();
+        String text = inventedAddress();
         cache.store(
                 new GeocodeQuery(address(text).text()),
                 GeocoderProperties.ESRI_FAKE,
                 new ProviderAnswer(
                         new GeocodeMatch(GeoPoint.of(31.24, 34.78), MatchQuality.PARTIAL), "StreetName", 95.0),
                 FETCHED);
-        answer(okJson(ONE_POINT_ADDRESS));
+        stubEsriAnswer(okJson(ONE_POINT_ADDRESS));
 
         assertThat(realAdapter().lookUp(address(text)))
                 .contains(new GeocodeMatch(GeoPoint.of(31.25, 34.79), MatchQuality.EXACT));
         assertThat(esri.getAllServeEvents()).hasSize(1);
-        assertThat(rows(text))
+        assertThat(cacheRowsFor(text))
                 .extracting(row -> row.get("provider"))
                 .containsExactlyInAnyOrder(GeocoderProperties.ESRI_FAKE, GeocoderProperties.ESRI);
     }

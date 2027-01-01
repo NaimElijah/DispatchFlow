@@ -1,6 +1,6 @@
 package com.dispatchflow.liveops.domain;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.liveops.domain.delivery.Delivery;
@@ -100,15 +100,15 @@ public final class LiveOpsFixtures {
         return UUID.fromString(String.format("0190a5e2-0000-7000-a000-%012d", n));
     }
 
-    public static DriverReport byA(CorrectedTime time) {
+    public static DriverReport reportByA(CorrectedTime time) {
         return new DriverReport(DRIVER_A, ROUTE_A, time);
     }
 
-    public static DriverReport byB(CorrectedTime time) {
+    public static DriverReport reportByB(CorrectedTime time) {
         return new DriverReport(DRIVER_B, ROUTE_B, time);
     }
 
-    public static DriverReport byC(CorrectedTime time) {
+    public static DriverReport reportByC(CorrectedTime time) {
         return new DriverReport(DRIVER_C, ROUTE_C, time);
     }
 
@@ -138,14 +138,14 @@ public final class LiveOpsFixtures {
 
         public Delivery arrived() {
             Delivery delivery = fresh();
-            delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
-            return asSaved(delivery);
+            delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING);
+            return saveInMemory(delivery);
         }
 
         public Delivery delivered() {
             Delivery delivery = fresh();
             delivery.recordOrHoldDelivered(
-                    byA(ONLINE),
+                    reportByA(ONLINE),
                     Optional.of(SIGNATURE),
                     false,
                     LeaveAtDoor.NOT_ALLOWED,
@@ -153,13 +153,13 @@ public final class LiveOpsFixtures {
                     NO_HOLD,
                     HELD_1,
                     NOW);
-            return asSaved(delivery);
+            return saveInMemory(delivery);
         }
 
         public Delivery failed() {
             Delivery delivery = fresh();
-            delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_1, NOW);
-            return asSaved(delivery);
+            delivery.recordOrHoldFailed(reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_1, NOW);
+            return saveInMemory(delivery);
         }
 
         /**
@@ -168,22 +168,22 @@ public final class LiveOpsFixtures {
          */
         public Delivery held() {
             Delivery delivery = fresh();
-            holdLate(delivery, HELD_1);
-            return asSaved(delivery);
+            holdLateReport(delivery, HELD_1);
+            return saveInMemory(delivery);
         }
 
         public Delivery heldAfterArrival() {
             Delivery delivery = fresh();
-            delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
-            holdLate(delivery, HELD_1);
-            return asSaved(delivery);
+            delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING);
+            holdLateReport(delivery, HELD_1);
+            return saveInMemory(delivery);
         }
 
         /** Held, then refused by a dispatcher: pending, with the refused report on record. */
         public Delivery pendingAfterRefusal() {
             Delivery delivery = held();
             delivery.refuseHeldReport(HELD_1, DISPATCHER, NOW);
-            return asSaved(delivery);
+            return saveInMemory(delivery);
         }
 
         public Delivery failedThenCorrected() {
@@ -196,12 +196,12 @@ public final class LiveOpsFixtures {
                     new LaterAttempt.None(),
                     LeaveAtDoor.NOT_ALLOWED,
                     NOW);
-            return asSaved(delivery);
+            return saveInMemory(delivery);
         }
 
-        static void holdLate(Delivery delivery, HeldReportId id) {
+        static void holdLateReport(Delivery delivery, HeldReportId id) {
             delivery.recordOrHoldDelivered(
-                    byB(LATE),
+                    reportByB(LATE),
                     Optional.of(SIGNATURE),
                     false,
                     LeaveAtDoor.NOT_ALLOWED,

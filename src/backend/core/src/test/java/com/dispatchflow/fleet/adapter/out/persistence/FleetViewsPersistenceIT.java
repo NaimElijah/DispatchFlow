@@ -87,7 +87,7 @@ class FleetViewsPersistenceIT {
 
     @Test
     void GivenDepotsAndVehiclesAddedOutOfIdOrder_WhenRead_ThenEachComesBackWholeInAddOrder() {
-        change(register -> {
+        changeStoredRegister(register -> {
             register.addDepot(FIRST, DepotName.of("North"), Optional.of(POINT), Optional.of(DAY));
             register.addDepot(SECOND, DepotName.of("South"), Optional.empty(), Optional.empty());
             register.addVehicle(
@@ -117,7 +117,7 @@ class FleetViewsPersistenceIT {
 
     @Test
     void GivenARetiredVehicle_WhenRead_ThenItComesBackInactive() {
-        change(register -> {
+        changeStoredRegister(register -> {
             register.addDepot(FIRST, DepotName.of("North"), Optional.empty(), Optional.empty());
             register.addVehicle(
                     VAN, new VehicleDetails(VehicleName.of("Van 1"), Plate.of("P1"), CAPACITY, FIRST, FIRST));
@@ -137,7 +137,7 @@ class FleetViewsPersistenceIT {
 
     @Test
     void GivenARetiredDepot_WhenRead_ThenItComesBackInactive() {
-        change(register -> {
+        changeStoredRegister(register -> {
             register.addDepot(FIRST, DepotName.of("North"), Optional.of(POINT), Optional.of(DAY));
             register.addDepot(RETIRED, DepotName.of("Old"), Optional.empty(), Optional.empty());
             register.retireDepot(RETIRED, PlanUses.none(), RETIRED_ON, RETIRED_AT);
@@ -154,15 +154,17 @@ class FleetViewsPersistenceIT {
 
     @Test
     void GivenAChangeBeforeTheRead_WhenRead_ThenTheVersionHasMoved() {
-        change(register -> register.addDepot(FIRST, DepotName.of("North"), Optional.empty(), Optional.empty()));
-        change(register -> register.changeDepot(FIRST, DepotName.of("North Renamed"), Optional.empty()));
+        changeStoredRegister(
+                register -> register.addDepot(FIRST, DepotName.of("North"), Optional.empty(), Optional.empty()));
+        changeStoredRegister(register -> register.changeDepot(FIRST, DepotName.of("North Renamed"), Optional.empty()));
 
         assertThat(views.getFleetRegister().version()).contains(Version.of(1));
     }
 
     @Test
     void GivenHoursThatCloseBeforeTheyOpen_WrittenThroughTheOwner_WhenRead_ThenStoredStateInvalid() {
-        change(register -> register.addDepot(FIRST, DepotName.of("North"), Optional.empty(), Optional.of(DAY)));
+        changeStoredRegister(
+                register -> register.addDepot(FIRST, DepotName.of("North"), Optional.empty(), Optional.of(DAY)));
         owner.sql("UPDATE fleet.depot SET opens = TIME '20:00', closes = TIME '06:00' WHERE id = ?")
                 .params(FIRST.value())
                 .update();
@@ -170,7 +172,7 @@ class FleetViewsPersistenceIT {
         assertThatThrownBy(() -> views.getFleetRegister()).isInstanceOf(StoredStateInvalid.class);
     }
 
-    private void change(Consumer<FleetRegister> change) {
+    private void changeStoredRegister(Consumer<FleetRegister> change) {
         transactions.inTransaction(() -> {
             FleetRegister register = registers.find().orElseGet(FleetRegister::empty);
             change.accept(register);

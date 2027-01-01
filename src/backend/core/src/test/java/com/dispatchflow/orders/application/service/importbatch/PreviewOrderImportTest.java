@@ -114,8 +114,8 @@ class PreviewOrderImportTest {
 
     @Test
     void GivenARowMatchingNoCustomerWithoutAPhone_WhenPreviewed_ThenItCarriesNewCustomerNeedsNameAndPhone() {
-        ImportBatch batch =
-                previewed(row(2, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.empty(), Optional.empty(), false));
+        ImportBatch batch = previewAndGet(
+                row(2, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.empty(), Optional.empty(), false));
 
         assertThat(batch.rows().get(0).errors()).containsExactly(new NewCustomerNeedsNameAndPhone());
     }
@@ -126,7 +126,7 @@ class PreviewOrderImportTest {
         CustomerMatch.Candidate second = candidate(2);
         customers.withCandidatesAt(NormalizedAddress.of(SHARED_ADDRESS), first, second);
 
-        ImportBatch batch = previewed(cleanRow(2, SHARED_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, SHARED_ADDRESS, TOMORROW));
 
         assertThat(batch.rows().get(0).errors())
                 .containsExactly(new AmbiguousAddress(List.of(first.id(), second.id())));
@@ -134,7 +134,7 @@ class PreviewOrderImportTest {
 
     @Test
     void GivenTwoRowsWithOneReferenceOnADate_WhenPreviewed_ThenTheLaterRowAloneCarriesDuplicateOrderReference() {
-        ImportBatch batch = previewed(
+        ImportBatch batch = previewAndGet(
                 row(2, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.of(PHONE), Optional.of(REFERENCE), false),
                 row(3, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.of(PHONE), Optional.of(REFERENCE), false));
 
@@ -144,9 +144,9 @@ class PreviewOrderImportTest {
 
     @Test
     void GivenADateWith199OrdersAndTwoRows_WhenPreviewed_ThenTheSecondRowAloneCarriesDateFull() {
-        orders.withCapacity(dateWith(TOMORROW, DateCapacity.LIMIT - 1));
+        orders.withCapacity(dateWithOrders(TOMORROW, DateCapacity.LIMIT - 1));
 
-        ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, TOMORROW), cleanRow(3, NEW_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, NEW_ADDRESS, TOMORROW), cleanRow(3, NEW_ADDRESS, TOMORROW));
 
         assertThat(batch.rows().get(0).errors()).doesNotContain(new DateFull(TOMORROW, DateCapacity.LIMIT));
         assertThat(batch.rows().get(1).errors()).containsExactly(new DateFull(TOMORROW, DateCapacity.LIMIT));
@@ -154,8 +154,8 @@ class PreviewOrderImportTest {
 
     @Test
     void GivenAFileWithErrors_WhenPreviewed_ThenTheBatchIsStillAdded() {
-        ImportBatch batch =
-                previewed(new ImportRow.Unreadable(RowNumber.of(2), List.of(new FieldMissing(ImportColumn.ADDRESS))));
+        ImportBatch batch = previewAndGet(
+                new ImportRow.Unreadable(RowNumber.of(2), List.of(new FieldMissing(ImportColumn.ADDRESS))));
 
         assertThat(imports.all()).containsExactly(batch);
         assertThat(batch.rows().get(0).errors()).containsExactly(new FieldMissing(ImportColumn.ADDRESS));
@@ -163,9 +163,9 @@ class PreviewOrderImportTest {
 
     @Test
     void GivenAPreview_WhenStored_ThenOneSucceededRecordNamesTheBatchAtNow() {
-        ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, TOMORROW));
+        ImportBatch batch = previewAndGet(cleanRow(2, NEW_ADDRESS, TOMORROW));
 
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(record.at()).isEqualTo(NOW);
         assertThat(record.records()).containsExactly(NamedRecord.of(batch.id()));
@@ -175,7 +175,7 @@ class PreviewOrderImportTest {
     void GivenARowDatedYesterday_WhenPreviewed_ThenItCarriesDateInPastAndThePreviewTimeIsNow() {
         DeliveryDate yesterday = DeliveryDate.of(TODAY.minusDays(1));
 
-        ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, yesterday));
+        ImportBatch batch = previewAndGet(cleanRow(2, NEW_ADDRESS, yesterday));
 
         assertThat(batch.rows().get(0).errors()).contains(new DateInPast(yesterday));
         assertThat(batch.previewedAt()).isEqualTo(NOW);
@@ -186,7 +186,7 @@ class PreviewOrderImportTest {
         DeliveryDate aYearAhead = DeliveryDate.of(LocalDate.of(2028, 6, 15));
         DeliveryDate aDayLater = DeliveryDate.of(LocalDate.of(2028, 6, 16));
 
-        ImportBatch batch = previewed(cleanRow(2, NEW_ADDRESS, aYearAhead), cleanRow(3, NEW_ADDRESS, aDayLater));
+        ImportBatch batch = previewAndGet(cleanRow(2, NEW_ADDRESS, aYearAhead), cleanRow(3, NEW_ADDRESS, aDayLater));
 
         assertThat(batch.rows().get(0).errors()).isEmpty();
         assertThat(batch.rows().get(1).errors()).containsExactly(new DateTooFarAhead(aDayLater, aYearAhead));
@@ -194,8 +194,8 @@ class PreviewOrderImportTest {
 
     @Test
     void GivenARowWithDoorYes_WhenPreviewed_ThenItIsParsedAndKeepsTheFlag() {
-        ImportBatch batch =
-                previewed(row(2, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.of(PHONE), Optional.empty(), true));
+        ImportBatch batch = previewAndGet(
+                row(2, NEW_ADDRESS, TOMORROW, Optional.of(NAME), Optional.of(PHONE), Optional.empty(), true));
 
         PreviewRow previewed = batch.rows().get(0);
         assertThat(previewed.errors()).isEmpty();
@@ -208,12 +208,12 @@ class PreviewOrderImportTest {
 
     @Test
     void GivenRowsOnTwoDatesInDescendingOrder_WhenPreviewed_ThenTheDatesAreLockedInAscendingOrder() {
-        previewed(cleanRow(2, NEW_ADDRESS, NEXT_WEEK), cleanRow(3, NEW_ADDRESS, TOMORROW));
+        previewAndGet(cleanRow(2, NEW_ADDRESS, NEXT_WEEK), cleanRow(3, NEW_ADDRESS, TOMORROW));
 
-        assertThat(orders.locked()).containsExactly(TOMORROW, NEXT_WEEK);
+        assertThat(orders.lockedDates()).containsExactly(TOMORROW, NEXT_WEEK);
     }
 
-    private ImportBatch previewed(ImportRow... rows) {
+    private ImportBatch previewAndGet(ImportRow... rows) {
         ImportBatchId id = previewOrderImport().preview(dispatcher, HASH, FileEncoding.UTF_8, List.of(rows));
         return imports.find(id).orElseThrow();
     }
@@ -248,7 +248,7 @@ class PreviewOrderImportTest {
         return new CustomerMatch.Candidate(CustomerId.of(new UUID(0, number)), NAME, PHONE, CUSTOMER_DEFAULTS);
     }
 
-    private static DateCapacity dateWith(DeliveryDate date, int count) {
+    private static DateCapacity dateWithOrders(DeliveryDate date, int count) {
         return DateCapacity.readUnderLock(
                 date,
                 IntStream.rangeClosed(1, count)

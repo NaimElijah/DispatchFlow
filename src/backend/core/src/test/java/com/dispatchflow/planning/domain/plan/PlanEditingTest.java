@@ -24,7 +24,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeOf;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
@@ -419,9 +419,9 @@ class PlanEditingTest {
         RouteId v1 = routeId(plan, V1);
         for (int edit = 0; edit < 50; edit++) {
             plan.lockRoute(v1, RouteLock.WHOLE_ROUTE, TODAY);
-            plan = asSaved(plan);
+            plan = saveInMemory(plan);
             plan.unlockRoute(v1, TODAY);
-            plan = asSaved(plan);
+            plan = saveInMemory(plan);
         }
         assertThat(plan.editsToUndo()).hasSize(100);
 
@@ -457,7 +457,7 @@ class PlanEditingTest {
         StopId o1 = stopId(ready, O1);
         RouteId v2 = routeId(ready, V2);
         ready.moveStop(o1, v2, 0, evaluationOf(ready).moving(o1, v2, 0).build(), TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
         RouteId v1 = routeId(plan, V1);
 
         plan.undo(evaluationOf(plan).moving(o1, v1, 0).build(), TODAY);
@@ -466,7 +466,7 @@ class PlanEditingTest {
         assertThat(plan.editsToUndo()).isEmpty();
         assertThat(plan.editsToRedo()).hasSize(1);
 
-        Plan undone = asSaved(plan);
+        Plan undone = saveInMemory(plan);
         undone.redo(evaluationOf(undone).moving(o1, v2, 0).build(), TODAY);
 
         assertThat(ordersOn(undone, V2)).containsExactly(O1, O3);
@@ -479,7 +479,7 @@ class PlanEditingTest {
         Plan ready = aPlan().ready();
         StopId o1 = stopId(ready, O1);
         ready.takeOffRoute(o1, evaluationOf(ready).removing(o1).build(), TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
         RouteId v1 = routeId(plan, V1);
 
         plan.undo(evaluationOf(plan).inserting(v1, 0, o1).build(), TODAY);
@@ -501,7 +501,7 @@ class PlanEditingTest {
                 NEW_STOP,
                 evaluationOf(ready).inserting(v2, 0, NEW_STOP).build(),
                 TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
 
         plan.undo(evaluationOf(plan).removing(NEW_STOP).build(), TODAY);
 
@@ -513,18 +513,18 @@ class PlanEditingTest {
         Plan ready = aPlan().ready();
         RouteId v1 = routeId(ready, V1);
         ready.pin(O4, new PinTarget.ToVehicle(V1), evaluationOf(ready).build(), TODAY);
-        Plan pinned = asSaved(ready);
+        Plan pinned = saveInMemory(ready);
         pinned.lockRoute(v1, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan locked = asSaved(pinned);
+        Plan locked = saveInMemory(pinned);
         locked.undo(evaluationOf(locked).build(), TODAY);
-        Plan plan = asSaved(locked);
+        Plan plan = saveInMemory(locked);
 
         plan.undo(evaluationOf(plan).build(), TODAY);
 
         assertThat(routeOf(plan, V1).lock()).isEmpty();
         assertThat(plan.pins()).isEmpty();
         assertThat(plan.editsToRedo()).hasSize(2);
-        Plan undone = asSaved(plan);
+        Plan undone = saveInMemory(plan);
         undone.redo(evaluationOf(undone).build(), TODAY);
         assertThat(undone.pins()).containsExactly(new Pin(O4, new PinTarget.ToVehicle(V1)));
         assertThat(routeOf(undone, V1).lock()).isEmpty();
@@ -535,9 +535,9 @@ class PlanEditingTest {
         Plan ready = aPlan().ready();
         RouteId v1 = routeId(ready, V1);
         ready.lockRoute(v1, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan locked = asSaved(ready);
+        Plan locked = saveInMemory(ready);
         locked.undo(evaluationOf(locked).build(), TODAY);
-        Plan plan = asSaved(locked);
+        Plan plan = saveInMemory(locked);
 
         plan.lockRoute(v1, RouteLock.STOP_SEQUENCE, TODAY);
 
@@ -580,7 +580,7 @@ class PlanEditingTest {
         StopId o1 = stopId(ready, O1);
         RouteId v2 = routeId(ready, V2);
         ready.moveStop(o1, v2, 0, evaluationOf(ready).moving(o1, v2, 0).build(), TODAY);
-        Plan plan = asSaved(ready);
+        Plan plan = saveInMemory(ready);
 
         assertPlanRefused(
                 plan,
@@ -591,6 +591,6 @@ class PlanEditingTest {
     private static Plan lockedReady(VehicleId vehicle, RouteLock lock) {
         Plan plan = aPlan().ready();
         plan.lockRoute(routeId(plan, vehicle), lock, TODAY);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 }

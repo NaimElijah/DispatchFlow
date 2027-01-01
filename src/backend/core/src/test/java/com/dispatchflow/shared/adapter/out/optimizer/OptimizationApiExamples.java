@@ -49,7 +49,7 @@ public final class OptimizationApiExamples {
      * @throws IOException when the contract can't be read
      */
     public static String request(String name) throws IOException {
-        return json(at(requests(), name, "value"));
+        return toJson(valueAt(requests(), name, "value"));
     }
 
     /**
@@ -70,7 +70,7 @@ public final class OptimizationApiExamples {
      * @throws IOException when the contract can't be read
      */
     static String answer(String name) throws IOException {
-        return json(at(answers(), name, "value"));
+        return toJson(valueAt(answers(), name, "value"));
     }
 
     /**
@@ -81,21 +81,21 @@ public final class OptimizationApiExamples {
      * @throws IOException when the contract can't be read
      */
     static String problem(String status) throws IOException {
-        return json(at(solve(), "responses", status, "content", "application/problem+json", "example"));
+        return toJson(valueAt(solveOperation(), "responses", status, "content", "application/problem+json", "example"));
     }
 
     private static Map<String, Object> requests() throws IOException {
-        return at(solve(), "requestBody", "content", "application/json", "examples");
+        return valueAt(solveOperation(), "requestBody", "content", "application/json", "examples");
     }
 
     private static Map<String, Object> answers() throws IOException {
-        return at(solve(), "responses", "200", "content", "application/json", "examples");
+        return valueAt(solveOperation(), "responses", "200", "content", "application/json", "examples");
     }
 
-    private static Map<String, Object> solve() throws IOException {
+    private static Map<String, Object> solveOperation() throws IOException {
         try (Reader contract = Files.newBufferedReader(contract(), StandardCharsets.UTF_8)) {
             Map<String, Object> document = new Yaml().load(contract);
-            return at(document, "paths", "/v1/solve", "post");
+            return valueAt(document, "paths", "/v1/solve", "post");
         }
     }
 
@@ -117,7 +117,7 @@ public final class OptimizationApiExamples {
 
     /** The value at a path of keys in the contract's YAML, which the tests' own constants name. */
     @SuppressWarnings("unchecked") // YAML maps are untyped; each key the tests name holds a map.
-    private static <T> T at(Map<String, Object> node, String... keys) {
+    private static <T> T valueAt(Map<String, Object> node, String... keys) {
         Object value = node;
         for (String key : keys) {
             assertThat(value).as("the contract's %s", key).isInstanceOf(Map.class);
@@ -128,7 +128,7 @@ public final class OptimizationApiExamples {
     }
 
     /** Written by a mapper of its own, never the client's, which the tests check against it. */
-    private static String json(Object yamlValue) {
+    private static String toJson(Object yamlValue) {
         return PLAIN_MAPPER.writeValueAsString(yamlValue);
     }
 }

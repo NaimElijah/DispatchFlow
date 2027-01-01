@@ -7,14 +7,14 @@ import static com.dispatchflow.messaging.domain.MessagingFixtures.STOP;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TEN;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TO_MOBILE;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TO_OTHER_MOBILE;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.at;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.carriedForward;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.conditions;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.freshIds;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.messageId;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.on;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.messagesOn;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.minutesAfterTen;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.planned;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.projected;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.quarter;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.quarterHourAfterTen;
 import static com.dispatchflow.messaging.domain.message.MessageDescription.everyMessageOf;
 import static com.dispatchflow.messaging.domain.message.StopMessagesBuilder.aStopMessages;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -83,15 +83,15 @@ class StopMessagesTriggersTest {
     }
 
     private static ArrivalFacts facts(RouteProgress route, PreviousStop previous, StopProgress stop, Instant at) {
-        return new ArrivalFacts(route, previous, stop, projected(at));
+        return new ArrivalFacts(route, previous, stop, carriedForward(at));
     }
 
-    private static ArrivalFacts inProgress(Instant arrival) {
+    private static ArrivalFacts factsOnRouteInProgress(Instant arrival) {
         return facts(RouteProgress.IN_PROGRESS, PreviousStop.HAS_OUTCOME, StopProgress.NOT_REACHED, arrival);
     }
 
     /** The first stop of a route in progress, skipped: its planned arrival, which only follows now. */
-    private static ArrivalFacts skipped(Instant arrival) {
+    private static ArrivalFacts factsOfSkippedStop(Instant arrival) {
         return new ArrivalFacts(
                 RouteProgress.IN_PROGRESS, PreviousStop.NONE, StopProgress.NOT_REACHED, planned(arrival));
     }
@@ -103,7 +103,12 @@ class StopMessagesTriggersTest {
         StopMessages messages = StopMessages.open(STOP);
 
         messages.onRouteStarted(
-                messageId(1), TO_MOBILE, on(), StopProgress.NOT_REACHED, projected(at(67).plusSeconds(30)), TEN);
+                messageId(1),
+                TO_MOBILE,
+                messagesOn(),
+                StopProgress.NOT_REACHED,
+                carriedForward(minutesAfterTen(67).plusSeconds(30)),
+                TEN);
 
         assertThat(everyMessageOf(messages))
                 .isEqualTo(expected(pendingMessage(
@@ -111,7 +116,7 @@ class StopMessagesTriggersTest {
                         MessageType.OUT_FOR_DELIVERY,
                         1,
                         "Shefa Deliveries: המשלוח בדרך ויגיע היום בין 10:45–11:45",
-                        Optional.of(quarter(75)),
+                        Optional.of(quarterHourAfterTen(75)),
                         false,
                         TEN)));
         assertThat(messages.pendingEvents()).isEmpty();
@@ -122,7 +127,12 @@ class StopMessagesTriggersTest {
         StopMessages messages = aStopMessages().build();
 
         messages.onJoinedStartedRoute(
-                messageId(1), TO_MOBILE, on(), StopProgress.NOT_REACHED, projected(at(60)), at(5));
+                messageId(1),
+                TO_MOBILE,
+                messagesOn(),
+                StopProgress.NOT_REACHED,
+                carriedForward(minutesAfterTen(60)),
+                minutesAfterTen(5));
 
         assertThat(everyMessageOf(messages))
                 .isEqualTo(expected(pendingMessage(
@@ -130,9 +140,9 @@ class StopMessagesTriggersTest {
                         MessageType.OUT_FOR_DELIVERY,
                         1,
                         "Shefa Deliveries: המשלוח בדרך ויגיע היום בין 10:30–11:30",
-                        Optional.of(quarter(60)),
+                        Optional.of(quarterHourAfterTen(60)),
                         false,
-                        at(5))));
+                        minutesAfterTen(5))));
     }
 
     static Stream<Arguments> noOutForDelivery() {
@@ -147,15 +157,15 @@ class StopMessagesTriggersTest {
                         TO_MOBILE,
                         conditions(Switch.ON, Switch.OFF, PhoneConsent.OPTED_OUT),
                         StopProgress.NOT_REACHED),
-                Arguments.of("a landline", new RecipientPhone.Known(LANDLINE), on(), StopProgress.NOT_REACHED),
+                Arguments.of("a landline", new RecipientPhone.Known(LANDLINE), messagesOn(), StopProgress.NOT_REACHED),
                 Arguments.of(
                         "a foreign mobile",
                         new RecipientPhone.Known(PhoneNumber.parse("+1 202 555 0143")),
-                        on(),
+                        messagesOn(),
                         StopProgress.NOT_REACHED),
-                Arguments.of("no phone", new RecipientPhone.None(), on(), StopProgress.NOT_REACHED),
-                Arguments.of("arrived", TO_MOBILE, on(), StopProgress.ARRIVED),
-                Arguments.of("with an outcome", TO_MOBILE, on(), StopProgress.HAS_OUTCOME));
+                Arguments.of("no phone", new RecipientPhone.None(), messagesOn(), StopProgress.NOT_REACHED),
+                Arguments.of("arrived", TO_MOBILE, messagesOn(), StopProgress.ARRIVED),
+                Arguments.of("with an outcome", TO_MOBILE, messagesOn(), StopProgress.HAS_OUTCOME));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -165,21 +175,30 @@ class StopMessagesTriggersTest {
         StopMessages messages = aStopMessages().build();
 
         assertNothingAdded(
-                messages, m -> m.onRouteStarted(messageId(1), to, conditions, progress, projected(at(60)), TEN));
+                messages,
+                m -> m.onRouteStarted(
+                        messageId(1), to, conditions, progress, carriedForward(minutesAfterTen(60)), TEN));
         assertNothingAdded(
-                messages, m -> m.onJoinedStartedRoute(messageId(1), to, conditions, progress, projected(at(60)), TEN));
+                messages,
+                m -> m.onJoinedStartedRoute(
+                        messageId(1), to, conditions, progress, carriedForward(minutesAfterTen(60)), TEN));
     }
 
     @Test
     void GivenOutForDeliveryAlreadyTriggered_WhenTheStopJoinsAnotherStartedRoute_ThenNoSecondOneIsAdded() {
         StopMessages messages = aStopMessages()
-                .withOutForDelivery(1, new MessageState.Dropped(at(16), DropCause.STALE))
+                .withOutForDelivery(1, new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE))
                 .build();
 
         assertNothingAdded(
                 messages,
                 m -> m.onJoinedStartedRoute(
-                        messageId(2), TO_MOBILE, on(), StopProgress.NOT_REACHED, projected(at(90)), at(30)));
+                        messageId(2),
+                        TO_MOBILE,
+                        messagesOn(),
+                        StopProgress.NOT_REACHED,
+                        carriedForward(minutesAfterTen(90)),
+                        minutesAfterTen(30)));
     }
 
     // --- arriving soon (FR-352)
@@ -188,7 +207,8 @@ class StopMessagesTriggersTest {
     void GivenARouteInProgressAndTheStopBeforeDone_WhenTheArrivalIsExactly15MinutesAway_ThenArrivingSoonIsAdded() {
         StopMessages messages = aStopMessages().build();
 
-        messages.onArrivalProjected(freshIds(1), TO_MOBILE, on(), inProgress(at(15)), TEN);
+        messages.onArrivalProjected(
+                freshIds(1), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(15)), TEN);
 
         assertThat(everyMessageOf(messages))
                 .isEqualTo(expected(pendingMessage(
@@ -208,8 +228,8 @@ class StopMessagesTriggersTest {
         messages.onArrivalProjected(
                 freshIds(1),
                 TO_MOBILE,
-                on(),
-                facts(RouteProgress.IN_PROGRESS, PreviousStop.NONE, StopProgress.NOT_REACHED, at(10)),
+                messagesOn(),
+                facts(RouteProgress.IN_PROGRESS, PreviousStop.NONE, StopProgress.NOT_REACHED, minutesAfterTen(10)),
                 TEN);
 
         assertThat(messages.messages()).extracting(OutgoingMessage::type).containsExactly(MessageType.ARRIVING_SOON);
@@ -221,7 +241,7 @@ class StopMessagesTriggersTest {
      */
     static Stream<Arguments> guards() {
         StopMessagesBuilder arrivalSent = aStopMessages().withOutForDelivery(1, ACCEPTED);
-        ArrivalFacts both = inProgress(at(15));
+        ArrivalFacts both = factsOnRouteInProgress(minutesAfterTen(15));
         return Stream.of(
                 Arguments.of(
                         "messages off",
@@ -235,31 +255,31 @@ class StopMessagesTriggersTest {
                         TO_MOBILE,
                         conditions(Switch.ON, Switch.OFF, PhoneConsent.OPTED_OUT),
                         both),
-                Arguments.of("a landline", arrivalSent, new RecipientPhone.Known(LANDLINE), on(), both),
-                Arguments.of("no phone", arrivalSent, new RecipientPhone.None(), on(), both));
+                Arguments.of("a landline", arrivalSent, new RecipientPhone.Known(LANDLINE), messagesOn(), both),
+                Arguments.of("no phone", arrivalSent, new RecipientPhone.None(), messagesOn(), both));
     }
 
     static Stream<Arguments> noArrivingSoon() {
-        Instant soon = at(10);
+        Instant soon = minutesAfterTen(10);
         return Stream.concat(
                 Stream.of(
                         Arguments.of(
                                 "15 minutes and a second away",
                                 aStopMessages(),
                                 TO_MOBILE,
-                                on(),
-                                inProgress(at(15).plusSeconds(1))),
+                                messagesOn(),
+                                factsOnRouteInProgress(minutesAfterTen(15).plusSeconds(1))),
                         Arguments.of(
                                 "a skipped stop's planned arrival (ADR-114)",
                                 aStopMessages(),
                                 TO_MOBILE,
-                                on(),
-                                skipped(soon)),
+                                messagesOn(),
+                                factsOfSkippedStop(soon)),
                         Arguments.of(
                                 "route not started",
                                 aStopMessages(),
                                 TO_MOBILE,
-                                on(),
+                                messagesOn(),
                                 facts(
                                         RouteProgress.NOT_STARTED,
                                         PreviousStop.HAS_OUTCOME,
@@ -269,7 +289,7 @@ class StopMessagesTriggersTest {
                                 "route finished",
                                 aStopMessages(),
                                 TO_MOBILE,
-                                on(),
+                                messagesOn(),
                                 facts(
                                         RouteProgress.FINISHED,
                                         PreviousStop.HAS_OUTCOME,
@@ -279,7 +299,7 @@ class StopMessagesTriggersTest {
                                 "stop before has no outcome",
                                 aStopMessages(),
                                 TO_MOBILE,
-                                on(),
+                                messagesOn(),
                                 facts(
                                         RouteProgress.IN_PROGRESS,
                                         PreviousStop.NO_OUTCOME,
@@ -289,13 +309,13 @@ class StopMessagesTriggersTest {
                                 "stop arrived",
                                 aStopMessages(),
                                 TO_MOBILE,
-                                on(),
+                                messagesOn(),
                                 facts(RouteProgress.IN_PROGRESS, PreviousStop.HAS_OUTCOME, StopProgress.ARRIVED, soon)),
                         Arguments.of(
                                 "stop has an outcome",
                                 aStopMessages(),
                                 TO_MOBILE,
-                                on(),
+                                messagesOn(),
                                 facts(
                                         RouteProgress.IN_PROGRESS,
                                         PreviousStop.HAS_OUTCOME,
@@ -322,7 +342,13 @@ class StopMessagesTriggersTest {
                 .build();
 
         assertNothingAdded(
-                messages, m -> m.onArrivalProjected(freshIds(2), TO_MOBILE, on(), inProgress(at(10)), at(1)));
+                messages,
+                m -> m.onArrivalProjected(
+                        freshIds(2),
+                        TO_MOBILE,
+                        messagesOn(),
+                        factsOnRouteInProgress(minutesAfterTen(10)),
+                        minutesAfterTen(1)));
     }
 
     // --- a skipped stop's planned arrival (ADR-114)
@@ -331,25 +357,36 @@ class StopMessagesTriggersTest {
     void
             GivenASkippedStopWhosePlannedArrivalHasPassed_WhenTheMinuteJobProjectsItEachHalfHour_ThenOnlyOutForDeliveryIsAdded() {
         StopMessages messages = StopMessages.open(STOP);
-        messages.onRouteStarted(messageId(1), TO_MOBILE, on(), StopProgress.NOT_REACHED, planned(TEN), TEN);
+        messages.onRouteStarted(messageId(1), TO_MOBILE, messagesOn(), StopProgress.NOT_REACHED, planned(TEN), TEN);
 
-        messages.onArrivalProjected(freshIds(2, 3), TO_MOBILE, on(), skipped(at(1)), at(1));
-        messages.onArrivalProjected(freshIds(4, 5), TO_MOBILE, on(), skipped(at(31)), at(31));
-        messages.onArrivalProjected(freshIds(6, 7), TO_MOBILE, on(), skipped(at(61)), at(61));
-        messages.onArrivalProjected(freshIds(8, 9), TO_MOBILE, on(), skipped(at(91)), at(91));
+        messages.onArrivalProjected(
+                freshIds(2, 3), TO_MOBILE, messagesOn(), factsOfSkippedStop(minutesAfterTen(1)), minutesAfterTen(1));
+        messages.onArrivalProjected(
+                freshIds(4, 5), TO_MOBILE, messagesOn(), factsOfSkippedStop(minutesAfterTen(31)), minutesAfterTen(31));
+        messages.onArrivalProjected(
+                freshIds(6, 7), TO_MOBILE, messagesOn(), factsOfSkippedStop(minutesAfterTen(61)), minutesAfterTen(61));
+        messages.onArrivalProjected(
+                freshIds(8, 9), TO_MOBILE, messagesOn(), factsOfSkippedStop(minutesAfterTen(91)), minutesAfterTen(91));
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::id, OutgoingMessage::type, OutgoingMessage::arrivalSent)
-                .containsExactly(tuple(messageId(1), MessageType.OUT_FOR_DELIVERY, Optional.of(quarter(0))));
+                .containsExactly(
+                        tuple(messageId(1), MessageType.OUT_FOR_DELIVERY, Optional.of(quarterHourAfterTen(0))));
     }
 
     @Test
     void GivenASkippedStop_WhenAnArrivalCarriedForwardReachesIt_ThenArrivingSoonAndTimeChangedAreAddedAgain() {
         StopMessages messages = StopMessages.open(STOP);
-        messages.onRouteStarted(messageId(1), TO_MOBILE, on(), StopProgress.NOT_REACHED, planned(TEN), TEN);
-        messages.onArrivalProjected(freshIds(2, 3), TO_MOBILE, on(), skipped(at(31)), at(31));
+        messages.onRouteStarted(messageId(1), TO_MOBILE, messagesOn(), StopProgress.NOT_REACHED, planned(TEN), TEN);
+        messages.onArrivalProjected(
+                freshIds(2, 3), TO_MOBILE, messagesOn(), factsOfSkippedStop(minutesAfterTen(31)), minutesAfterTen(31));
 
-        messages.onArrivalProjected(freshIds(4, 5), TO_MOBILE, on(), inProgress(at(40)), at(31));
+        messages.onArrivalProjected(
+                freshIds(4, 5),
+                TO_MOBILE,
+                messagesOn(),
+                factsOnRouteInProgress(minutesAfterTen(40)),
+                minutesAfterTen(31));
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::id, OutgoingMessage::type)
@@ -367,14 +404,20 @@ class StopMessagesTriggersTest {
 
         assertNothingAdded(
                 messages,
-                m -> m.onArrivalProjected(freshIds(2), TO_MOBILE, on(), inProgress(at(89).plusSeconds(59)), TEN));
+                m -> m.onArrivalProjected(
+                        freshIds(2),
+                        TO_MOBILE,
+                        messagesOn(),
+                        factsOnRouteInProgress(minutesAfterTen(89).plusSeconds(59)),
+                        TEN));
     }
 
     @Test
     void GivenAnArrivalSentFor1100_WhenTheProjectionIs30MinutesLater_ThenTimeChangedGivesTheNewWindow() {
         StopMessages messages = aStopMessages().withOutForDelivery(1, ACCEPTED).build();
 
-        messages.onArrivalProjected(freshIds(2), TO_MOBILE, on(), inProgress(at(90)), TEN);
+        messages.onArrivalProjected(
+                freshIds(2), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(90)), TEN);
 
         assertThat(everyMessageOf(messages))
                 .isEqualTo(expected(
@@ -384,7 +427,7 @@ class StopMessagesTriggersTest {
                                 MessageType.TIME_CHANGED,
                                 1,
                                 "Shefa Deliveries: זמן ההגעה עודכן: היום בין 11:00–12:00",
-                                Optional.of(quarter(90)),
+                                Optional.of(quarterHourAfterTen(90)),
                                 false,
                                 TEN)));
     }
@@ -395,33 +438,47 @@ class StopMessagesTriggersTest {
 
         assertNothingAdded(
                 messages,
-                m -> m.onArrivalProjected(freshIds(2), TO_MOBILE, on(), inProgress(at(30).plusSeconds(1)), TEN));
+                m -> m.onArrivalProjected(
+                        freshIds(2),
+                        TO_MOBILE,
+                        messagesOn(),
+                        factsOnRouteInProgress(minutesAfterTen(30).plusSeconds(1)),
+                        TEN));
     }
 
     @Test
     void GivenAnArrivalSentFor1100_WhenTheProjectionIs30MinutesEarlier_ThenTimeChangedIsAdded() {
         StopMessages messages = aStopMessages().withOutForDelivery(1, ACCEPTED).build();
 
-        messages.onArrivalProjected(freshIds(2), TO_MOBILE, on(), inProgress(at(30)), TEN);
+        messages.onArrivalProjected(
+                freshIds(2), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(30)), TEN);
 
-        assertThat(messages.messages().get(1).arrivalSent()).contains(quarter(30));
+        assertThat(messages.messages().get(1).arrivalSent()).contains(quarterHourAfterTen(30));
     }
 
     @Test
     void GivenTwoTimeChangesAlready_WhenTheProjectionMovesAgain_ThenNoThirdIsAdded() {
         StopMessages messages = aStopMessages().withOutForDelivery(1, ACCEPTED).build();
 
-        messages.onArrivalProjected(freshIds(2), TO_MOBILE, on(), inProgress(at(90)), TEN);
-        messages.onArrivalProjected(freshIds(3), TO_MOBILE, on(), inProgress(at(120)), at(1));
+        messages.onArrivalProjected(
+                freshIds(2), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(90)), TEN);
+        messages.onArrivalProjected(
+                freshIds(3), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(120)), minutesAfterTen(1));
         assertNothingAdded(
-                messages, m -> m.onArrivalProjected(freshIds(4), TO_MOBILE, on(), inProgress(at(150)), at(2)));
+                messages,
+                m -> m.onArrivalProjected(
+                        freshIds(4),
+                        TO_MOBILE,
+                        messagesOn(),
+                        factsOnRouteInProgress(minutesAfterTen(150)),
+                        minutesAfterTen(2)));
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::type, OutgoingMessage::sequence, OutgoingMessage::arrivalSent)
                 .containsExactly(
-                        tuple(MessageType.OUT_FOR_DELIVERY, 1, Optional.of(quarter(60))),
-                        tuple(MessageType.TIME_CHANGED, 1, Optional.of(quarter(90))),
-                        tuple(MessageType.TIME_CHANGED, 2, Optional.of(quarter(120))));
+                        tuple(MessageType.OUT_FOR_DELIVERY, 1, Optional.of(quarterHourAfterTen(60))),
+                        tuple(MessageType.TIME_CHANGED, 1, Optional.of(quarterHourAfterTen(90))),
+                        tuple(MessageType.TIME_CHANGED, 2, Optional.of(quarterHourAfterTen(120))));
     }
 
     @Test
@@ -431,22 +488,22 @@ class StopMessagesTriggersTest {
         messages.onArrivalProjected(
                 freshIds(2),
                 TO_MOBILE,
-                on(),
-                facts(RouteProgress.FINISHED, PreviousStop.HAS_OUTCOME, StopProgress.NOT_REACHED, at(90)),
+                messagesOn(),
+                facts(RouteProgress.FINISHED, PreviousStop.HAS_OUTCOME, StopProgress.NOT_REACHED, minutesAfterTen(90)),
                 TEN);
 
         assertThat(messages.messages()).extracting(OutgoingMessage::type).contains(MessageType.TIME_CHANGED);
     }
 
     static Stream<Arguments> noTimeChanged() {
-        Instant moved = at(100);
+        Instant moved = minutesAfterTen(100);
         return Stream.concat(
                 Stream.of(
                         Arguments.of(
                                 "route not started",
                                 aStopMessages().withOutForDelivery(1, ACCEPTED),
                                 TO_MOBILE,
-                                on(),
+                                messagesOn(),
                                 facts(
                                         RouteProgress.NOT_STARTED,
                                         PreviousStop.HAS_OUTCOME,
@@ -456,7 +513,7 @@ class StopMessagesTriggersTest {
                                 "stop arrived",
                                 aStopMessages().withOutForDelivery(1, ACCEPTED),
                                 TO_MOBILE,
-                                on(),
+                                messagesOn(),
                                 facts(
                                         RouteProgress.IN_PROGRESS,
                                         PreviousStop.HAS_OUTCOME,
@@ -466,16 +523,22 @@ class StopMessagesTriggersTest {
                                 "a skipped stop's planned arrival (ADR-114)",
                                 aStopMessages().withOutForDelivery(1, ACCEPTED),
                                 TO_MOBILE,
-                                on(),
-                                skipped(moved)),
-                        Arguments.of("no arrival ever sent", aStopMessages(), TO_MOBILE, on(), inProgress(moved)),
+                                messagesOn(),
+                                factsOfSkippedStop(moved)),
+                        Arguments.of(
+                                "no arrival ever sent",
+                                aStopMessages(),
+                                TO_MOBILE,
+                                messagesOn(),
+                                factsOnRouteInProgress(moved)),
                         Arguments.of(
                                 "the only arrival was dropped",
                                 aStopMessages()
-                                        .withOutForDelivery(1, new MessageState.Dropped(at(16), DropCause.STALE)),
+                                        .withOutForDelivery(
+                                                1, new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE)),
                                 TO_MOBILE,
-                                on(),
-                                inProgress(moved))),
+                                messagesOn(),
+                                factsOnRouteInProgress(moved))),
                 guards());
     }
 
@@ -499,17 +562,21 @@ class StopMessagesTriggersTest {
                 .withTimeChanged(2, ACCEPTED)
                 .build();
 
-        assertNothingAdded(messages, m -> m.onArrivalProjected(freshIds(3), TO_MOBILE, on(), inProgress(at(105)), TEN));
+        assertNothingAdded(
+                messages,
+                m -> m.onArrivalProjected(
+                        freshIds(3), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(105)), TEN));
     }
 
     @Test
     void GivenTheLatestTimeChangedDropped_WhenTheProjectionIs30MinutesFromTheOutForDelivery_ThenTimeChangedIsAdded() {
         StopMessages messages = aStopMessages()
                 .withOutForDelivery(1, ACCEPTED)
-                .withTimeChanged(2, new MessageState.Dropped(at(16), DropCause.STALE))
+                .withTimeChanged(2, new MessageState.Dropped(minutesAfterTen(16), DropCause.STALE))
                 .build();
 
-        messages.onArrivalProjected(freshIds(3), TO_MOBILE, on(), inProgress(at(90)), TEN);
+        messages.onArrivalProjected(
+                freshIds(3), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(90)), TEN);
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::id, OutgoingMessage::type, OutgoingMessage::sequence)
@@ -523,7 +590,8 @@ class StopMessagesTriggersTest {
     void GivenAnArrivalSentFor1100_WhenTheStopIs15MinutesAwayAnd45MinutesEarly_ThenBothMessagesAreAdded() {
         StopMessages messages = aStopMessages().withOutForDelivery(1, ACCEPTED).build();
 
-        messages.onArrivalProjected(freshIds(2, 3), TO_MOBILE, on(), inProgress(at(15)), TEN);
+        messages.onArrivalProjected(
+                freshIds(2, 3), TO_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(15)), TEN);
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::id, OutgoingMessage::type)
@@ -540,7 +608,7 @@ class StopMessagesTriggersTest {
         StopMessages messages = aStopMessages().build();
 
         messages.onDeliveryChanged(
-                messageId(1), TO_MOBILE, on(), RouteProgress.IN_PROGRESS, StopProgress.NOT_REACHED, TEN);
+                messageId(1), TO_MOBILE, messagesOn(), RouteProgress.IN_PROGRESS, StopProgress.NOT_REACHED, TEN);
 
         assertThat(everyMessageOf(messages))
                 .isEqualTo(expected(pendingMessage(
@@ -558,15 +626,20 @@ class StopMessagesTriggersTest {
         assertNothingAdded(
                 aStopMessages().build(),
                 m -> m.onDeliveryChanged(
-                        messageId(1), TO_MOBILE, on(), RouteProgress.NOT_STARTED, StopProgress.NOT_REACHED, TEN));
+                        messageId(1),
+                        TO_MOBILE,
+                        messagesOn(),
+                        RouteProgress.NOT_STARTED,
+                        StopProgress.NOT_REACHED,
+                        TEN));
         assertNothingAdded(
                 aStopMessages().build(),
                 m -> m.onDeliveryChanged(
-                        messageId(1), TO_MOBILE, on(), RouteProgress.IN_PROGRESS, StopProgress.ARRIVED, TEN));
+                        messageId(1), TO_MOBILE, messagesOn(), RouteProgress.IN_PROGRESS, StopProgress.ARRIVED, TEN));
         assertNothingAdded(
                 aStopMessages().with(1, MessageType.DELIVERY_CHANGED, ACCEPTED).build(),
                 m -> m.onDeliveryChanged(
-                        messageId(2), TO_MOBILE, on(), RouteProgress.FINISHED, StopProgress.NOT_REACHED, TEN));
+                        messageId(2), TO_MOBILE, messagesOn(), RouteProgress.FINISHED, StopProgress.NOT_REACHED, TEN));
     }
 
     // --- delivered and missed you (FR-355, FR-356, FR-374)
@@ -575,7 +648,7 @@ class StopMessagesTriggersTest {
     void GivenTheRatingQuestionOff_WhenTheFirstOutcomeIsDeliveredAtTheDoor_ThenDeliveredSaysSoAndAsksNothing() {
         StopMessages messages = aStopMessages().build();
 
-        messages.onOutcome(messageId(1), TO_MOBILE, on(), new ReportedOutcome.Delivered(true), TEN);
+        messages.onOutcome(messageId(1), TO_MOBILE, messagesOn(), new ReportedOutcome.Delivered(true), TEN);
 
         assertThat(everyMessageOf(messages))
                 .isEqualTo(expected(pendingMessage(
@@ -614,7 +687,7 @@ class StopMessagesTriggersTest {
     void GivenTheFirstOutcomeIsFailed_WhenItIsRecorded_ThenMissedYouGivesTheDispatchPhone() {
         StopMessages messages = aStopMessages().build();
 
-        messages.onOutcome(messageId(1), TO_MOBILE, on(), new ReportedOutcome.Failed(), TEN);
+        messages.onOutcome(messageId(1), TO_MOBILE, messagesOn(), new ReportedOutcome.Failed(), TEN);
 
         assertThat(everyMessageOf(messages))
                 .isEqualTo(expected(pendingMessage(
@@ -635,11 +708,13 @@ class StopMessagesTriggersTest {
                 aStopMessages().with(1, MessageType.DELIVERED, ACCEPTED).build();
 
         assertNothingAdded(
-                missed, m -> m.onOutcome(messageId(2), TO_MOBILE, on(), new ReportedOutcome.Delivered(false), TEN));
+                missed,
+                m -> m.onOutcome(messageId(2), TO_MOBILE, messagesOn(), new ReportedOutcome.Delivered(false), TEN));
         assertNothingAdded(
-                delivered, m -> m.onOutcome(messageId(2), TO_MOBILE, on(), new ReportedOutcome.Failed(), TEN));
+                delivered, m -> m.onOutcome(messageId(2), TO_MOBILE, messagesOn(), new ReportedOutcome.Failed(), TEN));
         assertNothingAdded(
-                delivered, m -> m.onOutcome(messageId(2), TO_MOBILE, on(), new ReportedOutcome.Delivered(false), TEN));
+                delivered,
+                m -> m.onOutcome(messageId(2), TO_MOBILE, messagesOn(), new ReportedOutcome.Delivered(false), TEN));
     }
 
     @Test
@@ -668,22 +743,34 @@ class StopMessagesTriggersTest {
     void GivenAPendingMessageToOnePhone_WhenALaterTriggerGivesAnother_ThenThePendingMessageStillGoesToItsOwnPhone() {
         StopMessages messages = StopMessages.open(STOP);
 
-        messages.onRouteStarted(messageId(1), TO_MOBILE, on(), StopProgress.NOT_REACHED, projected(at(60)), TEN);
+        messages.onRouteStarted(
+                messageId(1),
+                TO_MOBILE,
+                messagesOn(),
+                StopProgress.NOT_REACHED,
+                carriedForward(minutesAfterTen(60)),
+                TEN);
         messages.onDeliveryChanged(
-                messageId(2), TO_OTHER_MOBILE, on(), RouteProgress.IN_PROGRESS, StopProgress.NOT_REACHED, at(1));
+                messageId(2),
+                TO_OTHER_MOBILE,
+                messagesOn(),
+                RouteProgress.IN_PROGRESS,
+                StopProgress.NOT_REACHED,
+                minutesAfterTen(1));
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::id, OutgoingMessage::phone, OutgoingMessage::state)
                 .containsExactly(
                         tuple(messageId(1), MOBILE, new MessageState.Pending(TEN)),
-                        tuple(messageId(2), OTHER_MOBILE, new MessageState.Pending(at(1))));
+                        tuple(messageId(2), OTHER_MOBILE, new MessageState.Pending(minutesAfterTen(1))));
     }
 
     @Test
     void GivenAMessageAcceptedForOnePhone_WhenALaterTriggerGivesAnother_ThenTheAcceptedMessageStillShowsItsOwnPhone() {
         StopMessages messages = aStopMessages().withOutForDelivery(1, ACCEPTED).build();
 
-        messages.onOutcome(messageId(2), TO_OTHER_MOBILE, on(), new ReportedOutcome.Failed(), at(30));
+        messages.onOutcome(
+                messageId(2), TO_OTHER_MOBILE, messagesOn(), new ReportedOutcome.Failed(), minutesAfterTen(30));
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::id, OutgoingMessage::phone)
@@ -694,7 +781,8 @@ class StopMessagesTriggersTest {
     void GivenAProjectionAddingTwoMessages_WhenItNamesAnotherPhoneThanTheArrivalSent_ThenBothGoToTheNamedPhone() {
         StopMessages messages = aStopMessages().withOutForDelivery(1, ACCEPTED).build();
 
-        messages.onArrivalProjected(freshIds(2, 3), TO_OTHER_MOBILE, on(), inProgress(at(15)), TEN);
+        messages.onArrivalProjected(
+                freshIds(2, 3), TO_OTHER_MOBILE, messagesOn(), factsOnRouteInProgress(minutesAfterTen(15)), TEN);
 
         assertThat(messages.messages())
                 .extracting(OutgoingMessage::type, OutgoingMessage::phone)
@@ -708,7 +796,8 @@ class StopMessagesTriggersTest {
     void GivenAMessageWithAnId_WhenATriggerReusesTheId_ThenItFailsAsABug() {
         StopMessages messages = aStopMessages().withOutForDelivery(1, ACCEPTED).build();
 
-        assertThatThrownBy(() -> messages.onOutcome(messageId(1), TO_MOBILE, on(), new ReportedOutcome.Failed(), TEN))
+        assertThatThrownBy(() ->
+                        messages.onOutcome(messageId(1), TO_MOBILE, messagesOn(), new ReportedOutcome.Failed(), TEN))
                 .isInstanceOf(AssertionError.class);
     }
 
@@ -719,9 +808,9 @@ class StopMessagesTriggersTest {
                 .build();
         SendingConditions off = conditions(Switch.OFF, Switch.OFF, PhoneConsent.MAY_BE_MESSAGED);
 
-        messages.onOutcome(messageId(2), TO_MOBILE, off, new ReportedOutcome.Failed(), at(1));
+        messages.onOutcome(messageId(2), TO_MOBILE, off, new ReportedOutcome.Failed(), minutesAfterTen(1));
 
-        assertThat(messages.claim(messageId(1), new DailySendCap(0), PhoneConsent.MAY_BE_MESSAGED, at(2)))
+        assertThat(messages.claim(messageId(1), new DailySendCap(0), PhoneConsent.MAY_BE_MESSAGED, minutesAfterTen(2)))
                 .isEqualTo(StopMessages.Claim.CLAIMED);
         assertThat(messages.messages()).hasSize(1);
     }

@@ -91,7 +91,7 @@ final class PersistenceRules {
                     public void check(JavaClass item, ConditionEvents events) {
                         relationshipFields(item)
                                 .forEach(field -> targetsOf(root, field)
-                                        .filter(target -> !insideTheAggregate(root, item, target, owners))
+                                        .filter(target -> !staysInsideTheAggregate(root, item, target, owners))
                                         .forEach(target -> events.add(SimpleConditionEvent.violated(
                                                 field,
                                                 field.getFullName() + " relates to " + target.getName()
@@ -142,11 +142,11 @@ final class PersistenceRules {
                             return;
                         }
                         persistentFields(item)
-                                .filter(field -> storesAnEnumValue(field) && !storedByName(field))
+                                .filter(field -> storesAnEnumValue(field) && !isStoredByName(field))
                                 .forEach(field -> events.add(SimpleConditionEvent.violated(
                                         field, field.getFullName() + " stores an enum without EnumType.STRING")));
                         persistentFields(item)
-                                .filter(field -> keysAMapByAnEnum(field) && !keyedByName(field))
+                                .filter(field -> keysAMapByAnEnum(field) && !isKeyedByName(field))
                                 .forEach(field -> events.add(SimpleConditionEvent.violated(
                                         field,
                                         field.getFullName()
@@ -505,7 +505,7 @@ final class PersistenceRules {
      * target is in the same module, and either it is the root that owns {@code item}, a child, or
      * it is a child owned by {@code item}'s aggregate alone.
      */
-    private static boolean insideTheAggregate(
+    private static boolean staysInsideTheAggregate(
             String root, JavaClass item, JavaClass target, Map<JavaClass, Set<JavaClass>> owners) {
         if (!moduleOf(root, target.getPackageName()).equals(moduleOf(root, item.getPackageName()))) {
             return false;
@@ -558,13 +558,13 @@ final class PersistenceRules {
                 : List.of();
     }
 
-    private static boolean storedByName(JavaField field) {
+    private static boolean isStoredByName(JavaField field) {
         return field.tryGetAnnotationOfType(Enumerated.class)
                 .map(enumerated -> enumerated.value() == EnumType.STRING)
                 .orElse(false);
     }
 
-    private static boolean keyedByName(JavaField field) {
+    private static boolean isKeyedByName(JavaField field) {
         return field.tryGetAnnotationOfType(MapKeyEnumerated.class)
                 .map(enumerated -> enumerated.value() == EnumType.STRING)
                 .orElse(false);

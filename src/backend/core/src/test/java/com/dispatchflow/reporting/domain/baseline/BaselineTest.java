@@ -59,11 +59,11 @@ class BaselineTest {
                     new PlannedOnTimeRate.Measured(2, 3),
                     List.of(VEHICLE_1));
 
-    private static BaselineBuilder published() {
+    private static BaselineBuilder publishedBaseline() {
         return aBaseline();
     }
 
-    private static BaselineBuilder withdrawnOne() {
+    private static BaselineBuilder baselineWithWithdrawnVehicle() {
         return aBaseline().withdrawn(UNAVAILABLE_1).withResult(RECOMPUTED_FIGURES);
     }
 
@@ -85,7 +85,7 @@ class BaselineTest {
 
     @Test
     void GivenAPublishedBaseline_WhenAVehicleIsWithdrawn_ThenTheNewSolveAndTheWithdrawalWithItsCauseAreKept() {
-        Baseline baseline = published().build();
+        Baseline baseline = publishedBaseline().build();
 
         baseline.recompute(List.of(UNAVAILABLE_1), List.of(), RECOMPUTED_FIGURES, NOW);
 
@@ -102,7 +102,7 @@ class BaselineTest {
     @Test
     void
             GivenAVehicleAlreadyWithdrawn_WhenAnotherIsWithdrawnAndOneRepeated_ThenEachIsNamedOnceInTheOrderFirstWithdrawn() {
-        Baseline baseline = withdrawnOne().build();
+        Baseline baseline = baselineWithWithdrawnVehicle().build();
         Withdrawal vehicle1Again = new Withdrawal(VEHICLE_1, WithdrawalCause.SHIFT_RAN_OUT);
 
         baseline.recompute(List.of(SHIFT_RAN_OUT_2, SHIFT_RAN_OUT_2, vehicle1Again), List.of(), BASELINE_FIGURES, NOW);
@@ -116,7 +116,7 @@ class BaselineTest {
     @Test
     void
             GivenAVehicleWithdrawnAsUnavailable_WhenAnotherRunsOutOfShift_ThenTheSolveLeavesOutTheFirstAndKeepsTheSecond() {
-        Baseline baseline = withdrawnOne().build();
+        Baseline baseline = baselineWithWithdrawnVehicle().build();
         BaselineDescription before = BaselineDescription.of(baseline);
 
         WithdrawnFleet fleet = baseline.withdrawnFleetAfter(List.of(SHIFT_RAN_OUT_2));
@@ -127,13 +127,13 @@ class BaselineTest {
 
     @Test
     void GivenAPublishedBaseline_WhenARevisionAddsOnlyOrders_ThenTheSolveTreatsNoVehicleAsWithdrawn() {
-        assertThat(published().build().withdrawnFleetAfter(List.of()))
+        assertThat(publishedBaseline().build().withdrawnFleetAfter(List.of()))
                 .isEqualTo(new WithdrawnFleet(List.of(), List.of()));
     }
 
     @Test
     void GivenAVehicleWithdrawnAsUnavailable_WhenItIsNamedAgainAsShiftRanOut_ThenItStaysLeftOut() {
-        Baseline baseline = withdrawnOne().build();
+        Baseline baseline = baselineWithWithdrawnVehicle().build();
 
         WithdrawnFleet fleet =
                 baseline.withdrawnFleetAfter(List.of(new Withdrawal(VEHICLE_1, WithdrawalCause.SHIFT_RAN_OUT)));
@@ -143,7 +143,7 @@ class BaselineTest {
 
     @Test
     void GivenARevisionThatWithdrewNoVehicle_WhenTheBaselineIsAskedToRecompute_ThenNothingChanges() {
-        Baseline baseline = published().build();
+        Baseline baseline = publishedBaseline().build();
         BaselineDescription before = BaselineDescription.of(baseline);
 
         baseline.recompute(List.of(), List.of(), RECOMPUTED_FIGURES, NOW);
@@ -158,25 +158,25 @@ class BaselineTest {
         return Stream.of(
                 Arguments.of(
                         "published, a vehicle withdrawn",
-                        (Supplier<BaselineBuilder>) BaselineTest::published,
+                        (Supplier<BaselineBuilder>) BaselineTest::publishedBaseline,
                         List.of(SHIFT_RAN_OUT_2),
                         List.of(),
                         recomputedAtNow(List.of(SHIFT_RAN_OUT_2), List.of())),
                 Arguments.of(
                         "published, an order added",
-                        (Supplier<BaselineBuilder>) BaselineTest::published,
+                        (Supplier<BaselineBuilder>) BaselineTest::publishedBaseline,
                         List.of(),
                         List.of(ORDER_D),
                         recomputedAtNow(List.of(), List.of(ORDER_D))),
                 Arguments.of(
                         "published, a vehicle withdrawn and an order added",
-                        (Supplier<BaselineBuilder>) BaselineTest::published,
+                        (Supplier<BaselineBuilder>) BaselineTest::publishedBaseline,
                         List.of(SHIFT_RAN_OUT_2),
                         List.of(ORDER_D),
                         recomputedAtNow(List.of(SHIFT_RAN_OUT_2), List.of(ORDER_D))),
                 Arguments.of(
                         "published, nothing withdrawn or added",
-                        (Supplier<BaselineBuilder>) BaselineTest::published,
+                        (Supplier<BaselineBuilder>) BaselineTest::publishedBaseline,
                         List.of(),
                         List.of(),
                         new BaselineDescription(
@@ -187,19 +187,19 @@ class BaselineTest {
                                 COMPUTED_AT)),
                 Arguments.of(
                         "recomputed, another vehicle withdrawn",
-                        (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
+                        (Supplier<BaselineBuilder>) BaselineTest::baselineWithWithdrawnVehicle,
                         List.of(SHIFT_RAN_OUT_2),
                         List.of(),
                         recomputedAtNow(List.of(UNAVAILABLE_1, SHIFT_RAN_OUT_2), List.of())),
                 Arguments.of(
                         "recomputed, an order added",
-                        (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
+                        (Supplier<BaselineBuilder>) BaselineTest::baselineWithWithdrawnVehicle,
                         List.of(),
                         List.of(ORDER_D),
                         recomputedAtNow(List.of(UNAVAILABLE_1), List.of(ORDER_D))),
                 Arguments.of(
                         "recomputed, nothing withdrawn or added",
-                        (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
+                        (Supplier<BaselineBuilder>) BaselineTest::baselineWithWithdrawnVehicle,
                         List.of(),
                         List.of(),
                         new BaselineDescription(
@@ -236,7 +236,7 @@ class BaselineTest {
     @Test
     void
             GivenARevisionThatAddedAnOrder_WhenTheBaselineIsRecomputed_ThenTheComparisonCoversTheSameOrdersOnEveryMeasure() {
-        Baseline baseline = published().build();
+        Baseline baseline = publishedBaseline().build();
 
         baseline.recompute(List.of(), List.of(ORDER_D), BASELINE_WITH_ADDED_ORDER, NOW);
 
@@ -259,7 +259,7 @@ class BaselineTest {
 
     @Test
     void GivenAnOrderAddedAndAnotherCancelled_WhenCompared_ThenTheCancelledOneIsOnlyLeftOutAndTheAddedOneCounts() {
-        Baseline baseline = published().build();
+        Baseline baseline = publishedBaseline().build();
         baseline.recompute(List.of(), List.of(ORDER_D), BASELINE_WITH_ADDED_ORDER, NOW);
 
         assertThat(baseline.compareWith(
@@ -277,32 +277,32 @@ class BaselineTest {
         return Stream.of(
                 Arguments.of(
                         "published baseline, published plan",
-                        (Supplier<BaselineBuilder>) BaselineTest::published,
+                        (Supplier<BaselineBuilder>) BaselineTest::publishedBaseline,
                         PlanStatus.PUBLISHED,
                         PUBLISHED_COMPARISON),
                 Arguments.of(
                         "published baseline, completed plan",
-                        (Supplier<BaselineBuilder>) BaselineTest::published,
+                        (Supplier<BaselineBuilder>) BaselineTest::publishedBaseline,
                         PlanStatus.COMPLETED,
                         PUBLISHED_COMPARISON),
                 Arguments.of(
                         "published baseline, cancelled plan",
-                        (Supplier<BaselineBuilder>) BaselineTest::published,
+                        (Supplier<BaselineBuilder>) BaselineTest::publishedBaseline,
                         PlanStatus.CANCELLED,
                         new BaselineComparison.NotCompared()),
                 Arguments.of(
                         "withdrawn baseline, published plan",
-                        (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
+                        (Supplier<BaselineBuilder>) BaselineTest::baselineWithWithdrawnVehicle,
                         PlanStatus.PUBLISHED,
                         WITHDRAWN_COMPARISON),
                 Arguments.of(
                         "withdrawn baseline, completed plan",
-                        (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
+                        (Supplier<BaselineBuilder>) BaselineTest::baselineWithWithdrawnVehicle,
                         PlanStatus.COMPLETED,
                         WITHDRAWN_COMPARISON),
                 Arguments.of(
                         "withdrawn baseline, cancelled plan",
-                        (Supplier<BaselineBuilder>) BaselineTest::withdrawnOne,
+                        (Supplier<BaselineBuilder>) BaselineTest::baselineWithWithdrawnVehicle,
                         PlanStatus.CANCELLED,
                         new BaselineComparison.NotCompared()));
     }
@@ -324,7 +324,7 @@ class BaselineTest {
 
     @Test
     void GivenAnOrderCancelledAfterTheBaselineWasComputed_WhenCompared_ThenNeitherSideCountsItOnTime() {
-        Baseline baseline = published().build();
+        Baseline baseline = publishedBaseline().build();
 
         BaselineComparison comparison =
                 baseline.compareWith(PlanStatus.PUBLISHED, PLAN_FIGURES, CancelledOrders.of(List.of(ORDER_C)));

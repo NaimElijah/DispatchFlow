@@ -142,7 +142,7 @@ class TraceIdFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         IllegalStateException escaped = new IllegalStateException("escaped every advice");
 
-        new TraceIdFilter().doFilter(request, response, escaping(wrapped(escaped)));
+        new TraceIdFilter().doFilter(request, response, chainThrowing(wrapped(escaped)));
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(response.getErrorMessage()).isNull();
@@ -197,7 +197,7 @@ class TraceIdFilterTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/trace-id-filter-test/escaping");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new TraceIdFilter().doFilter(request, response, escaping(escaped));
+        new TraceIdFilter().doFilter(request, response, chainThrowing(escaped));
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute(RequestDispatcher.ERROR_EXCEPTION)).isSameAs(expected);
@@ -222,7 +222,7 @@ class TraceIdFilterTest {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/trace-id-filter-test/escaping");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        new TraceIdFilter().doFilter(request, response, escaping(refused));
+        new TraceIdFilter().doFilter(request, response, chainThrowing(refused));
 
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(response.getErrorMessage()).isNull();
@@ -237,7 +237,7 @@ class TraceIdFilterTest {
         response.setCommitted(true);
         IllegalStateException escaped = new IllegalStateException("escaped every advice");
 
-        assertThatThrownBy(() -> new TraceIdFilter().doFilter(request, response, escaping(wrapped(escaped))))
+        assertThatThrownBy(() -> new TraceIdFilter().doFilter(request, response, chainThrowing(wrapped(escaped))))
                 .isInstanceOf(ServletException.class)
                 .hasCause(escaped);
         assertThat(request.getAttribute(RequestDispatcher.ERROR_EXCEPTION)).isNull();
@@ -255,7 +255,7 @@ class TraceIdFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         IllegalStateException escaped = new IllegalStateException("the error endpoint failed");
 
-        assertThatThrownBy(() -> new TraceIdFilter().doFilter(request, response, escaping(wrapped(escaped))))
+        assertThatThrownBy(() -> new TraceIdFilter().doFilter(request, response, chainThrowing(wrapped(escaped))))
                 .isInstanceOf(ServletException.class)
                 .hasCause(escaped);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -268,7 +268,7 @@ class TraceIdFilterTest {
     }
 
     /** A chain that throws the given exception, as a later filter or the servlet would. */
-    private static FilterChain escaping(Exception escaped) {
+    private static FilterChain chainThrowing(Exception escaped) {
         return (passed, answered) -> {
             switch (escaped) {
                 case ServletException servlet -> throw servlet;

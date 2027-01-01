@@ -76,10 +76,10 @@ class RegisterCustomerTest {
     private final InMemoryGeocodeRequests geocodeRequests = new InMemoryGeocodeRequests();
 
     private RegisterCustomer registerCustomer() {
-        return registerCustomerOf(() -> FACTS);
+        return registerCustomerUseCaseWith(() -> FACTS);
     }
 
-    private RegisterCustomer registerCustomerOf(Company company) {
+    private RegisterCustomer registerCustomerUseCaseWith(Company company) {
         FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
         RegisterCustomerChange change = new RegisterCustomerChange(
@@ -123,7 +123,7 @@ class RegisterCustomerTest {
                 FACTS.defaultWindowCloses(),
                 Optional.of(Duration.ofDays(1)));
 
-        CustomerId id = registerCustomerOf(() -> facts)
+        CustomerId id = registerCustomerUseCaseWith(() -> facts)
                 .register(dispatcher, new Command(NAME, PHONE, ADDRESS, Optional.empty(), Optional.empty()))
                 .customer();
 
@@ -156,7 +156,7 @@ class RegisterCustomerTest {
     }
 
     private void assertRecorded(AuditOutcome outcome, List<NamedRecord> named) {
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(named);
         assertThat(record.at()).isEqualTo(NOW);

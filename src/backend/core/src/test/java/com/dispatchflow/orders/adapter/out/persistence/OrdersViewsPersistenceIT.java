@@ -85,7 +85,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  *
  * <p>The database is shared and never cleaned, so each test seeds customers of its own: a search
  * test under {@link #SEARCH_KEY_PREFIX}, searching a token only they carry, a flagged-list test
- * under {@link #FLAGGED_KEY_PREFIX} ({@code customer(n)}), reading only its own out of the list,
+ * under {@link #FLAGGED_KEY_PREFIX} ({@code customerId(n)}), reading only its own out of the list,
  * and a date test under {@link #DATED_KEY_PREFIX}, with orders on a date of its own ({@code
  * dateOf(n)}). A search test keys its customers and orders under {@link #SEARCHED_KEY_PREFIX}, and
  * narrows the search to dates of its own ({@code searchDay(n)}), but for the tests of a search with
@@ -211,7 +211,7 @@ class OrdersViewsPersistenceIT {
     void GivenAStoredStateOlderThanItsCreation_WhenSearched_ThenStoredStateInvalid() {
         CustomerId retired = seed(7, ContactName.of("QXDAMAGED הדרום"), PhoneNumber.parse("03-333-3333"));
         change(retired, customer -> customer.retire(InUse.NONE, RETIRED_AT));
-        stateSince(retired, CREATED.minusSeconds(1));
+        setStateSince(retired, CREATED.minusSeconds(1));
 
         try {
             assertThatThrownBy(() -> views.listCustomersMatching("QXDAMAGED", 50))
@@ -219,12 +219,12 @@ class OrdersViewsPersistenceIT {
         } finally {
             // Every IT shares this database: a damaged row left behind fails any read of every
             // customer, such as the list of them all (#534).
-            stateSince(retired, RETIRED_AT);
+            setStateSince(retired, RETIRED_AT);
         }
     }
 
     /** Sets customer {@code id}'s state time as the owner, past every check of the domain. */
-    private void stateSince(CustomerId id, Instant since) {
+    private void setStateSince(CustomerId id, Instant since) {
         owner.sql("UPDATE orders.customer SET state_since = ? WHERE id = ?")
                 .params(since.atOffset(ZoneOffset.UTC), id.value())
                 .update();
@@ -337,10 +337,10 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAGeocodedCustomerWithTwoFlags_WhenListing_ThenItComesBackOnceWithItsPointQualityFlagsAndVersion() {
         int n = 1;
-        added(geocodedOutsideAndPartly(n));
+        saveCustomer(customerGeocodedOutsideAndPartly(n));
 
         assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
-            assertThat(flagged.customer()).isEqualTo(customer(n));
+            assertThat(flagged.customer()).isEqualTo(customerId(n));
             assertThat(flagged.name()).isEqualTo(name(n));
             assertThat(flagged.address()).isEqualTo(address(n));
             assertThat(flagged.location()).isEqualTo(new Location.Geocoded(OUTSIDE, MatchQuality.PARTIAL));
@@ -352,7 +352,7 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenACustomerGeocodingFoundNothingFor_WhenListing_ThenItComesBackWithNoLocationAndNoMatch() {
         int n = 2;
-        added(notFound(n));
+        saveCustomer(customerNotFoundByGeocoder(n));
 
         assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
             assertThat(flagged.location()).isEqualTo(new Location.Missing());
@@ -363,9 +363,9 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenACustomerChangedSinceItWasAdded_WhenListing_ThenItCarriesItsCurrentVersion() {
         int n = 3;
-        added(notFound(n));
+        saveCustomer(customerNotFoundByGeocoder(n));
         transactions.inTransaction(() -> {
-            Customer customer = customers.find(customer(n)).orElseThrow();
+            Customer customer = customers.find(customerId(n)).orElseThrow();
             customer.recordGeocode(
                     new GeocodeResult.Found(NormalizedAddress.of(address(n)), OUTSIDE, MatchQuality.PARTIAL, 12.5),
                     AREA);
@@ -383,41 +383,41 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenFlaggedCustomers_WhenListing_ThenTheyAreOrderedByName() {
         // "QXFLAG 41" sorts before "QXFLAG 5", so the name's order is not the key's.
-        added(notFound(5));
-        added(notFound(41));
+        saveCustomer(customerNotFoundByGeocoder(5));
+        saveCustomer(customerNotFoundByGeocoder(41));
 
         assertThat(flaggedAmong(5, 41))
                 .extracting(FlaggedCustomer::customer)
-                .containsExactly(customer(41), customer(5));
+                .containsExactly(customerId(41), customerId(5));
     }
 
     @Test
     void GivenThreeFlaggedCustomersWhoseNamesSortApartFromTheirKeysAndAddresses_WhenListing_ThenTheyAreOrderedByName() {
         // By key the order is 10, 11, 12, by address 10, 12, 11, and by a HashMap of their keys
         // 12, 10, 11: only the names give 11, 12, 10.
-        added(notFound(registered(10, "Gal", "אחד העם 1, תל אביב")));
-        added(notFound(registered(11, "Avi", "גורדון 1, תל אביב")));
-        added(notFound(registered(12, "Dana", "בלפור 1, תל אביב")));
+        saveCustomer(customerNotFoundByGeocoder(registeredCustomer(10, "Gal", "אחד העם 1, תל אביב")));
+        saveCustomer(customerNotFoundByGeocoder(registeredCustomer(11, "Avi", "גורדון 1, תל אביב")));
+        saveCustomer(customerNotFoundByGeocoder(registeredCustomer(12, "Dana", "בלפור 1, תל אביב")));
 
         assertThat(flaggedAmong(10, 11, 12))
                 .extracting(FlaggedCustomer::customer)
-                .containsExactly(customer(11), customer(12), customer(10));
+                .containsExactly(customerId(11), customerId(12), customerId(10));
     }
 
     @Test
     void GivenTwoFlaggedCustomersWithOneName_WhenListing_ThenTheLowerIdComesFirstEachWithBothItsFlags() {
-        added(geocodedOutsideAndPartly(registered(14, "Noa", "ויצמן 14, תל אביב")));
-        added(geocodedOutsideAndPartly(registered(13, "Noa", "ויצמן 13, תל אביב")));
+        saveCustomer(customerGeocodedOutsideAndPartly(registeredCustomer(14, "Noa", "ויצמן 14, תל אביב")));
+        saveCustomer(customerGeocodedOutsideAndPartly(registeredCustomer(13, "Noa", "ויצמן 13, תל אביב")));
 
         assertThat(flaggedAmong(13, 14))
                 .satisfiesExactly(
                         first -> {
-                            assertThat(first.customer()).isEqualTo(customer(13));
+                            assertThat(first.customer()).isEqualTo(customerId(13));
                             assertThat(first.flags())
                                     .containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
                         },
                         second -> {
-                            assertThat(second.customer()).isEqualTo(customer(14));
+                            assertThat(second.customer()).isEqualTo(customerId(14));
                             assertThat(second.flags())
                                     .containsExactly(AddressFlag.PARTIAL_MATCH, AddressFlag.OUTSIDE_SERVICE_AREA);
                         });
@@ -426,7 +426,8 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenACustomerAnImportCreated_WhenListing_ThenItComesBackWithNoLocationAndTheImportFlag() {
         int n = 15;
-        added(CustomerBuilder.registeredFromImport(customer(n), name(n), phone(n), address(n), DEFAULTS, CREATED));
+        saveCustomer(
+                CustomerBuilder.registeredFromImport(customerId(n), name(n), phone(n), address(n), DEFAULTS, CREATED));
 
         assertThat(flaggedAmong(n)).singleElement().satisfies(flagged -> {
             assertThat(flagged.location()).isEqualTo(new Location.Missing());
@@ -437,9 +438,9 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenARetiredFlaggedCustomer_WhenListing_ThenItIsLeftOut() {
         int n = 6;
-        Customer customer = geocodedOutsideAndPartly(n);
+        Customer customer = customerGeocodedOutsideAndPartly(n);
         customer.retire(InUse.NONE, RETIRED_AT);
-        added(customer);
+        saveCustomer(customer);
 
         assertThat(flaggedAmong(n)).isEmpty();
     }
@@ -447,9 +448,9 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAHandPlacedCustomer_WhenListing_ThenItIsLeftOut() {
         int n = 7;
-        Customer customer = notFound(n);
+        Customer customer = customerNotFoundByGeocoder(n);
         customer.placeLocation(INSIDE, AREA);
-        added(customer);
+        saveCustomer(customer);
 
         assertThat(flaggedAmong(n)).isEmpty();
     }
@@ -457,7 +458,7 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAnActiveCustomerWithNoFlag_WhenListing_ThenItIsLeftOut() {
         int n = 8;
-        added(registered(n));
+        saveCustomer(registeredCustomer(n));
 
         assertThat(flaggedAmong(n)).isEmpty();
     }
@@ -465,38 +466,38 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAStoredNameTheNameRuleRefuses_WhenListing_ThenTheConvertersStoredStateInvalidIsTheCause() {
         int n = 9;
-        added(notFound(n));
+        saveCustomer(customerNotFoundByGeocoder(n));
 
         // The damage and the read share a transaction, which the refused read rolls back, so no other
         // test's list meets the damaged name.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     jdbc.sql("UPDATE orders.customer SET name = ' ' WHERE id = ?")
-                            .param(customer(n).value())
+                            .param(customerId(n).value())
                             .update();
                     return views.listFlaggedCustomers();
                 }))
-                .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
+                .satisfies(thrown -> assertThat(StoredStates.findStoredStateInvalid(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo("ContactName")));
     }
 
     // --- states, reached through the domain's commands
 
-    private void added(Customer customer) {
+    private void saveCustomer(Customer customer) {
         transactions.inTransaction(() -> {
             customers.add(customer);
             return customer;
         });
     }
 
-    private static Customer registered(int n) {
-        return registered(n, name(n).text(), address(n).text());
+    private static Customer registeredCustomer(int n) {
+        return registeredCustomer(n, name(n).text(), address(n).text());
     }
 
     /** Customer {@code n} under a name and address of the test's choosing. */
-    private static Customer registered(int n, String name, String address) {
+    private static Customer registeredCustomer(int n, String name, String address) {
         return Customer.register(
-                customer(n),
+                customerId(n),
                 ContactName.of(name),
                 phone(n),
                 Address.of(address),
@@ -506,11 +507,11 @@ class OrdersViewsPersistenceIT {
     }
 
     /** Geocoded outside the service area with a partial match, so it carries two flags. */
-    private static Customer geocodedOutsideAndPartly(int n) {
-        return geocodedOutsideAndPartly(registered(n));
+    private static Customer customerGeocodedOutsideAndPartly(int n) {
+        return customerGeocodedOutsideAndPartly(registeredCustomer(n));
     }
 
-    private static Customer geocodedOutsideAndPartly(Customer customer) {
+    private static Customer customerGeocodedOutsideAndPartly(Customer customer) {
         customer.recordGeocode(
                 new GeocodeResult.Found(
                         NormalizedAddress.of(customer.address().orElseThrow()), OUTSIDE, MatchQuality.PARTIAL, 12.5),
@@ -518,11 +519,11 @@ class OrdersViewsPersistenceIT {
         return customer;
     }
 
-    private static Customer notFound(int n) {
-        return notFound(registered(n));
+    private static Customer customerNotFoundByGeocoder(int n) {
+        return customerNotFoundByGeocoder(registeredCustomer(n));
     }
 
-    private static Customer notFound(Customer customer) {
+    private static Customer customerNotFoundByGeocoder(Customer customer) {
         customer.recordGeocode(
                 new GeocodeResult.NotFound(
                         NormalizedAddress.of(customer.address().orElseThrow())),
@@ -535,13 +536,13 @@ class OrdersViewsPersistenceIT {
     /** The flagged customers among this test's own, in the view's order. */
     private List<FlaggedCustomer> flaggedAmong(int... ns) {
         Set<CustomerId> ours =
-                Arrays.stream(ns).mapToObj(OrdersViewsPersistenceIT::customer).collect(Collectors.toSet());
+                Arrays.stream(ns).mapToObj(OrdersViewsPersistenceIT::customerId).collect(Collectors.toSet());
         return transactions.inTransaction(() -> views.listFlaggedCustomers().stream()
                 .filter(flagged -> ours.contains(flagged.customer()))
                 .toList());
     }
 
-    private static CustomerId customer(int n) {
+    private static CustomerId customerId(int n) {
         return CustomerId.of(new UUID(FLAGGED_KEY_PREFIX, n));
     }
 
@@ -563,8 +564,8 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAnOrderWhoseCustomerHasNoLocation_WhenTheDatesUncancelledOrdersAreRead_ThenItsLocationIsEmpty() {
         int n = 1;
-        added(notFound(datedCustomer(n)));
-        OrderId order = placed(n, 1, bare(false));
+        saveCustomer(customerNotFoundByGeocoder(datedCustomer(n)));
+        OrderId order = placeOrder(n, 1, bareDetails(false));
 
         assertThat(factsOn(n)).singleElement().satisfies(fact -> {
             assertThat(fact.order()).isEqualTo(order);
@@ -576,10 +577,10 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAHandPlacedCustomer_WhenTheDatesUncancelledOrdersAreRead_ThenItHasThePlacedPointAndIsNotOutside() {
         int n = 2;
-        Customer customer = geocodedOutsideAndPartly(datedCustomer(n));
+        Customer customer = customerGeocodedOutsideAndPartly(datedCustomer(n));
         customer.placeLocation(INSIDE, AREA);
-        added(customer);
-        OrderId order = placed(n, 1, bare(false));
+        saveCustomer(customer);
+        OrderId order = placeOrder(n, 1, bareDetails(false));
 
         // Every other part comes from the order's own columns, its window and service time the
         // customer's defaults that placing took (BR-49, BR-124).
@@ -602,8 +603,8 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenACustomerFlaggedOutsideTheServiceArea_WhenTheDatesUncancelledOrdersAreRead_ThenTheOrderIsOutside() {
         int n = 3;
-        added(geocodedOutsideAndPartly(datedCustomer(n)));
-        placed(n, 1, bare(false));
+        saveCustomer(customerGeocodedOutsideAndPartly(datedCustomer(n)));
+        placeOrder(n, 1, bareDetails(false));
 
         assertThat(factsOn(n)).singleElement().satisfies(fact -> {
             assertThat(fact.location()).contains(OUTSIDE);
@@ -614,9 +615,9 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenACancelledOrder_WhenTheDatesUncancelledOrdersAreRead_ThenItIsLeftOut() {
         int n = 4;
-        added(located(datedCustomer(n)));
-        OrderId kept = placed(n, 1, bare(false));
-        OrderId cancelled = placed(n, 2, bare(false));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
+        OrderId kept = placeOrder(n, 1, bareDetails(false));
+        OrderId cancelled = placeOrder(n, 2, bareDetails(false));
         cancel(cancelled);
 
         assertThat(factsOn(n)).extracting(OrderFact::order).containsExactly(kept);
@@ -625,10 +626,10 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenOrdersOnTwoDates_WhenOneDateIsRead_ThenOnlyItsOrdersComeBack() {
         int n = 5;
-        added(located(datedCustomer(n)));
-        OrderId first = placed(n, 1, bare(false));
-        OrderId second = placed(n, 2, bare(false));
-        placedOn(n, 3, dateOf(n).value().plusDays(1), bare(false));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
+        OrderId first = placeOrder(n, 1, bareDetails(false));
+        OrderId second = placeOrder(n, 2, bareDetails(false));
+        placeOrderOn(n, 3, dateOf(n).value().plusDays(1), bareDetails(false));
 
         assertThat(factsOn(n)).extracting(OrderFact::order).containsExactlyInAnyOrder(first, second);
     }
@@ -636,9 +637,9 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAnImportedOrderWithDoorYes_WhenTheDatesUncancelledOrdersAreRead_ThenLeaveAtDoorIsTrue() {
         int n = 7;
-        added(located(datedCustomer(n)));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
         // An import row whose door column is "yes" carries leaveAtDoor into the order it places (#183).
-        placed(n, 1, bare(true));
+        placeOrder(n, 1, bareDetails(true));
 
         assertThat(factsOn(n))
                 .singleElement()
@@ -657,8 +658,8 @@ class OrdersViewsPersistenceIT {
     void
             GivenACancelledOrderAndACustomerWithAFlag_WhenOrdersOnTheDateAreRead_ThenTheCancelledOrderIsListedAsCancelledAndTheRowCarriesTheLocationAndFlags() {
         int n = 9;
-        added(geocodedOutsideAndPartly(datedCustomer(n)));
-        OrderId order = placed(n, 1, withReference(bare(false), "SHOP-9"));
+        saveCustomer(customerGeocodedOutsideAndPartly(datedCustomer(n)));
+        OrderId order = placeOrder(n, 1, withReference(bareDetails(false), "SHOP-9"));
         cancel(order);
 
         assertThat(rowsOn(n))
@@ -682,10 +683,10 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenThreeOrdersPlacedOutOfWindowOrder_WhenOrdersOnTheDateAreRead_ThenTheyComeInWindowOrder() {
         int n = 10;
-        added(located(datedCustomer(n)));
-        OrderId afternoon = placed(n, 1, windowed(dateOf(n), LocalTime.of(14, 0), LocalTime.of(16, 0)));
-        OrderId lateMorning = placed(n, 2, windowed(dateOf(n), LocalTime.of(9, 0), LocalTime.of(12, 0)));
-        OrderId morning = placed(n, 3, windowed(dateOf(n), LocalTime.of(9, 0), LocalTime.of(11, 0)));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
+        OrderId afternoon = placeOrder(n, 1, detailsWithWindow(dateOf(n), LocalTime.of(14, 0), LocalTime.of(16, 0)));
+        OrderId lateMorning = placeOrder(n, 2, detailsWithWindow(dateOf(n), LocalTime.of(9, 0), LocalTime.of(12, 0)));
+        OrderId morning = placeOrder(n, 3, detailsWithWindow(dateOf(n), LocalTime.of(9, 0), LocalTime.of(11, 0)));
 
         // By start, then by end; by key the order would be 1, 2, 3.
         assertThat(rowsOn(n)).extracting(OrderRow::order).containsExactly(morning, lateMorning, afternoon);
@@ -694,8 +695,8 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAnAnonymizedCustomer_WhenOrdersOnTheDateAreRead_ThenItsRowHasNoNameAddressOrLocation() {
         int n = 11;
-        added(located(datedCustomer(n)));
-        placed(n, 1, bare(false));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
+        placeOrder(n, 1, bareDetails(false));
         change(datedCustomerId(n), customer -> customer.anonymize(Optional.empty(), RETENTION_OVER));
 
         assertThat(rowsOn(n)).singleElement().satisfies(row -> {
@@ -710,8 +711,8 @@ class OrdersViewsPersistenceIT {
     void
             GivenAStoredCustomerNameTheNameRuleRefuses_WhenOrdersOnTheDateAreRead_ThenTheConvertersStoredStateInvalidIsTheCause() {
         int n = 12;
-        added(located(datedCustomer(n)));
-        placed(n, 1, bare(false));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
+        placeOrder(n, 1, bareDetails(false));
 
         // The damage and the read share a transaction, which the refused read rolls back.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
@@ -720,7 +721,7 @@ class OrdersViewsPersistenceIT {
                             .update();
                     return views.listOrdersOn(dateOf(n));
                 }))
-                .satisfies(thrown -> assertThat(StoredStates.invalidIn(thrown))
+                .satisfies(thrown -> assertThat(StoredStates.findStoredStateInvalid(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo("ContactName")));
     }
@@ -729,9 +730,9 @@ class OrdersViewsPersistenceIT {
     void
             GivenAnOrderWithItsOwnServiceTimePutBackOnItsDateAnHourLater_WhenBothReadsAreRead_ThenEachTakesItsOwnColumns() {
         int n = 13;
-        added(located(datedCustomer(n)));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
         // A service time of its own, unlike the customer's 300 seconds, and a door flag, set.
-        OrderId order = placed(n, 1, withServiceTime(bare(true), ServiceTime.ofSeconds(240)));
+        OrderId order = placeOrder(n, 1, withServiceTime(bareDetails(true), ServiceTime.ofSeconds(240)));
         TimeWindow later = TimeWindow.on(dateOf(n), LocalTime.of(10, 0), LocalTime.of(13, 0));
         Instant anHourLater = PLACED_AT.plusSeconds(3_600);
         // Put back on its own date, it starts its second attempt and changes, but never left its
@@ -774,9 +775,9 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenTwoOrdersWithTheSameWindowPlacedOutOfKeyOrder_WhenBothReadsAreRead_ThenTheyComeInKeyOrder() {
         int n = 14;
-        added(located(datedCustomer(n)));
-        OrderId second = placed(n, 2, bare(false));
-        OrderId first = placed(n, 1, bare(false));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
+        OrderId second = placeOrder(n, 2, bareDetails(false));
+        OrderId first = placeOrder(n, 1, bareDetails(false));
 
         // The same window, so the order's ID decides, not the order they were placed in.
         assertThat(factsOn(n)).extracting(OrderFact::order).containsExactly(first, second);
@@ -787,8 +788,8 @@ class OrdersViewsPersistenceIT {
     void
             GivenAStoredCustomerNameTheNameRuleRefuses_WhenTheDatesUncancelledOrdersAreRead_ThenTheSolveStillGetsTheOrder() {
         int n = 15;
-        added(located(datedCustomer(n)));
-        OrderId order = placed(n, 1, bare(false));
+        saveCustomer(customerPlacedByHand(datedCustomer(n)));
+        OrderId order = placeOrder(n, 1, bareDetails(false));
         List<OrderFact> read = new ArrayList<>();
 
         // The solve reads no name, so a damaged one can't fail it; the damage is rolled back.
@@ -807,15 +808,19 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenOrdersOnThreeDates_WhenSearchedWithNoFilter_ThenTheLatestDateComesFirstAndEachDateIsInWindowOrder() {
         int c = 1;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate first = LAST_DAY.minusDays(4);
         LocalDate second = LAST_DAY.minusDays(3);
-        OrderId onTheFirst = placedForSearch(c, 1, first, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        OrderId afternoon = placedForSearch(c, 2, LAST_DAY, LocalTime.of(14, 0), LocalTime.of(16, 0), Optional.empty());
-        OrderId onTheSecond = placedForSearch(c, 3, second, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        OrderId morning = placedForSearch(c, 4, LAST_DAY, LocalTime.of(9, 0), LocalTime.of(11, 0), Optional.empty());
+        OrderId onTheFirst =
+                placeOrderForSearch(c, 1, first, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId afternoon =
+                placeOrderForSearch(c, 2, LAST_DAY, LocalTime.of(14, 0), LocalTime.of(16, 0), Optional.empty());
+        OrderId onTheSecond =
+                placeOrderForSearch(c, 3, second, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId morning =
+                placeOrderForSearch(c, 4, LAST_DAY, LocalTime.of(9, 0), LocalTime.of(11, 0), Optional.empty());
 
-        assertThat(ours(search(EVERY_ORDER, 0, 50), c))
+        assertThat(rowsOfSearchedCustomer(search(EVERY_ORDER, 0, 50), c))
                 .extracting(OrderRow::order)
                 .containsExactly(morning, afternoon, onTheSecond, onTheFirst);
     }
@@ -823,16 +828,16 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenCustomersWithTwoFlags_WhenAPageIsRead_ThenItHoldsAsManyOrdersAsItsLimit() {
         int c = 2;
-        added(geocodedOutsideAndPartly(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerGeocodedOutsideAndPartly(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
         List<OrderId> placed = List.of(
-                placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(10, 0), Optional.empty()),
-                placedForSearch(c, 2, day, LocalTime.of(10, 0), LocalTime.of(11, 0), Optional.empty()),
-                placedForSearch(c, 3, day, LocalTime.of(11, 0), LocalTime.of(12, 0), Optional.empty()));
+                placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(10, 0), Optional.empty()),
+                placeOrderForSearch(c, 2, day, LocalTime.of(10, 0), LocalTime.of(11, 0), Optional.empty()),
+                placeOrderForSearch(c, 3, day, LocalTime.of(11, 0), LocalTime.of(12, 0), Optional.empty()));
 
         // Each order's customer has two flags, so a limit on the joined rows would answer one order.
-        List<OrderRow> firstPage = search(onDays(day, day), 0, 2);
-        List<OrderRow> secondPage = search(onDays(day, day), 2, 2);
+        List<OrderRow> firstPage = search(filterOnDays(day, day), 0, 2);
+        List<OrderRow> secondPage = search(filterOnDays(day, day), 2, 2);
 
         assertThat(firstPage).extracting(OrderRow::order).containsExactly(placed.get(0), placed.get(1));
         assertThat(firstPage)
@@ -844,16 +849,16 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenOrdersThatShareAWindow_WhenEveryPageIsRead_ThenEachOrderComesOnce() {
         int c = 3;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
         List<OrderId> placed = new ArrayList<>();
         for (int o = 5; o >= 1; o--) {
-            placed.addFirst(placedForSearch(c, o, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty()));
+            placed.addFirst(placeOrderForSearch(c, o, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty()));
         }
 
         List<OrderId> read = new ArrayList<>();
         for (int offset = 0; offset < 6; offset += 2) {
-            search(onDays(day, day), offset, 2).forEach(row -> read.add(row.order()));
+            search(filterOnDays(day, day), offset, 2).forEach(row -> read.add(row.order()));
         }
 
         // One window, so the order's ID decides, and no page repeats or skips one.
@@ -863,31 +868,32 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAFirstAndALastDate_WhenSearched_ThenBothDatesAreIncluded() {
         int c = 4;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
         List<OrderId> placed = new ArrayList<>();
         for (int o = 0; o < 4; o++) {
-            placed.add(placedForSearch(
+            placed.add(placeOrderForSearch(
                     c, o + 1, day.plusDays(o), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty()));
         }
 
-        assertThat(search(onDays(day.plusDays(1), day.plusDays(2)), 0, 50))
+        assertThat(search(filterOnDays(day.plusDays(1), day.plusDays(2)), 0, 50))
                 .extracting(OrderRow::order)
                 .containsExactly(placed.get(2), placed.get(1));
-        assertThat(search(onDays(day.plusDays(2), day.plusDays(1)), 0, 50)).isEmpty();
+        assertThat(search(filterOnDays(day.plusDays(2), day.plusDays(1)), 0, 50))
+                .isEmpty();
     }
 
     @Test
     void GivenACustomersPhoneInAnyTypedForm_WhenSearched_ThenItsOrdersAreFound() {
         int c = 5;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
-        added(located(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
         LocalDate day = searchDay(c);
-        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId order = placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
 
         for (String typed : List.of("054-110-0005", "0541100005", "+972 54 110 0005", "00972541100005", "1100005")) {
-            assertThat(search(withText(typed, day), 0, 50))
+            assertThat(search(filterWithText(typed, day), 0, 50))
                     .as(typed)
                     .extracting(OrderRow::order)
                     .containsExactly(order);
@@ -897,12 +903,13 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAPartOfAReference_WhenSearchedInAnotherLetterCase_ThenItsOrderIsFound() {
         int c = 7;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
-        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QXShop-7781"));
-        placedForSearch(c, 2, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("OTHER-7782"));
+        OrderId order =
+                placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QXShop-7781"));
+        placeOrderForSearch(c, 2, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("OTHER-7782"));
 
-        assertThat(search(withText("shop-778", day), 0, 50))
+        assertThat(search(filterWithText("shop-778", day), 0, 50))
                 .extracting(OrderRow::order)
                 .containsExactly(order);
     }
@@ -910,14 +917,14 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAnAddressWrittenInFull_WhenSearchedByAPartOfIt_ThenItsOrdersAreFound() {
         int c = 8;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
-        added(located(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
         LocalDate day = searchDay(c);
-        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId order = placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
 
         // Matched through the normalized address, whose punctuation reads as a space (FR-398).
-        assertThat(search(withText("החיפוש 8 חיפה", day), 0, 50))
+        assertThat(search(filterWithText("החיפוש 8 חיפה", day), 0, 50))
                 .extracting(OrderRow::order)
                 .containsExactly(order);
     }
@@ -925,13 +932,13 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenATextWithAnUnderscore_WhenSearched_ThenOnlyTheLiteralMatchIsFound() {
         int c = 10;
-        added(located(searchedCustomer(c, "QX_UNDER " + c)));
-        added(located(searchedCustomer(c + 1, "QXAUNDER " + (c + 1))));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QX_UNDER " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c + 1, "QXAUNDER " + (c + 1))));
         LocalDate day = searchDay(c);
-        OrderId literal = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId literal = placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
 
-        assertThat(search(withText("QX_UNDER", day), 0, 50))
+        assertThat(search(filterWithText("QX_UNDER", day), 0, 50))
                 .extracting(OrderRow::order)
                 .containsExactly(literal);
     }
@@ -939,13 +946,13 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenATextOfUnicodeSpace_WhenSearched_ThenNoOrderIsFound() {
         int c = 12;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
-        placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
 
-        assertThat(search(onDays(day, day), 0, 50)).hasSize(1);
+        assertThat(search(filterOnDays(day, day), 0, 50)).hasSize(1);
         for (int nothingToSee : RENDERS_AS_NOTHING) {
-            assertThat(search(withText(Character.toString(nothingToSee), day), 0, 50))
+            assertThat(search(filterWithText(Character.toString(nothingToSee), day), 0, 50))
                     .as("U+%04X", nothingToSee)
                     .isEmpty();
         }
@@ -955,16 +962,16 @@ class OrdersViewsPersistenceIT {
     void GivenACustomerFlaggedOnlyByAnImport_WhenOnlyAddressesToCheckAreAsked_ThenItsOrdersAreLeftOut() {
         int c = 13;
         CustomerId imported = searchedCustomerId(c);
-        added(CustomerBuilder.registeredFromImport(
+        saveCustomer(CustomerBuilder.registeredFromImport(
                 imported, ContactName.of("QXORDSRCH " + c), searchedPhone(c), searchedAddress(c), DEFAULTS, CREATED));
-        added(notFound(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
-        added(notFound(searchedCustomer(c + 2, "QXORDSRCH " + (c + 2))));
-        added(located(searchedCustomer(c + 3, "QXORDSRCH " + (c + 3))));
+        saveCustomer(customerNotFoundByGeocoder(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        saveCustomer(customerNotFoundByGeocoder(searchedCustomer(c + 2, "QXORDSRCH " + (c + 2))));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c + 3, "QXORDSRCH " + (c + 3))));
         LocalDate day = searchDay(c);
-        placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        OrderId toCheck = placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 2, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 3, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId toCheck = placeOrderForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 2, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 3, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
         change(searchedCustomerId(c + 2), customer -> customer.retire(InUse.NONE, RETIRED_AT));
 
         // Only the active customer with a flag the dispatcher acts on: not the import's flag alone,
@@ -984,14 +991,14 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenATextADateAndTheAddressFilter_WhenSearched_ThenOnlyOrdersThatMatchAllAreFound() {
         int c = 17;
-        added(notFound(searchedCustomer(c, "QXALLTHREE " + c)));
-        added(located(searchedCustomer(c + 1, "QXALLTHREE " + (c + 1))));
-        added(notFound(searchedCustomer(c + 2, "QXORDSRCH " + (c + 2))));
+        saveCustomer(customerNotFoundByGeocoder(searchedCustomer(c, "QXALLTHREE " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c + 1, "QXALLTHREE " + (c + 1))));
+        saveCustomer(customerNotFoundByGeocoder(searchedCustomer(c + 2, "QXORDSRCH " + (c + 2))));
         LocalDate day = searchDay(c);
-        OrderId matchesAll = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c, 2, day.plusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 2, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId matchesAll = placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c, 2, day.plusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 2, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
 
         assertThat(search(
                         new OrderFilter(
@@ -1008,57 +1015,61 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAnAnonymizedCustomer_WhenSearchedWithNoFilter_ThenItsOrderHasNoNameAddressOrLocation() {
         int c = 20;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
-        OrderId order =
-                placedForSearch(c, 1, LAST_DAY.minusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
+        OrderId order = placeOrderForSearch(
+                c, 1, LAST_DAY.minusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
         change(searchedCustomerId(c), customer -> customer.anonymize(Optional.empty(), RETENTION_OVER));
 
-        assertThat(ours(search(EVERY_ORDER, 0, 50), c)).singleElement().satisfies(row -> {
-            assertThat(row.order()).isEqualTo(order);
-            assertThat(row.customerName()).isEmpty();
-            assertThat(row.address()).isEmpty();
-            assertThat(row.location()).isEmpty();
-            assertThat(row.flags()).isEmpty();
-        });
+        assertThat(rowsOfSearchedCustomer(search(EVERY_ORDER, 0, 50), c))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.order()).isEqualTo(order);
+                    assertThat(row.customerName()).isEmpty();
+                    assertThat(row.address()).isEmpty();
+                    assertThat(row.location()).isEmpty();
+                    assertThat(row.flags()).isEmpty();
+                });
     }
 
     @Test
     void GivenACancelledOrder_WhenSearchedWithNoFilter_ThenItIsListedAsCancelled() {
         int c = 21;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
-        OrderId order = placedForSearch(
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
+        OrderId order = placeOrderForSearch(
                 c, 1, LAST_DAY.minusDays(1), LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QX-CANCELLED"));
         cancel(order);
 
-        assertThat(ours(search(EVERY_ORDER, 0, 50), c)).singleElement().satisfies(row -> {
-            assertThat(row.order()).isEqualTo(order);
-            assertThat(row.isCancelled()).isTrue();
-            assertThat(row.customerName()).contains(ContactName.of("QXORDSRCH " + c));
-            assertThat(row.reference())
-                    .contains(ExternalReference.of("QX-CANCELLED").orElseThrow());
-            assertThat(row.location()).contains(INSIDE);
-        });
+        assertThat(rowsOfSearchedCustomer(search(EVERY_ORDER, 0, 50), c))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.order()).isEqualTo(order);
+                    assertThat(row.isCancelled()).isTrue();
+                    assertThat(row.customerName()).contains(ContactName.of("QXORDSRCH " + c));
+                    assertThat(row.reference())
+                            .contains(ExternalReference.of("QX-CANCELLED").orElseThrow());
+                    assertThat(row.location()).contains(INSIDE);
+                });
     }
 
     @Test
     void GivenOrdersWhoseIdsRunAgainstTheListsOrder_WhenReadOneAPageAndAllAtOnce_ThenBothAreInTheListsOrder() {
         int c = 22;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
         LocalDate next = day.plusDays(1);
-        OrderId earlierDay = placedForSearch(c, 1, day, LocalTime.of(8, 0), LocalTime.of(9, 0), Optional.empty());
-        OrderId afternoon = placedForSearch(c, 2, next, LocalTime.of(14, 0), LocalTime.of(16, 0), Optional.empty());
-        OrderId allDay = placedForSearch(c, 3, next, LocalTime.of(9, 0), LocalTime.of(18, 0), Optional.empty());
-        OrderId morning = placedForSearch(c, 4, next, LocalTime.of(9, 0), LocalTime.of(11, 0), Optional.empty());
+        OrderId earlierDay = placeOrderForSearch(c, 1, day, LocalTime.of(8, 0), LocalTime.of(9, 0), Optional.empty());
+        OrderId afternoon = placeOrderForSearch(c, 2, next, LocalTime.of(14, 0), LocalTime.of(16, 0), Optional.empty());
+        OrderId allDay = placeOrderForSearch(c, 3, next, LocalTime.of(9, 0), LocalTime.of(18, 0), Optional.empty());
+        OrderId morning = placeOrderForSearch(c, 4, next, LocalTime.of(9, 0), LocalTime.of(11, 0), Optional.empty());
 
         // One order a page shows the first query's order, which picks each page; a whole page shows the second's.
         List<OrderId> oneAPage = new ArrayList<>();
         for (int offset = 0; offset < 4; offset++) {
-            search(onDays(day, next), offset, 1).forEach(row -> oneAPage.add(row.order()));
+            search(filterOnDays(day, next), offset, 1).forEach(row -> oneAPage.add(row.order()));
         }
 
         assertThat(oneAPage).containsExactly(morning, allDay, afternoon, earlierDay);
-        assertThat(search(onDays(day, next), 0, 50))
+        assertThat(search(filterOnDays(day, next), 0, 50))
                 .extracting(OrderRow::order)
                 .containsExactly(morning, allDay, afternoon, earlierDay);
     }
@@ -1066,25 +1077,25 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenATextOfPunctuationAlone_WhenSearched_ThenNoOrderWithoutItIsFound() {
         int c = 23;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
-        placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
 
         // A "-" normalizes to nothing, which would otherwise match every address.
-        assertThat(search(withText("-", day), 0, 50)).isEmpty();
+        assertThat(search(filterWithText("-", day), 0, 50)).isEmpty();
     }
 
     @Test
     void GivenANameAndAnAddress_WhenEachIsTypedInAnotherFormWithSpacesAround_ThenTheirOrderIsFound() {
         int c = 24;
-        added(located(searchedCustomer(c, "QXPadded " + c)));
-        added(located(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXPadded " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c + 1, "QXORDSRCH " + (c + 1))));
         LocalDate day = searchDay(c);
-        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
-        placedForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId order = placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        placeOrderForSearch(c + 1, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
 
         for (String typed : List.of("  qxpadded ", " שד' החיפוש " + c + ", חיפה ")) {
-            assertThat(search(withText(typed, day), 0, 50))
+            assertThat(search(filterWithText(typed, day), 0, 50))
                     .as(typed)
                     .extracting(OrderRow::order)
                     .containsExactly(order);
@@ -1094,13 +1105,15 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenARetiredCustomer_WhenSearchedWithAndWithoutItsName_ThenItsOrderIsListed() {
         int c = 26;
-        added(located(searchedCustomer(c, "QXRETIREE " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXRETIREE " + c)));
         LocalDate day = searchDay(c);
-        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId order = placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
         change(searchedCustomerId(c), customer -> customer.retire(InUse.NONE, RETIRED_AT));
 
-        assertThat(search(onDays(day, day), 0, 50)).extracting(OrderRow::order).containsExactly(order);
-        assertThat(search(withText("QXRETIREE", day), 0, 50))
+        assertThat(search(filterOnDays(day, day), 0, 50))
+                .extracting(OrderRow::order)
+                .containsExactly(order);
+        assertThat(search(filterWithText("QXRETIREE", day), 0, 50))
                 .extracting(OrderRow::order)
                 .containsExactly(order);
     }
@@ -1108,7 +1121,7 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAnImportedCustomerGeocodingFoundNothingFor_WhenOnlyAddressesToCheckAreAsked_ThenItsOrderIsFound() {
         int c = 27;
-        added(notFound(CustomerBuilder.registeredFromImport(
+        saveCustomer(customerNotFoundByGeocoder(CustomerBuilder.registeredFromImport(
                 searchedCustomerId(c),
                 ContactName.of("QXORDSRCH " + c),
                 searchedPhone(c),
@@ -1116,7 +1129,7 @@ class OrdersViewsPersistenceIT {
                 DEFAULTS,
                 CREATED)));
         LocalDate day = searchDay(c);
-        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
+        OrderId order = placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.empty());
         DeliveryDate on = DeliveryDate.of(day);
 
         // It keeps the import's flag beside the one to act on (FR-311), so the import's must not hide it.
@@ -1132,13 +1145,14 @@ class OrdersViewsPersistenceIT {
     @Test
     void GivenAReferencePastedWithInvisibleEnds_WhenSearched_ThenItsOrderIsFound() {
         int c = 28;
-        added(located(searchedCustomer(c, "QXORDSRCH " + c)));
+        saveCustomer(customerPlacedByHand(searchedCustomer(c, "QXORDSRCH " + c)));
         LocalDate day = searchDay(c);
-        OrderId order = placedForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QXPASTED-28"));
+        OrderId order =
+                placeOrderForSearch(c, 1, day, LocalTime.of(9, 0), LocalTime.of(17, 0), Optional.of("QXPASTED-28"));
 
         // Copied from Hebrew text, a reference often brings a direction mark or a no-break space along.
         String pasted = Character.toString(0x200F) + "QXPASTED-28" + Character.toString(0x00A0);
-        assertThat(search(withText(pasted, day), 0, 50))
+        assertThat(search(filterWithText(pasted, day), 0, 50))
                 .extracting(OrderRow::order)
                 .containsExactly(order);
     }
@@ -1148,29 +1162,29 @@ class OrdersViewsPersistenceIT {
     }
 
     /** The rows of search test {@code c}'s customer, in the page's order. */
-    private static List<OrderRow> ours(List<OrderRow> rows, int c) {
+    private static List<OrderRow> rowsOfSearchedCustomer(List<OrderRow> rows, int c) {
         return rows.stream()
                 .filter(row -> row.customer().equals(searchedCustomerId(c)))
                 .toList();
     }
 
-    private static OrderFilter onDays(LocalDate from, LocalDate to) {
+    private static OrderFilter filterOnDays(LocalDate from, LocalDate to) {
         return new OrderFilter(
                 Optional.empty(), Optional.of(DeliveryDate.of(from)), Optional.of(DeliveryDate.of(to)), false);
     }
 
     /** A text, narrowed to one day of the test's own. */
-    private static OrderFilter withText(String text, LocalDate day) {
+    private static OrderFilter filterWithText(String text, LocalDate day) {
         return new OrderFilter(
                 Optional.of(text), Optional.of(DeliveryDate.of(day)), Optional.of(DeliveryDate.of(day)), false);
     }
 
     /** Order {@code o} of search customer {@code c}, with a window of its own on a date. */
-    private OrderId placedForSearch(
+    private OrderId placeOrderForSearch(
             int c, int o, LocalDate date, LocalTime start, LocalTime end, Optional<String> reference) {
         OrderId id = OrderId.of(new UUID(SEARCHED_KEY_PREFIX + 1, 100L * c + o));
         DeliveryDate on = DeliveryDate.of(date);
-        OrderDetails windowed = windowed(on, start, end);
+        OrderDetails windowed = detailsWithWindow(on, start, end);
         OrderDetails details =
                 reference.map(text -> withReference(windowed, text)).orElse(windowed);
         transactions.inTransaction(() -> {
@@ -1226,11 +1240,11 @@ class OrdersViewsPersistenceIT {
     }
 
     /** Order {@code o} of test {@code n}, for its customer, placed on its date. */
-    private OrderId placed(int n, int o, OrderDetails details) {
-        return placedOn(n, o, dateOf(n).value(), details);
+    private OrderId placeOrder(int n, int o, OrderDetails details) {
+        return placeOrderOn(n, o, dateOf(n).value(), details);
     }
 
-    private OrderId placedOn(int n, int o, LocalDate date, OrderDetails details) {
+    private OrderId placeOrderOn(int n, int o, LocalDate date, OrderDetails details) {
         OrderId id = OrderId.of(new UUID(DATED_KEY_PREFIX + 1, 100L * n + o));
         transactions.inTransaction(() -> {
             Order order = Order.place(
@@ -1257,7 +1271,7 @@ class OrdersViewsPersistenceIT {
     }
 
     /** No window or service time of its own, so the customer's defaults decide. */
-    private static OrderDetails bare(boolean leaveAtDoor) {
+    private static OrderDetails bareDetails(boolean leaveAtDoor) {
         return new OrderDetails(
                 Optional.empty(),
                 Weight.kilograms(new BigDecimal("12.5")),
@@ -1301,8 +1315,8 @@ class OrdersViewsPersistenceIT {
     }
 
     /** A window of its own on the date. */
-    private static OrderDetails windowed(DeliveryDate date, LocalTime start, LocalTime end) {
-        OrderDetails base = bare(false);
+    private static OrderDetails detailsWithWindow(DeliveryDate date, LocalTime start, LocalTime end) {
+        OrderDetails base = bareDetails(false);
         return new OrderDetails(
                 Optional.of(TimeWindow.on(date, start, end)),
                 base.weight(),
@@ -1317,7 +1331,7 @@ class OrdersViewsPersistenceIT {
     }
 
     /** Located by hand inside the service area, so it carries no flag. */
-    private static Customer located(Customer customer) {
+    private static Customer customerPlacedByHand(Customer customer) {
         customer.placeLocation(INSIDE, AREA);
         return customer;
     }

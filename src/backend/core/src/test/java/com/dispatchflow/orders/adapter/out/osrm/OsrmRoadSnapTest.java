@@ -53,74 +53,75 @@ class OsrmRoadSnapTest {
         return new OsrmRoadSnap(URI.create(osrm.baseUrl()), CONNECT_TIMEOUT, OsrmRoadSnap.READ_TIMEOUT);
     }
 
-    private static void answer(ResponseDefinitionBuilder response) {
+    private static void stubOsrmAnswer(ResponseDefinitionBuilder response) {
         osrm.stubFor(post(urlEqualTo(NEAREST)).willReturn(response));
     }
 
-    private static String waypointAt(String distance) {
+    private static String answerWithDistance(String distance) {
         return """
                 {"code": "Ok", "waypoints": [{"hint": "x", "distance": %s, "name": "", "location": [34.7914, 31.2519]}]}
                 """.formatted(distance);
     }
 
-    private static LoggedRequest sent() {
+    private static LoggedRequest sentRequest() {
         return osrm.getAllServeEvents().getFirst().getRequest();
     }
 
     @Test
     void GivenOsrmAnswers_WhenSnapping_ThenTheDistanceIsTheWaypointsDistance() {
-        answer(okJson(waypointAt("12.5")));
+        stubOsrmAnswer(okJson(answerWithDistance("12.5")));
 
         assertThat(roadSnap().metresToRoad(POINT)).isEqualTo(12.5);
-        assertThat(sent().getUrl()).isEqualTo(NEAREST);
+        assertThat(sentRequest().getUrl()).isEqualTo(NEAREST);
         assertThat(logs.events()).isEmpty();
     }
 
     @Test
     void GivenAPoint_WhenSnapping_ThenTheAddressHoldsNoCoordinateAndTheBodyHoldsThePoint() {
-        answer(okJson(waypointAt("3")));
+        stubOsrmAnswer(okJson(answerWithDistance("3")));
 
         roadSnap().metresToRoad(POINT);
 
-        assertThat(sent().getUrl()).isEqualTo("/nearest/v1/driving");
-        assertThat(sent().getHeader("Content-Type")).startsWith("application/json");
+        assertThat(sentRequest().getUrl()).isEqualTo("/nearest/v1/driving");
+        assertThat(sentRequest().getHeader("Content-Type")).startsWith("application/json");
         // OSRM takes longitude first.
-        assertThat(sent().getBodyAsString()).isEqualTo("{\"coordinates\":[[34.7913,31.2518]],\"number\":1}");
+        assertThat(sentRequest().getBodyAsString()).isEqualTo("{\"coordinates\":[[34.7913,31.2518]],\"number\":1}");
     }
 
     @Test
     void GivenABaseUrlWithATrailingSlash_WhenSnapping_ThenThePathHasOneSlash() {
-        answer(okJson(waypointAt("0")));
+        stubOsrmAnswer(okJson(answerWithDistance("0")));
 
         OsrmRoadSnap slashed =
                 new OsrmRoadSnap(URI.create(osrm.baseUrl() + "/"), CONNECT_TIMEOUT, OsrmRoadSnap.READ_TIMEOUT);
 
         assertThat(slashed.metresToRoad(POINT)).isZero();
-        assertThat(sent().getUrl()).isEqualTo(NEAREST);
+        assertThat(sentRequest().getUrl()).isEqualTo(NEAREST);
     }
 
     @Test
     void GivenAnAnswer_WhenSnapping_ThenNoCompressionIsAskedFor() {
-        answer(okJson(waypointAt("3")));
+        stubOsrmAnswer(okJson(answerWithDistance("3")));
 
         roadSnap().metresToRoad(POINT);
 
-        String acceptEncoding = sent().containsHeader("Accept-Encoding") ? sent().getHeader("Accept-Encoding") : "";
+        String acceptEncoding =
+                sentRequest().containsHeader("Accept-Encoding") ? sentRequest().getHeader("Accept-Encoding") : "";
         assertThat(acceptEncoding).doesNotContain("gzip");
     }
 
     @Test
     void GivenAPoint_WhenSnapping_ThenNoUpgradeToHttp2IsAskedFor() {
-        answer(okJson(waypointAt("3")));
+        stubOsrmAnswer(okJson(answerWithDistance("3")));
 
         roadSnap().metresToRoad(POINT);
 
-        assertThat(sent().containsHeader("Upgrade")).isFalse();
+        assertThat(sentRequest().containsHeader("Upgrade")).isFalse();
     }
 
     @Test
     void GivenNoRoadNearThePoint_WhenSnapping_ThenItIsFarFromAnyRoad() {
-        answer(aResponse()
+        stubOsrmAnswer(aResponse()
                 .withStatus(400)
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"code\": \"NoSegment\", \"message\": \"Could not find a matching segment\"}"));
@@ -132,7 +133,7 @@ class OsrmRoadSnapTest {
     @ParameterizedTest(name = "status {0}")
     @ValueSource(ints = {500, 502, 503})
     void GivenOsrmDown_WhenSnapping_ThenRoadSnapUnavailableLoggedAtWarnWithItsStatus(int status) {
-        answer(aResponse().withStatus(status));
+        stubOsrmAnswer(aResponse().withStatus(status));
 
         assertUnavailableWithoutThePoint("status " + status);
         assertThat(logs.events()).singleElement().satisfies(line -> {
@@ -140,26 +141,26 @@ class OsrmRoadSnapTest {
             assertThat(CapturedLogs.keyValues(line))
                     .containsEntry("reason", "status " + status)
                     .containsEntry("status", status);
-            holdsNoPoint(line);
+            assertHoldsNoPoint(line);
         });
     }
 
     @Test
     void GivenNoConnection_WhenSnapping_ThenRoadSnapUnavailableLoggedAtWarn() {
-        answer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+        stubOsrmAnswer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
 
         assertUnavailableWithoutThePoint(OsrmRoadSnap.UNREACHABLE);
         assertThat(logs.events()).singleElement().satisfies(line -> {
             assertThat(line.getLevel()).isEqualTo(Level.WARN);
             assertThat(CapturedLogs.keyValues(line)).containsEntry("reason", OsrmRoadSnap.UNREACHABLE);
-            holdsNoPoint(line);
-            holdsNoneOfTheHttpClientsMessage(line);
+            assertHoldsNoPoint(line);
+            assertHoldsNoHttpClientMessage(line);
         });
     }
 
     @Test
     void GivenASlowAnswer_WhenSnapping_ThenTheReadTimesOutAndRoadSnapIsUnavailable() {
-        answer(okJson(waypointAt("3"))
+        stubOsrmAnswer(okJson(answerWithDistance("3"))
                 .withFixedDelay((int) SHORT_READ_TIMEOUT.multipliedBy(5).toMillis()));
         OsrmRoadSnap impatient = new OsrmRoadSnap(URI.create(osrm.baseUrl()), CONNECT_TIMEOUT, SHORT_READ_TIMEOUT);
 
@@ -167,8 +168,8 @@ class OsrmRoadSnapTest {
                 .isInstanceOf(RoadSnapUnavailable.class)
                 .hasMessage(OsrmRoadSnap.UNREACHABLE);
         assertThat(logs.at(Level.WARN)).singleElement().satisfies(line -> {
-            holdsNoPoint(line);
-            holdsNoneOfTheHttpClientsMessage(line);
+            assertHoldsNoPoint(line);
+            assertHoldsNoHttpClientMessage(line);
         });
     }
 
@@ -176,7 +177,7 @@ class OsrmRoadSnapTest {
     void GivenAValidAnswerOverTheMostBytes_WhenSnapping_ThenRoadSnapUnavailableLoggedAtError() {
         String padded = "{\"code\": \"Ok\", \"waypoints\": [{\"distance\": 3, \"name\": \""
                 + "x".repeat(OsrmRoadSnap.MOST_BYTES) + "\"}]}";
-        answer(okJson(padded));
+        stubOsrmAnswer(okJson(padded));
 
         assertUnavailableWithoutThePoint(OsrmRoadSnap.UNREADABLE);
         assertThat(logs.at(Level.ERROR)).hasSize(1);
@@ -184,17 +185,17 @@ class OsrmRoadSnapTest {
 
     @Test
     void GivenARedirect_WhenSnapping_ThenItIsNotFollowed() {
-        answer(aResponse().withStatus(302).withHeader("Location", osrm.baseUrl() + "/elsewhere"));
-        osrm.stubFor(get(anyUrl()).atPriority(10).willReturn(okJson(waypointAt("3"))));
+        stubOsrmAnswer(aResponse().withStatus(302).withHeader("Location", osrm.baseUrl() + "/elsewhere"));
+        osrm.stubFor(get(anyUrl()).atPriority(10).willReturn(okJson(answerWithDistance("3"))));
 
         assertThatThrownBy(() -> roadSnap().metresToRoad(POINT)).isInstanceOf(RoadSnapUnavailable.class);
         assertThat(osrm.getAllServeEvents()).hasSize(1);
-        assertThat(sent().getUrl()).isEqualTo(NEAREST);
+        assertThat(sentRequest().getUrl()).isEqualTo(NEAREST);
     }
 
     @Test
     void GivenAnotherRefusal_WhenSnapping_ThenRoadSnapUnavailableLoggedAtErrorWithOsrmsCode() {
-        answer(aResponse()
+        stubOsrmAnswer(aResponse()
                 .withStatus(400)
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"code\": \"InvalidQuery\", \"message\": \"Query string malformed\"}"));
@@ -211,7 +212,7 @@ class OsrmRoadSnapTest {
 
     @Test
     void GivenAnAnswerWithNoWaypoint_WhenSnapping_ThenRoadSnapUnavailable() {
-        answer(okJson("{\"code\": \"Ok\", \"waypoints\": []}"));
+        stubOsrmAnswer(okJson("{\"code\": \"Ok\", \"waypoints\": []}"));
 
         assertUnavailableWithoutThePoint(OsrmRoadSnap.UNREADABLE);
         assertThat(logs.at(Level.ERROR)).hasSize(1);
@@ -219,14 +220,14 @@ class OsrmRoadSnapTest {
 
     @Test
     void GivenANegativeDistance_WhenSnapping_ThenRoadSnapUnavailable() {
-        answer(okJson(waypointAt("-1")));
+        stubOsrmAnswer(okJson(answerWithDistance("-1")));
 
         assertUnavailableWithoutThePoint(OsrmRoadSnap.UNREADABLE);
     }
 
     @Test
     void GivenADistanceTooLargeForADouble_WhenSnapping_ThenRoadSnapUnavailable() {
-        answer(okJson(waypointAt("1e999")));
+        stubOsrmAnswer(okJson(answerWithDistance("1e999")));
 
         assertUnavailableWithoutThePoint(OsrmRoadSnap.UNREADABLE);
         assertThat(logs.at(Level.ERROR)).hasSize(1);
@@ -234,7 +235,7 @@ class OsrmRoadSnapTest {
 
     @Test
     void GivenAnAnswerThatIsNotJson_WhenSnapping_ThenRoadSnapUnavailable() {
-        answer(aResponse()
+        stubOsrmAnswer(aResponse()
                 .withStatus(200)
                 .withHeader("Content-Type", "text/html")
                 .withBody("<html>34.7913</html>"));
@@ -242,7 +243,7 @@ class OsrmRoadSnapTest {
         assertUnavailableWithoutThePoint(OsrmRoadSnap.UNREADABLE);
         assertThat(logs.events()).singleElement().satisfies(line -> {
             assertThat(line.getLevel()).isEqualTo(Level.ERROR);
-            holdsNoPoint(line);
+            assertHoldsNoPoint(line);
         });
     }
 
@@ -253,13 +254,13 @@ class OsrmRoadSnapTest {
                 .hasNoCause();
     }
 
-    private static void holdsNoPoint(ILoggingEvent line) {
+    private static void assertHoldsNoPoint(ILoggingEvent line) {
         String everything = String.join(" ", CapturedLogs.textsOf(line));
         assertThat(everything).doesNotContain("34.79").doesNotContain("31.25");
     }
 
     /** The client's own message quotes the address it asked. */
-    private static void holdsNoneOfTheHttpClientsMessage(ILoggingEvent line) {
+    private static void assertHoldsNoHttpClientMessage(ILoggingEvent line) {
         assertThat(String.join(" ", CapturedLogs.textsOf(line))).doesNotContain(osrm.baseUrl());
     }
 }

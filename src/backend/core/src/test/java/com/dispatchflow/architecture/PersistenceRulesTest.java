@@ -66,14 +66,14 @@ class PersistenceRulesTest {
 
     private static final String FIXTURE_ROOT = FixtureClasses.ROOT;
 
-    private static boolean flags(ArchRule rule, Class<?>... fixtures) {
+    private static boolean reportsViolation(ArchRule rule, Class<?>... fixtures) {
         return rule.evaluate(FixtureClasses.only(fixtures)).hasViolation();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {RelatesToAnotherAggregate.class, RelatesToAnotherModule.class})
     void GivenARelationshipOutsideItsAggregate_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(PersistenceRules.relationshipsStayInsideTheAggregate(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(PersistenceRules.relationshipsStayInsideTheAggregate(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
@@ -89,7 +89,7 @@ class PersistenceRulesTest {
 
     @Test
     void GivenARootThatRelatesToAnotherAggregatesChild_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.relationshipsStayInsideTheAggregate(FIXTURE_ROOT),
                         MappedRoot.class,
                         MappedChild.class,
@@ -99,7 +99,7 @@ class PersistenceRulesTest {
 
     @Test
     void GivenARootWithItsChildrenAndAChildReferringBackToIt_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.relationshipsStayInsideTheAggregate(FIXTURE_ROOT),
                         MappedRoot.class,
                         MappedChild.class))
@@ -109,13 +109,13 @@ class PersistenceRulesTest {
     @ParameterizedTest
     @ValueSource(classes = {VersionedChild.class, VersionsThroughAGetter.class})
     void GivenAVersionOutsideAggregateRoot_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(PersistenceRules.onlyTheAggregateRootIsVersioned(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(PersistenceRules.onlyTheAggregateRootIsVersioned(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenARootThatInheritsAggregateRootsVersion_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.onlyTheAggregateRootIsVersioned(FIXTURE_ROOT),
                         MappedRoot.class,
                         MappedChild.class))
@@ -132,13 +132,13 @@ class PersistenceRulesTest {
                 KeysAMapByPosition.class
             })
     void GivenAnEnumStoredByPosition_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(PersistenceRules.enumsAreStoredByName(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(PersistenceRules.enumsAreStoredByName(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenEnumsStoredByNameAloneAndInAList_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.enumsAreStoredByName(FIXTURE_ROOT),
                         MappedRoot.class,
                         MappedWithJakartaPersistence.class))
@@ -147,25 +147,27 @@ class PersistenceRulesTest {
 
     @Test
     void GivenAnAggregateRootThatIsNotAnEntity_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(PersistenceRules.everyAggregateIsAnEntity(FIXTURE_ROOT), UnmappedRoot.class))
+        assertThat(reportsViolation(PersistenceRules.everyAggregateIsAnEntity(FIXTURE_ROOT), UnmappedRoot.class))
                 .isTrue();
     }
 
     @Test
     void GivenAnEntityRootAndAChild_WhenEveryAggregateIsCheckedForItsMapping_ThenNothingIsFlagged() {
-        assertThat(flags(PersistenceRules.everyAggregateIsAnEntity(FIXTURE_ROOT), MappedRoot.class, MappedChild.class))
+        assertThat(reportsViolation(
+                        PersistenceRules.everyAggregateIsAnEntity(FIXTURE_ROOT), MappedRoot.class, MappedChild.class))
                 .isFalse();
     }
 
     @Test
     void GivenAnEntityRootWithNoLoadCheck_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(PersistenceRules.everyEntityRootChecksWhatItLoads(FIXTURE_ROOT), RootWithoutALoadCheck.class))
+        assertThat(reportsViolation(
+                        PersistenceRules.everyEntityRootChecksWhatItLoads(FIXTURE_ROOT), RootWithoutALoadCheck.class))
                 .isTrue();
     }
 
     @Test
     void GivenAnEntityRootWithItsLoadCheckAndAChildWithout_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.everyEntityRootChecksWhatItLoads(FIXTURE_ROOT),
                         MappedRoot.class,
                         MappedChild.class))
@@ -174,26 +176,28 @@ class PersistenceRulesTest {
 
     @Test
     void GivenAGeneratedKey_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(PersistenceRules.noKeyIsGenerated(FIXTURE_ROOT), GeneratesItsKey.class))
+        assertThat(reportsViolation(PersistenceRules.noKeyIsGenerated(FIXTURE_ROOT), GeneratesItsKey.class))
                 .isTrue();
     }
 
     @Test
     void GivenKeysTheFactoriesAssign_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(PersistenceRules.noKeyIsGenerated(FIXTURE_ROOT), MappedRoot.class, MappedChild.class))
+        assertThat(reportsViolation(
+                        PersistenceRules.noKeyIsGenerated(FIXTURE_ROOT), MappedRoot.class, MappedChild.class))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {WideRepository.class, ListCrudRepositoryOfRoots.class, SpecifiesItsWayAround.class})
     void GivenARepositoryThatOffersCrud_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(PersistenceRules.noRepositoryOffersMoreThanItsPortNeeds(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(PersistenceRules.noRepositoryOffersMoreThanItsPortNeeds(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenAPlainRepository_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(PersistenceRules.noRepositoryOffersMoreThanItsPortNeeds(FIXTURE_ROOT), NarrowRepository.class))
+        assertThat(reportsViolation(
+                        PersistenceRules.noRepositoryOffersMoreThanItsPortNeeds(FIXTURE_ROOT), NarrowRepository.class))
                 .isFalse();
     }
 
@@ -206,13 +210,13 @@ class PersistenceRulesTest {
                 JoinsThroughADefaultTable.class
             })
     void GivenAnEntityOutsideItsModulesSchema_WhenChecked_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(PersistenceRules.everyEntityLivesInItsModulesSchema(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(PersistenceRules.everyEntityLivesInItsModulesSchema(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenAnAdapterThatReadsAnotherModulesEntity_WhenChecked_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.adaptersUseOnlyTheirModulesEntities(FIXTURE_ROOT),
                         ReadsAnotherModulesEntity.class))
                 .isTrue();
@@ -220,13 +224,14 @@ class PersistenceRulesTest {
 
     @Test
     void GivenAnAdapterOverItsOwnModulesEntity_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(PersistenceRules.adaptersUseOnlyTheirModulesEntities(FIXTURE_ROOT), NarrowRepository.class))
+        assertThat(reportsViolation(
+                        PersistenceRules.adaptersUseOnlyTheirModulesEntities(FIXTURE_ROOT), NarrowRepository.class))
                 .isFalse();
     }
 
     @Test
     void GivenEntitiesInTheirModulesSchema_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.everyEntityLivesInItsModulesSchema(FIXTURE_ROOT),
                         MappedRoot.class,
                         MappedChild.class,
@@ -284,7 +289,7 @@ class PersistenceRulesTest {
 
     @Test
     void GivenItsModulesDomainHoldingAStoredForm_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
                         StoredAlphaLine.class,
                         HoldsItsModulesStoredForm.class))
@@ -295,7 +300,7 @@ class PersistenceRulesTest {
     @ValueSource(classes = {ReadsItsModulesStoredForm.class, ReadsItsModulesStoredFormBelowTheAdapter.class})
     void GivenItsModulesPersistenceAdapterOrAPackageBelowItReadingAStoredForm_WhenChecked_ThenNothingIsFlagged(
             Class<?> fixture) {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
                         StoredAlphaLine.class,
                         fixture))
@@ -304,7 +309,7 @@ class PersistenceRulesTest {
 
     @Test
     void GivenARecordEmbeddableReadByTheApplicationLayer_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
                         AlphaPoint.class,
                         ReadsARecordEmbeddable.class))
@@ -313,7 +318,7 @@ class PersistenceRulesTest {
 
     @Test
     void GivenAnEmbeddableClassDeclaredOutsideAModulesDomain_WhenReadByTheApplicationLayer_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         PersistenceRules.storedFormsStayInsideTheirModule(FIXTURE_ROOT),
                         SiblingLine.class,
                         ReadsAnEmbeddableOutsideADomain.class))
@@ -351,13 +356,15 @@ class PersistenceRulesTest {
 
     @Test
     void GivenAStoredFormWithHibernatesConstructorAGetterAndEqualsOpen_WhenChecked_ThenNothingIsFlagged() {
-        assertThat(flags(PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(FIXTURE_ROOT), StoredAlphaLine.class))
+        assertThat(reportsViolation(
+                        PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(FIXTURE_ROOT), StoredAlphaLine.class))
                 .isFalse();
     }
 
     @Test
     void GivenARecordEmbeddableWithItsPublicConstructor_WhenItsMembersAreChecked_ThenNothingIsFlagged() {
-        assertThat(flags(PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(FIXTURE_ROOT), AlphaPoint.class))
+        assertThat(reportsViolation(
+                        PersistenceRules.storedFormsOpenNoWayToBuildOrChangeThem(FIXTURE_ROOT), AlphaPoint.class))
                 .isFalse();
     }
 }

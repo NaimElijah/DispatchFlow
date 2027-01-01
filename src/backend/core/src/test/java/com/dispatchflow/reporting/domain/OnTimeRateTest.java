@@ -11,10 +11,10 @@ import static com.dispatchflow.reporting.domain.ReportingFixtures.STOP_D;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.WINDOW;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.WINDOW_END;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.WINDOW_START;
-import static com.dispatchflow.reporting.domain.ReportingFixtures.deliveredAt;
-import static com.dispatchflow.reporting.domain.ReportingFixtures.doorDeliveredAt;
-import static com.dispatchflow.reporting.domain.ReportingFixtures.failed;
-import static com.dispatchflow.reporting.domain.ReportingFixtures.notReported;
+import static com.dispatchflow.reporting.domain.ReportingFixtures.deliveredDoorStopReachedAt;
+import static com.dispatchflow.reporting.domain.ReportingFixtures.deliveredStopReachedAt;
+import static com.dispatchflow.reporting.domain.ReportingFixtures.failedStop;
+import static com.dispatchflow.reporting.domain.ReportingFixtures.notReportedStop;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,7 +53,7 @@ class OnTimeRateTest {
 
     @Test
     void GivenOnlyFailedAndUnreportedStops_WhenTheRateIsComputed_ThenItIsUnavailableNotZero() {
-        assertThat(rate(List.of(failed(STOP_A, ORDER_A), notReported(STOP_B, ORDER_B))))
+        assertThat(rate(List.of(failedStop(STOP_A, ORDER_A), notReportedStop(STOP_B, ORDER_B))))
                 .isEqualTo(new OnTimeRate.Unavailable());
     }
 
@@ -73,7 +73,7 @@ class OnTimeRateTest {
     @MethodSource("hardWindowArrivals")
     void GivenADeliveredStopWithAHardWindow_WhenTheRateIsComputed_ThenItIsOnTimeUpToTheWindowsEnd(
             String when, Instant arrivedAt, int onTime) {
-        assertThat(rate(List.of(deliveredAt(STOP_A, ORDER_A, arrivedAt))))
+        assertThat(rate(List.of(deliveredStopReachedAt(STOP_A, ORDER_A, arrivedAt))))
                 .isEqualTo(new OnTimeRate.Measured(onTime, 1));
     }
 
@@ -93,7 +93,7 @@ class OnTimeRateTest {
     @MethodSource("doorArrivals")
     void GivenADeliveredLeaveAtDoorStop_WhenTheRateIsComputed_ThenItIsOnTimeOnlyInsideItsWindow(
             String when, Instant arrivedAt, int onTime) {
-        assertThat(rate(List.of(doorDeliveredAt(STOP_A, ORDER_A, arrivedAt))))
+        assertThat(rate(List.of(deliveredDoorStopReachedAt(STOP_A, ORDER_A, arrivedAt))))
                 .isEqualTo(new OnTimeRate.Measured(onTime, 1));
     }
 
@@ -133,10 +133,10 @@ class OnTimeRateTest {
     @Test
     void GivenAMixedDay_WhenTheRateIsComputed_ThenOnlyDeliveredStopsOfUncancelledOrdersAreCounted() {
         List<StopResult> stops = List.of(
-                deliveredAt(STOP_A, ORDER_A, WINDOW_START),
-                deliveredAt(STOP_B, ORDER_B, Instant.parse("2027-06-13T09:30:00Z")),
-                failed(STOP_C, ORDER_C),
-                notReported(STOP_D, ORDER_D));
+                deliveredStopReachedAt(STOP_A, ORDER_A, WINDOW_START),
+                deliveredStopReachedAt(STOP_B, ORDER_B, Instant.parse("2027-06-13T09:30:00Z")),
+                failedStop(STOP_C, ORDER_C),
+                notReportedStop(STOP_D, ORDER_D));
 
         assertThat(rate(stops)).isEqualTo(new OnTimeRate.Measured(1, 2));
     }
@@ -144,25 +144,26 @@ class OnTimeRateTest {
     @Test
     void GivenADeliveredStopOfACancelledOrder_WhenTheRateIsComputed_ThenItIsLeftOut() {
         List<StopResult> stops = List.of(
-                deliveredAt(STOP_A, ORDER_A, WINDOW_START),
-                deliveredAt(STOP_B, ORDER_B, Instant.parse("2027-06-13T09:30:00Z")));
+                deliveredStopReachedAt(STOP_A, ORDER_A, WINDOW_START),
+                deliveredStopReachedAt(STOP_B, ORDER_B, Instant.parse("2027-06-13T09:30:00Z")));
 
         assertThat(OnTimeRate.of(stops, CancelledOrders.of(List.of(ORDER_B)))).isEqualTo(new OnTimeRate.Measured(1, 1));
     }
 
     @Test
     void GivenEveryDeliveredStopsOrderCancelled_WhenTheRateIsComputed_ThenItIsUnavailable() {
-        List<StopResult> stops = List.of(deliveredAt(STOP_A, ORDER_A, WINDOW_START), failed(STOP_B, ORDER_B));
+        List<StopResult> stops =
+                List.of(deliveredStopReachedAt(STOP_A, ORDER_A, WINDOW_START), failedStop(STOP_B, ORDER_B));
 
         assertThat(OnTimeRate.of(stops, CancelledOrders.of(List.of(ORDER_A)))).isEqualTo(new OnTimeRate.Unavailable());
     }
 
     @Test
     void GivenAFailedStopCorrectedToDelivered_WhenTheRateIsComputedAgain_ThenItFollowsTheCorrection() {
-        StopResult before = failed(STOP_A, ORDER_A);
+        StopResult before = failedStop(STOP_A, ORDER_A);
         StopResult corrected = new StopResult(
                 STOP_A, ORDER_A, WINDOW, false, Optional.of(WINDOW_START), new StopOutcome.Delivered(WINDOW_END));
-        StopResult other = deliveredAt(STOP_B, ORDER_B, Instant.parse("2027-06-13T09:30:00Z"));
+        StopResult other = deliveredStopReachedAt(STOP_B, ORDER_B, Instant.parse("2027-06-13T09:30:00Z"));
 
         assertThat(rate(List.of(before, other))).isEqualTo(new OnTimeRate.Measured(0, 1));
         assertThat(rate(List.of(corrected, other))).isEqualTo(new OnTimeRate.Measured(1, 2));
@@ -170,7 +171,8 @@ class OnTimeRateTest {
 
     @Test
     void GivenTwoStopsOfOneOrderAfterAPutBack_WhenTheRateIsComputed_ThenEachStopCounts() {
-        List<StopResult> stops = List.of(failed(STOP_A, ORDER_A), deliveredAt(STOP_B, ORDER_A, WINDOW_END));
+        List<StopResult> stops =
+                List.of(failedStop(STOP_A, ORDER_A), deliveredStopReachedAt(STOP_B, ORDER_A, WINDOW_END));
 
         assertThat(rate(stops)).isEqualTo(new OnTimeRate.Measured(1, 1));
     }
@@ -206,7 +208,9 @@ class OnTimeRateTest {
     void GivenAStopListedTwice_WhenTheRateIsComputed_ThenStopCountedTwice() {
         assertRefused(
                 () -> rate(List.of(
-                        deliveredAt(STOP_A, ORDER_A, WINDOW_START), failed(STOP_B, ORDER_B), failed(STOP_A, ORDER_A))),
+                        deliveredStopReachedAt(STOP_A, ORDER_A, WINDOW_START),
+                        failedStop(STOP_B, ORDER_B),
+                        failedStop(STOP_A, ORDER_A))),
                 new StopCountedTwice(STOP_A));
     }
 

@@ -11,7 +11,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.anObjective;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,8 +95,8 @@ class RunSolveJobTest {
     private static final JobId JOB = JobId.of(uuid(6_001));
     private static final long ID_PREFIX = 0x0193a4b27c1d8000L;
     private static final CallContext CALL = CallContext.serverStep("runSolveJob", TestActors.TRACE_ID);
-    private static final ValidatedSolution SOLUTION = ValidatedSolution.of(
-            ValidationReport.of(List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)), List.of(), List.of()));
+    private static final ValidatedSolution SOLUTION = ValidatedSolution.of(ValidationReport.of(
+            List.of(), List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)), List.of(), List.of()));
 
     private final InMemoryPlanRepository plans = new InMemoryPlanRepository();
     private final InMemorySolveJobRepository jobs = new InMemorySolveJobRepository();
@@ -138,11 +138,11 @@ class RunSolveJobTest {
     }
 
     /** A draft plan of the date with its solve requested, so its job waits in the daily lane. */
-    private Plan queued() {
-        return queued(aPlan().draft());
+    private Plan queueJobOfNewPlan() {
+        return queueJobOf(aPlan().draft());
     }
 
-    private Plan queued(Plan plan) {
+    private Plan queueJobOf(Plan plan) {
         SolveJob job = plan.requestSolve(
                 JOB,
                 SolverName.OR_TOOLS,
@@ -151,7 +151,7 @@ class RunSolveJobTest {
                 LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
                 TODAY,
                 NOW.minusSeconds(5));
-        plans.holding(plan);
+        plans.addSaved(plan);
         jobs.add(job);
         return plan;
     }
@@ -160,12 +160,12 @@ class RunSolveJobTest {
         return jobs.find(JOB).orElseThrow();
     }
 
-    private SolveJob.Phase.Failed failed() {
+    private SolveJob.Phase.Failed failedPhase() {
         assertThat(job().phase()).isInstanceOf(SolveJob.Phase.Failed.class);
         return (SolveJob.Phase.Failed) job().phase();
     }
 
-    private List<JobChanged> screensTold(Plan plan) {
+    private List<JobChanged> jobChangesSentFor(Plan plan) {
         return liveUpdates.sent().stream()
                 .map(JobChanged.class::cast)
                 .peek(sent -> assertThat(sent).isEqualTo(new JobChanged(JOB, plan.id())))
@@ -176,7 +176,7 @@ class RunSolveJobTest {
 
     @Test
     void GivenAQueuedJob_WhenRunNext_ThenItSucceedsWithTheValidatedRoutes() {
-        Plan plan = queued();
+        Plan plan = queueJobOfNewPlan();
 
         boolean ran = runSolveJob().runNext(Lane.DAILY, CALL);
 
@@ -196,7 +196,7 @@ class RunSolveJobTest {
         assertThat(storedMatrices.stored())
                 .containsExactly(new InMemoryStoredMatrices.Stored(
                         plan.id(), JOB, optimizer.asked().getFirst().facts().matrix()));
-        assertThat(screensTold(plan)).hasSize(3);
+        assertThat(jobChangesSentFor(plan)).hasSize(3);
         assertThat(appended.records())
                 .hasSize(3)
                 .allSatisfy(record -> assertThat(record.operation().value()).isEqualTo("runSolveJob"));
@@ -218,7 +218,7 @@ class RunSolveJobTest {
     @Test
     void GivenTwoQueuedJobs_WhenRunNextTwice_ThenEachCallRunsOneJob() {
         Plan older = aPlan().draft();
-        queued(older);
+        queueJobOf(older);
         Plan newer = aPlan().keyed(0x0193a4b27c1d9000L, DayToSolve.DATE).draft();
         JobId second = JobId.of(uuid(6_002));
         SolveJob later = newer.requestSolve(
@@ -229,7 +229,7 @@ class RunSolveJobTest {
                 LaneCapacity.readUnderLock(Lane.DAILY, List.of(), List.of()),
                 TODAY,
                 NOW);
-        plans.holding(newer);
+        plans.addSaved(newer);
         jobs.add(later);
         RunSolveJob runSolveJob = runSolveJob();
 
@@ -243,7 +243,7 @@ class RunSolveJobTest {
 
     @Test
     void GivenTheReoptimizationLane_WhenRunNext_ThenNoJobIsClaimedBecauseItIsNotBuiltYet() {
-        queued();
+        queueJobOfNewPlan();
 
         assertThatThrownBy(() -> runSolveJob().runNext(Lane.REOPTIMIZATION, CALL))
                 .isInstanceOf(UnsupportedOperationException.class)
@@ -256,36 +256,36 @@ class RunSolveJobTest {
 
     @Test
     void GivenADateWithNoOrders_WhenRunNext_ThenTheJobFailsAsNoOrders() {
-        Plan plan = queued();
+        Plan plan = queueJobOfNewPlan();
         orders = new FixedOrdersForDate(List.of());
 
         boolean ran = runSolveJob().runNext(Lane.DAILY, CALL);
 
         assertThat(ran).isTrue();
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.NO_ORDERS));
-        assertThat(failed().stats()).isEmpty();
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.NO_ORDERS));
+        assertThat(failedPhase().stats()).isEmpty();
         assertThat(travelTimes.asked()).isEmpty();
         assertThat(optimizer.asked()).isEmpty();
         assertThat(jobs.published()).filteredOn(SolveFailed.class::isInstance).hasSize(1);
-        assertThat(screensTold(plan)).hasSize(2);
+        assertThat(jobChangesSentFor(plan)).hasSize(2);
     }
 
     @Test
     void GivenTheRoadNetworkIsDown_WhenRunNext_ThenRoadNetworkUnavailable() {
-        queued();
+        queueJobOfNewPlan();
         travelTimes.goDown();
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.ROAD_NETWORK_UNAVAILABLE));
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.ROAD_NETWORK_UNAVAILABLE));
         assertThat(optimizer.asked()).isEmpty();
         assertThat(storedMatrices.stored()).isEmpty();
     }
 
     @Test
     void GivenTheOptimizerRefuses_WhenRunNext_ThenRequestRefused() {
-        queued();
-        optimizer.refuse();
+        queueJobOfNewPlan();
+        optimizer.refuseEveryRequest();
 
         assertThatThrownBy(() -> runSolveJob().runNext(Lane.DAILY, CALL))
                 .isInstanceOfSatisfying(SolveJobDefect.class, defect -> {
@@ -293,75 +293,75 @@ class RunSolveJobTest {
                     assertThat(defect.getCause()).isInstanceOf(OptimizerRefusedRequest.class);
                 });
 
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.REQUEST_REFUSED));
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.REQUEST_REFUSED));
         assertThat(storedMatrices.stored()).isEmpty();
     }
 
     @Test
     void GivenAFailedAnswerWithStats_WhenRunNext_ThenTheJobKeepsItsStats() {
-        queued();
+        queueJobOfNewPlan();
         SolveFailure noSolution = SolveFailure.of(SolveFailureReason.NO_SOLUTION_WITHIN_BUDGET);
-        optimizer.answer(new DailyAnswer.Failed(noSolution, Optional.of(someStats())));
+        optimizer.changeAnswerTo(new DailyAnswer.Failed(noSolution, Optional.of(someStats())));
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
-        assertThat(failed().failure()).isEqualTo(noSolution);
-        assertThat(failed().stats()).contains(someStats());
+        assertThat(failedPhase().failure()).isEqualTo(noSolution);
+        assertThat(failedPhase().stats()).contains(someStats());
         assertThat(storedMatrices.stored()).isEmpty();
     }
 
     @Test
     void GivenAnOptimizerThatCouldNotBeReached_WhenRunNext_ThenOptimizerUnavailableWithNoStats() {
-        queued();
+        queueJobOfNewPlan();
         SolveFailure unreachable = SolveFailure.of(SolveFailureReason.OPTIMIZER_UNAVAILABLE);
-        optimizer.answer(new DailyAnswer.Failed(unreachable, Optional.empty()));
+        optimizer.changeAnswerTo(new DailyAnswer.Failed(unreachable, Optional.empty()));
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
-        assertThat(failed().failure()).isEqualTo(unreachable);
-        assertThat(failed().stats()).isEmpty();
+        assertThat(failedPhase().failure()).isEqualTo(unreachable);
+        assertThat(failedPhase().stats()).isEmpty();
     }
 
     // ---- a result no plan could hold (ADR-112, FR-238)
 
     @Test
     void GivenAnOrderTwice_WhenRunNext_ThenValidatorRejected() {
-        queued();
+        queueJobOfNewPlan();
         ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O1)), List.of(), List.of()));
-        optimizer.answer(new DailyAnswer.Solved(twice, anObjective(), someStats()));
+                List.of(), List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O1)), List.of(), List.of()));
+        optimizer.changeAnswerTo(new DailyAnswer.Solved(twice, anObjective(), someStats()));
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
-        assertThat(failed().failure())
+        assertThat(failedPhase().failure())
                 .isEqualTo(SolveFailure.rejected(List.of(Violation.onOrder(RuleCode.ORDER_ONCE, O1))));
-        assertThat(failed().stats()).contains(someStats());
+        assertThat(failedPhase().stats()).contains(someStats());
         assertThat(storedMatrices.stored()).isEmpty();
     }
 
     @Test
     void GivenADriverTwice_WhenRunNext_ThenValidatorRejected() {
-        queued();
-        ValidatedSolution twice = ValidatedSolution.of(
-                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V2, D1, O2)), List.of(), List.of()));
-        optimizer.answer(new DailyAnswer.Solved(twice, anObjective(), someStats()));
+        queueJobOfNewPlan();
+        ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D1, O2)), List.of(), List.of()));
+        optimizer.changeAnswerTo(new DailyAnswer.Solved(twice, anObjective(), someStats()));
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
-        assertThat(failed().failure())
+        assertThat(failedPhase().failure())
                 .isEqualTo(SolveFailure.rejected(List.of(Violation.onDriver(RuleCode.ONE_ROUTE_EACH, D1))));
     }
 
     @Test
     void GivenAVehicleTwice_WhenRunNext_ThenValidatorRejected() {
-        queued();
-        ValidatedSolution twice = ValidatedSolution.of(
-                ValidationReport.of(List.of(), List.of(solved(V1, D1, O1), solved(V1, D2, O2)), List.of(), List.of()));
-        optimizer.answer(new DailyAnswer.Solved(twice, anObjective(), someStats()));
+        queueJobOfNewPlan();
+        ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V1, D2, O2)), List.of(), List.of()));
+        optimizer.changeAnswerTo(new DailyAnswer.Solved(twice, anObjective(), someStats()));
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
-        assertThat(failed().failure())
+        assertThat(failedPhase().failure())
                 .isEqualTo(SolveFailure.rejected(List.of(Violation.onVehicle(RuleCode.ONE_ROUTE_EACH, V1))));
     }
 
@@ -370,23 +370,23 @@ class RunSolveJobTest {
         Plan ready = aPlan().ready();
         RouteId v1 = routeId(ready, V1);
         ready.lockRoute(v1, RouteLock.WHOLE_ROUTE, TODAY);
-        queued(ready);
+        queueJobOf(ready);
         ValidatedSolution moved = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1), solved(V2, D2, O2, O3)), List.of(), List.of()));
-        optimizer.answer(new DailyAnswer.Solved(moved, anObjective(), someStats()));
+                List.of(), List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2, O2, O3)), List.of(), List.of()));
+        optimizer.changeAnswerTo(new DailyAnswer.Solved(moved, anObjective(), someStats()));
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
-        assertThat(failed().failure().reason()).isEqualTo(SolveFailureReason.LOCK_NOT_HONOURED);
-        assertThat(failed().failure().violations()).containsExactly(Violation.onRoute(RuleCode.LOCKS, v1));
-        assertThat(failed().stats()).contains(someStats());
+        assertThat(failedPhase().failure().reason()).isEqualTo(SolveFailureReason.LOCK_NOT_HONOURED);
+        assertThat(failedPhase().failure().violations()).containsExactly(Violation.onRoute(RuleCode.LOCKS, v1));
+        assertThat(failedPhase().stats()).contains(someStats());
     }
 
     // ---- the order of the writes and the times they keep (ADR-128, BR-75)
 
     @Test
     void GivenASolvedAnswer_WhenTheJobEnds_ThenTheJobIsSavedBeforeItsMatrixIsStored() {
-        queued();
+        queueJobOfNewPlan();
         List<Boolean> savedFirst = new ArrayList<>();
         // The fake keeps the instance it was given, so its phase moved already: its save's event
         // shows whether it was saved.
@@ -399,9 +399,9 @@ class RunSolveJobTest {
 
     @Test
     void GivenAMatrixAndASearchThatTakeTime_WhenRunNext_ThenTheSearchStartsOnceTheMatrixIsBuilt() {
-        queued();
-        travelTimes.meanwhile(() -> clock.moveOn(Duration.ofSeconds(5)));
-        optimizer.meanwhile(() -> clock.moveOn(Duration.ofSeconds(30)));
+        queueJobOfNewPlan();
+        travelTimes.runDuringEachCall(() -> clock.moveOn(Duration.ofSeconds(5)));
+        optimizer.runDuringEachCall(() -> clock.moveOn(Duration.ofSeconds(30)));
 
         runSolveJob().runNext(Lane.DAILY, CALL);
 
@@ -412,8 +412,8 @@ class RunSolveJobTest {
 
     @Test
     void GivenTheWatchdogEndedTheJobWhileItsMatrixWasBuilt_WhenRunNext_ThenTheOptimizerIsNotAsked() {
-        Plan plan = queued();
-        travelTimes.meanwhile(() -> {
+        Plan plan = queueJobOfNewPlan();
+        travelTimes.runDuringEachCall(() -> {
             SolveJob job = job();
             job.fail(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG), NOW);
             jobs.save(job);
@@ -423,13 +423,13 @@ class RunSolveJobTest {
 
         assertThat(ran).isTrue();
         assertThat(optimizer.asked()).isEmpty();
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG));
-        assertThat(screensTold(plan)).hasSize(1);
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG));
+        assertThat(jobChangesSentFor(plan)).hasSize(1);
     }
 
     @Test
     void GivenAVersionRaceLostToAWriterThatLeftTheJobRunning_WhenRunNext_ThenItIsNotRetriedAndADefectFailsIt() {
-        queued();
+        queueJobOfNewPlan();
         SolveJob theirs = aPlan().draft()
                 .requestSolve(
                         JOB,
@@ -441,7 +441,7 @@ class RunSolveJobTest {
                         NOW.minusSeconds(5));
         theirs.claim(NOW);
         theirs.startSearch(NOW);
-        optimizer.meanwhile(() -> jobs.loseTheNextSaveTo(theirs));
+        optimizer.runDuringEachCall(() -> jobs.loseTheNextSaveTo(theirs));
 
         assertThatThrownBy(() -> runSolveJob().runNext(Lane.DAILY, CALL))
                 .isInstanceOfSatisfying(SolveJobDefect.class, defect -> {
@@ -450,14 +450,14 @@ class RunSolveJobTest {
                     assertThat(defect.getSuppressed()).isEmpty();
                 });
         assertThat(optimizer.asked()).hasSize(1);
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
         assertThat(storedMatrices.stored()).isEmpty();
     }
 
     @Test
     void GivenTheWatchdogEndedTheJob_WhenTheAnswerArrives_ThenItIsDropped() {
-        Plan plan = queued();
-        optimizer.meanwhile(() -> {
+        Plan plan = queueJobOfNewPlan();
+        optimizer.runDuringEachCall(() -> {
             SolveJob job = job();
             job.fail(SolveFailure.of(SolveFailureReason.OVERRAN), NOW);
             jobs.save(job);
@@ -466,15 +466,15 @@ class RunSolveJobTest {
         boolean ran = runSolveJob().runNext(Lane.DAILY, CALL);
 
         assertThat(ran).isTrue();
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.OVERRAN));
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.OVERRAN));
         assertThat(storedMatrices.stored()).isEmpty();
-        assertThat(screensTold(plan)).hasSize(2);
+        assertThat(jobChangesSentFor(plan)).hasSize(2);
         assertThat(appended.records()).hasSize(2);
     }
 
     @Test
     void GivenTheWatchdogSavedTheJobFirst_WhenTheWorkerSaves_ThenItMovesOn() {
-        Plan plan = queued();
+        Plan plan = queueJobOfNewPlan();
         SolveJob theirs = aPlan().draft()
                 .requestSolve(
                         JOB,
@@ -485,21 +485,21 @@ class RunSolveJobTest {
                         TODAY,
                         NOW.minusSeconds(5));
         theirs.fail(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG), NOW);
-        optimizer.meanwhile(() -> jobs.loseTheNextSaveTo(theirs));
+        optimizer.runDuringEachCall(() -> jobs.loseTheNextSaveTo(theirs));
 
         boolean ran = runSolveJob().runNext(Lane.DAILY, CALL);
 
         assertThat(ran).isTrue();
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG));
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.MATRIX_TOO_LONG));
         assertThat(storedMatrices.stored()).isEmpty();
-        assertThat(screensTold(plan)).hasSize(2);
+        assertThat(jobChangesSentFor(plan)).hasSize(2);
     }
 
     // ---- a defect (ADR-187 decision 5)
 
     @Test
     void GivenAnUnexpectedErrorAfterTheClaim_WhenRunNext_ThenTheJobFailsAsInterruptedAndADefectNamesIt() {
-        Plan plan = queued();
+        Plan plan = queueJobOfNewPlan();
         orders = new UnbuiltOrders();
 
         assertThatThrownBy(() -> runSolveJob().runNext(Lane.DAILY, CALL))
@@ -508,14 +508,14 @@ class RunSolveJobTest {
                     assertThat(defect.getCause()).isInstanceOf(UnsupportedOperationException.class);
                 });
 
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
-        assertThat(screensTold(plan)).hasSize(2);
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
+        assertThat(jobChangesSentFor(plan)).hasSize(2);
         assertThat(optimizer.asked()).isEmpty();
     }
 
     @Test
     void GivenTheFailingWriteAlsoFails_WhenRunNext_ThenTheDefectCarriesBoth() {
-        queued();
+        queueJobOfNewPlan();
         orders = new UnbuiltOrders();
         IllegalStateException databaseDown = new IllegalStateException("the test's database is down");
         jobs.breakTheSaveAfter(1, databaseDown);
@@ -530,7 +530,7 @@ class RunSolveJobTest {
 
     @Test
     void GivenTheScreensFailToHearOfTheClaim_WhenRunNext_ThenTheJobFailsAsInterruptedAndADefectNamesIt() {
-        queued();
+        queueJobOfNewPlan();
         IllegalStateException streamBroken = new IllegalStateException("the test's event stream is broken");
         liveUpdates.failTheNextJobChange(streamBroken);
 
@@ -539,14 +539,14 @@ class RunSolveJobTest {
                     assertThat(defect.job()).isEqualTo(JOB);
                     assertThat(defect.getCause()).isSameAs(streamBroken);
                 });
-        assertThat(failed().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
+        assertThat(failedPhase().failure()).isEqualTo(SolveFailure.of(SolveFailureReason.INTERRUPTED));
         assertThat(optimizer.asked()).isEmpty();
     }
 
     @Test
     void GivenTheOptimizerRefusesAndTheFailingWriteFails_WhenRunNext_ThenTheDefectKeepsTheRefusalAsItsCause() {
-        queued();
-        optimizer.refuse();
+        queueJobOfNewPlan();
+        optimizer.refuseEveryRequest();
         IllegalStateException databaseDown = new IllegalStateException("the test's database is down");
         // The claim and the search's start are saved; the write that fails the job breaks.
         jobs.breakTheSaveAfter(2, databaseDown);

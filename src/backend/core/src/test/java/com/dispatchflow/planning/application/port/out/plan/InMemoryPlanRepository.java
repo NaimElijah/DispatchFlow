@@ -1,6 +1,6 @@
 package com.dispatchflow.planning.application.port.out.plan;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.planning.domain.PlanningError.PlanAlreadyExists;
 import com.dispatchflow.planning.domain.plan.Plan;
@@ -24,7 +24,7 @@ import java.util.Optional;
  * with {@code PlanAlreadyExists} naming the first, as the date's lock makes it (ADR-127 decision 9),
  * and {@link #save} refuses a plan whose version moved since it was loaded, as {@code VersionedSave}
  * does. Both publish the plan's events through {@code SaveEvents.publish} and move its version, by
- * {@link com.dispatchflow.shared.AsSaved#asSaved}.
+ * {@link com.dispatchflow.shared.AsSaved#saveInMemory}.
  */
 public final class InMemoryPlanRepository implements PlanRepository {
 
@@ -42,9 +42,9 @@ public final class InMemoryPlanRepository implements PlanRepository {
      * @return this repository
      * @throws IllegalArgumentException when the plan was never saved
      */
-    public InMemoryPlanRepository holding(Plan saved) {
+    public InMemoryPlanRepository addSaved(Plan saved) {
         Version version = saved.savedVersion()
-                .orElseThrow(() -> new IllegalArgumentException("a plan held must have been saved"));
+                .orElseThrow(() -> new IllegalArgumentException("a plan added as saved must have been saved"));
         plans.put(saved.id(), saved);
         storedVersions.put(saved.id(), version);
         return this;
@@ -85,7 +85,7 @@ public final class InMemoryPlanRepository implements PlanRepository {
         if (existing.isPresent()) {
             throw new RuleViolation(new PlanAlreadyExists(plan.date(), existing.get()));
         }
-        asSaved(plan);
+        saveInMemory(plan);
         plans.put(plan.id(), plan);
         storedVersions.put(plan.id(), plan.version());
     }
@@ -95,7 +95,7 @@ public final class InMemoryPlanRepository implements PlanRepository {
         Plan theirs = savedFirstByAnother.peek();
         if (theirs != null && theirs.id().equals(plan.id())) {
             savedFirstByAnother.remove();
-            holding(theirs);
+            addSaved(theirs);
             throw new StaleVersion(KIND, plan.id().value());
         }
         Version stored = storedVersions.get(plan.id());
@@ -105,7 +105,7 @@ public final class InMemoryPlanRepository implements PlanRepository {
         if (!plan.version().equals(stored)) {
             throw new StaleVersion(KIND, plan.id().value());
         }
-        asSaved(plan);
+        saveInMemory(plan);
         plans.put(plan.id(), plan);
         storedVersions.put(plan.id(), plan.version());
     }

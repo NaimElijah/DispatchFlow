@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.application.service.register;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,7 +53,7 @@ class ChangeDepotTest {
 
     @Test
     void GivenAnActiveDepot_WhenChanged_ThenItsNameAndLocationAreSavedAtTheNextVersion() {
-        holdingADepotNamed("North");
+        saveDepotNamed("North");
 
         Version after = changeDepot().change(dispatcher, DEPOT, "North Renamed", Optional.of(POINT), Version.of(0));
 
@@ -67,7 +67,7 @@ class ChangeDepotTest {
 
     @Test
     void GivenAStaleVersion_WhenChanged_ThenStaleVersionNamesTheRegisterAndMarksTheRequest() {
-        holdingADepotNamed("North");
+        saveDepotNamed("North");
 
         assertThatThrownBy(() -> changeDepot().change(dispatcher, DEPOT, "Renamed", Optional.empty(), Version.of(5)))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
@@ -79,7 +79,7 @@ class ChangeDepotTest {
 
     @Test
     void GivenNoActiveDepotWithTheId_WhenChanged_ThenUnknownDepotAndItsRefusalIsRecorded() {
-        holdingADepotNamed("North");
+        saveDepotNamed("North");
 
         assertRefused(
                 () -> changeDepot().change(dispatcher, UNKNOWN, "Renamed", Optional.empty(), Version.of(0)),
@@ -91,7 +91,7 @@ class ChangeDepotTest {
     void GivenADepotWithALocation_WhenChangedWithNoLocation_ThenItIsCleared() {
         FleetRegister register = FleetRegister.empty();
         register.addDepot(DEPOT, DepotName.of("North"), Optional.of(POINT), Optional.empty());
-        registers.holding(asSaved(register));
+        registers.addSaved(saveInMemory(register));
 
         Version after = changeDepot().change(dispatcher, DEPOT, "North", Optional.empty(), Version.of(0));
 
@@ -103,7 +103,7 @@ class ChangeDepotTest {
 
     @Test
     void GivenABlankName_WhenChanged_ThenBlankDepotNameAndTheRecordNamesTheDepot() {
-        holdingADepotNamed("North");
+        saveDepotNamed("North");
 
         assertRefused(
                 () -> changeDepot().change(dispatcher, DEPOT, "   ", Optional.empty(), Version.of(0)),
@@ -112,14 +112,14 @@ class ChangeDepotTest {
         assertThat(registers.find().orElseThrow().depots().getFirst().name()).isEqualTo(DepotName.of("North"));
     }
 
-    private void holdingADepotNamed(String name) {
+    private void saveDepotNamed(String name) {
         FleetRegister register = FleetRegister.empty();
         register.addDepot(DEPOT, DepotName.of(name), Optional.empty(), Optional.empty());
-        registers.holding(asSaved(register));
+        registers.addSaved(saveInMemory(register));
     }
 
     private void assertRecorded(AuditOutcome outcome, List<NamedRecord> named) {
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(named);
         assertThat(record.at()).isEqualTo(NOW);

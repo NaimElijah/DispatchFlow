@@ -36,7 +36,7 @@ public final class InMemoryStoredMatrices implements StoredMatrices {
      * @param matrix its matrix
      * @return this store
      */
-    public InMemoryStoredMatrices holding(PlanId plan, TravelMatrix matrix) {
+    public InMemoryStoredMatrices addSaved(PlanId plan, TravelMatrix matrix) {
         byPlan.put(plan, matrix);
         return this;
     }

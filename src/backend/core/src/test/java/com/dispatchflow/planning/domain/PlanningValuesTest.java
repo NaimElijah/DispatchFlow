@@ -113,47 +113,51 @@ class PlanningValuesTest {
 
     @Test
     void GivenTimesInOrder_WhenStopTimesAreBuilt_ThenTheyAreKept() {
-        StopTimes times = StopTimes.of(at(100), at(100), at(400));
+        StopTimes times = StopTimes.of(solveTime(100), solveTime(100), solveTime(400));
 
-        assertThat(times.start()).isEqualTo(at(100));
+        assertThat(times.start()).isEqualTo(solveTime(100));
     }
 
     @Test
     void GivenAStartBeforeTheArrival_WhenStopTimesAreBuilt_ThenInvalidStopTimes() {
-        assertRefused(() -> StopTimes.of(at(200), at(100), at(400)), new InvalidStopTimes());
+        assertRefused(() -> StopTimes.of(solveTime(200), solveTime(100), solveTime(400)), new InvalidStopTimes());
     }
 
     @Test
     void GivenADepartureBeforeTheStart_WhenStopTimesAreBuilt_ThenInvalidStopTimes() {
-        assertRefused(() -> StopTimes.of(at(100), at(300), at(200)), new InvalidStopTimes());
+        assertRefused(() -> StopTimes.of(solveTime(100), solveTime(300), solveTime(200)), new InvalidStopTimes());
     }
 
     @Test
     void GivenTimesOnTwoDates_WhenStopTimesAreBuilt_ThenInvalidStopTimes() {
-        assertRefused(() -> StopTimes.of(at(100), at(100), SolveTime.of(NEXT_DATE, 200)), new InvalidStopTimes());
+        assertRefused(
+                () -> StopTimes.of(solveTime(100), solveTime(100), SolveTime.of(NEXT_DATE, 200)),
+                new InvalidStopTimes());
     }
 
     @Test
     void GivenTimesPastTheDaysEnd_WhenStopTimesAreBuilt_ThenTheyAreKept() {
-        StopTimes times = StopTimes.of(at(86_000), at(86_400), at(87_000));
+        StopTimes times = StopTimes.of(solveTime(86_000), solveTime(86_400), solveTime(87_000));
 
-        assertThat(times.departure()).isEqualTo(at(87_000));
+        assertThat(times.departure()).isEqualTo(solveTime(87_000));
     }
 
     @Test
     void GivenAReturnBeforeTheDeparture_WhenARoutePlanIsBuilt_ThenInvalidRouteTimes() {
-        assertRefused(() -> new RoutePlan(at(30_000), at(29_999), LEG), new InvalidRouteTimes());
+        assertRefused(() -> new RoutePlan(solveTime(30_000), solveTime(29_999), LEG), new InvalidRouteTimes());
     }
 
     @Test
     void GivenTimesFromTwoDates_WhenARoutePlanIsBuilt_ThenInvalidRouteTimes() {
-        assertRefused(() -> new RoutePlan(at(30_000), SolveTime.of(NEXT_DATE, 40_000), LEG), new InvalidRouteTimes());
+        assertRefused(
+                () -> new RoutePlan(solveTime(30_000), SolveTime.of(NEXT_DATE, 40_000), LEG), new InvalidRouteTimes());
     }
 
     @ParameterizedTest
     @ValueSource(longs = {30_000, 30_001, 88_200})
     void GivenAReturnAtOrAfterTheDeparture_WhenARoutePlanIsBuilt_ThenItIsKept(long returnsAt) {
-        assertThat(new RoutePlan(at(30_000), at(returnsAt), LEG).returnsAt()).isEqualTo(at(returnsAt));
+        assertThat(new RoutePlan(solveTime(30_000), solveTime(returnsAt), LEG).returnsAt())
+                .isEqualTo(solveTime(returnsAt));
     }
 
     @Test
@@ -218,7 +222,7 @@ class PlanningValuesTest {
         assertRefused(() -> TravelLeg.of(Duration.ofSeconds(1), -10), new InvalidTravelLeg());
     }
 
-    private static SolveTime at(long seconds) {
+    private static SolveTime solveTime(long seconds) {
         return SolveTime.of(DATE, seconds);
     }
 }

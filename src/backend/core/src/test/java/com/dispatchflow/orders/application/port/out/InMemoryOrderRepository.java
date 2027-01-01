@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.port.out;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.orders.domain.DateCapacity;
 import com.dispatchflow.orders.domain.Order;
@@ -19,8 +19,8 @@ import java.util.Optional;
  * Orders kept in memory for application tests. A test seeds a date's capacity with {@link
  * #withCapacity}; {@link #readCapacityUnderLock} answers it, an empty date for one with none, and
  * records each date it locks in order, so a test can check the dates are locked in ascending order
- * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.asSaved} and keeps
- * the order, which {@link #find} answers.
+ * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.saveInMemory} and
+ * keeps the order, which {@link #find} answers.
  *
  * <p>Unlike PostgreSQL, {@link #readCapacityUnderLock} doesn't count the orders passed to {@link
  * #add}: it answers only the capacity a test seeded. A test that places two orders on one date and
@@ -48,7 +48,7 @@ public final class InMemoryOrderRepository implements OrderRepository {
      *
      * @return the dates
      */
-    public List<DeliveryDate> locked() {
+    public List<DeliveryDate> lockedDates() {
         return List.copyOf(locked);
     }
 
@@ -69,7 +69,7 @@ public final class InMemoryOrderRepository implements OrderRepository {
 
     @Override
     public void add(Order order) {
-        asSaved(order);
+        saveInMemory(order);
         added.put(order.id(), order);
     }
 

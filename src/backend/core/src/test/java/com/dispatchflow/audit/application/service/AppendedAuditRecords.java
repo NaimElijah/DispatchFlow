@@ -46,7 +46,7 @@ public final class AppendedAuditRecords implements AuditRecords {
      * @return it
      * @throws AssertionError when none, or more than one, was appended
      */
-    public AuditRecord only() {
+    public AuditRecord onlyRecord() {
         assertThat(records).hasSize(1);
         return records.getFirst();
     }

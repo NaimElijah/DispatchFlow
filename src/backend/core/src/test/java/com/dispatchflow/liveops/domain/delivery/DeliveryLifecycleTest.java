@@ -17,7 +17,7 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.TYPO;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0800;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.aDelivery;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.assertRefusedUnchanged;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -88,11 +88,11 @@ class DeliveryLifecycleTest {
 
     enum Command {
         ARRIVE(delivery -> {
-            delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
+            delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING);
             return Optional.empty();
         }),
         DELIVER(delivery -> Optional.of(delivery.recordOrHoldDelivered(
-                byA(ONLINE),
+                reportByA(ONLINE),
                 Optional.of(SIGNATURE),
                 false,
                 LeaveAtDoor.NOT_ALLOWED,
@@ -101,7 +101,7 @@ class DeliveryLifecycleTest {
                 HELD_2,
                 LATER))),
         FAIL(delivery ->
-                Optional.of(delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER))),
+                Optional.of(delivery.recordOrHoldFailed(reportByA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER))),
         ON_BEHALF(delivery -> Optional.of(delivery.recordOnBehalf(
                 DISPATCHER, ROUTE_A, new DispatcherOutcome.Delivered(false), LeaveAtDoor.NOT_ALLOWED, LATER))),
         CORRECT_TO_DELIVERED(delivery -> {

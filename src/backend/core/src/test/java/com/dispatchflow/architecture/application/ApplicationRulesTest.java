@@ -221,19 +221,19 @@ class ApplicationRulesTest {
     // The fixtures' stand-in for Access's CurrentActor.
     private static final Set<String> CALLS_HOLDERS = Set.of("upper.application.api.UpperCurrentCaller");
 
-    private static ArchRule rule1() {
+    private static ArchRule onlyAllowedDependencies() {
         return ApplicationRules.onlyAllowedDependencies(ROOT, SPI_IMPLEMENTERS);
     }
 
-    private static ArchRule rule23() {
+    private static ArchRule spisReachOnlyTheModulesTheirArrowsName() {
         return ApplicationRules.spisReachOnlyTheModulesTheirArrowsName(ROOT, SPI_IMPLEMENTERS);
     }
 
-    private static ArchRule spiRule4(Map<String, String> implementers) {
+    private static ArchRule eachSpiHasOneImplementationInItsArrowsModule(Map<String, String> implementers) {
         return ApplicationRules.eachSpiHasOneImplementationInItsArrowsModule(ROOT, implementers, NO_RENAMED_PORTS);
     }
 
-    private static ArchRule rule12() {
+    private static ArchRule generatedClientStaysInItsAdapters() {
         return ApplicationRules.generatedClientStaysIn(ROOT, CLIENT, SOLVING_MODULES);
     }
 
@@ -245,11 +245,11 @@ class ApplicationRulesTest {
             ApplicationRules.CONTROLLER_OF_ANOTHER_MODULE,
             ApplicationRules.NOT_ONE_CONTROLLER);
 
-    private static ArchRule rule22() {
+    private static ArchRule generatedWebApiStaysAtTheEdge() {
         return ApplicationRules.generatedWebApiStaysAtTheEdge(ROOT, GENERATED_API, GENERATED_MODEL);
     }
 
-    private static ArchRule rule14() {
+    private static ArchRule onlyTheWebReadsTheCallsHolders() {
         return ApplicationRules.onlyTheWebReadsTheCallsHolders(ROOT, CALLS_HOLDERS);
     }
 
@@ -258,14 +258,14 @@ class ApplicationRulesTest {
     private static final String ACTOR = "gate.application.api.GateActor";
     private static final String CALL = "gate.application.api.GateCall";
 
-    private static ArchRule rule17() {
+    private static ArchRule onlyWebSecurityBuildsTheCallersTypes() {
         return ApplicationRules.onlyWebSecurityBuilds(ROOT, Set.of(ACTOR, CALL));
     }
 
     // The fixtures' stand-in for web's call wrapper.
     private static final String CALL_WRAPPER = "web.ZetaCallWrapper";
 
-    private static ArchRule rule18() {
+    private static ArchRule onlyTheCallWrapperBindsTheHolders() {
         return ApplicationRules.onlyTheCallWrapperBindsTheHolders(ROOT, CALLS_HOLDERS, CALL_WRAPPER);
     }
 
@@ -283,28 +283,29 @@ class ApplicationRulesTest {
     private static final String IMPORTS_THROUGH_AN_ANNOTATION = ROOT + ".ZetaImportsAUseCaseThroughAnAnnotation";
     private static final String MAKES_A_USE_CASE = ROOT + ".ZetaMakesAUseCase";
 
-    private static ArchRule rule15Elsewhere() {
+    private static ArchRule onlyTheModulesConfigurationsWireTheirUseCases() {
         return ApplicationRules.onlyTheModulesConfigurationsWireTheirUseCases(ROOT);
     }
 
-    private static ArchRule rule16() {
+    private static ArchRule noHandlerTakesAStreamingParameter() {
         return ApplicationRules.noHandlerTakesAStreamingParameter(ROOT);
     }
 
-    private static ArchRule rule15() {
+    private static ArchRule moduleRootsHoldOnlyTheirConfiguration() {
         return ApplicationRules.moduleRootsHoldOnlyTheirConfiguration(ROOT);
     }
 
-    private static JavaClasses named(String... names) {
+    private static JavaClasses fixturesNamed(String... names) {
         Set<String> wanted = Set.of(names);
-        return zeta().that(DescribedPredicate.describe("one of " + wanted, type -> wanted.contains(type.getName())));
+        return zetaFixtures()
+                .that(DescribedPredicate.describe("one of " + wanted, type -> wanted.contains(type.getName())));
     }
 
-    private static ArchRule rule8() {
+    private static ArchRule readerHearsOnlyTheEventsOfItsSources() {
         return ApplicationRules.readsOnlyTheEventsOf(ROOT, READER, READERS_SOURCES, READERS_NARROWED_APIS);
     }
 
-    private static JavaClasses zeta() {
+    private static JavaClasses zetaFixtures() {
         return FixtureClasses.inPackage(ZETA);
     }
 
@@ -349,7 +350,7 @@ class ApplicationRulesTest {
      * The cycle's header walks the two looped slices and closes on the first. Which of the two
      * comes first is ArchUnit's choice, so it is left open.
      */
-    private static void isTheLoopedCycle(String detail) {
+    private static void assertIsTheLoopedCycle(String detail) {
         List<String> walked = detail.lines()
                 .map(CYCLE_STEP::matcher)
                 .takeWhile(Matcher::matches)
@@ -369,7 +370,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule1Evaluates_ThenExactlyTheForbiddenDependenciesAreFlagged() {
-        assertThat(violators(rule1(), zeta()))
+        assertThat(violators(onlyAllowedDependencies(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         SharedPortUsesSpring.class.getName(),
                         DependsOnAnotherModulesDomain.class.getName(),
@@ -389,25 +390,26 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAUseCaseHoldingAJtsPoint_WhenRule1Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(DependsOnADomainLibrary.class)))
+        assertThat(violators(onlyAllowedDependencies(), FixtureClasses.only(DependsOnADomainLibrary.class)))
                 .containsExactly(DependsOnADomainLibrary.class.getName());
     }
 
     @Test
     void GivenAModuleThatNeitherOwnsNorImplementsAnotherModulesSpi_WhenRule1Evaluates_ThenItsUseOfTheSpiIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(CallsAnSpiItDoesNotImplement.class)))
+        assertThat(violators(onlyAllowedDependencies(), FixtureClasses.only(CallsAnSpiItDoesNotImplement.class)))
                 .containsExactly(CallsAnSpiItDoesNotImplement.class.getName());
     }
 
     @Test
     void GivenAModuleThatImplementsAnotherOfTheOwnersSpiInterfaces_WhenRule1Evaluates_ThenItsUseOfThisOneIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(CallsAnSpiInterfaceNamedForAnotherModule.class)))
+        assertThat(violators(
+                        onlyAllowedDependencies(), FixtureClasses.only(CallsAnSpiInterfaceNamedForAnotherModule.class)))
                 .containsExactly(CallsAnSpiInterfaceNamedForAnotherModule.class.getName());
     }
 
     @Test
     void GivenAnImplementerUsingItsSpiInterfaceAndTheRecordBesideIt_WhenRule1Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(PeerUsageService.class)))
+        assertThat(violators(onlyAllowedDependencies(), FixtureClasses.only(PeerUsageService.class)))
                 .isEmpty();
     }
 
@@ -423,7 +425,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule23Evaluates_ThenEveryClassUsingAnSpiNotPublishedToItsModuleIsFlagged() {
-        assertThat(violators(rule23(), zeta()))
+        assertThat(violators(spisReachOnlyTheModulesTheirArrowsName(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         HoldsAnSpiInterfaceNamedForAnotherModule.class.getName(),
                         CallsAnSpiItDoesNotImplement.class.getName(),
@@ -434,19 +436,24 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAnAdapterHoldingAnSpiInterfaceNamedForAnotherModule_WhenRule23Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule23(), FixtureClasses.only(HoldsAnSpiInterfaceNamedForAnotherModule.class)))
+        assertThat(violators(
+                        spisReachOnlyTheModulesTheirArrowsName(),
+                        FixtureClasses.only(HoldsAnSpiInterfaceNamedForAnotherModule.class)))
                 .containsExactly(HoldsAnSpiInterfaceNamedForAnotherModule.class.getName());
     }
 
     @Test
     void GivenAnAdapterUsingTheSpiItsModuleImplementsAndItsRecords_WhenRule23Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule23(), FixtureClasses.only(HoldsTheSpiItImplements.class)))
+        assertThat(violators(
+                        spisReachOnlyTheModulesTheirArrowsName(), FixtureClasses.only(HoldsTheSpiItImplements.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenTheSpisOwnerUsingItsOwnSpi_WhenRule23Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule23(), FixtureClasses.only(UsageImplementedAtHomeService.class)))
+        assertThat(violators(
+                        spisReachOnlyTheModulesTheirArrowsName(),
+                        FixtureClasses.only(UsageImplementedAtHomeService.class)))
                 .isEmpty();
     }
 
@@ -463,7 +470,7 @@ class ApplicationRulesTest {
     @Test
     void GivenTheSpisOwnerAndItsNamedImplementer_WhenRule1Evaluates_ThenTheirUsesOfTheSpiAreAllowed() {
         assertThat(violators(
-                        rule1(),
+                        onlyAllowedDependencies(),
                         FixtureClasses.only(
                                 UsageImplementedAtHomeService.class, LowerUsageService.class, UpperUseCase.class)))
                 .isEmpty();
@@ -471,24 +478,25 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAUseCaseUsingEverythingAllowedAndTransactional_WhenRule1Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(UpperUseCase.class))).isEmpty();
+        assertThat(violators(onlyAllowedDependencies(), FixtureClasses.only(UpperUseCase.class)))
+                .isEmpty();
     }
 
     @Test
     void GivenAUseCaseThatDependsOnTheKernelsSharedAdapter_WhenRule1Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(DependsOnTheKernelsAdapter.class)))
+        assertThat(violators(onlyAllowedDependencies(), FixtureClasses.only(DependsOnTheKernelsAdapter.class)))
                 .containsExactly(DependsOnTheKernelsAdapter.class.getName());
     }
 
     @Test
     void GivenAUseCaseThatDependsOnItsOwnModulesAdapter_WhenRule1Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(DependsOnItsOwnAdapter.class)))
+        assertThat(violators(onlyAllowedDependencies(), FixtureClasses.only(DependsOnItsOwnAdapter.class)))
                 .containsExactly(DependsOnItsOwnAdapter.class.getName());
     }
 
     @Test
     void GivenAModuleAnnotationOnAnApplicationClass_WhenRule1Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule1(), FixtureClasses.only(AnnotatedAsANamedInterface.class)))
+        assertThat(violators(onlyAllowedDependencies(), FixtureClasses.only(AnnotatedAsANamedInterface.class)))
                 .containsExactly(AnnotatedAsANamedInterface.class.getName());
     }
 
@@ -497,20 +505,20 @@ class ApplicationRulesTest {
         JavaClasses api = FixtureClasses.inPackage(ZETA + ".upper.application.api");
 
         assertThat(api.stream().map(JavaClass::getSimpleName)).contains("package-info");
-        assertThat(violators(rule1(), api)).isEmpty();
+        assertThat(violators(onlyAllowedDependencies(), api)).isEmpty();
     }
 
     @Test
     void GivenAnotherFrameworksAnnotationOnAnApplicationPackageInfo_WhenRule1Evaluates_ThenItIsFlagged() {
         JavaClasses configured = FixtureClasses.inPackage(ZETA + ".upper.application.configured");
 
-        assertThat(violators(rule1(), configured))
+        assertThat(violators(onlyAllowedDependencies(), configured))
                 .containsExactly(ROOT + ".upper.application.configured" + PACKAGE_INFO);
     }
 
     @Test
     void GivenTheZetaFixtures_WhenRule2Evaluates_ThenExactlyTheOffGraphClassesAreFlagged() {
-        assertThat(violators(ApplicationRules.modulesDependAlongTheGraph(ROOT, GRAPH), zeta()))
+        assertThat(violators(ApplicationRules.modulesDependAlongTheGraph(ROOT, GRAPH), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         LowerReachesUp.class,
                         LowerAdapterReachesUp.class,
@@ -563,7 +571,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule3Evaluates_ThenTheApiAndTheSpiRecordsHoldingADomainTypeAreFlagged() {
-        assertThat(violators(ApplicationRules.apiAndSpiUseNoDomainType(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.apiAndSpiUseNoDomainType(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         LowerFactLeaksTheDomain.class,
                         LowerFactsLeakThroughAList.class,
@@ -580,7 +588,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule4EvaluatesTheApis_ThenEveryApiWithoutOneImplementationAtHomeIsFlagged() {
-        assertThat(violators(ApplicationRules.eachApiHasOneImplementationInItsModule(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.eachApiHasOneImplementationInItsModule(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         Unimplemented.class,
                         ImplementedTwice.class,
@@ -650,7 +658,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule4EvaluatesTheSpis_ThenEverySpiNotImplementedOnceWhereItsArrowPointsIsFlagged() {
-        assertThat(violators(spiRule4(SPI_IMPLEMENTERS), zeta()))
+        assertThat(violators(eachSpiHasOneImplementationInItsArrowsModule(SPI_IMPLEMENTERS), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         UsageImplementedAtHome.class,
                         UsageUnimplemented.class,
@@ -660,31 +668,41 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAnSpiImplementedInItsOwnModule_WhenRule4Evaluates_ThenItIsFlagged() {
-        assertThat(violators(spiRule4(SPI_IMPLEMENTERS), FixtureClasses.only(UsageImplementedAtHome.class)))
+        assertThat(violators(
+                        eachSpiHasOneImplementationInItsArrowsModule(SPI_IMPLEMENTERS),
+                        FixtureClasses.only(UsageImplementedAtHome.class)))
                 .containsExactly(UsageImplementedAtHome.class.getName());
     }
 
     @Test
     void GivenAnSpiImplementedByAnotherModuleThanItsArrowNames_WhenRule4Evaluates_ThenItIsFlagged() {
-        assertThat(violators(spiRule4(SPI_IMPLEMENTERS), FixtureClasses.only(UsageImplementedByTheWrongModule.class)))
+        assertThat(violators(
+                        eachSpiHasOneImplementationInItsArrowsModule(SPI_IMPLEMENTERS),
+                        FixtureClasses.only(UsageImplementedByTheWrongModule.class)))
                 .containsExactly(UsageImplementedByTheWrongModule.class.getName());
     }
 
     @Test
     void GivenAnSpiMissingFromTheMap_WhenRule4Evaluates_ThenItIsFlaggedThoughItHasOneOutsideImplementation() {
-        assertThat(violators(spiRule4(SPI_IMPLEMENTERS), FixtureClasses.only(UsageMissingFromTheMap.class)))
+        assertThat(violators(
+                        eachSpiHasOneImplementationInItsArrowsModule(SPI_IMPLEMENTERS),
+                        FixtureClasses.only(UsageMissingFromTheMap.class)))
                 .containsExactly(UsageMissingFromTheMap.class.getName());
     }
 
     @Test
     void GivenAnSpiWithNoImplementation_WhenRule4Evaluates_ThenItIsFlagged() {
-        assertThat(violators(spiRule4(SPI_IMPLEMENTERS), FixtureClasses.only(UsageUnimplemented.class)))
+        assertThat(violators(
+                        eachSpiHasOneImplementationInItsArrowsModule(SPI_IMPLEMENTERS),
+                        FixtureClasses.only(UsageUnimplemented.class)))
                 .containsExactly(UsageUnimplemented.class.getName());
     }
 
     @Test
     void GivenAnSpiImplementedOnceWhereItsArrowPoints_WhenRule4Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(spiRule4(SPI_IMPLEMENTERS), FixtureClasses.only(LowerUsage.class)))
+        assertThat(violators(
+                        eachSpiHasOneImplementationInItsArrowsModule(SPI_IMPLEMENTERS),
+                        FixtureClasses.only(LowerUsage.class)))
                 .isEmpty();
     }
 
@@ -702,19 +720,21 @@ class ApplicationRulesTest {
     void GivenAMapWithTheWrongModulesArrow_WhenRule4Evaluates_ThenTheSameImplementationIsAllowed() {
         Map<String, String> pointingAtSide = Map.of("lower.application.spi.UsageImplementedByTheWrongModule", "side");
 
-        assertThat(violators(spiRule4(pointingAtSide), FixtureClasses.only(UsageImplementedByTheWrongModule.class)))
+        assertThat(violators(
+                        eachSpiHasOneImplementationInItsArrowsModule(pointingAtSide),
+                        FixtureClasses.only(UsageImplementedByTheWrongModule.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenTheZetaFixtures_WhenTheNullMarkedGuardChecks_ThenTheMissingAndTheUnmarkedPackageInfoAreReported() {
-        assertThat(ApplicationRules.packagesNotNullMarked(ROOT, zeta()))
+        assertThat(ApplicationRules.packagesNotNullMarked(ROOT, zetaFixtures()))
                 .containsExactly(ROOT + ".upper.application.api", ROOT + ".upper.application.port.out");
     }
 
     @Test
     void GivenTheZetaFixtures_WhenNullMarkedSubjectsAreListed_ThenEveryApplicationPackageAndNoOtherIsAmongThem() {
-        assertThat(ApplicationRules.nullMarkedSubjects(ROOT, zeta()))
+        assertThat(ApplicationRules.packagesCheckedForNullMarked(ROOT, zetaFixtures()))
                 .containsExactly(
                         ROOT + ".gate.application.api",
                         ROOT + ".gate.application.serviceold",
@@ -744,7 +764,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule6Evaluates_ThenTheKernelRootTheDomainAndTheEventThatUseAPortAreFlagged() {
-        assertThat(violators(ApplicationRules.domainReachesNoApplicationPort(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.domainReachesNoApplicationPort(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         KernelRootUsesTheClock.class, LowerDomainUsesTheClock.class, LowerEventUsesTheClock.class));
     }
@@ -753,7 +773,7 @@ class ApplicationRulesTest {
     void GivenAUseCasePackageAndAPortPackageThatUseEachOther_WhenRule7ChecksCycles_ThenItIsFlagged() {
         assertThat(cycleDetails(FixtureClasses.only(LoopedUseCase.class, LoopedRecords.class)))
                 .singleElement()
-                .satisfies(ApplicationRulesTest::isTheLoopedCycle);
+                .satisfies(ApplicationRulesTest::assertIsTheLoopedCycle);
     }
 
     @Test
@@ -777,7 +797,9 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule7ChecksCycles_ThenTheLoopIsTheOneCycleFlagged() {
-        assertThat(cycleDetails(zeta())).singleElement().satisfies(ApplicationRulesTest::isTheLoopedCycle);
+        assertThat(cycleDetails(zetaFixtures()))
+                .singleElement()
+                .satisfies(ApplicationRulesTest::assertIsTheLoopedCycle);
     }
 
     @Test
@@ -797,7 +819,7 @@ class ApplicationRulesTest {
     @Test
     void
             GivenTheZetaFixtures_WhenRule7ChecksEachApplicationPackage_ThenExactlyThoseUsingTheirOwnSubpackageAreFlagged() {
-        assertThat(violators(ApplicationRules.applicationPackagesUseNoSubpackage(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.applicationPackagesUseNoSubpackage(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         ServiceRootUsingASubpackage.class,
                         PortRootUsingASubpackage.class,
@@ -822,7 +844,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule8Evaluates_ThenExactlyTheReadersClassesUsingMoreThanTheSourcesEventsAreFlagged() {
-        assertThat(violators(rule8(), zeta()))
+        assertThat(violators(readerHearsOnlyTheEventsOfItsSources(), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         ReportReadsTheApi.class, ReportAdapterReadsTheDomain.class, ReportReadsAnAccount.class));
     }
@@ -831,15 +853,17 @@ class ApplicationRulesTest {
     void GivenAReaderUsingASourcesApi_WhenRule8Evaluates_ThenItIsFlaggedThoughRules1And2AllowIt() {
         JavaClasses reader = FixtureClasses.only(ReportReadsTheApi.class);
 
-        assertThat(violators(rule1(), reader)).isEmpty();
+        assertThat(violators(onlyAllowedDependencies(), reader)).isEmpty();
         assertThat(violators(ApplicationRules.modulesDependAlongTheGraph(ROOT, GRAPH), reader))
                 .isEmpty();
-        assertThat(violators(rule8(), reader)).containsExactly(ReportReadsTheApi.class.getName());
+        assertThat(violators(readerHearsOnlyTheEventsOfItsSources(), reader))
+                .containsExactly(ReportReadsTheApi.class.getName());
     }
 
     @Test
     void GivenAReadersAdapterUsingASourcesDomain_WhenRule8Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule8(), FixtureClasses.only(ReportAdapterReadsTheDomain.class)))
+        assertThat(violators(
+                        readerHearsOnlyTheEventsOfItsSources(), FixtureClasses.only(ReportAdapterReadsTheDomain.class)))
                 .containsExactly(ReportAdapterReadsTheDomain.class.getName());
     }
 
@@ -847,27 +871,28 @@ class ApplicationRulesTest {
     void GivenAReaderUsingAnotherApiTypeOfTheActorsModule_WhenRule8Evaluates_ThenItIsFlaggedThoughRules1And2AllowIt() {
         JavaClasses reader = FixtureClasses.only(ReportReadsAnAccount.class);
 
-        assertThat(violators(rule1(), reader)).isEmpty();
+        assertThat(violators(onlyAllowedDependencies(), reader)).isEmpty();
         assertThat(violators(ApplicationRules.modulesDependAlongTheGraph(ROOT, GRAPH), reader))
                 .isEmpty();
-        assertThat(violators(rule8(), reader)).containsExactly(ReportReadsAnAccount.class.getName());
+        assertThat(violators(readerHearsOnlyTheEventsOfItsSources(), reader))
+                .containsExactly(ReportReadsAnAccount.class.getName());
     }
 
     @Test
     void GivenAReaderTakingTheActor_WhenRule8Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule8(), FixtureClasses.only(ReportTakesTheActor.class)))
+        assertThat(violators(readerHearsOnlyTheEventsOfItsSources(), FixtureClasses.only(ReportTakesTheActor.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenAReaderHearingASourcesEvent_WhenRule8Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule8(), FixtureClasses.only(ReportHearsTheEvent.class)))
+        assertThat(violators(readerHearsOnlyTheEventsOfItsSources(), FixtureClasses.only(ReportHearsTheEvent.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenTheZetaFixtures_WhenRule9Evaluates_ThenExactlyTheAdaptersUsingAnotherAdapterOfTheirModuleAreFlagged() {
-        assertThat(violators(ApplicationRules.adaptersOfAModuleStayApart(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.adaptersOfAModuleStayApart(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         InboundUsesTheStore.class,
                         MailUsesTheStore.class,
@@ -991,7 +1016,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule10Evaluates_ThenExactlyTheAdaptersUsingAnotherModulesAdapterAreFlagged() {
-        assertThat(violators(ApplicationRules.adaptersUseNoOtherModulesAdapter(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.adaptersUseNoOtherModulesAdapter(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         MirrorsTheLowerCache.class,
                         RelayUsesLowersCommon.class,
@@ -1059,7 +1084,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule11Evaluates_ThenExactlyTheSharedAdaptersUsingAModuleAreFlagged() {
-        assertThat(violators(ApplicationRules.sharedAdaptersUseNoModule(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.sharedAdaptersUseNoModule(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         ClockReadsAModulesPort.class,
                         SharedClockReadsAModulesStore.class,
@@ -1108,31 +1133,36 @@ class ApplicationRulesTest {
     @Test
     void
             GivenTheZetaFixtures_WhenRule12Evaluates_ThenExactlyTheClientsUsersOutsideASolvingModulesOptimizerAreFlagged() {
-        assertThat(violators(rule12(), zeta()))
+        assertThat(violators(generatedClientStaysInItsAdapters(), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(WebCallsTheSolverClient.class, LowerOptimizer.class));
     }
 
     @Test
     void GivenTheOptimizerAdapterOfASolvingModule_WhenRule12Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule12(), FixtureClasses.only(UpperOptimizer.class, ZetaSolverClient.class)))
+        assertThat(violators(
+                        generatedClientStaysInItsAdapters(),
+                        FixtureClasses.only(UpperOptimizer.class, ZetaSolverClient.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenAnotherAdapterOfASolvingModuleUsingTheClient_WhenRule12Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule12(), FixtureClasses.only(WebCallsTheSolverClient.class)))
+        assertThat(violators(generatedClientStaysInItsAdapters(), FixtureClasses.only(WebCallsTheSolverClient.class)))
                 .containsExactly(WebCallsTheSolverClient.class.getName());
     }
 
     @Test
     void GivenTheOptimizerAdapterOfAModuleThatDoesNotSolve_WhenRule12Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule12(), FixtureClasses.only(LowerOptimizer.class)))
+        assertThat(violators(generatedClientStaysInItsAdapters(), FixtureClasses.only(LowerOptimizer.class)))
                 .containsExactly(LowerOptimizer.class.getName());
     }
 
     @Test
     void GivenTheZetaFixtures_WhenGeneratedTypesAreChecked_ThenAnApplicationClassUsingOneIsReported() {
-        assertThat(violatorsOfPart(ApplicationRules.GENERATED_TYPE_OUTSIDE_THE_EDGE, rule22(), zeta()))
+        assertThat(violatorsOfPart(
+                        ApplicationRules.GENERATED_TYPE_OUTSIDE_THE_EDGE,
+                        generatedWebApiStaysAtTheEdge(),
+                        zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         UsesTheGeneratedModel.class,
                         ListenerUsesTheGeneratedModel.class,
@@ -1144,14 +1174,15 @@ class ApplicationRulesTest {
     void GivenTheKernelsOwnWebAdapterUsingAGeneratedModel_WhenGeneratedTypesAreChecked_ThenItIsReported() {
         assertThat(violatorsOfPart(
                         ApplicationRules.GENERATED_TYPE_OUTSIDE_THE_EDGE,
-                        rule22(),
+                        generatedWebApiStaysAtTheEdge(),
                         FixtureClasses.only(KernelWebUsesTheGeneratedModel.class, ThingDto.class)))
                 .containsExactly(KernelWebUsesTheGeneratedModel.class.getName());
     }
 
     @Test
     void GivenAControllerOfAnotherModule_WhenGeneratedTypesAreChecked_ThenItsUseOfTheInterfaceIsReported() {
-        assertThat(violatorsOfPart(ApplicationRules.CONTROLLER_OF_ANOTHER_MODULE, rule22(), zeta()))
+        assertThat(violatorsOfPart(
+                        ApplicationRules.CONTROLLER_OF_ANOTHER_MODULE, generatedWebApiStaysAtTheEdge(), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         LowerServesUpperThings.class,
                         UpperServesLowerReports.class,
@@ -1165,7 +1196,7 @@ class ApplicationRulesTest {
             GivenAControllerThatImplementsAnotherModulesInterfaceThroughASupertype_WhenGeneratedTypesAreChecked_ThenItIsReported() {
         assertThat(violatorsOfPart(
                         ApplicationRules.CONTROLLER_OF_ANOTHER_MODULE,
-                        rule22(),
+                        generatedWebApiStaysAtTheEdge(),
                         FixtureClasses.only(
                                 UpperReportsBase.class,
                                 UpperServesLowerReportsThroughABase.class,
@@ -1175,41 +1206,44 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAGeneratedInterfaceNoControllerImplements_WhenGeneratedTypesAreChecked_ThenItIsReported() {
-        assertThat(violators(rule22(), FixtureClasses.only(UpperOrphansApi.class)))
+        assertThat(violators(generatedWebApiStaysAtTheEdge(), FixtureClasses.only(UpperOrphansApi.class)))
                 .containsExactly(UpperOrphansApi.class.getName());
     }
 
     @Test
     void
             GivenTheZetaFixtures_WhenGeneratedTypesAreChecked_ThenExactlyTheInterfacesWithoutOneControllerAtHomeAreReported() {
-        assertThat(violatorsOfPart(ApplicationRules.NOT_ONE_CONTROLLER, rule22(), zeta()))
+        assertThat(violatorsOfPart(
+                        ApplicationRules.NOT_ONE_CONTROLLER, generatedWebApiStaysAtTheEdge(), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         UpperOrphansApi.class, UpperThingsApi.class, LowerReportsApi.class, UpperPlainsApi.class));
     }
 
     @Test
     void GivenAGeneratedInterfaceItsModulesPlainClassImplements_WhenGeneratedTypesAreChecked_ThenItIsReported() {
-        assertThat(violators(rule22(), FixtureClasses.only(UpperPlainsApi.class, UpperPlainsWithoutController.class)))
+        assertThat(violators(
+                        generatedWebApiStaysAtTheEdge(),
+                        FixtureClasses.only(UpperPlainsApi.class, UpperPlainsWithoutController.class)))
                 .containsExactly(UpperPlainsApi.class.getName());
     }
 
     @Test
     void GivenAGeneratedInterfaceTwoControllersImplement_WhenGeneratedTypesAreChecked_ThenItIsReported() {
-        assertThat(violators(rule22(), FixtureClasses.only(UpperThingsApi.class)))
+        assertThat(violators(generatedWebApiStaysAtTheEdge(), FixtureClasses.only(UpperThingsApi.class)))
                 .containsExactly(UpperThingsApi.class.getName());
     }
 
     @Test
     void
             GivenAGeneratedInterfaceOnlyAnotherModulesControllerImplements_WhenGeneratedTypesAreChecked_ThenItIsReported() {
-        assertThat(violators(rule22(), FixtureClasses.only(LowerReportsApi.class)))
+        assertThat(violators(generatedWebApiStaysAtTheEdge(), FixtureClasses.only(LowerReportsApi.class)))
                 .containsExactly(LowerReportsApi.class.getName());
     }
 
     @Test
     void GivenOwnModulesControllersTheirInterfaceAModelAndWeb_WhenGeneratedTypesAreChecked_ThenNothingIsReported() {
         assertThat(violators(
-                        rule22(),
+                        generatedWebApiStaysAtTheEdge(),
                         FixtureClasses.only(
                                 ThingsController.class,
                                 LowerFormsController.class,
@@ -1221,10 +1255,10 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenGeneratedTypesAreChecked_ThenEachViolationNamesItsPart() {
-        assertThat(violationMessages(rule22(), zeta()))
+        assertThat(violationMessages(generatedWebApiStaysAtTheEdge(), zetaFixtures()))
                 .isNotEmpty()
                 .allMatch(message -> RULE_22_PARTS.stream().anyMatch(message::startsWith), "names its part");
-        assertThat(violators(rule22(), zeta()))
+        assertThat(violators(generatedWebApiStaysAtTheEdge(), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         UsesTheGeneratedModel.class,
                         ListenerUsesTheGeneratedModel.class,
@@ -1242,7 +1276,7 @@ class ApplicationRulesTest {
     @Test
     void
             GivenTheZetaFixtures_WhenRule13Evaluates_ThenExactlyTheWebClassesUsingMoreThanTheModulesApiAndEventsAreFlagged() {
-        assertThat(violators(ApplicationRules.webUsesOnlyTheModulesApiAndEvents(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.webUsesOnlyTheModulesApiAndEvents(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(namesOf(
                         ZetaWebHandler.class,
                         WebReadsAModulesDomain.class,
@@ -1308,7 +1342,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule14Evaluates_ThenExactlyTheClassesOutsideTheWebReadingTheHolderAreFlagged() {
-        assertThat(violators(rule14(), zeta()))
+        assertThat(violators(onlyTheWebReadsTheCallsHolders(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         namesOf(ServiceReadsTheCurrentCaller.class, ListenerReadsTheCurrentCaller.class));
     }
@@ -1317,20 +1351,22 @@ class ApplicationRulesTest {
     void GivenAUseCaseReadingTheHolder_WhenRule14Evaluates_ThenItIsFlaggedThoughRule1AllowsIt() {
         JavaClasses service = FixtureClasses.only(ServiceReadsTheCurrentCaller.class);
 
-        assertThat(violators(rule1(), service)).isEmpty();
-        assertThat(violators(rule14(), service)).containsExactly(ServiceReadsTheCurrentCaller.class.getName());
+        assertThat(violators(onlyAllowedDependencies(), service)).isEmpty();
+        assertThat(violators(onlyTheWebReadsTheCallsHolders(), service))
+                .containsExactly(ServiceReadsTheCurrentCaller.class.getName());
     }
 
     @Test
     void GivenAListenerAdapterReadingTheHolder_WhenRule14Evaluates_ThenItIsFlagged() {
-        assertThat(violators(rule14(), FixtureClasses.only(ListenerReadsTheCurrentCaller.class)))
+        assertThat(violators(
+                        onlyTheWebReadsTheCallsHolders(), FixtureClasses.only(ListenerReadsTheCurrentCaller.class)))
                 .containsExactly(ListenerReadsTheCurrentCaller.class.getName());
     }
 
     @Test
     void GivenTheHolderAModulesControllerAndAWebClassReadingIt_WhenRule14Evaluates_ThenNothingIsFlagged() {
         assertThat(violators(
-                        rule14(),
+                        onlyTheWebReadsTheCallsHolders(),
                         FixtureClasses.only(
                                 UpperCurrentCaller.class,
                                 ControllerReadsTheCurrentCaller.class,
@@ -1340,7 +1376,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule17Evaluates_ThenExactlyTheClassesBuildingTheCallersTypesElsewhereAreFlagged() {
-        assertThat(violators(rule17(), zeta()))
+        assertThat(violators(onlyWebSecurityBuildsTheCallersTypes(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         WebBuildsTheActor.class.getName(),
                         WebBuildsTheCall.class.getName(),
@@ -1350,7 +1386,8 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAClassOutsideWebSecurity_WhenItBuildsAnActor_ThenItIsReported() {
-        List<String> messages = violationMessages(rule17(), FixtureClasses.only(WebBuildsTheActor.class));
+        List<String> messages =
+                violationMessages(onlyWebSecurityBuildsTheCallersTypes(), FixtureClasses.only(WebBuildsTheActor.class));
 
         assertThat(messages).hasSize(2);
         assertThat(messages).anySatisfy(message -> assertThat(message).contains("calls constructor"));
@@ -1359,13 +1396,16 @@ class ApplicationRulesTest {
 
     @Test
     void GivenWebSecurityBuildingTheActor_WhenRule17Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule17(), FixtureClasses.only(SessionBuildsTheActor.class, GateActor.class)))
+        assertThat(violators(
+                        onlyWebSecurityBuildsTheCallersTypes(),
+                        FixtureClasses.only(SessionBuildsTheActor.class, GateActor.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenAClassOutsideWebSecurity_WhenItBuildsACall_ThenItIsReported() {
-        List<String> messages = violationMessages(rule17(), FixtureClasses.only(WebBuildsTheCall.class));
+        List<String> messages =
+                violationMessages(onlyWebSecurityBuildsTheCallersTypes(), FixtureClasses.only(WebBuildsTheCall.class));
 
         assertThat(messages).hasSize(2);
         assertThat(messages).anySatisfy(message -> assertThat(message).contains("calls constructor"));
@@ -1374,25 +1414,27 @@ class ApplicationRulesTest {
 
     @Test
     void GivenWebSecurityAndTheCallsOwnServerStepBuildingIt_WhenRule17Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule17(), FixtureClasses.only(SessionBuildsTheCall.class, GateCall.class)))
+        assertThat(violators(
+                        onlyWebSecurityBuildsTheCallersTypes(),
+                        FixtureClasses.only(SessionBuildsTheCall.class, GateCall.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenAnotherClassOfTheCallsOwnModule_WhenItBuildsACall_ThenItIsReported() {
-        assertThat(violators(rule17(), FixtureClasses.only(GateCalls.class)))
+        assertThat(violators(onlyWebSecurityBuildsTheCallersTypes(), FixtureClasses.only(GateCalls.class)))
                 .containsExactly(GateCalls.class.getName());
     }
 
     @Test
     void GivenAPackageThatOnlySharesWebSecuritysPrefix_WhenItBuildsACall_ThenItIsReported() {
-        assertThat(violators(rule17(), FixtureClasses.only(SecurityxBuildsTheCall.class)))
+        assertThat(violators(onlyWebSecurityBuildsTheCallersTypes(), FixtureClasses.only(SecurityxBuildsTheCall.class)))
                 .containsExactly(SecurityxBuildsTheCall.class.getName());
     }
 
     @Test
     void GivenTheZetaFixtures_WhenRule18Evaluates_ThenExactlyTheClassesOtherThanTheWrapperBindingTheHolderAreFlagged() {
-        assertThat(violators(rule18(), zeta()))
+        assertThat(violators(onlyTheCallWrapperBindsTheHolders(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         SessionBindsTheCurrentCaller.class.getName(), SessionBindsThroughTheRead.class.getName());
     }
@@ -1401,8 +1443,9 @@ class ApplicationRulesTest {
     void GivenAnOverloadOfTheHoldersRead_WhenAClassOtherThanTheWrapperBindsThroughIt_ThenItIsReported() {
         JavaClasses binder = FixtureClasses.only(SessionBindsThroughTheRead.class, UpperCurrentCaller.class);
 
-        assertThat(violators(rule18(), binder)).containsExactly(SessionBindsThroughTheRead.class.getName());
-        assertThat(violationMessages(rule18(), binder))
+        assertThat(violators(onlyTheCallWrapperBindsTheHolders(), binder))
+                .containsExactly(SessionBindsThroughTheRead.class.getName());
+        assertThat(violationMessages(onlyTheCallWrapperBindsTheHolders(), binder))
                 .singleElement()
                 .satisfies(
                         message -> assertThat(message).contains("calls method").contains(".get("));
@@ -1413,9 +1456,10 @@ class ApplicationRulesTest {
         // The holder keeps rule 14's subject, the classes outside web, from being empty.
         JavaClasses binder = FixtureClasses.only(SessionBindsTheCurrentCaller.class, UpperCurrentCaller.class);
 
-        assertThat(violators(rule14(), binder)).isEmpty();
-        assertThat(violators(rule18(), binder)).containsExactly(SessionBindsTheCurrentCaller.class.getName());
-        List<String> messages = violationMessages(rule18(), binder);
+        assertThat(violators(onlyTheWebReadsTheCallsHolders(), binder)).isEmpty();
+        assertThat(violators(onlyTheCallWrapperBindsTheHolders(), binder))
+                .containsExactly(SessionBindsTheCurrentCaller.class.getName());
+        List<String> messages = violationMessages(onlyTheCallWrapperBindsTheHolders(), binder);
         assertThat(messages).hasSize(2);
         assertThat(messages).anySatisfy(message -> assertThat(message).contains("calls method"));
         assertThat(messages).anySatisfy(message -> assertThat(message).contains("references method"));
@@ -1424,7 +1468,7 @@ class ApplicationRulesTest {
     @Test
     void GivenTheWrappersNestedClassBindingAndAWebClassReading_WhenRule18Evaluates_ThenNothingIsFlagged() {
         assertThat(violators(
-                        rule18(),
+                        onlyTheCallWrapperBindsTheHolders(),
                         FixtureClasses.only(
                                 ZetaCallWrapper.class,
                                 ZetaCallWrapper.Invocation.class,
@@ -1435,7 +1479,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule19Evaluates_ThenExactlyTheRootClassesUsingAClassBelowItAreFlagged() {
-        assertThat(violators(ApplicationRules.theRootDependsOnNothingBelowIt(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.theRootDependsOnNothingBelowIt(ROOT), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         ImportsPeersUseCase.class.getName(),
                         ZetaApplication.class.getName(),
@@ -1453,13 +1497,13 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule20Evaluates_ThenExactlyTheSecurityClassUsingAWebClassIsFlagged() {
-        assertThat(violators(ApplicationRules.webSecurityUsesNothingDirectlyInWeb(ROOT), zeta()))
+        assertThat(violators(ApplicationRules.webSecurityUsesNothingDirectlyInWeb(ROOT), zetaFixtures()))
                 .containsExactly(SessionUsesTheWeb.class.getName());
     }
 
     @Test
     void GivenTheZetaFixtures_WhenRule21Evaluates_ThenExactlyTheHandlersTakingTheActorAreFlagged() {
-        assertThat(violators(ApplicationRules.noHandlerTakes(ROOT, Set.of(ACTOR)), zeta()))
+        assertThat(violators(ApplicationRules.noHandlerTakes(ROOT, Set.of(ACTOR)), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         WebControllerTakesTheActor.class.getName(), WebApiTakesTheActor.class.getName());
     }
@@ -1489,22 +1533,23 @@ class ApplicationRulesTest {
         Set<String> renamed =
                 Set.of("upper.application.api.UpperCurrentCaller", "upper.application.api.UpperCurrentCall");
 
-        assertThat(ApplicationRules.missingHolders(ROOT, zeta(), renamed))
+        assertThat(ApplicationRules.missingHolders(ROOT, zetaFixtures(), renamed))
                 .containsExactly("upper.application.api.UpperCurrentCall");
-        assertThat(ApplicationRules.missingHolders(ROOT, zeta(), CALLS_HOLDERS)).isEmpty();
+        assertThat(ApplicationRules.missingHolders(ROOT, zetaFixtures(), CALLS_HOLDERS))
+                .isEmpty();
     }
 
     @Test
     void GivenProductionsHolderNames_WhenRule14EvaluatesTheZetaFixtures_ThenItChecksTheClassesAndFlagsNothing() {
         assertThat(ApplicationRules.onlyTheWebReadsTheCallsHolders(ROOT)
-                        .evaluate(zeta())
+                        .evaluate(zetaFixtures())
                         .hasViolation())
                 .isFalse();
     }
 
     @Test
     void GivenTheZetaFixtures_WhenTheAdapterNullMarkedGuardChecks_ThenTheMissingAndTheUnmarkedPackageInfoAreReported() {
-        assertThat(ApplicationRules.adapterPackagesNotNullMarked(ROOT, zeta()))
+        assertThat(ApplicationRules.adapterPackagesNotNullMarked(ROOT, zetaFixtures()))
                 .containsExactly(
                         ROOT + ".lower.adapter.in.web",
                         ROOT + ".lower.adapter.out",
@@ -1515,7 +1560,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenAdapterNullMarkedSubjectsAreListed_ThenEveryAdapterPackageAndNoOtherIsAmongThem() {
-        assertThat(ApplicationRules.nullMarkedAdapterSubjects(ROOT, zeta()))
+        assertThat(ApplicationRules.adapterPackagesCheckedForNullMarked(ROOT, zetaFixtures()))
                 .containsExactly(
                         ROOT + ".lower.adapter.common",
                         ROOT + ".lower.adapter.in.web",
@@ -1548,7 +1593,7 @@ class ApplicationRulesTest {
     @Test
     void
             GivenTheZetaFixtures_WhenTheirAdaptersAreListed_ThenEachTopLevelPackageNamesItsAdaptersAndAClassDirectlyInADirection() {
-        assertThat(ApplicationRules.adaptersByTopLevelPackage(ROOT, zeta()))
+        assertThat(ApplicationRules.adaptersByTopLevelPackage(ROOT, zetaFixtures()))
                 .isEqualTo(Map.of(
                         "lower",
                         Set.of("common", "in.web", "out", "out.cache", "out.optimizer"),
@@ -1574,7 +1619,7 @@ class ApplicationRulesTest {
 
     @Test
     void GivenTheZetaFixtures_WhenRule15Evaluates_ThenExactlyTheRootsOtherClassesAndBadConfigurationsAreFlagged() {
-        assertThat(violators(rule15(), zeta()))
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         LowerRootValue.class.getName(),
                         StrayValue.class.getName(),
@@ -1591,46 +1636,52 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAConfigurationImportingItsOwnModulesAdapterAndDomain_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), named(LOWER_CONFIGURATION))).containsExactly(LOWER_CONFIGURATION);
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), fixturesNamed(LOWER_CONFIGURATION)))
+                .containsExactly(LOWER_CONFIGURATION);
     }
 
     @Test
     void
             GivenAConfigurationImportingASubpackageOfItsOwnService_WhenTheConfigurationRuleRuns_ThenOnlyBeingPublicIsReported() {
-        List<String> reported = violationMessages(rule15(), FixtureClasses.only(UpperConfiguration.class));
+        List<String> reported = violationMessages(
+                moduleRootsHoldOnlyTheirConfiguration(), FixtureClasses.only(UpperConfiguration.class));
 
         assertThat(reported).singleElement().asString().endsWith(" is public");
     }
 
     @Test
     void GivenAConfigurationImportingFromASiblingNamedLikeItsService_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), named(SIBLING_IMPORT_CONFIGURATION)))
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), fixturesNamed(SIBLING_IMPORT_CONFIGURATION)))
                 .containsExactly(SIBLING_IMPORT_CONFIGURATION);
     }
 
     @Test
     void GivenAConfigurationThatScansForComponents_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), named(SCANNING_CONFIGURATION))).containsExactly(SCANNING_CONFIGURATION);
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), fixturesNamed(SCANNING_CONFIGURATION)))
+                .containsExactly(SCANNING_CONFIGURATION);
     }
 
     @Test
     void GivenAConfigurationThatScansThroughComponentScans_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), named(SCANS_CONFIGURATION))).containsExactly(SCANS_CONFIGURATION);
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), fixturesNamed(SCANS_CONFIGURATION)))
+                .containsExactly(SCANS_CONFIGURATION);
     }
 
     @Test
     void GivenAConfigurationThatImportsAResource_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), named(RESOURCE_CONFIGURATION))).containsExactly(RESOURCE_CONFIGURATION);
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), fixturesNamed(RESOURCE_CONFIGURATION)))
+                .containsExactly(RESOURCE_CONFIGURATION);
     }
 
     @Test
     void GivenAConfigurationWhoseImportArrivesThroughAnAnnotation_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), named(META_IMPORT_CONFIGURATION))).containsExactly(META_IMPORT_CONFIGURATION);
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), fixturesNamed(META_IMPORT_CONFIGURATION)))
+                .containsExactly(META_IMPORT_CONFIGURATION);
     }
 
     @Test
     void GivenTheZetaFixtures_WhenRule15ChecksTheRestOfTheTree_ThenExactlyWhatWiresAUseCaseOutsideARootIsFlagged() {
-        assertThat(violators(rule15Elsewhere(), zeta()))
+        assertThat(violators(onlyTheModulesConfigurationsWireTheirUseCases(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         ImportsPeersUseCase.class.getName(),
                         IMPORTS_A_USE_CASE,
@@ -1640,18 +1691,21 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAModulesRootConfigurations_WhenRule15ChecksTheRestOfTheTree_ThenNoneIsFlagged() {
-        assertThat(violators(rule15Elsewhere(), named(PEER_CONFIGURATION, SIDE_CONFIGURATION)))
+        assertThat(violators(
+                        onlyTheModulesConfigurationsWireTheirUseCases(),
+                        fixturesNamed(PEER_CONFIGURATION, SIDE_CONFIGURATION)))
                 .isEmpty();
     }
 
     @Test
     void GivenABeanMethodThatMakesAUseCaseBehindItsApi_WhenRule15ChecksTheRestOfTheTree_ThenItIsReported() {
-        assertThat(violators(rule15Elsewhere(), named(MAKES_A_USE_CASE))).containsExactly(MAKES_A_USE_CASE);
+        assertThat(violators(onlyTheModulesConfigurationsWireTheirUseCases(), fixturesNamed(MAKES_A_USE_CASE)))
+                .containsExactly(MAKES_A_USE_CASE);
     }
 
     @Test
     void GivenTheZetaFixtures_WhenRule16Evaluates_ThenExactlyTheHandlersThatTakeAStreamAreFlagged() {
-        assertThat(violators(rule16(), zeta()))
+        assertThat(violators(noHandlerTakesAStreamingParameter(), zetaFixtures()))
                 .containsExactlyInAnyOrder(
                         ControllerTakesAStream.class.getName(),
                         ControllerTakesAReader.class.getName(),
@@ -1664,47 +1718,49 @@ class ApplicationRulesTest {
 
     @Test
     void GivenAControllerWhoseHandlerTakesWhatAConverterRead_WhenRule16Evaluates_ThenNothingIsFlagged() {
-        assertThat(violators(rule16(), FixtureClasses.only(ControllerTakesItsArguments.class)))
+        assertThat(violators(
+                        noHandlerTakesAStreamingParameter(), FixtureClasses.only(ControllerTakesItsArguments.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenAPlainClassWhoseMethodTakesAStream_WhenRule16Evaluates_ThenItIsLeftAlone() {
-        assertThat(violators(rule16(), FixtureClasses.only(PlainClassTakesAStream.class)))
+        assertThat(violators(noHandlerTakesAStreamingParameter(), FixtureClasses.only(PlainClassTakesAStream.class)))
                 .isEmpty();
     }
 
     @Test
     void GivenAModuleRootHoldingAnotherClass_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), FixtureClasses.only(LowerRootValue.class)))
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), FixtureClasses.only(LowerRootValue.class)))
                 .containsExactly(LowerRootValue.class.getName());
     }
 
     @Test
     void GivenAConfigurationImportingAnotherModulesService_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        JavaClasses side = named(SIDE_CONFIGURATION);
+        JavaClasses side = fixturesNamed(SIDE_CONFIGURATION);
 
         assertThat(violators(ApplicationRules.modulesDependAlongTheGraph(ROOT, GRAPH), side))
                 .isEmpty();
-        assertThat(violators(rule15(), side)).containsExactly(SIDE_CONFIGURATION);
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), side)).containsExactly(SIDE_CONFIGURATION);
     }
 
     @Test
     void GivenAPublicConfiguration_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), FixtureClasses.only(UpperConfiguration.class)))
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), FixtureClasses.only(UpperConfiguration.class)))
                 .containsExactly(UpperConfiguration.class.getName());
     }
 
     @Test
     void GivenAConfigurationWithABeanMethod_WhenTheConfigurationRuleRuns_ThenItIsReported() {
-        assertThat(violators(rule15(), named(GATE_CONFIGURATION))).containsExactly(GATE_CONFIGURATION);
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), fixturesNamed(GATE_CONFIGURATION)))
+                .containsExactly(GATE_CONFIGURATION);
     }
 
     @Test
     void GivenAConfigurationImportingItsOwnService_WhenTheConfigurationRuleRuns_ThenNothingIsFlagged() {
-        JavaClasses peer = named(PEER_CONFIGURATION);
+        JavaClasses peer = fixturesNamed(PEER_CONFIGURATION);
 
         assertThat(peer.stream().map(JavaClass::getName)).containsExactly(PEER_CONFIGURATION);
-        assertThat(violators(rule15(), peer)).isEmpty();
+        assertThat(violators(moduleRootsHoldOnlyTheirConfiguration(), peer)).isEmpty();
     }
 }

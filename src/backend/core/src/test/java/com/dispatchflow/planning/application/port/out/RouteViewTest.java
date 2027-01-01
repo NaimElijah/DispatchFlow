@@ -4,7 +4,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.D1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.at;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solveTime;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,7 +37,7 @@ class RouteViewTest {
     private static final RouteView.Stop FIRST = stop(1, O1, Optional.of(arrivingAt(25_800, leg(600, 5_000))));
     private static final RouteView.Stop SECOND = stop(2, O2, Optional.of(arrivingAt(26_900, leg(800, 7_300))));
     private static final Optional<RoutePlan> TIMES =
-            Optional.of(new RoutePlan(at(LEAVES), at(28_000), leg(1_100, 11_450)));
+            Optional.of(new RoutePlan(solveTime(LEAVES), solveTime(28_000), leg(1_100, 11_450)));
 
     @Test
     void GivenARouteWithTwoStops_WhenItsDistanceIsSummed_ThenTheLegToTheEndDepotCounts() {
@@ -48,8 +48,9 @@ class RouteViewTest {
     /** It arrives at 07:10, waits until 09:00, and serves for 5 minutes. */
     @Test
     void GivenARouteThatWaitsBeforeAWindow_WhenItsDrivingTimeIsSummed_ThenTheWaitIsNotCounted() {
-        StopPlan waits = new StopPlan(StopTimes.of(at(25_800), at(32_400), at(32_700)), leg(600, 5_000));
-        Optional<RoutePlan> times = Optional.of(new RoutePlan(at(LEAVES), at(33_300), leg(600, 5_000)));
+        StopPlan waits =
+                new StopPlan(StopTimes.of(solveTime(25_800), solveTime(32_400), solveTime(32_700)), leg(600, 5_000));
+        Optional<RoutePlan> times = Optional.of(new RoutePlan(solveTime(LEAVES), solveTime(33_300), leg(600, 5_000)));
 
         assertThat(route(CheckState.CHECKED, times, stop(1, O1, Optional.of(waits)))
                         .travel())
@@ -109,7 +110,7 @@ class RouteViewTest {
     }
 
     private static StopPlan arrivingAt(long seconds, TravelLeg legIn) {
-        return new StopPlan(StopTimes.of(at(seconds), at(seconds), at(seconds + 300)), legIn);
+        return new StopPlan(StopTimes.of(solveTime(seconds), solveTime(seconds), solveTime(seconds + 300)), legIn);
     }
 
     private static TravelLeg leg(long seconds, long metres) {

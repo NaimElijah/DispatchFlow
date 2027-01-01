@@ -70,20 +70,20 @@ class AuditedRecordTest {
 
     @Test
     void GivenNoKind_WhenBuilt_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> new AuditedRecord(nothing(), ID))
+        assertThatThrownBy(() -> new AuditedRecord(nullValue(), ID))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("kind");
     }
 
     @Test
     void GivenNoId_WhenBuilt_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> new AuditedRecord(AuditedKind.PLAN, nothing()))
+        assertThatThrownBy(() -> new AuditedRecord(AuditedKind.PLAN, nullValue()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("id");
     }
 
     // A null that the null-marked signature doesn't admit, to test the refusal itself.
-    private static <T> T nothing() {
+    private static <T> T nullValue() {
         return null;
     }
 }

@@ -95,7 +95,7 @@ class ExpireImportPreviewsTest {
 
     @Test
     void GivenAPreview59MinutesOld_WhenTheSweepRuns_ThenItIsKept() {
-        ImportBatch batch = previewed("הנביאים 10, ירושלים");
+        ImportBatch batch = previewAndGet("הנביאים 10, ירושלים");
         clock.advanceBy(Duration.ofMinutes(59));
 
         int expired = sweep.expireDue(CALL);
@@ -103,24 +103,24 @@ class ExpireImportPreviewsTest {
         assertThat(expired).isZero();
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Previewed.class);
         assertThat(batch.rows()).hasSize(1);
-        assertThat(stored.saves()).isZero();
+        assertThat(stored.saveCount()).isZero();
     }
 
     @Test
     void GivenAPreviewExactlyAnHourOld_WhenTheSweepRuns_ThenItWaitsForTheNextRun() {
-        ImportBatch batch = previewed("הנביאים 10, ירושלים");
+        ImportBatch batch = previewAndGet("הנביאים 10, ירושלים");
         clock.advanceBy(ImportBatch.PREVIEW_LIFETIME);
 
         int expired = sweep.expireDue(CALL);
 
         assertThat(expired).isZero();
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Previewed.class);
-        assertThat(stored.saves()).isZero();
+        assertThat(stored.saveCount()).isZero();
     }
 
     @Test
     void GivenAPreview61MinutesOld_WhenTheSweepRuns_ThenItIsExpiredWithNoRows() {
-        ImportBatch batch = previewed("הנביאים 10, ירושלים");
+        ImportBatch batch = previewAndGet("הנביאים 10, ירושלים");
         int recordsOfThePreview = appended.records().size();
         clock.advanceBy(Duration.ofMinutes(61));
 
@@ -129,7 +129,7 @@ class ExpireImportPreviewsTest {
         assertThat(expired).isEqualTo(1);
         assertThat(batch.state()).isInstanceOf(ImportBatch.State.Expired.class);
         assertThat(batch.rows()).isEmpty();
-        assertThat(stored.saves()).isEqualTo(1);
+        assertThat(stored.saveCount()).isEqualTo(1);
         List<AuditRecord> sweepRecords = appended.records()
                 .subList(recordsOfThePreview, appended.records().size());
         assertThat(sweepRecords).singleElement().satisfies(record -> {
@@ -142,13 +142,13 @@ class ExpireImportPreviewsTest {
 
     @Test
     void GivenAPreviewConfirmedAfterItWasListed_WhenTheSweepReachesIt_ThenItIsSkippedAndTheRestExpire() {
-        ImportBatch confirmed = previewed("הנביאים 10, ירושלים");
-        ImportBatch left = previewed("יפו 20, ירושלים");
+        ImportBatch confirmed = previewAndGet("הנביאים 10, ירושלים");
+        ImportBatch left = previewAndGet("יפו 20, ירושלים");
         // The confirmation read its clock within the preview's hour, and commits after the sweep listed it.
         SettableClock confirmationClock = new SettableClock();
         confirmationClock.advanceBy(Duration.ofMinutes(59));
-        imports.afterListing(
-                () -> confirmation(confirmationClock).confirm(dispatcher, confirmed.id(), false, confirmed.version()));
+        imports.runAfterListing(() -> confirmOrderImportUseCaseWith(confirmationClock)
+                .confirm(dispatcher, confirmed.id(), false, confirmed.version()));
         clock.advanceBy(Duration.ofMinutes(61));
 
         int expired = sweep.expireDue(CALL);
@@ -161,8 +161,8 @@ class ExpireImportPreviewsTest {
 
     @Test
     void GivenTheSweepRanOnce_WhenItRunsAgain_ThenItExpiresNothingMore() {
-        previewed("הנביאים 10, ירושלים");
-        previewed("יפו 20, ירושלים");
+        previewAndGet("הנביאים 10, ירושלים");
+        previewAndGet("יפו 20, ירושלים");
         clock.advanceBy(Duration.ofMinutes(61));
         assertThat(sweep.expireDue(CALL)).isEqualTo(2);
         int records = appended.records().size();
@@ -170,20 +170,20 @@ class ExpireImportPreviewsTest {
         int again = sweep.expireDue(CALL);
 
         assertThat(again).isZero();
-        assertThat(stored.saves()).isEqualTo(2);
+        assertThat(stored.saveCount()).isEqualTo(2);
         assertThat(appended.records()).hasSize(records);
     }
 
     @Test
     void
             GivenPreviewsThatFailForDifferentReasons_WhenTheSweepRuns_ThenTheRestExpireAndTheRunFailsNamingEachWithItsCause() {
-        ImportBatch damaged = previewed("הנביאים 10, ירושלים");
-        ImportBatch broken = previewed("הנביאים 12, ירושלים");
-        ImportBatch left = previewed("יפו 20, ירושלים");
+        ImportBatch damaged = previewAndGet("הנביאים 10, ירושלים");
+        ImportBatch broken = previewAndGet("הנביאים 12, ירושלים");
+        ImportBatch left = previewAndGet("יפו 20, ירושלים");
         StoredStateInvalid unreadable = new StoredStateInvalid(ImportBatch.class, "a stored value is refused");
         AssertionError bug = new AssertionError("a command left a state that breaks a rule");
-        imports.failingToLoad(damaged.id(), unreadable);
-        imports.failingToLoad(broken.id(), bug);
+        imports.failToLoad(damaged.id(), unreadable);
+        imports.failToLoad(broken.id(), bug);
         clock.advanceBy(Duration.ofMinutes(61));
 
         assertThatThrownBy(() -> sweep.expireDue(CALL)).isInstanceOfSatisfying(PreviewsNotExpired.class, failed -> {
@@ -197,9 +197,9 @@ class ExpireImportPreviewsTest {
 
     @Test
     void GivenAPreviewChangedBetweenItsLoadAndItsSave_WhenTheSweepRuns_ThenItIsSkippedAndTheRestExpire() {
-        ImportBatch changed = previewed("הנביאים 10, ירושלים");
-        ImportBatch left = previewed("יפו 20, ירושלים");
-        imports.changedBeforeItsSave(changed.id());
+        ImportBatch changed = previewAndGet("הנביאים 10, ירושלים");
+        ImportBatch left = previewAndGet("יפו 20, ירושלים");
+        imports.changeBeforeItsSave(changed.id());
         clock.advanceBy(Duration.ofMinutes(61));
 
         int expired = sweep.expireDue(CALL);
@@ -210,10 +210,10 @@ class ExpireImportPreviewsTest {
 
     @Test
     void GivenAPreviewListedBeforeItsHourPassed_WhenTheSweepRuns_ThenTheRestExpireAndTheRunFailsNamingIt() {
-        ImportBatch due = previewed("יפו 20, ירושלים");
+        ImportBatch due = previewAndGet("יפו 20, ירושלים");
         clock.advanceBy(Duration.ofMinutes(61));
-        ImportBatch young = previewed("הנביאים 10, ירושלים");
-        imports.alsoListing(young.id());
+        ImportBatch young = previewAndGet("הנביאים 10, ירושלים");
+        imports.alsoList(young.id());
 
         assertThatThrownBy(() -> sweep.expireDue(CALL)).isInstanceOfSatisfying(PreviewsNotExpired.class, failed -> {
             assertThat(failed.expiredCount()).isEqualTo(1);
@@ -230,7 +230,7 @@ class ExpireImportPreviewsTest {
     }
 
     /** Previews one clean row at a new address for tomorrow, at the clock's time. */
-    private ImportBatch previewed(String address) {
+    private ImportBatch previewAndGet(String address) {
         ImportRow row = new ImportRow.Parsed(
                 RowNumber.of(2),
                 new ImportLine(Address.of(address), Optional.of(NAME), Optional.of(PHONE), TOMORROW, details()));
@@ -239,7 +239,7 @@ class ExpireImportPreviewsTest {
         return stored.find(id).orElseThrow();
     }
 
-    private ConfirmOrderImport confirmation(SettableClock at) {
+    private ConfirmOrderImport confirmOrderImportUseCaseWith(SettableClock at) {
         return new ConfirmOrderImport(
                 new ConfirmOrderImportChange(
                         imports, customers, orders, new InMemoryGeocodeRequests(), company, ids, at, auditLog),
@@ -279,19 +279,19 @@ class ExpireImportPreviewsTest {
             this.imports = imports;
         }
 
-        void alsoListing(ImportBatchId id) {
+        void alsoList(ImportBatchId id) {
             listedToo.add(id);
         }
 
-        void afterListing(Runnable step) {
+        void runAfterListing(Runnable step) {
             afterListing = step;
         }
 
-        void failingToLoad(ImportBatchId id, Throwable failure) {
+        void failToLoad(ImportBatchId id, Throwable failure) {
             unloadable.put(id, failure);
         }
 
-        void changedBeforeItsSave(ImportBatchId id) {
+        void changeBeforeItsSave(ImportBatchId id) {
             changed = Optional.of(id);
         }
 

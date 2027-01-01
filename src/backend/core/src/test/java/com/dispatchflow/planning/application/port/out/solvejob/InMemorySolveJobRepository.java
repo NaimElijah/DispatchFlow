@@ -1,6 +1,6 @@
 package com.dispatchflow.planning.application.port.out.solvejob;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.planning.domain.plan.LaneCapacity;
 import com.dispatchflow.planning.domain.plan.SolveJob;
@@ -26,10 +26,10 @@ import org.jspecify.annotations.Nullable;
  * Planning's solve jobs, in memory, for application tests. It keeps the instances it is given:
  * {@link #add} and {@link #save} publish a job's events through {@code SaveEvents.publish}, keep
  * them for a test to read, and move its version, by {@link
- * com.dispatchflow.shared.AsSaved#asSaved}; {@link #readCapacityUnderLock} reads a lane's queued
- * and started jobs from them, in the order they were added, as the adapter does under the lane's
- * lock; and {@link #lockOldestQueued} takes a lane's oldest queued job, as the adapter's query
- * orders them.
+ * com.dispatchflow.shared.AsSaved#saveInMemory}; {@link #readCapacityUnderLock} reads a lane's
+ * queued and started jobs from them, in the order they were added, as the adapter does under the
+ * lane's lock; and {@link #lockOldestQueued} takes a lane's oldest queued job, as the adapter's
+ * query orders them.
  *
  * <p>Since it keeps the instances, a change a test makes to a job is seen at once, and a save that
  * fails can't undo the change its caller made: a test of a failed save asserts what the save was
@@ -129,7 +129,7 @@ public final class InMemorySolveJobRepository implements SolveJobRepository {
 
     private void keep(SolveJob job) {
         published.addAll(SaveEvents.publish(job));
-        asSaved(job);
+        saveInMemory(job);
         jobs.put(job.id(), job);
         storedVersions.put(job.id(), job.version());
     }

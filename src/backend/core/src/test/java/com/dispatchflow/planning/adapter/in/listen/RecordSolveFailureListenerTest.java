@@ -1,7 +1,7 @@
 package com.dispatchflow.planning.adapter.in.listen;
 
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.audit.application.service.AppendedAuditRecords;
@@ -53,13 +53,13 @@ class RecordSolveFailureListenerTest {
     @Test
     void GivenAStaleVersion_WhenTheListenerRuns_ThenTheSecondTryReturnsThePlanToDraft() {
         Plan plan = aPlan().solving();
-        plans.holding(plan);
+        plans.addSaved(plan);
         jobs.add(EndedJobs.failedFor(plan, SolveFailure.of(SolveFailureReason.SOLVER_FAILED), NOW));
-        plans.loseTheNextSavesTo(List.of(asSaved(aPlan().solving())));
+        plans.loseTheNextSavesTo(List.of(saveInMemory(aPlan().solving())));
 
         listener.on((SolveFailed) jobs.published().getLast());
 
         assertThat(plans.find(plan.id()).orElseThrow().status()).isEqualTo(new Plan.Status.Draft());
-        assertThat(appended.only().operation().value()).isEqualTo("recordSolveFailure");
+        assertThat(appended.onlyRecord().operation().value()).isEqualTo("recordSolveFailure");
     }
 }

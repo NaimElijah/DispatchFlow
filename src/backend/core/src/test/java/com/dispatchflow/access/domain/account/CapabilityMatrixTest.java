@@ -114,9 +114,9 @@ class CapabilityMatrixTest {
                     .toList();
             assertThat(cells).as("cells of: " + line).hasSize(CELLS);
             Map<Role, Grant> grants = new EnumMap<>(Role.class);
-            grants.put(Role.ADMIN, grantOf(cells.get(1)));
-            grants.put(Role.DISPATCHER, grantOf(cells.get(2)));
-            grants.put(Role.DRIVER, grantOf(cells.get(3)));
+            grants.put(Role.ADMIN, parseGrant(cells.get(1)));
+            grants.put(Role.DISPATCHER, parseGrant(cells.get(2)));
+            grants.put(Role.DRIVER, parseGrant(cells.get(3)));
             Map<Role, String> texts = new EnumMap<>(Role.class);
             texts.put(Role.ADMIN, cells.get(1));
             texts.put(Role.DISPATCHER, cells.get(2));
@@ -126,7 +126,7 @@ class CapabilityMatrixTest {
         return rows;
     }
 
-    private static Grant grantOf(String cell) {
+    private static Grant parseGrant(String cell) {
         if (cell.isEmpty()) {
             return Grant.NONE;
         }

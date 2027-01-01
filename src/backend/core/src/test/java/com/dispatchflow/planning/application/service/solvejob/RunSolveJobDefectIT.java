@@ -112,7 +112,7 @@ class RunSolveJobDefectIT {
         RuntimeException thrown = new IllegalStateException("the fleet facts are unavailable in this test");
         given(fleetFacts.getFleetRegister()).willThrow(thrown);
         OrderDesk desk = new OrderDesk(registerCustomer, placeCustomerLocation, placeOrder);
-        desk.place(desk.customerAt("RunSolveJobDefectIT", GeoPoint.of(31.2530, 34.7880)), DATE);
+        desk.placeOrder(desk.registerCustomerAt("RunSolveJobDefectIT", GeoPoint.of(31.2530, 34.7880)), DATE);
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), DATE);
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());

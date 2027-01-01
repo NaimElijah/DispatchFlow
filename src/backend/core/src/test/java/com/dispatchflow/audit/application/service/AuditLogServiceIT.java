@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * reads audit records.
  *
  * <p>The database is shared and never cleaned, so test {@code n} finds its rows by its own trace ID,
- * {@code trace(n)}, and reads them back in the test that wrote them, before another test's purge
+ * {@code traceId(n)}, and reads them back in the test that wrote them, before another test's purge
  * could run.
  */
 @IntegrationTest
@@ -74,7 +74,7 @@ class AuditLogServiceIT {
                 Optional.of(SessionId.of(key(n, 2))),
                 Optional.empty(),
                 "not an operation name",
-                trace(n));
+                traceId(n));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     auditLog.recordSuccess(aSignedInCall(n), AT, List.of());
@@ -93,12 +93,12 @@ class AuditLogServiceIT {
     void GivenAChangeThatRolledBack_WhenItsRefusalIsRecordedAfterwards_ThenTheRecordStays() {
         int n = 1;
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    auditLog.recordSuccess(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))));
+                    auditLog.recordSuccess(aSignedInCall(n), AT, List.of(AuditedRecord.of(planId(n))));
                     throw new RolledBack();
                 }))
                 .isInstanceOf(RolledBack.class);
 
-        auditLog.recordRefusal(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))), PLAN_HAS_VIOLATIONS);
+        auditLog.recordRefusal(aSignedInCall(n), AT, List.of(AuditedRecord.of(planId(n))), PLAN_HAS_VIOLATIONS);
 
         assertThat(storedRows(n))
                 .containsExactly(new StoredRow(
@@ -110,7 +110,7 @@ class AuditLogServiceIT {
                         PUBLISH_PLAN,
                         "REFUSED",
                         PLAN_HAS_VIOLATIONS,
-                        trace(n)));
+                        traceId(n)));
         assertThat(storedNamedRecords(n)).containsExactly(new StoredNamedRecord("PLAN", key(n, 3)));
     }
 
@@ -132,11 +132,11 @@ class AuditLogServiceIT {
     void GivenASuccessRecordedInAChange_WhenTheChangeCommits_ThenItsRowHoldsEveryField() {
         int n = 3;
         transactions.inTransaction(() -> auditLog.recordSuccess(
-                aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n)), AuditedRecord.of(OrderId.of(key(n, 4))))));
+                aSignedInCall(n), AT, List.of(AuditedRecord.of(planId(n)), AuditedRecord.of(OrderId.of(key(n, 4))))));
 
         assertThat(storedRows(n))
                 .containsExactly(new StoredRow(
-                        AT, key(n, 1), key(n, 2), "WEB", "1.4.2", PUBLISH_PLAN, "SUCCEEDED", null, trace(n)));
+                        AT, key(n, 1), key(n, 2), "WEB", "1.4.2", PUBLISH_PLAN, "SUCCEEDED", null, traceId(n)));
         assertThat(storedNamedRecords(n))
                 .containsExactly(new StoredNamedRecord("PLAN", key(n, 3)), new StoredNamedRecord("ORDER", key(n, 4)));
     }
@@ -145,7 +145,7 @@ class AuditLogServiceIT {
     void GivenASuccessRecordedInAChange_WhenTheChangeRollsBack_ThenTheRecordGoesWithIt() {
         int n = 4;
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    auditLog.recordSuccess(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))));
+                    auditLog.recordSuccess(aSignedInCall(n), AT, List.of(AuditedRecord.of(planId(n))));
                     throw new RolledBack();
                 }))
                 .isInstanceOf(RolledBack.class);
@@ -161,13 +161,13 @@ class AuditLogServiceIT {
                 Optional.empty(),
                 Optional.of(new ClientRelease(ClientKind.PHONE, "1.4.2-beta.1")),
                 "signIn",
-                trace(n));
+                traceId(n));
 
         auditLog.recordRefusal(call, AT, List.of(), "ACCOUNT_DEACTIVATED");
 
         assertThat(storedRows(n))
                 .containsExactly(new StoredRow(
-                        AT, null, null, null, null, "signIn", "REFUSED", "ACCOUNT_DEACTIVATED", trace(n)));
+                        AT, null, null, null, null, "signIn", "REFUSED", "ACCOUNT_DEACTIVATED", traceId(n)));
     }
 
     @Test
@@ -193,14 +193,14 @@ class AuditLogServiceIT {
                 Optional.of(SessionId.of(key(n, 2))),
                 Optional.of(new ClientRelease(ClientKind.WEB, "1.4.2")),
                 PUBLISH_PLAN,
-                trace(n));
+                traceId(n));
     }
 
-    private static PlanId plan(int n) {
+    private static PlanId planId(int n) {
         return PlanId.of(key(n, 3));
     }
 
-    private static String trace(int n) {
+    private static String traceId(int n) {
         return "a10c%028x".formatted(n);
     }
 
@@ -213,7 +213,7 @@ class AuditLogServiceIT {
                         SELECT at, account, session, app, app_version, operation, outcome, error_code, trace_id
                         FROM audit.audit_record WHERE trace_id = ?
                         """)
-                .param(trace(n))
+                .param(traceId(n))
                 .query((row, index) -> new StoredRow(
                         row.getObject("at", OffsetDateTime.class).toInstant(),
                         row.getObject("account", UUID.class),
@@ -235,7 +235,7 @@ class AuditLogServiceIT {
                         WHERE stored.trace_id = ?
                         ORDER BY named.position
                         """)
-                .param(trace(n))
+                .param(traceId(n))
                 .query((row, index) ->
                         new StoredNamedRecord(row.getString("kind"), row.getObject("record_id", UUID.class)))
                 .list();

@@ -98,14 +98,14 @@ class FakeEsriStubsTest {
                 .rows().stream().map(row -> row.value(ImportColumn.ADDRESS).orElseThrow());
     }
 
-    private static Optional<GeocodeQuery> cut(String typed) {
+    private static Optional<GeocodeQuery> cutDoorDetails(String typed) {
         return AddressDetails.withoutDoorDetails(NormalizedAddress.of(Address.of(typed)));
     }
 
     private static Optional<GeocodeMatch> lookUp(String typed) {
         EsriClient client = new EsriClient(
                 URI.create(fake.baseUrl() + SERVER_PATH), null, Duration.ofSeconds(2), Duration.ofSeconds(2));
-        return cut(typed).flatMap(client::lookUp).map(answer -> answer.match());
+        return cutDoorDetails(typed).flatMap(client::lookUp).map(answer -> answer.match());
     }
 
     @ParameterizedTest
@@ -134,7 +134,7 @@ class FakeEsriStubsTest {
     void GivenTheDemoFile_WhenItsAddressesAreCut_ThenEachIsSentWhole() {
         assertThat(demoAddresses())
                 .hasSize(60)
-                .allSatisfy(typed -> assertThat(cut(typed))
+                .allSatisfy(typed -> assertThat(cutDoorDetails(typed))
                         .map(GeocodeQuery::text)
                         .contains(NormalizedAddress.of(Address.of(typed)).text()));
     }
@@ -144,7 +144,7 @@ class FakeEsriStubsTest {
         Stream<String> typed = Stream.concat(typedAddresses(), failingAddresses())
                 .map(arguments -> (String) arguments.get()[0]);
         Set<String> sent = Stream.concat(typed, demoAddresses())
-                .map(address -> cut(address).orElseThrow().text())
+                .map(address -> cutDoorDetails(address).orElseThrow().text())
                 .collect(Collectors.toSet());
 
         assertThat(stubbedTexts(stubs())).isSubsetOf(sent);

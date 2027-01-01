@@ -51,7 +51,7 @@ class LiveOpsConvertersTest {
     }
 
     /** Stored values in the alphabetical order of the attributes' names, as Hibernate hands them. */
-    private static ValueAccess stored(@Nullable Object... values) {
+    private static ValueAccess storedValues(@Nullable Object... values) {
         return () -> values;
     }
 
@@ -94,20 +94,20 @@ class LiveOpsConvertersTest {
 
     @Test
     void GivenAStoredCorrectedTime_WhenRebuilt_ThenItIsTheTimeStored() {
-        assertThat(new CorrectedTimeInstantiator().instantiate(stored(RECEIVED, SENT, RECEIVED)))
+        assertThat(new CorrectedTimeInstantiator().instantiate(storedValues(RECEIVED, SENT, RECEIVED)))
                 .isEqualTo(CorrectedTime.of(SENT, RECEIVED, RECEIVED));
     }
 
     @Test
     void GivenNoStoredCorrectedTime_WhenRebuilt_ThenThereIsNone() {
-        assertThat(new CorrectedTimeInstantiator().instantiate(stored(null, null, null)))
+        assertThat(new CorrectedTimeInstantiator().instantiate(storedValues(null, null, null)))
                 .isNull();
     }
 
     @Test
     void GivenAStoredDeviceTimePastTheYear9999_WhenRebuilt_ThenStoredStateInvalidNamesTheTime() {
-        assertThatThrownBy(
-                        () -> new CorrectedTimeInstantiator().instantiate(stored(RECEIVED, PAST_YEAR_9999, RECEIVED)))
+        assertThatThrownBy(() ->
+                        new CorrectedTimeInstantiator().instantiate(storedValues(RECEIVED, PAST_YEAR_9999, RECEIVED)))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("CorrectedTime");
                     assertThat(invalid.detail()).isEqualTo("a stored value is refused with DEVICE_TIME_OUT_OF_RANGE");
@@ -116,7 +116,7 @@ class LiveOpsConvertersTest {
 
     @Test
     void GivenAStoredCorrectedTimeMissingItsReceipt_WhenRebuilt_ThenStoredStateInvalid() {
-        assertThatThrownBy(() -> new CorrectedTimeInstantiator().instantiate(stored(RECEIVED, SENT, null)))
+        assertThatThrownBy(() -> new CorrectedTimeInstantiator().instantiate(storedValues(RECEIVED, SENT, null)))
                 .isInstanceOf(StoredStateInvalid.class);
     }
 }

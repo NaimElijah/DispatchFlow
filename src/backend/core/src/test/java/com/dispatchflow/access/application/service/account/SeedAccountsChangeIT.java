@@ -81,8 +81,8 @@ class SeedAccountsChangeIT {
             awaitOneSessionWaitingOnTheSeedsLock();
             release.countDown();
 
-            assertThat(resultOf(first)).isTrue();
-            assertThat(resultOf(second)).isFalse();
+            assertThat(awaitResult(first)).isTrue();
+            assertThat(awaitResult(second)).isFalse();
         }
         assertThat(jdbc.sql("SELECT count(*) FROM access.user_account WHERE id = ?")
                         .param(ENTRY.id().value())
@@ -99,7 +99,7 @@ class SeedAccountsChangeIT {
     /** Waits a bounded time, polling, until another session waits for an advisory lock. */
     private void awaitOneSessionWaitingOnTheSeedsLock() {
         long deadline = System.nanoTime() + RACE_WAIT.toNanos();
-        while (sessionsWaitingOnAnAdvisoryLock() < 1) {
+        while (countSessionsWaitingOnAdvisoryLock() < 1) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("no session waited for the seed's lock within " + RACE_WAIT);
             }
@@ -108,7 +108,7 @@ class SeedAccountsChangeIT {
     }
 
     /** Each statement runs in a transaction of its own, so it reads the lock table afresh. */
-    private int sessionsWaitingOnAnAdvisoryLock() {
+    private int countSessionsWaitingOnAdvisoryLock() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity
                         WHERE wait_event_type = 'Lock' AND wait_event = 'advisory'
@@ -127,7 +127,7 @@ class SeedAccountsChangeIT {
         }
     }
 
-    private static boolean resultOf(CompletableFuture<Boolean> step) {
+    private static boolean awaitResult(CompletableFuture<Boolean> step) {
         try {
             return step.get(RACE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {

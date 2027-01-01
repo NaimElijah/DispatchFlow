@@ -2,8 +2,8 @@ package com.dispatchflow.messaging.domain.message;
 
 import static com.dispatchflow.messaging.domain.MessagingFixtures.STOP;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TEN;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.at;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.messageId;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.minutesAfterTen;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.text;
 import static com.dispatchflow.messaging.domain.message.StopMessagesBuilder.aStopMessages;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test;
 /** An {@link OutgoingMessage}'s parts, and what a stop's messages print. */
 class OutgoingMessageTest {
 
-    private static final MessageState ACCEPTED = new MessageState.Accepted(at(1), new ProviderReference("provider-1"));
+    private static final MessageState ACCEPTED =
+            new MessageState.Accepted(minutesAfterTen(1), new ProviderReference("provider-1"));
 
     @Test
     void GivenNoPhone_WhenAMessageIsCreated_ThenItIsRefusedNamingThePhone() {

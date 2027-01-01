@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.application.port.out;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.fleet.domain.driver.Driver;
 import com.dispatchflow.shared.AccountId;
@@ -19,7 +19,7 @@ import java.util.Optional;
  * writes do: {@link #add} refuses an account that already keys one with {@code StaleVersion}, as a
  * losing first save does, and {@link #save} refuses a driver whose version moved since it was
  * loaded. Both publish the driver's events and move its version, by {@link
- * com.dispatchflow.shared.AsSaved#asSaved} (ADR-126, ADR-127).
+ * com.dispatchflow.shared.AsSaved#saveInMemory} (ADR-126, ADR-127).
  */
 public final class InMemoryDriverRepository implements DriverRepository {
 
@@ -34,7 +34,7 @@ public final class InMemoryDriverRepository implements DriverRepository {
      * @param saved the driver, saved at least once
      * @return this repository
      */
-    public InMemoryDriverRepository holding(Driver saved) {
+    public InMemoryDriverRepository addSaved(Driver saved) {
         keep(saved);
         return this;
     }
@@ -82,7 +82,7 @@ public final class InMemoryDriverRepository implements DriverRepository {
         if (drivers.containsKey(driver.id())) {
             throw new StaleVersion(KIND, driver.id().value());
         }
-        keep(asSaved(driver));
+        keep(saveInMemory(driver));
     }
 
     @Override
@@ -90,7 +90,7 @@ public final class InMemoryDriverRepository implements DriverRepository {
         if (!driver.version().equals(storedVersions.get(driver.id()))) {
             throw new StaleVersion(KIND, driver.id().value());
         }
-        keep(asSaved(driver));
+        keep(saveInMemory(driver));
     }
 
     private void keep(Driver driver) {

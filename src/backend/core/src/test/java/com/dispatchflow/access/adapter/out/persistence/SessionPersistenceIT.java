@@ -60,10 +60,10 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * version check, the lookups, retention, and the stored states the load check refuses.
  *
  * <p>The database is shared and never cleaned, and some lookups read every session. So test {@code
- * n} keys its own sessions ({@code session(n)}, {@code session(100 + n)}, …) and accounts, and the
- * retention tests work in 2021, years before every other test's sessions end. Token {@code m} of
- * session {@code n} is {@code token(n, m)}. Each getter is read outside the transaction that loaded
- * the session, which shows the session was loaded whole.
+ * n} keys its own sessions ({@code sessionId(n)}, {@code sessionId(100 + n)}, …) and accounts, and
+ * the retention tests work in 2021, years before every other test's sessions end. Token {@code m}
+ * of session {@code n} is {@code tokenId(n, m)}. Each getter is read outside the transaction that
+ * loaded the session, which shows the session was loaded whole.
  */
 @IntegrationTest
 class SessionPersistenceIT {
@@ -103,28 +103,28 @@ class SessionPersistenceIT {
         int n = 1 + scenario.ordinal();
         Session added = transactions.inTransaction(() -> {
             Session session = switch (scenario) {
-                case LIVE -> opened(n);
+                case LIVE -> openedSession(n);
                 case REVOKED -> {
-                    Session revoked = opened(n);
-                    revoked.revoke(at(20));
+                    Session revoked = openedSession(n);
+                    revoked.revoke(minutesAfterT(20));
                     yield revoked;
                 }
                 case CONTACT_TIMES -> {
-                    Session contacted = opened(n);
+                    Session contacted = openedSession(n);
                     contacted.recordContact(T);
-                    contacted.recordContact(at(20));
-                    contacted.recordContact(at(40));
+                    contacted.recordContact(minutesAfterT(20));
+                    contacted.recordContact(minutesAfterT(40));
                     yield contacted;
                 }
                 case STEPPED_UP -> {
-                    Session stepped = opened(n);
-                    stepped.confirmPassword(FIRST, token(n, 2), hash(n, 2), at(20));
+                    Session stepped = openedSession(n);
+                    stepped.confirmPassword(FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(20));
                     yield stepped;
                 }
-                case EVERY_TOKEN_STATE -> everyTokenState(n);
+                case EVERY_TOKEN_STATE -> sessionWithEveryTokenState(n);
                 case REVOKED_BY_REUSE -> {
-                    Session reused = exchanged(n);
-                    reused.exchange(hash(n, 1), FIRST, token(n, 3), hash(n, 3), at(21));
+                    Session reused = sessionExchangedOnce(n);
+                    reused.exchange(tokenHash(n, 1), FIRST, tokenId(n, 3), tokenHash(n, 3), minutesAfterT(21));
                     yield reused;
                 }
             };
@@ -133,11 +133,11 @@ class SessionPersistenceIT {
         });
 
         Session loaded =
-                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(sessionId(n)).orElseThrow());
 
         assertThat(SessionDescription.of(loaded)).isEqualTo(SessionDescription.of(added));
-        assertThat(loaded.id()).isEqualTo(session(n));
-        assertThat(loaded.account()).isEqualTo(account(n));
+        assertThat(loaded.id()).isEqualTo(sessionId(n));
+        assertThat(loaded.account()).isEqualTo(accountId(n));
         assertThat(loaded.accountGeneration()).isEqualTo(FIRST);
         assertThat(loaded.generation()).isEqualTo(added.generation());
         assertThat(loaded.state()).isEqualTo(added.state());
@@ -148,7 +148,7 @@ class SessionPersistenceIT {
 
     @Test
     void GivenNoSessionWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.find(session(7))))
+        assertThat(transactions.inTransaction(() -> repository.find(sessionId(7))))
                 .isEmpty();
     }
 
@@ -157,18 +157,18 @@ class SessionPersistenceIT {
     @Test
     void GivenAnAddedSession_WhenItIsRefreshedAndThenSteppedUp_ThenTheVersionIsZeroThenOneThenTwo() {
         int n = 8;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            Session session = repository.find(session(n)).orElseThrow();
-            session.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(20));
+            Session session = repository.find(sessionId(n)).orElseThrow();
+            session.exchange(tokenHash(n, 1), FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(20));
             repository.save(session);
         });
         long refreshed = storedVersion(n);
         transactions.inTransaction(() -> {
-            Session session = repository.find(session(n)).orElseThrow();
-            session.confirmPassword(FIRST, token(n, 3), hash(n, 3), at(30));
+            Session session = repository.find(sessionId(n)).orElseThrow();
+            session.confirmPassword(FIRST, tokenId(n, 3), tokenHash(n, 3), minutesAfterT(30));
             repository.save(session);
         });
 
@@ -178,115 +178,118 @@ class SessionPersistenceIT {
     @Test
     void GivenAStoredSession_WhenContactsAreRecordedAndDroppedAndSaved_ThenTheTimesAreKeptAndTheVersionStays() {
         int n = 9;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         List<Long> versions = new ArrayList<>();
         // The third contact comes under a minute after the second, so it keeps nothing.
-        for (Instant contact : List.of(at(1), at(2), at(2).plusSeconds(30))) {
+        for (Instant contact :
+                List.of(minutesAfterT(1), minutesAfterT(2), minutesAfterT(2).plusSeconds(30))) {
             transactions.inTransaction(() -> {
-                Session session = repository.find(session(n)).orElseThrow();
+                Session session = repository.find(sessionId(n)).orElseThrow();
                 session.recordContact(contact);
                 repository.save(session);
             });
             versions.add(storedVersion(n));
         }
-        List<Instant> recorded = storedContacts(n);
+        List<Instant> recorded = storedContactTimes(n);
         transactions.inTransaction(() -> {
-            Session session = repository.find(session(n)).orElseThrow();
-            session.dropOldContacts(at(1).plus(Session.CONTACT_RETENTION).plusSeconds(1));
+            Session session = repository.find(sessionId(n)).orElseThrow();
+            session.dropOldContacts(
+                    minutesAfterT(1).plus(Session.CONTACT_RETENTION).plusSeconds(1));
             repository.save(session);
         });
 
         assertThat(versions).containsExactly(0L, 0L, 0L);
-        assertThat(recorded).containsExactly(at(1), at(2));
-        assertThat(storedContacts(n)).containsExactly(at(2));
+        assertThat(recorded).containsExactly(minutesAfterT(1), minutesAfterT(2));
+        assertThat(storedContactTimes(n)).containsExactly(minutesAfterT(2));
         assertThat(storedVersion(n)).isZero();
     }
 
     @Test
     void GivenTwoTransactionsOnOneSession_WhenTheLaterOneSaves_ThenStaleVersionAndTheFirstChangeStands() {
         int n = 10;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session mine = repository.find(session(n)).orElseThrow();
+                    Session mine = repository.find(sessionId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session theirs = repository.find(session(n)).orElseThrow();
-                        theirs.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(20));
+                        Session theirs = repository.find(sessionId(n)).orElseThrow();
+                        theirs.exchange(tokenHash(n, 1), FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(20));
                         repository.save(theirs);
                     });
-                    mine.confirmPassword(FIRST, token(n, 3), hash(n, 3), at(21));
+                    mine.confirmPassword(FIRST, tokenId(n, 3), tokenHash(n, 3), minutesAfterT(21));
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Session");
-                    assertThat(stale.id()).isEqualTo(session(n).value());
+                    assertThat(stale.id()).isEqualTo(sessionId(n).value());
                 });
 
         assertThat(storedVersion(n)).isEqualTo(1L);
-        assertThat(storedTokenState(token(n, 2))).isEqualTo("CURRENT");
+        assertThat(storedTokenState(tokenId(n, 2))).isEqualTo("CURRENT");
     }
 
     @Test
     void GivenAContactSavedWhileARefreshHeldAnOlderCopy_WhenTheRefreshSaves_ThenItSucceedsAndBothStand() {
         int n = 11;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         transactions.inTransaction(() -> {
-            Session refreshing = repository.find(session(n)).orElseThrow();
+            Session refreshing = repository.find(sessionId(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session contacted = repository.find(session(n)).orElseThrow();
-                contacted.recordContact(at(1));
+                Session contacted = repository.find(sessionId(n)).orElseThrow();
+                contacted.recordContact(minutesAfterT(1));
                 repository.save(contacted);
             });
-            refreshing.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(2));
+            refreshing.exchange(tokenHash(n, 1), FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(2));
             repository.save(refreshing);
         });
 
         assertThat(storedVersion(n)).isEqualTo(1L);
-        assertThat(storedContacts(n)).containsExactly(at(1));
-        assertThat(storedTokenState(token(n, 2))).isEqualTo("CURRENT");
+        assertThat(storedContactTimes(n)).containsExactly(minutesAfterT(1));
+        assertThat(storedTokenState(tokenId(n, 2))).isEqualTo("CURRENT");
     }
 
     @Test
     void GivenARefreshSavedWhileAContactHeldAnOlderCopy_WhenTheContactSaves_ThenItSucceedsWithNoVersionCheck() {
         int n = 12;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         transactions.inTransaction(() -> {
-            Session contacted = repository.find(session(n)).orElseThrow();
+            Session contacted = repository.find(sessionId(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session refreshing = repository.find(session(n)).orElseThrow();
-                refreshing.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(1));
+                Session refreshing = repository.find(sessionId(n)).orElseThrow();
+                refreshing.exchange(tokenHash(n, 1), FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(1));
                 repository.save(refreshing);
             });
-            contacted.recordContact(at(2));
+            contacted.recordContact(minutesAfterT(2));
             repository.save(contacted);
         });
 
         assertThat(storedVersion(n)).isEqualTo(1L);
-        assertThat(storedContacts(n)).containsExactly(at(2));
-        assertThat(storedTokenState(token(n, 2))).isEqualTo("CURRENT");
+        assertThat(storedContactTimes(n)).containsExactly(minutesAfterT(2));
+        assertThat(storedTokenState(tokenId(n, 2))).isEqualTo("CURRENT");
     }
 
     @Test
     void GivenTwoTransactionsEachRecordingAContact_WhenBothSave_ThenBothTimesAreKeptAndTheVersionStays() {
         int n = 24;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         transactions.inTransaction(() -> {
-            Session mine = repository.find(session(n)).orElseThrow();
+            Session mine = repository.find(sessionId(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session theirs = repository.find(session(n)).orElseThrow();
-                theirs.recordContact(at(1));
+                Session theirs = repository.find(sessionId(n)).orElseThrow();
+                theirs.recordContact(minutesAfterT(1));
                 repository.save(theirs);
             });
             // Neither copy saw the other's contact, so the spacing rule let both keep their own.
-            mine.recordContact(at(1).plusSeconds(20));
+            mine.recordContact(minutesAfterT(1).plusSeconds(20));
             repository.save(mine);
         });
 
-        assertThat(storedContacts(n)).containsExactly(at(1), at(1).plusSeconds(20));
+        assertThat(storedContactTimes(n))
+                .containsExactly(minutesAfterT(1), minutesAfterT(1).plusSeconds(20));
         assertThat(storedVersion(n)).isZero();
     }
 
@@ -297,16 +300,16 @@ class SessionPersistenceIT {
         Instant recent = T.plus(Duration.ofDays(7));
         Instant now = T.plus(Session.CONTACT_RETENTION).plusSeconds(1);
         transactions.inTransaction(() -> {
-            Session session = opened(n);
+            Session session = openedSession(n);
             session.recordContact(T);
             session.recordContact(recent);
             repository.add(session);
         });
 
         transactions.inTransaction(() -> {
-            Session contacted = repository.find(session(n)).orElseThrow();
+            Session contacted = repository.find(sessionId(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session dropped = repository.find(session(n)).orElseThrow();
+                Session dropped = repository.find(sessionId(n)).orElseThrow();
                 dropped.dropOldContacts(now);
                 repository.save(dropped);
             });
@@ -315,7 +318,7 @@ class SessionPersistenceIT {
             repository.save(contacted);
         });
 
-        assertThat(storedContacts(n)).containsExactly(recent, now);
+        assertThat(storedContactTimes(n)).containsExactly(recent, now);
         assertThat(storedVersion(n)).isZero();
     }
 
@@ -326,24 +329,24 @@ class SessionPersistenceIT {
     @Test
     void GivenTwoTransactionsRecordingOneInstant_WhenTheLaterOneSaves_ThenStaleVersionAndTheInstantIsKeptOnce() {
         int n = 27;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session mine = repository.find(session(n)).orElseThrow();
+                    Session mine = repository.find(sessionId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session theirs = repository.find(session(n)).orElseThrow();
-                        theirs.recordContact(at(1));
+                        Session theirs = repository.find(sessionId(n)).orElseThrow();
+                        theirs.recordContact(minutesAfterT(1));
                         repository.save(theirs);
                     });
-                    mine.recordContact(at(1));
+                    mine.recordContact(minutesAfterT(1));
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Session");
-                    assertThat(stale.id()).isEqualTo(session(n).value());
+                    assertThat(stale.id()).isEqualTo(sessionId(n).value());
                 });
 
-        assertThat(storedContacts(n)).containsExactly(at(1));
+        assertThat(storedContactTimes(n)).containsExactly(minutesAfterT(1));
         assertThat(storedVersion(n)).isZero();
     }
 
@@ -351,27 +354,27 @@ class SessionPersistenceIT {
     @Test
     void GivenAContactSavedWhileAStepUpKeptTheSameInstant_WhenTheStepUpSaves_ThenStaleVersionAndTheContactStands() {
         int n = 28;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session mine = repository.find(session(n)).orElseThrow();
+                    Session mine = repository.find(sessionId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session theirs = repository.find(session(n)).orElseThrow();
-                        theirs.recordContact(at(1));
+                        Session theirs = repository.find(sessionId(n)).orElseThrow();
+                        theirs.recordContact(minutesAfterT(1));
                         repository.save(theirs);
                     });
-                    mine.recordContact(at(1));
-                    mine.confirmPassword(FIRST, token(n, 3), hash(n, 3), at(1));
+                    mine.recordContact(minutesAfterT(1));
+                    mine.confirmPassword(FIRST, tokenId(n, 3), tokenHash(n, 3), minutesAfterT(1));
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
                     assertThat(stale.kind()).isEqualTo("Session");
-                    assertThat(stale.id()).isEqualTo(session(n).value());
+                    assertThat(stale.id()).isEqualTo(sessionId(n).value());
                 });
 
-        assertThat(storedContacts(n)).containsExactly(at(1));
+        assertThat(storedContactTimes(n)).containsExactly(minutesAfterT(1));
         assertThat(storedVersion(n)).isZero();
-        assertThat(storedTokens(n)).isEqualTo(1L);
+        assertThat(countStoredTokens(n)).isEqualTo(1L);
     }
 
     /**
@@ -386,45 +389,55 @@ class SessionPersistenceIT {
     enum Command {
         EXCHANGE(
                 "exchange",
-                SessionPersistenceIT::opened,
+                SessionPersistenceIT::openedSession,
                 true,
-                (session, n) -> session.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(20))),
+                (session, n) ->
+                        session.exchange(tokenHash(n, 1), FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(20))),
         EXCHANGE_AGAIN_WITHIN_THE_GRACE(
                 "exchange",
-                SessionPersistenceIT::exchanged,
-                true,
-                (session, n) -> session.exchange(hash(n, 1), FIRST, token(n, 3), hash(n, 3), at(20).plusSeconds(5))),
-        EXCHANGE_REUSED_AFTER_THE_GRACE(
-                "exchange",
-                SessionPersistenceIT::exchanged,
-                true,
-                (session, n) -> session.exchange(hash(n, 1), FIRST, token(n, 3), hash(n, 3), at(30))),
-        EXCHANGE_REFUSED_AFTER_DROPPING_OLD_TOKENS(
-                "exchange",
-                SessionPersistenceIT::exchanged,
+                SessionPersistenceIT::sessionExchangedOnce,
                 true,
                 (session, n) -> session.exchange(
-                        hash(n, 9),
+                        tokenHash(n, 1),
                         FIRST,
-                        token(n, 3),
-                        hash(n, 3),
+                        tokenId(n, 3),
+                        tokenHash(n, 3),
+                        minutesAfterT(20).plusSeconds(5))),
+        EXCHANGE_REUSED_AFTER_THE_GRACE(
+                "exchange",
+                SessionPersistenceIT::sessionExchangedOnce,
+                true,
+                (session, n) ->
+                        session.exchange(tokenHash(n, 1), FIRST, tokenId(n, 3), tokenHash(n, 3), minutesAfterT(30))),
+        EXCHANGE_REFUSED_AFTER_DROPPING_OLD_TOKENS(
+                "exchange",
+                SessionPersistenceIT::sessionExchangedOnce,
+                true,
+                (session, n) -> session.exchange(
+                        tokenHash(n, 9),
+                        FIRST,
+                        tokenId(n, 3),
+                        tokenHash(n, 3),
                         T.plus(Session.TOKEN_KEPT_FOR).plusSeconds(1))),
         CONFIRM_PASSWORD(
                 "confirmPassword",
-                SessionPersistenceIT::opened,
+                SessionPersistenceIT::openedSession,
                 true,
-                (session, n) -> session.confirmPassword(FIRST, token(n, 2), hash(n, 2), at(20))),
-        REVOKE("revoke", SessionPersistenceIT::opened, true, (session, n) -> session.revoke(at(20))),
+                (session, n) -> session.confirmPassword(FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(20))),
+        REVOKE("revoke", SessionPersistenceIT::openedSession, true, (session, n) -> session.revoke(minutesAfterT(20))),
         REVOKE_WITH_ACCOUNT(
                 "revokeWithAccount",
-                SessionPersistenceIT::opened,
+                SessionPersistenceIT::openedSession,
                 true,
-                (session, n) -> session.revokeWithAccount(AccountGeneration.of(2), at(20))),
+                (session, n) -> session.revokeWithAccount(AccountGeneration.of(2), minutesAfterT(20))),
         RECORD_CONTACT(
-                "recordContact", SessionPersistenceIT::opened, false, (session, n) -> session.recordContact(at(20))),
+                "recordContact",
+                SessionPersistenceIT::openedSession,
+                false,
+                (session, n) -> session.recordContact(minutesAfterT(20))),
         DROP_OLD_CONTACTS(
                 "dropOldContacts",
-                SessionPersistenceIT::contactedAtT,
+                SessionPersistenceIT::sessionContactedAtT,
                 false,
                 (session, n) -> session.dropOldContacts(
                         T.plus(Session.CONTACT_RETENTION).plusSeconds(1)));
@@ -485,7 +498,7 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(command.stored.apply(n)));
 
         boolean changedBeyondContactTimes = transactions.inTransaction(() -> {
-            Session session = repository.find(session(n)).orElseThrow();
+            Session session = repository.find(sessionId(n)).orElseThrow();
             command.run.accept(session, n);
             repository.save(session);
             return session.hasChangesBeyondContactTimes();
@@ -500,73 +513,73 @@ class SessionPersistenceIT {
     @Test
     void GivenALiveStoredSession_WhenItsRevocationIsSaved_ThenOnlyTheRevocationIsWrittenAndTheVersionMoves() {
         int n = 13;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         transactions.inTransaction(() -> {
-            Session session = repository.find(session(n)).orElseThrow();
-            session.recordContact(at(1));
-            session.revoke(at(2));
+            Session session = repository.find(sessionId(n)).orElseThrow();
+            session.recordContact(minutesAfterT(1));
+            session.revoke(minutesAfterT(2));
             repository.saveRevocation(session);
         });
 
         Session stored =
-                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
-        assertThat(stored.state()).isEqualTo(new SessionState.Revoked(at(2)));
+                transactions.inTransaction(() -> repository.find(sessionId(n)).orElseThrow());
+        assertThat(stored.state()).isEqualTo(new SessionState.Revoked(minutesAfterT(2)));
         assertThat(stored.version()).isEqualTo(Version.of(1));
-        assertThat(storedContacts(n)).isEmpty();
+        assertThat(storedContactTimes(n)).isEmpty();
     }
 
     @Test
     void GivenARevocationAlreadyStored_WhenAnOlderCopysRevocationIsSaved_ThenTheStoredOneIsKept() {
         int n = 14;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         transactions.inTransaction(() -> {
-            Session late = repository.find(session(n)).orElseThrow();
+            Session late = repository.find(sessionId(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session first = repository.find(session(n)).orElseThrow();
-                first.revoke(at(1));
+                Session first = repository.find(sessionId(n)).orElseThrow();
+                first.revoke(minutesAfterT(1));
                 repository.saveRevocation(first);
             });
-            late.revoke(at(2));
+            late.revoke(minutesAfterT(2));
             repository.saveRevocation(late);
         });
 
         Session stored =
-                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
-        assertThat(stored.state()).isEqualTo(new SessionState.Revoked(at(1)));
+                transactions.inTransaction(() -> repository.find(sessionId(n)).orElseThrow());
+        assertThat(stored.state()).isEqualTo(new SessionState.Revoked(minutesAfterT(1)));
         assertThat(stored.version()).isEqualTo(Version.of(1));
     }
 
     @Test
     void GivenARevocationStoredAfterACopyWasRead_WhenThatCopyIsSavedLive_ThenStaleVersionAndTheRevocationStands() {
         int n = 15;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session refreshing = repository.find(session(n)).orElseThrow();
+                    Session refreshing = repository.find(sessionId(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session signedOut = repository.find(session(n)).orElseThrow();
-                        signedOut.revoke(at(1));
+                        Session signedOut = repository.find(sessionId(n)).orElseThrow();
+                        signedOut.revoke(minutesAfterT(1));
                         repository.saveRevocation(signedOut);
                     });
-                    refreshing.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(2));
+                    refreshing.exchange(tokenHash(n, 1), FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(2));
                     repository.save(refreshing);
                 }))
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(transactions.inTransaction(
-                        () -> repository.find(session(n)).orElseThrow().state()))
-                .isEqualTo(new SessionState.Revoked(at(1)));
+                        () -> repository.find(sessionId(n)).orElseThrow().state()))
+                .isEqualTo(new SessionState.Revoked(minutesAfterT(1)));
     }
 
     @Test
     void GivenALiveSession_WhenItIsSavedAsARevocation_ThenIllegalArgumentException() {
         int n = 16;
-        transactions.inTransaction(() -> repository.add(opened(n)));
+        transactions.inTransaction(() -> repository.add(openedSession(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() ->
-                        repository.saveRevocation(repository.find(session(n)).orElseThrow())))
+                        repository.saveRevocation(repository.find(sessionId(n)).orElseThrow())))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(storedVersion(n)).isZero();
     }
@@ -577,19 +590,19 @@ class SessionPersistenceIT {
     void GivenLiveRevokedAndUnknownSessions_WhenTheirLiveGenerationIsRead_ThenOnlyTheLiveOneHasOne() {
         int n = 17;
         transactions.inTransaction(() -> {
-            Session stepped = opened(n);
-            stepped.confirmPassword(FIRST, token(n, 2), hash(n, 2), at(1));
+            Session stepped = openedSession(n);
+            stepped.confirmPassword(FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(1));
             repository.add(stepped);
-            Session revoked = opened(100 + n);
-            revoked.revoke(at(1));
+            Session revoked = openedSession(100 + n);
+            revoked.revoke(minutesAfterT(1));
             repository.add(revoked);
         });
 
-        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(session(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(sessionId(n))))
                 .contains(SessionGeneration.of(1));
-        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(session(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(sessionId(100 + n))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(session(200 + n))))
+        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(sessionId(200 + n))))
                 .isEmpty();
     }
 
@@ -597,41 +610,41 @@ class SessionPersistenceIT {
     void GivenAChainOfTokensInEveryState_WhenFoundByAnyTokensHash_ThenThatSessionWholeAndNoneForAnUnknownHash() {
         int n = 18;
         transactions.inTransaction(() -> {
-            Session session = everyTokenState(n);
-            session.recordContact(at(41));
+            Session session = sessionWithEveryTokenState(n);
+            session.recordContact(minutesAfterT(41));
             repository.add(session);
         });
 
         for (int m = 1; m <= 4; m++) {
             int tokenNumber = m;
-            Session found = transactions.inTransaction(
-                    () -> repository.findByRefreshToken(hash(n, tokenNumber)).orElseThrow());
-            assertThat(found.id()).isEqualTo(session(n));
-            assertThat(found.contactTimes()).containsExactly(at(41));
+            Session found = transactions.inTransaction(() ->
+                    repository.findByRefreshToken(tokenHash(n, tokenNumber)).orElseThrow());
+            assertThat(found.id()).isEqualTo(sessionId(n));
+            assertThat(found.contactTimes()).containsExactly(minutesAfterT(41));
             assertThat(found.tokens()).hasSize(4);
         }
-        assertThat(transactions.inTransaction(() -> repository.findByRefreshToken(hash(n, 9))))
+        assertThat(transactions.inTransaction(() -> repository.findByRefreshToken(tokenHash(n, 9))))
                 .isEmpty();
     }
 
     @Test
     void GivenAnAccountsSessionsAroundARevocation_WhenThoseItEndedAreListed_ThenTheLiveOnesAndThoseRevokedAfterIt() {
         int n = 19;
-        Instant revokedAt = at(60);
+        Instant revokedAt = minutesAfterT(60);
         AccountGeneration revokedTo = AccountGeneration.of(2);
         transactions.inTransaction(() -> {
-            repository.add(opened(n, n, FIRST, T));
-            repository.add(revokedAt(100 + n, n, revokedAt.plusSeconds(1)));
-            repository.add(revokedAt(200 + n, n, revokedAt.minusSeconds(1)));
-            repository.add(revokedAt(300 + n, n, revokedAt));
-            repository.add(opened(400 + n, n, revokedTo, T));
-            repository.add(opened(500 + n, 500 + n, FIRST, T));
+            repository.add(openedSession(n, n, FIRST, T));
+            repository.add(sessionRevokedAt(100 + n, n, revokedAt.plusSeconds(1)));
+            repository.add(sessionRevokedAt(200 + n, n, revokedAt.minusSeconds(1)));
+            repository.add(sessionRevokedAt(300 + n, n, revokedAt));
+            repository.add(openedSession(400 + n, n, revokedTo, T));
+            repository.add(openedSession(500 + n, 500 + n, FIRST, T));
         });
 
         List<Session> ended =
-                transactions.inTransaction(() -> repository.listEndedByRevocation(account(n), revokedTo, revokedAt));
+                transactions.inTransaction(() -> repository.listEndedByRevocation(accountId(n), revokedTo, revokedAt));
 
-        assertThat(ended).extracting(Session::id).containsExactlyInAnyOrder(session(n), session(100 + n));
+        assertThat(ended).extracting(Session::id).containsExactlyInAnyOrder(sessionId(n), sessionId(100 + n));
         assertThat(ended).allSatisfy(session -> assertThat(session.tokens()).hasSize(1));
     }
 
@@ -639,41 +652,42 @@ class SessionPersistenceIT {
     void GivenLiveAndRevokedSessions_WhenTheLiveOnesAreListed_ThenOnlyTheLiveOnes() {
         int n = 20;
         transactions.inTransaction(() -> {
-            repository.add(opened(n));
-            repository.add(revokedAt(100 + n, 100 + n, at(1)));
+            repository.add(openedSession(n));
+            repository.add(sessionRevokedAt(100 + n, 100 + n, minutesAfterT(1)));
         });
-        Set<SessionId> ours = Set.of(session(n), session(100 + n));
+        Set<SessionId> ours = Set.of(sessionId(n), sessionId(100 + n));
 
         List<SessionId> live = transactions.inTransaction(() -> repository.listLiveIds());
 
-        assertThat(live).filteredOn(ours::contains).containsExactly(session(n));
+        assertThat(live).filteredOn(ours::contains).containsExactly(sessionId(n));
     }
 
     @Test
     void GivenAnAccountsSessionsWithContacts_WhenItsContactsInASpanAreRead_ThenBothEndsAndRevokedSessionsInTimeOrder() {
         int n = 21;
-        Instant from = at(10);
-        Instant to = at(13);
+        Instant from = minutesAfterT(10);
+        Instant to = minutesAfterT(13);
         transactions.inTransaction(() -> {
-            Session first = opened(n);
+            Session first = openedSession(n);
             first.recordContact(from.minusSeconds(60));
             first.recordContact(from);
-            first.recordContact(at(12));
+            first.recordContact(minutesAfterT(12));
             repository.add(first);
-            Session signedOut = opened(100 + n, n, FIRST, T);
-            signedOut.recordContact(at(11));
+            Session signedOut = openedSession(100 + n, n, FIRST, T);
+            signedOut.recordContact(minutesAfterT(11));
             signedOut.recordContact(to);
             signedOut.recordContact(to.plusSeconds(60));
-            signedOut.revoke(at(20));
+            signedOut.revoke(minutesAfterT(20));
             repository.add(signedOut);
-            Session another = opened(200 + n, 200 + n, FIRST, T);
-            another.recordContact(at(11));
+            Session another = openedSession(200 + n, 200 + n, FIRST, T);
+            another.recordContact(minutesAfterT(11));
             repository.add(another);
         });
 
-        assertThat(transactions.inTransaction(() -> repository.listContactTimes(account(n), from, to)))
-                .containsExactly(from, at(11), at(12), to);
-        assertThat(transactions.inTransaction(() -> repository.listContactTimes(account(n), at(30), at(40))))
+        assertThat(transactions.inTransaction(() -> repository.listContactTimes(accountId(n), from, to)))
+                .containsExactly(from, minutesAfterT(11), minutesAfterT(12), to);
+        assertThat(transactions.inTransaction(
+                        () -> repository.listContactTimes(accountId(n), minutesAfterT(30), minutesAfterT(40))))
                 .isEmpty();
     }
 
@@ -684,11 +698,11 @@ class SessionPersistenceIT {
     void GivenNoTransaction_WhenTheEndedSessionsAreDeleted_ThenTheCallIsRefusedAndNoneGoes() {
         int n = 29;
         Instant cutoff = Instant.parse("2021-06-01T06:00:00Z");
-        transactions.inTransaction(() -> repository.add(revokedAt(n, n, cutoff.minus(Duration.ofDays(2)))));
+        transactions.inTransaction(() -> repository.add(sessionRevokedAt(n, n, cutoff.minus(Duration.ofDays(2)))));
 
         assertThatThrownBy(() -> repository.deleteEndedUpTo(cutoff))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThat(transactions.inTransaction(() -> repository.find(session(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(sessionId(n))))
                 .isPresent();
     }
 
@@ -699,34 +713,36 @@ class SessionPersistenceIT {
         Duration day = Duration.ofDays(1);
         Duration lifetime = Session.REFRESH_TOKEN_LIFETIME;
         transactions.inTransaction(() -> {
-            repository.add(revokedAt(n, n, cutoff.minusSeconds(1), cutoff.minus(day)));
-            repository.add(revokedAt(100 + n, n, cutoff, cutoff.minus(day)));
-            repository.add(revokedAt(200 + n, n, cutoff.plusSeconds(1), cutoff.minus(day)));
-            repository.add(opened(300 + n, n, FIRST, cutoff.minus(lifetime)));
-            repository.add(opened(400 + n, n, FIRST, cutoff.minus(lifetime).plusSeconds(1)));
+            repository.add(sessionRevokedAt(n, n, cutoff.minusSeconds(1), cutoff.minus(day)));
+            repository.add(sessionRevokedAt(100 + n, n, cutoff, cutoff.minus(day)));
+            repository.add(sessionRevokedAt(200 + n, n, cutoff.plusSeconds(1), cutoff.minus(day)));
+            repository.add(openedSession(300 + n, n, FIRST, cutoff.minus(lifetime)));
+            repository.add(
+                    openedSession(400 + n, n, FIRST, cutoff.minus(lifetime).plusSeconds(1)));
             // Its token expired a day before the cutoff, though it was revoked a day after.
-            Session expired = opened(500 + n, n, FIRST, cutoff.minus(lifetime).minus(day));
+            Session expired =
+                    openedSession(500 + n, n, FIRST, cutoff.minus(lifetime).minus(day));
             expired.recordContact(cutoff.minus(lifetime));
             expired.revoke(cutoff.plus(day));
             repository.add(expired);
         });
         Set<SessionId> ours = Stream.of(0, 100, 200, 300, 400, 500)
-                .map(offset -> session(offset + n))
+                .map(offset -> sessionId(offset + n))
                 .collect(Collectors.toSet());
 
         List<SessionId> deleted = transactions.inTransaction(() -> repository.deleteEndedUpTo(cutoff));
 
         assertThat(deleted)
                 .filteredOn(ours::contains)
-                .containsExactlyInAnyOrder(session(n), session(100 + n), session(300 + n), session(500 + n));
-        assertThat(transactions.inTransaction(() -> repository.find(session(200 + n))))
+                .containsExactlyInAnyOrder(sessionId(n), sessionId(100 + n), sessionId(300 + n), sessionId(500 + n));
+        assertThat(transactions.inTransaction(() -> repository.find(sessionId(200 + n))))
                 .isPresent();
-        assertThat(transactions.inTransaction(() -> repository.find(session(400 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(sessionId(400 + n))))
                 .isPresent();
-        assertThat(transactions.inTransaction(() -> repository.find(session(500 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(sessionId(500 + n))))
                 .isEmpty();
-        assertThat(storedContacts(500 + n)).isEmpty();
-        assertThat(storedTokens(500 + n)).isZero();
+        assertThat(storedContactTimes(500 + n)).isEmpty();
+        assertThat(countStoredTokens(500 + n)).isZero();
     }
 
     @Test
@@ -734,20 +750,20 @@ class SessionPersistenceIT {
         int n = 23;
         Instant cutoff = Instant.parse("2021-09-01T06:00:00Z");
         transactions.inTransaction(() -> {
-            Session older = opened(n, n, FIRST, cutoff.minus(Duration.ofDays(1)));
+            Session older = openedSession(n, n, FIRST, cutoff.minus(Duration.ofDays(1)));
             older.recordContact(cutoff.minusSeconds(1));
             older.recordContact(cutoff.plusSeconds(60));
             repository.add(older);
-            Session atTheCutoff = opened(100 + n, n, FIRST, cutoff.minus(Duration.ofDays(1)));
+            Session atTheCutoff = openedSession(100 + n, n, FIRST, cutoff.minus(Duration.ofDays(1)));
             atTheCutoff.recordContact(cutoff);
             repository.add(atTheCutoff);
-            repository.add(opened(200 + n, n, FIRST, cutoff.minus(Duration.ofDays(1))));
+            repository.add(openedSession(200 + n, n, FIRST, cutoff.minus(Duration.ofDays(1))));
         });
-        Set<SessionId> ours = Set.of(session(n), session(100 + n), session(200 + n));
+        Set<SessionId> ours = Set.of(sessionId(n), sessionId(100 + n), sessionId(200 + n));
 
         List<SessionId> due = transactions.inTransaction(() -> repository.listIdsWithContactsBefore(cutoff));
 
-        assertThat(due).filteredOn(ours::contains).containsExactly(session(n));
+        assertThat(due).filteredOn(ours::contains).containsExactly(sessionId(n));
     }
 
     // --- a stored state the load check accepts and no command reaches
@@ -764,10 +780,10 @@ class SessionPersistenceIT {
         new Rows(owner, n).setOnToken(2, "state = 'REPLACED', state_at = issued_at");
 
         Session stored =
-                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(sessionId(n)).orElseThrow());
 
         assertThat(stored.tokens()).noneMatch(token -> token.state() instanceof TokenState.Current);
-        assertThat(stored.endedAt()).isEqualTo(at(30));
+        assertThat(stored.endedAt()).isEqualTo(minutesAfterT(30));
     }
 
     // --- the load check (ADR-127 decision 1)
@@ -806,7 +822,7 @@ class SessionPersistenceIT {
                         1_007,
                         Base.EXCHANGED,
                         (Damage) rows -> rows.setOnToken(
-                                1, "successor = ?", token(1_007, 9).value()),
+                                1, "successor = ?", tokenId(1_007, 9).value()),
                         successor),
                 Arguments.of(
                         "an exchanged token that is its own successor",
@@ -830,7 +846,7 @@ class SessionPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(session(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(sessionId(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Session");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -840,16 +856,16 @@ class SessionPersistenceIT {
     static Stream<Arguments> damageTheSchemaForbids() {
         return Stream.of(
                 Arguments.of("two tokens with one ID", 1_002, (Damage)
-                        rows -> rows.setOnToken(2, "id = ?", token(1_002, 1).value())),
+                        rows -> rows.setOnToken(2, "id = ?", tokenId(1_002, 1).value())),
                 Arguments.of("an exchanged token naming no successor", 1_010, (Damage)
                         rows -> rows.setOnToken(1, "successor = NULL")),
                 Arguments.of("a revoked session with no revocation time", 1_011, (Damage)
                         rows -> rows.setOnSession("state = 'REVOKED'")),
                 Arguments.of("one contact time twice", 1_012, (Damage) Rows::insertOneContactTimeTwice),
                 Arguments.of("two tokens with one hash", 1_003, (Damage) rows ->
-                        rows.setOnToken(2, "token_hash = ?", hash(1_003, 1).value())),
+                        rows.setOnToken(2, "token_hash = ?", tokenHash(1_003, 1).value())),
                 Arguments.of("a token with another session's hash", 1_013, (Damage) rows ->
-                        rows.setOnToken(2, "token_hash = ?", hash(1_113, 1).value())));
+                        rows.setOnToken(2, "token_hash = ?", tokenHash(1_113, 1).value())));
     }
 
     /** Session {@code 100 + n}, beside the base, holds the token hash a case takes. */
@@ -864,7 +880,7 @@ class SessionPersistenceIT {
         Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.find(session(n))))
+        assertThat(transactions.inTransaction(() -> repository.find(sessionId(n))))
                 .isPresent();
     }
 
@@ -877,11 +893,11 @@ class SessionPersistenceIT {
 
         Session build(int n) {
             return switch (this) {
-                case ONE_TOKEN -> opened(n);
-                case EXCHANGED -> exchanged(n);
+                case ONE_TOKEN -> openedSession(n);
+                case EXCHANGED -> sessionExchangedOnce(n);
                 case REVOKED_EXCHANGED -> {
-                    Session session = exchanged(n);
-                    session.revoke(at(30));
+                    Session session = sessionExchangedOnce(n);
+                    session.revoke(minutesAfterT(30));
                     yield session;
                 }
             };
@@ -900,14 +916,14 @@ class SessionPersistenceIT {
         /** Sets columns of the session; the assignments are the test's own constant SQL. */
         void setOnSession(String assignments) {
             jdbc.sql("UPDATE access.session SET " + assignments + " WHERE id = ?")
-                    .param(session(n).value())
+                    .param(sessionId(n).value())
                     .update();
         }
 
         /** Sets columns of token {@code m}; the assignments are the test's own constant SQL. */
         void setOnToken(int m, String assignments, Object... values) {
             List<Object> params = new ArrayList<>(List.of(values));
-            params.add(token(n, m).value());
+            params.add(tokenId(n, m).value());
             jdbc.sql("UPDATE access.refresh_token SET " + assignments + " WHERE id = ?")
                     .params(params)
                     .update();
@@ -916,21 +932,21 @@ class SessionPersistenceIT {
         /** Moves every token one position on, so no token holds the first. */
         void shiftTokenPositions() {
             jdbc.sql("UPDATE access.refresh_token SET position = position + 1 WHERE session_id = ?")
-                    .param(session(n).value())
+                    .param(sessionId(n).value())
                     .update();
         }
 
         void deleteTheTokens() {
             jdbc.sql("DELETE FROM access.refresh_token WHERE session_id = ?")
-                    .param(session(n).value())
+                    .param(sessionId(n).value())
                     .update();
         }
 
         /** Stores one instant twice among the session's contact times, in one statement. */
         void insertOneContactTimeTwice() {
-            OffsetDateTime contact = at(1).atOffset(ZoneOffset.UTC);
+            OffsetDateTime contact = minutesAfterT(1).atOffset(ZoneOffset.UTC);
             jdbc.sql("INSERT INTO access.session_contact (session_id, contacted_at) VALUES (?, ?), (?, ?)")
-                    .params(session(n).value(), contact, session(n).value(), contact)
+                    .params(sessionId(n).value(), contact, sessionId(n).value(), contact)
                     .update();
         }
     }
@@ -938,30 +954,31 @@ class SessionPersistenceIT {
     // --- states, reached through the domain's commands
 
     /** Session {@code n} of account {@code n}, signed in at {@link #T} under generation 1. */
-    private static Session opened(int n) {
-        return opened(n, n, FIRST, T);
+    private static Session openedSession(int n) {
+        return openedSession(n, n, FIRST, T);
     }
 
     /** Session {@code n} of account {@code a}, signed in at {@code at} under a generation. */
-    private static Session opened(int n, int a, AccountGeneration generation, Instant at) {
-        return Session.open(session(n), signedInAccount(a, generation), token(n, 1), hash(n, 1), at);
+    private static Session openedSession(int n, int a, AccountGeneration generation, Instant at) {
+        return Session.open(sessionId(n), accountAbleToSignIn(a, generation), tokenId(n, 1), tokenHash(n, 1), at);
     }
 
     /** Session {@code n} of account {@code a}, signed in at {@link #T} and revoked at {@code at}. */
-    private static Session revokedAt(int n, int a, Instant at) {
-        return revokedAt(n, a, at, T);
+    private static Session sessionRevokedAt(int n, int a, Instant at) {
+        return sessionRevokedAt(n, a, at, T);
     }
 
-    private static Session revokedAt(int n, int a, Instant at, Instant openedAt) {
-        Session session = opened(n, a, FIRST, openedAt);
+    private static Session sessionRevokedAt(int n, int a, Instant at, Instant openedAt) {
+        Session session = openedSession(n, a, FIRST, openedAt);
         session.revoke(at);
         return session;
     }
 
     /** Token 1 exchanged for token 2 at 20 minutes. */
-    private static Session exchanged(int n) {
-        Session session = opened(n);
-        RefreshOutcome outcome = session.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(20));
+    private static Session sessionExchangedOnce(int n) {
+        Session session = openedSession(n);
+        RefreshOutcome outcome =
+                session.exchange(tokenHash(n, 1), FIRST, tokenId(n, 2), tokenHash(n, 2), minutesAfterT(20));
         if (!(outcome instanceof RefreshOutcome.Issued)) {
             throw new AssertionError("the first exchange issues a token");
         }
@@ -969,8 +986,8 @@ class SessionPersistenceIT {
     }
 
     /** Session {@code n}, signed in and contacted at {@link #T}. */
-    private static Session contactedAtT(int n) {
-        Session session = opened(n);
+    private static Session sessionContactedAtT(int n) {
+        Session session = openedSession(n);
         session.recordContact(T);
         return session;
     }
@@ -979,10 +996,15 @@ class SessionPersistenceIT {
      * Token 1 exchanged and presented again within the grace, which replaced token 2 with token 3;
      * then a step-up superseded token 3 with token 4.
      */
-    private static Session everyTokenState(int n) {
-        Session session = exchanged(n);
-        session.exchange(hash(n, 1), FIRST, token(n, 3), hash(n, 3), at(20).plusSeconds(5));
-        session.confirmPassword(FIRST, token(n, 4), hash(n, 4), at(40));
+    private static Session sessionWithEveryTokenState(int n) {
+        Session session = sessionExchangedOnce(n);
+        session.exchange(
+                tokenHash(n, 1),
+                FIRST,
+                tokenId(n, 3),
+                tokenHash(n, 3),
+                minutesAfterT(20).plusSeconds(5));
+        session.confirmPassword(FIRST, tokenId(n, 4), tokenHash(n, 4), minutesAfterT(40));
         return session;
     }
 
@@ -990,10 +1012,10 @@ class SessionPersistenceIT {
      * An account that may sign in, at a generation of 1 or more: each password change moves it by
      * one. It is never stored: a session keeps only its account's ID.
      */
-    private static UserAccount signedInAccount(int a, AccountGeneration generation) {
+    private static UserAccount accountAbleToSignIn(int a, AccountGeneration generation) {
         EmailAddress email = EmailAddress.parse("driver" + a + "@session-it.example");
         UserAccount account = UserAccount.open(
-                account(a), email, RoleSet.of(Role.DRIVER), Language.HEBREW, EmailHolder.nobody(email));
+                accountId(a), email, RoleSet.of(Role.DRIVER), Language.HEBREW, EmailHolder.nobody(email));
         for (long g = 0; g < generation.value(); g++) {
             account.changePassword(new PasswordHash("hash-" + a), T);
         }
@@ -1002,43 +1024,43 @@ class SessionPersistenceIT {
 
     // --- keys, times and stored values
 
-    private static SessionId session(int n) {
+    private static SessionId sessionId(int n) {
         return SessionId.of(new UUID(KEY_PREFIX, n));
     }
 
-    private static RefreshTokenId token(int n, int m) {
+    private static RefreshTokenId tokenId(int n, int m) {
         return RefreshTokenId.of(new UUID(KEY_PREFIX + 1, 100L * n + m));
     }
 
-    private static AccountId account(int a) {
+    private static AccountId accountId(int a) {
         return AccountId.of(new UUID(KEY_PREFIX + 2, a));
     }
 
-    private static TokenHash hash(int n, int m) {
+    private static TokenHash tokenHash(int n, int m) {
         return new TokenHash("refresh-" + n + "-" + m);
     }
 
-    private static Instant at(int minutesLater) {
+    private static Instant minutesAfterT(int minutesLater) {
         return T.plus(Duration.ofMinutes(minutesLater));
     }
 
     private long storedVersion(int n) {
         return jdbc.sql("SELECT version FROM access.session WHERE id = ?")
-                .param(session(n).value())
+                .param(sessionId(n).value())
                 .query(Long.class)
                 .single();
     }
 
-    private List<Instant> storedContacts(int n) {
+    private List<Instant> storedContactTimes(int n) {
         return jdbc.sql("SELECT contacted_at FROM access.session_contact WHERE session_id = ? ORDER BY contacted_at")
-                .param(session(n).value())
+                .param(sessionId(n).value())
                 .query((row, index) -> row.getObject(1, OffsetDateTime.class).toInstant())
                 .list();
     }
 
-    private long storedTokens(int n) {
+    private long countStoredTokens(int n) {
         return jdbc.sql("SELECT count(*) FROM access.refresh_token WHERE session_id = ?")
-                .param(session(n).value())
+                .param(sessionId(n).value())
                 .query(Long.class)
                 .single();
     }

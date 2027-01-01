@@ -1,9 +1,9 @@
 package com.dispatchflow.orders.adapter.out.geocoding.esri;
 
-import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.answered;
+import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.answeredWith;
 import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.candidate;
-import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.found;
-import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.hebrew;
+import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.foundMetresOff;
+import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.hebrewRow;
 import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.row;
 import static com.dispatchflow.orders.adapter.out.geocoding.esri.MatchRateRows.unavailable;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +26,7 @@ class MatchRateReportTest {
 
     @Test
     void GivenARun_WhenWritten_ThenItNamesItsDateItsListAndThatItIsPrivate() {
-        assertThat(report(1, found(hebrew("BS-901"), 5)))
+        assertThat(report(1, foundMetresOff(hebrewRow("BS-901"), 5)))
                 .contains("2027-01-03", COMMIT)
                 .contains("Never publish")
                 .doesNotContain("INCOMPLETE");
@@ -36,9 +36,9 @@ class MatchRateReportTest {
     void GivenMatches_WhenWritten_ThenTheMainRateAndEachScriptsAreGiven() {
         assertThat(report(
                         3,
-                        found(hebrew("BS-901"), 5),
-                        found(hebrew("BS-902"), 5),
-                        answered(row("BS-902-2", "Example Street 1, Example City", "latin"))))
+                        foundMetresOff(hebrewRow("BS-901"), 5),
+                        foundMetresOff(hebrewRow("BS-902"), 5),
+                        answeredWith(row("BS-902-2", "Example Street 1, Example City", "latin"))))
                 .contains("| All | 2 of 3 | 66.7% |")
                 .contains("| `he` | 2 of 2 | 100.0% |")
                 .contains("| `latin` | 0 of 1 | 0.0% |")
@@ -49,12 +49,12 @@ class MatchRateReportTest {
     void GivenAMatchAMissAndAFailure_WhenWritten_ThenEachRowHasItsLine() {
         assertThat(report(
                         3,
-                        answered(
-                                hebrew("BS-901"),
+                        answeredWith(
+                                hebrewRow("BS-901"),
                                 candidate("PointAddress", 100, 12),
                                 candidate("StreetName", 90.5, 212)),
-                        answered(hebrew("BS-902")),
-                        unavailable(hebrew("BS-903"))))
+                        answeredWith(hebrewRow("BS-902")),
+                        unavailable(hebrewRow("BS-903"))))
                 .contains("| BS-901 | yes | EXACT | PointAddress | 100.00 | 9.50 | 200.0 | 12.0 |")
                 .contains("| BS-902 | no | | | | | | |")
                 .contains("| BS-903 | unavailable: timeout | | | | | | |");
@@ -68,15 +68,15 @@ class MatchRateReportTest {
 
         String report = report(
                 9,
-                answered(hebrew("BS-901"), candidate("PointAddress", 100, 10)),
-                answered(hebrew("BS-902"), candidate("PointAddress", 98, 20)),
-                answered(hebrew("BS-903"), candidate("PointAddress", 91, 150)),
-                answered(hebrew("BS-904"), candidate("StreetName", 80, 400)),
-                answered(noNumber, candidate("StreetName", 70, 5_000)),
-                answered(row("BS-901-3", arabic, "ar"), candidate("PointAddress", 100, 6_000)),
-                answered(row("BS-902-3", arabic, "ar")),
-                answered(hebrew("BS-906")),
-                unavailable(hebrew("BS-907")));
+                answeredWith(hebrewRow("BS-901"), candidate("PointAddress", 100, 10)),
+                answeredWith(hebrewRow("BS-902"), candidate("PointAddress", 98, 20)),
+                answeredWith(hebrewRow("BS-903"), candidate("PointAddress", 91, 150)),
+                answeredWith(hebrewRow("BS-904"), candidate("StreetName", 80, 400)),
+                answeredWith(noNumber, candidate("StreetName", 70, 5_000)),
+                answeredWith(row("BS-901-3", arabic, "ar"), candidate("PointAddress", 100, 6_000)),
+                answeredWith(row("BS-902-3", arabic, "ar")),
+                answeredWith(hebrewRow("BS-906")),
+                unavailable(hebrewRow("BS-907")));
 
         assertThat(report)
                 .contains("| All | 4 of 5 | 80.0% |")
@@ -98,8 +98,8 @@ class MatchRateReportTest {
     void GivenValuesJustBesideTheThresholds_WhenWritten_ThenTheyAreNotRoundedOntoThem() {
         assertThat(report(
                         1,
-                        answered(
-                                hebrew("BS-901"),
+                        answeredWith(
+                                hebrewRow("BS-901"),
                                 candidate("PointAddress", 89.96, 100.4),
                                 candidate("StreetName", 84.92, 600))))
                 .contains("| 89.96 | 5.04 |")
@@ -109,31 +109,31 @@ class MatchRateReportTest {
     /** Esri's points stay out of the report (ADR-200). */
     @Test
     void GivenMatches_WhenWritten_ThenNoCoordinateIsInTheReport() {
-        assertThat(report(1, found(hebrew("BS-901"), 5))).doesNotContain("31.5", "34.5");
+        assertThat(report(1, foundMetresOff(hebrewRow("BS-901"), 5))).doesNotContain("31.5", "34.5");
     }
 
     @Test
     void GivenARunThatStoppedEarly_WhenWritten_ThenItSaysItIsIncomplete() {
-        assertThat(report(177, found(hebrew("BS-901"), 5))).contains("INCOMPLETE: 1 of 177 rows");
+        assertThat(report(177, foundMetresOff(hebrewRow("BS-901"), 5))).contains("INCOMPLETE: 1 of 177 rows");
     }
 
     @Test
     void GivenNothingWasFound_WhenWritten_ThenTheReportIsWrittenWithoutFigures() {
-        assertThat(report(1, answered(hebrew("BS-901"))))
+        assertThat(report(1, answeredWith(hebrewRow("BS-901"))))
                 .contains("| All | 0 of 1 | 0.0% |")
                 .contains("No answer to measure.");
-        assertThat(report(1, unavailable(hebrew("BS-901")))).contains("| All | 0 of 0 | none answered |");
+        assertThat(report(1, unavailable(hebrewRow("BS-901")))).contains("| All | 0 of 0 | none answered |");
     }
 
     @Test
     void GivenAHouseReturnedTwiceAtOnePlace_WhenWritten_ThenItNamesTheRowForMaxLocations() {
         assertThat(report(
                         1,
-                        answered(
-                                hebrew("BS-901"),
+                        answeredWith(
+                                hebrewRow("BS-901"),
                                 candidate("PointAddress", 100, 0),
                                 candidate("PointAddress", 98, 30))))
                 .contains("ADR-200's trigger to look at `maxLocations=2` again", "5 points or less: BS-901.");
-        assertThat(report(1, found(hebrew("BS-901"), 5))).contains("No row.");
+        assertThat(report(1, foundMetresOff(hebrewRow("BS-901"), 5))).contains("No row.");
     }
 }

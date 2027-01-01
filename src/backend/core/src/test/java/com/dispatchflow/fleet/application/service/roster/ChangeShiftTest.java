@@ -50,7 +50,7 @@ class ChangeShiftTest {
 
     @Test
     void GivenADateWithNoRoster_WhenAShiftIsSetWithIfNoneMatch_ThenTheRosterIsStoredWithTheDriver() {
-        activeDriver();
+        addActiveDriver();
 
         Version version = change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty());
 
@@ -69,7 +69,7 @@ class ChangeShiftTest {
 
     @Test
     void GivenAShiftThatStartsInTheSkippedHour_WhenChanged_ThenNonexistentLocalTime() {
-        activeDriver();
+        addActiveDriver();
         LocalTime skipped = LocalTime.of(2, 30);
 
         assertChangeRefused(
@@ -80,7 +80,7 @@ class ChangeShiftTest {
 
     @Test
     void GivenAShiftThatEndsAsItStarts_WhenChanged_ThenInvalidShift() {
-        activeDriver();
+        addActiveDriver();
 
         assertChangeRefused(
                 () -> change(ORDINARY_DAY.value(), EIGHT, EIGHT, Optional.empty()), new InvalidShift(EIGHT, EIGHT));
@@ -88,8 +88,8 @@ class ChangeShiftTest {
 
     @Test
     void GivenARetiredDriver_WhenTheirShiftIsChanged_ThenNotAnActiveDriver() {
-        fixtures.drivers.holding(aDriver().withId(DANA).retired().build());
-        fixtures.accounts.withActiveDriver(DANA, "dana@dispatchflow.test");
+        fixtures.drivers.addSaved(aDriver().withId(DANA).retired().build());
+        fixtures.accounts.addActiveDriver(DANA, "dana@dispatchflow.test");
 
         assertChangeRefused(
                 () -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty()), new NotAnActiveDriver(DANA));
@@ -97,7 +97,7 @@ class ChangeShiftTest {
 
     @Test
     void GivenAnAccountWithNoDriverRecord_WhenTheirShiftIsChanged_ThenNotAnActiveDriver() {
-        fixtures.accounts.withActiveDriver(DANA, "dana@dispatchflow.test");
+        fixtures.accounts.addActiveDriver(DANA, "dana@dispatchflow.test");
 
         assertChangeRefused(
                 () -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty()), new NotAnActiveDriver(DANA));
@@ -110,13 +110,13 @@ class ChangeShiftTest {
                         NotFound.class, missing -> assertThat(missing.id()).isEqualTo(DANA.value()));
 
         assertThat(fixtures.rosters.find(ORDINARY_DAY)).isEmpty();
-        assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
+        assertThat(fixtures.appended.onlyRecord().records()).containsExactly(NamedRecord.of(DANA));
     }
 
     @Test
     void GivenAStaleIfMatch_WhenTheShiftIsChanged_ThenStaleVersion() {
-        activeDriver();
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        addActiveDriver();
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         assertThatThrownBy(() -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.of(Version.of(7))))
                 .isInstanceOf(StaleVersion.class);
@@ -126,8 +126,8 @@ class ChangeShiftTest {
 
     @Test
     void GivenAStoredRoster_WhenAChangeSendsIfNoneMatch_ThenStaleVersion() {
-        activeDriver();
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        addActiveDriver();
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         assertThatThrownBy(() -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty()))
                 .isInstanceOf(StaleVersion.class);
@@ -135,8 +135,8 @@ class ChangeShiftTest {
 
     @Test
     void GivenTheCurrentVersion_WhenTheShiftIsChanged_ThenTheRosterMovesOn() {
-        activeDriver();
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        addActiveDriver();
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         Version version = change(ORDINARY_DAY.value(), EIGHT, LocalTime.of(12, 0), Optional.of(Version.of(0)));
 
@@ -149,8 +149,8 @@ class ChangeShiftTest {
 
     @Test
     void GivenAnActiveRecordWhoseAccountLostTheDriverRole_WhenTheirShiftIsChanged_ThenNotAnActiveDriver() {
-        fixtures.drivers.holding(aDriver().withId(DANA).build());
-        fixtures.accounts.withoutTheDriverRole(DANA);
+        fixtures.drivers.addSaved(aDriver().withId(DANA).build());
+        fixtures.accounts.addAccountWithoutDriverRole(DANA);
 
         assertChangeRefused(
                 () -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty()), new NotAnActiveDriver(DANA));
@@ -159,7 +159,7 @@ class ChangeShiftTest {
 
     @Test
     void GivenYesterday_WhenTheShiftIsChanged_ThenDateInPast() {
-        activeDriver();
+        addActiveDriver();
         DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
 
         assertChangeRefused(() -> change(yesterday.value(), EIGHT, FOUR, Optional.empty()), new DateInPast(yesterday));
@@ -168,7 +168,7 @@ class ChangeShiftTest {
 
     @Test
     void GivenToday_WhenTheShiftIsChanged_ThenItIsStored() {
-        activeDriver();
+        addActiveDriver();
 
         change(RosterFixtures.TODAY, EIGHT, FOUR, Optional.empty());
 
@@ -179,9 +179,9 @@ class ChangeShiftTest {
     /** The contract answers a stale version first, so a dispatcher reloads before reading why. */
     @Test
     void GivenYesterdaysRosterAndAStaleIfMatch_WhenTheShiftIsChanged_ThenStaleVersion() {
-        activeDriver();
+        addActiveDriver();
         DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
-        fixtures.rosters.holding(
+        fixtures.rosters.addSaved(
                 DayRosterBuilder.aRoster().on(yesterday).withDriver(DANA).build());
 
         assertThatThrownBy(() -> change(yesterday.value(), EIGHT, FOUR, Optional.of(Version.of(7))))
@@ -196,7 +196,7 @@ class ChangeShiftTest {
 
     @Test
     void GivenYesterdayAndAShiftThatEndsAsItStarts_WhenTheShiftIsChanged_ThenInvalidShift() {
-        activeDriver();
+        addActiveDriver();
 
         assertChangeRefused(
                 () -> change(RosterFixtures.TODAY.minusDays(1), EIGHT, EIGHT, Optional.empty()),
@@ -205,15 +205,15 @@ class ChangeShiftTest {
 
     @Test
     void GivenAYearPast9999_WhenTheShiftIsChanged_ThenDateOutOfRangeIsRecorded() {
-        activeDriver();
+        addActiveDriver();
         LocalDate past9999 = LocalDate.of(10_000, 1, 1);
 
         assertChangeRefused(() -> change(past9999, EIGHT, FOUR, Optional.empty()), new DateOutOfRange(past9999));
     }
 
-    private void activeDriver() {
-        fixtures.drivers.holding(aDriver().withId(DANA).build());
-        fixtures.accounts.withActiveDriver(DANA, "dana@dispatchflow.test");
+    private void addActiveDriver() {
+        fixtures.drivers.addSaved(aDriver().withId(DANA).build());
+        fixtures.accounts.addActiveDriver(DANA, "dana@dispatchflow.test");
     }
 
     private Version change(LocalDate date, LocalTime start, LocalTime end, Optional<Version> expected) {
@@ -227,14 +227,14 @@ class ChangeShiftTest {
 
     /** A stored change names the roster, whose row holds the date, and then the driver. */
     private void assertStoredChangeRecorded() {
-        var record = fixtures.appended.only();
+        var record = fixtures.appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(record.records()).containsExactly(fixtures.storedRosterOn(ORDINARY_DAY), NamedRecord.of(DANA));
         assertThat(record.at()).isEqualTo(RosterFixtures.NOW);
     }
 
     private void assertRecorded(AuditOutcome outcome) {
-        var record = fixtures.appended.only();
+        var record = fixtures.appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).containsExactly(NamedRecord.of(DANA));
         assertThat(record.at()).isEqualTo(RosterFixtures.NOW);

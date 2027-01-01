@@ -82,7 +82,7 @@ class OsrmRouteShapesTest {
         return adapter("http://127.0.0.1:" + osrm.getPort());
     }
 
-    private static void answer(ResponseDefinitionBuilder response) {
+    private static void answerRoute(ResponseDefinitionBuilder response) {
         osrm.stubFor(post(anyUrl()).willReturn(response));
     }
 
@@ -117,7 +117,7 @@ class OsrmRouteShapesTest {
 
     @Test
     void GivenThreeWaypoints_WhenAlong_ThenOnePostWithThemInItsBodyNoneInItsAddressAndTheDecodedLine() {
-        answer(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"" + LINE + "\",\"distance\":2283.3}]}"));
+        answerRoute(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"" + LINE + "\",\"distance\":2283.3}]}"));
 
         RouteShape shape = adapter().along(List.of(DEPOT, STOP, BACK));
 
@@ -133,7 +133,7 @@ class OsrmRouteShapesTest {
 
     @Test
     void GivenTwoRoutesInTheAnswer_WhenAlong_ThenTheFirstOsrmsBest() {
-        answer(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"" + LINE + "\"},{\"geometry\":\"??\"}]}"));
+        answerRoute(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"" + LINE + "\"},{\"geometry\":\"??\"}]}"));
 
         assertThat(adapter().along(List.of(DEPOT, BACK)).line()).containsExactly(DEPOT, STOP, BACK);
     }
@@ -166,7 +166,7 @@ class OsrmRouteShapesTest {
     @ParameterizedTest
     @MethodSource("refusals")
     void GivenOsrmAnswersNoRoute_WhenAlong_ThenRoadNetworkUnavailableWithTheCodeOnly(String body, String reason) {
-        answer(aResponse()
+        answerRoute(aResponse()
                 .withStatus(400)
                 .withHeader("Content-Type", "application/json")
                 .withBody(body));
@@ -201,7 +201,7 @@ class OsrmRouteShapesTest {
     @ParameterizedTest
     @MethodSource("answersWithNoLine")
     void GivenAnAnswerWithNoLineToRead_WhenAlong_ThenRoadNetworkUnavailable(String body, @Nullable String osrmCode) {
-        answer(okJson(body));
+        answerRoute(okJson(body));
 
         Throwable thrown = catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
 
@@ -210,7 +210,7 @@ class OsrmRouteShapesTest {
 
     @Test
     void GivenALineThatIsNoPolyline_WhenAlong_ThenTheLogHoldsTheFailuresOwnType() {
-        answer(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@\"}]}"));
+        answerRoute(okJson("{\"code\":\"Ok\",\"routes\":[{\"geometry\":\"_djrz@\"}]}"));
 
         catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
 
@@ -220,7 +220,7 @@ class OsrmRouteShapesTest {
 
     @Test
     void GivenARefusal_WhenItsLineIsWrittenAsJson_ThenItNamesTheServiceTheStatusAndTheCode() {
-        answer(aResponse().withStatus(400).withBody("{\"code\":\"NoRoute\"}"));
+        answerRoute(aResponse().withStatus(400).withBody("{\"code\":\"NoRoute\"}"));
         catchThrowable(() -> adapter().along(List.of(DEPOT, BACK)));
 
         // Through Spring Boot's own encoder, which loses a whole line when one of its fields has a name the

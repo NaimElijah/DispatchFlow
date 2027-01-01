@@ -102,10 +102,10 @@ final class TransactionRules {
                 .should(new ArchCondition<JavaClass>("carry no @Transactional outside the services") {
                     @Override
                     public void check(JavaClass item, ConditionEvents events) {
-                        if (inServices(root, item)) {
+                        if (isInServices(root, item)) {
                             return;
                         }
-                        if (transactional(item)) {
+                        if (isTransactional(item)) {
                             events.add(SimpleConditionEvent.violated(
                                     item, item.getName() + " carries @Transactional outside the services"));
                         }
@@ -138,7 +138,7 @@ final class TransactionRules {
                             return;
                         }
                         if (opensNoTransaction(root, item)) {
-                            if (transactional(item)
+                            if (isTransactional(item)
                                     || transactionalMembers(item).findAny().isPresent()) {
                                 events.add(SimpleConditionEvent.violated(
                                         item,
@@ -256,7 +256,7 @@ final class TransactionRules {
                                                         + " is declared on a type other beans inherit, so each"
                                                         + " listens under one ID"));
                                     }
-                                    idOf(method)
+                                    findListenerId(method)
                                             .ifPresentOrElse(
                                                     id -> listenersById
                                                             .computeIfAbsent(id, key -> new ArrayList<>())
@@ -282,7 +282,7 @@ final class TransactionRules {
     }
 
     /** The non-blank ID a listener names on the annotation it carries, if any. */
-    private static Optional<String> idOf(JavaMethod method) {
+    private static Optional<String> findListenerId(JavaMethod method) {
         return method.tryGetAnnotationOfType(TransactionalEventListener.class)
                 .map(TransactionalEventListener::id)
                 .or(() -> method.tryGetAnnotationOfType(ApplicationModuleListener.class)
@@ -350,9 +350,9 @@ final class TransactionRules {
                         boolean classTransaction = carries(outermost, Transactional.class);
                         boolean listed = committedHere.contains(outermost.getSimpleName());
                         Stream<JavaCodeUnitAccess<?>> direct = auditAccesses(item, "recordRefusal")
-                                .filter(access -> (classTransaction && !listed) || inATransactionalMethod(access));
+                                .filter(access -> (classTransaction && !listed) || isInATransactionalMethod(access));
                         Stream<JavaCodeUnitAccess<?>> helper = helperAccesses(item)
-                                .filter(access -> classTransaction || inATransactionalMethod(access));
+                                .filter(access -> classTransaction || isInATransactionalMethod(access));
                         Stream.concat(direct, helper)
                                 .forEach(access -> events.add(SimpleConditionEvent.violated(
                                         access,
@@ -384,7 +384,7 @@ final class TransactionRules {
     }
 
     /** Whether the access sits in a method that carries {@code @Transactional} itself. */
-    private static boolean inATransactionalMethod(JavaCodeUnitAccess<?> access) {
+    private static boolean isInATransactionalMethod(JavaCodeUnitAccess<?> access) {
         return carries(access.getOrigin(), Transactional.class);
     }
 
@@ -406,18 +406,18 @@ final class TransactionRules {
     private static boolean opensAReadWriteTransaction(JavaClass type) {
         return carries(type, Transactional.class)
                 && type.tryGetAnnotationOfType(Transactional.class)
-                        .map(TransactionRules::readWriteAtTheDefaultPropagation)
+                        .map(TransactionRules::isReadWriteAtDefaultPropagation)
                         .orElse(true);
     }
 
     /** Whether a method keeps its class's transaction: it names no read-only one and no other propagation. */
     private static boolean keepsTheClassTransaction(JavaCodeUnit method) {
         return method.tryGetAnnotationOfType(Transactional.class)
-                .map(TransactionRules::readWriteAtTheDefaultPropagation)
+                .map(TransactionRules::isReadWriteAtDefaultPropagation)
                 .orElse(true);
     }
 
-    private static boolean readWriteAtTheDefaultPropagation(Transactional transactional) {
+    private static boolean isReadWriteAtDefaultPropagation(Transactional transactional) {
         return !transactional.readOnly() && transactional.propagation() == Propagation.REQUIRED;
     }
 
@@ -451,14 +451,14 @@ final class TransactionRules {
         }
         boolean found = instanceFields(item)
                 .map(JavaField::getRawType)
-                .anyMatch(type ->
-                        callees(root, type).stream().anyMatch(callee -> opensNoTransaction(root, callee, path)));
+                .anyMatch(type -> servicesReachedThrough(root, type).stream()
+                        .anyMatch(callee -> opensNoTransaction(root, callee, path)));
         path.remove(item.getName());
         return found;
     }
 
     /** The services a field of this type reaches: the type itself, or the services implementing it. */
-    private static Set<JavaClass> callees(String root, JavaClass type) {
+    private static Set<JavaClass> servicesReachedThrough(String root, JavaClass type) {
         if (type.isInterface()) {
             Set<JavaClass> implementations = new HashSet<>();
             type.getAllSubclasses().stream()
@@ -474,7 +474,7 @@ final class TransactionRules {
         if (OUTSIDE_CALL_PORTS.contains(name) || STORELESS_PORTS.contains(name)) {
             return true;
         }
-        if (isService(root, type) || inServices(root, type)) {
+        if (isService(root, type) || isInServices(root, type)) {
             return true;
         }
         String below = type.getPackageName().startsWith(root + ".")
@@ -499,7 +499,7 @@ final class TransactionRules {
                 .should(new ArchCondition<JavaClass>("be a class Spring can subclass") {
                     @Override
                     public void check(JavaClass item, ConditionEvents events) {
-                        if (!transactional(item)
+                        if (!isTransactional(item)
                                 && transactionalMembers(item).findAny().isEmpty()) {
                             return;
                         }
@@ -530,7 +530,7 @@ final class TransactionRules {
                 .should(new ArchCondition<JavaClass>("hold no outside-call port while transactional") {
                     @Override
                     public void check(JavaClass item, ConditionEvents events) {
-                        if (!transactional(item)
+                        if (!isTransactional(item)
                                 && transactionalMembers(item).findAny().isEmpty()) {
                             return;
                         }
@@ -714,7 +714,7 @@ final class TransactionRules {
      * an exception, a sealed result or a package-private helper there is not one.
      */
     static boolean isService(String root, JavaClass item) {
-        return inServices(root, item)
+        return isInServices(root, item)
                 && item.isTopLevelClass()
                 && item.getModifiers().contains(JavaModifier.PUBLIC)
                 && !item.isInterface()
@@ -727,10 +727,10 @@ final class TransactionRules {
 
     private static boolean holdsADependency(String root, JavaField field) {
         JavaClass type = field.getRawType();
-        return type.getPackageName().startsWith(root + ".") && (type.isInterface() || inServices(root, type));
+        return type.getPackageName().startsWith(root + ".") && (type.isInterface() || isInServices(root, type));
     }
 
-    private static boolean inServices(String root, JavaClass item) {
+    private static boolean isInServices(String root, JavaClass item) {
         String below = item.getPackageName().startsWith(root + ".")
                 ? item.getPackageName().substring(root.length() + 1)
                 : "";
@@ -752,12 +752,12 @@ final class TransactionRules {
      * {@code @Transactional}, or the {@code jakarta.transaction} one that hibernate-core brings and
      * Spring honours too.
      */
-    private static boolean transactional(CanBeAnnotated element) {
+    private static boolean isTransactional(CanBeAnnotated element) {
         return carries(element, Transactional.class) || carries(element, jakarta.transaction.Transactional.class);
     }
 
     private static Stream<JavaMember> transactionalMembers(JavaClass item) {
-        return item.getMembers().stream().filter(TransactionRules::transactional);
+        return item.getMembers().stream().filter(TransactionRules::isTransactional);
     }
 
     private static Stream<JavaField> instanceFields(JavaClass item) {

@@ -50,19 +50,19 @@ class GeocoderPropertiesTest {
     }
 
     /** As {@link #environment}, with the fake's address set, as each run that uses the fake sets it. */
-    private static MockEnvironment withTheFake(Map<String, String> values, String... profiles) {
+    private static MockEnvironment environmentWithTheFake(Map<String, String> values, String... profiles) {
         Map<String, String> all = new HashMap<>(values);
         all.put(EsriProperties.FAKE_BASE_URL, FAKE_URL);
         return environment(all, profiles);
     }
 
-    private static GeocoderProperties started(MockEnvironment environment) {
+    private static GeocoderProperties propertiesFrom(MockEnvironment environment) {
         return new GeocoderProperties(environment, new EsriProperties(environment));
     }
 
     @Test
     void GivenFakeMode_WhenBound_ThenNoKeyIsNeeded() {
-        GeocoderProperties properties = started(withTheFake(Map.of(GeocoderProperties.MODE, "fake")));
+        GeocoderProperties properties = propertiesFrom(environmentWithTheFake(Map.of(GeocoderProperties.MODE, "fake")));
 
         assertThat(properties.mode()).isEqualTo(GeocoderProperties.Mode.FAKE);
         assertThat(properties.apiKey()).isNull();
@@ -73,19 +73,20 @@ class GeocoderPropertiesTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "  "})
     void GivenABlankMode_WhenBound_ThenTheFakeIsUsed(String blank) {
-        assertThat(started(withTheFake(Map.of(GeocoderProperties.MODE, blank))).mode())
+        assertThat(propertiesFrom(environmentWithTheFake(Map.of(GeocoderProperties.MODE, blank)))
+                        .mode())
                 .isEqualTo(GeocoderProperties.Mode.FAKE);
     }
 
     @Test
     void GivenNoMode_WhenBound_ThenTheFakeIsUsed() {
-        assertThat(started(withTheFake(Map.of())).mode()).isEqualTo(GeocoderProperties.Mode.FAKE);
+        assertThat(propertiesFrom(environmentWithTheFake(Map.of())).mode()).isEqualTo(GeocoderProperties.Mode.FAKE);
     }
 
     @Test
     void GivenAKeyInFakeMode_WhenBound_ThenTheFakeIsStillCalled() {
-        GeocoderProperties properties =
-                started(withTheFake(Map.of(GeocoderProperties.MODE, "fake", EsriProperties.API_KEY, KEY)));
+        GeocoderProperties properties = propertiesFrom(
+                environmentWithTheFake(Map.of(GeocoderProperties.MODE, "fake", EsriProperties.API_KEY, KEY)));
 
         assertThat(properties.mode()).isEqualTo(GeocoderProperties.Mode.FAKE);
         assertThat(properties.apiKey()).isNull();
@@ -95,7 +96,7 @@ class GeocoderPropertiesTest {
     @Test
     void GivenRealModeWithAKey_WhenBound_ThenEsriIsCalledWithIt() {
         GeocoderProperties properties =
-                started(environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY)));
+                propertiesFrom(environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY)));
 
         assertThat(properties.mode()).isEqualTo(GeocoderProperties.Mode.REAL);
         assertThat(properties.apiKey()).isEqualTo(KEY);
@@ -110,7 +111,7 @@ class GeocoderPropertiesTest {
         MockEnvironment environment =
                 environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, blank));
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DISPATCHFLOW_ESRI_API_KEY");
     }
@@ -119,7 +120,7 @@ class GeocoderPropertiesTest {
     void GivenRealModeWithNoKey_WhenBound_ThenStartupFailsNamingTheVariable() {
         MockEnvironment environment = environment(Map.of(GeocoderProperties.MODE, "real"));
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DISPATCHFLOW_ESRI_API_KEY");
     }
@@ -131,7 +132,7 @@ class GeocoderPropertiesTest {
                 EsriProperties.API_KEY, KEY,
                 EsriProperties.BASE_URL, "http://geocode-api.arcgis.com/arcgis/rest/services/World/GeocodeServer"));
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(EsriProperties.BASE_URL)
                 .hasMessageNotContaining(KEY);
@@ -142,7 +143,7 @@ class GeocoderPropertiesTest {
         MockEnvironment environment =
                 environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY), "test");
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("test profile")
                 .hasMessageNotContaining(KEY);
@@ -150,10 +151,10 @@ class GeocoderPropertiesTest {
 
     @Test
     void GivenFakeModeAndNoActiveProfile_WhenBound_ThenItRefusesToStart() {
-        MockEnvironment environment = withTheFake(Map.of(GeocoderProperties.MODE, "fake"));
+        MockEnvironment environment = environmentWithTheFake(Map.of(GeocoderProperties.MODE, "fake"));
         environment.setActiveProfiles();
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(GeocoderProperties.MODE)
                 .hasMessageContaining("[]");
@@ -161,18 +162,18 @@ class GeocoderPropertiesTest {
 
     @Test
     void GivenFakeModeAndDevWithAnotherProfile_WhenBound_ThenItRefusesToStart() {
-        MockEnvironment environment = withTheFake(Map.of(GeocoderProperties.MODE, "fake"), "dev", "test");
+        MockEnvironment environment = environmentWithTheFake(Map.of(GeocoderProperties.MODE, "fake"), "dev", "test");
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("[dev, test]");
     }
 
     @Test
     void GivenFakeModeAndAProfileThatIsNoneOfTheFour_WhenBound_ThenItRefusesToStart() {
-        MockEnvironment environment = withTheFake(Map.of(GeocoderProperties.MODE, "fake"), "prod");
+        MockEnvironment environment = environmentWithTheFake(Map.of(GeocoderProperties.MODE, "fake"), "prod");
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("[prod]");
     }
@@ -180,14 +181,14 @@ class GeocoderPropertiesTest {
     @ParameterizedTest
     @ValueSource(strings = {"dev", "test", "e2e", "schema-draft"})
     void GivenFakeModeAndEachOfDevTestE2eAndSchemaDraftAlone_WhenBound_ThenItStarts(String profile) {
-        assertThat(started(withTheFake(Map.of(GeocoderProperties.MODE, "fake"), profile))
+        assertThat(propertiesFrom(environmentWithTheFake(Map.of(GeocoderProperties.MODE, "fake"), profile))
                         .mode())
                 .isEqualTo(GeocoderProperties.Mode.FAKE);
     }
 
     @Test
     void GivenRealModeUnderDev_WhenBound_ThenItStartsForTheDemo() {
-        assertThat(started(environment(Map.of(GeocoderProperties.MODE, "REAL", EsriProperties.API_KEY, KEY)))
+        assertThat(propertiesFrom(environment(Map.of(GeocoderProperties.MODE, "REAL", EsriProperties.API_KEY, KEY)))
                         .mode())
                 .isEqualTo(GeocoderProperties.Mode.REAL);
     }
@@ -196,15 +197,15 @@ class GeocoderPropertiesTest {
     void GivenAModeThatIsNeitherFakeNorReal_WhenBound_ThenStartupFailsNamingTheKey() {
         MockEnvironment environment = environment(Map.of(GeocoderProperties.MODE, "esri"));
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(GeocoderProperties.MODE);
     }
 
     @Test
     void GivenRealModeUnderAProductionProfileWithNoFakeUrl_WhenBound_ThenItStarts() {
-        GeocoderProperties properties =
-                started(environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY), "prod"));
+        GeocoderProperties properties = propertiesFrom(
+                environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY), "prod"));
 
         assertThat(properties.mode()).isEqualTo(GeocoderProperties.Mode.REAL);
         assertThat(properties.baseUrl().getHost()).isEqualTo("geocode-api.arcgis.com");
@@ -214,7 +215,7 @@ class GeocoderPropertiesTest {
     void GivenFakeModeWithNoFakeUrl_WhenBound_ThenStartupFailsNamingTheKey() {
         MockEnvironment environment = environment(Map.of(GeocoderProperties.MODE, "fake"));
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(EsriProperties.FAKE_BASE_URL);
     }
@@ -224,7 +225,7 @@ class GeocoderPropertiesTest {
         MockEnvironment environment =
                 environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY), "dev", "test");
 
-        assertThatThrownBy(() -> started(environment))
+        assertThatThrownBy(() -> propertiesFrom(environment))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("test profile")
                 .hasMessageNotContaining(KEY);
@@ -232,7 +233,7 @@ class GeocoderPropertiesTest {
 
     @Test
     void GivenRealModeWithAKey_WhenBound_ThenOneInfoLineNamesTheModeAndNothingElse() {
-        started(environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY), "prod"));
+        propertiesFrom(environment(Map.of(GeocoderProperties.MODE, "real", EsriProperties.API_KEY, KEY), "prod"));
 
         assertThat(logs.at(Level.INFO)).singleElement().satisfies(line -> {
             assertThat(CapturedLogs.keyValues(line)).containsOnly(Map.entry("mode", "real"));

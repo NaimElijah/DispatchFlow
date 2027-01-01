@@ -222,7 +222,7 @@ class WebIT {
     void GivenAMultipartRequestToAnUnknownRoute_WhenItArrives_ThenItsBodyIsNotParsed() {
         AtomicInteger partsRead = new AtomicInteger();
 
-        MvcTestResult result = mvc.perform(context -> multipartTo(context, partsRead));
+        MvcTestResult result = mvc.perform(context -> multipartRequest(context, partsRead));
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
         assertThat(result).bodyJson().extractingPath("$.code").asString().isEqualTo(WebCodes.NO_SUCH_OPERATION);
@@ -263,7 +263,7 @@ class WebIT {
     void GivenAFormBodyToAnyPath_WhenItArrives_ThenNoByteIsRead() {
         AtomicInteger bodyReads = new AtomicInteger();
 
-        MvcTestResult result = mvc.perform(context -> formTo(context, bodyReads));
+        MvcTestResult result = mvc.perform(context -> formRequest(context, bodyReads));
 
         assertThat(context.getBeansOfType(FormContentFilter.class)).isEmpty();
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
@@ -275,7 +275,7 @@ class WebIT {
      * A form PUT as a client sends one, the method whose body Spring's form filter would read
      * before routing; each read of its body is counted.
      */
-    private static MockHttpServletRequest formTo(ServletContext context, AtomicInteger bodyReads) {
+    private static MockHttpServletRequest formRequest(ServletContext context, AtomicInteger bodyReads) {
         MockHttpServletRequest request = new MockHttpServletRequest(context, "PUT", NO_SUCH_ROUTE) {
             @Override
             public ServletInputStream getInputStream() {
@@ -301,7 +301,7 @@ class WebIT {
      * A multipart POST as a client sends one, as a plain request, so Spring's multipart resolver
      * decides whether to parse it; each read of its parts is counted.
      */
-    private static MockHttpServletRequest multipartTo(ServletContext context, AtomicInteger partsRead) {
+    private static MockHttpServletRequest multipartRequest(ServletContext context, AtomicInteger partsRead) {
         MockHttpServletRequest request = new MockHttpServletRequest(context, "POST", NO_SUCH_ROUTE) {
             @Override
             public Collection<Part> getParts() throws IOException, ServletException {

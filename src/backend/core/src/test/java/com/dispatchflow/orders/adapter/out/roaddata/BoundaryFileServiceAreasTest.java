@@ -41,7 +41,7 @@ class BoundaryFileServiceAreasTest {
             .withInitializer(ProcessEnvironment.empty())
             .withUserConfiguration(BoundaryFileServiceAreas.class);
 
-    private ApplicationContextRunner withBoundary(String value) {
+    private ApplicationContextRunner runnerWithBoundary(String value) {
         return runner.withPropertyValues(BoundaryFileServiceAreas.PROPERTY + "=" + value);
     }
 
@@ -52,7 +52,7 @@ class BoundaryFileServiceAreasTest {
 
     /** Asserts the boundary file fails the start, naming the variable and saying why. */
     private void assertStartupFailsNamingTheVariable(Path file, String reason) {
-        withBoundary(file.toString())
+        runnerWithBoundary(file.toString())
                 .run(context -> assertThat(context)
                         .getFailure()
                         .rootCause()
@@ -90,7 +90,7 @@ class BoundaryFileServiceAreasTest {
 
     @Test
     void GivenABlankVariable_WhenTheContextStarts_ThenTheDefaultBoundaryLoads() {
-        withBoundary(" ")
+        runnerWithBoundary(" ")
                 .run(context -> assertThat(serviceAreas(context).getCurrent().contains(CENTRAL_BEER_SHEVA))
                         .isTrue());
     }
@@ -119,7 +119,7 @@ class BoundaryFileServiceAreasTest {
                 ]]}
                 """);
 
-        withBoundary(telAviv.toString()).run(context -> {
+        runnerWithBoundary(telAviv.toString()).run(context -> {
             ServiceAreas areas = serviceAreas(context);
             assertThat(areas.getCurrent().contains(TEL_AVIV)).isTrue();
             assertThat(areas.getCurrent().contains(CENTRAL_BEER_SHEVA)).isFalse();
@@ -135,7 +135,7 @@ class BoundaryFileServiceAreasTest {
                 ]}}
                 """);
 
-        withBoundary(both.toString()).run(context -> {
+        runnerWithBoundary(both.toString()).run(context -> {
             ServiceAreas areas = serviceAreas(context);
             assertThat(areas.getCurrent().contains(TEL_AVIV)).isTrue();
             assertThat(areas.getCurrent().contains(CENTRAL_BEER_SHEVA)).isTrue();
@@ -149,7 +149,7 @@ class BoundaryFileServiceAreasTest {
                 {"type": "LineString", "coordinates": [[34.70, 32.00], [34.90, 32.00]]}
                 """);
 
-        withBoundary(line.toString())
+        runnerWithBoundary(line.toString())
                 .run(context -> assertThat(context)
                         .getFailure()
                         .rootCause()
@@ -162,7 +162,7 @@ class BoundaryFileServiceAreasTest {
             throws IOException {
         Path broken = Files.writeString(folder.resolve("broken.geojson"), "{\"type\": \"Polygon\", ");
 
-        withBoundary(broken.toString())
+        runnerWithBoundary(broken.toString())
                 .run(context ->
                         assertThat(context).getFailure().hasStackTraceContaining(BoundaryFileServiceAreas.VARIABLE));
     }
@@ -208,7 +208,7 @@ class BoundaryFileServiceAreasTest {
                 ]]}
                 """);
 
-        withBoundary(marked.toString())
+        runnerWithBoundary(marked.toString())
                 .run(context -> assertThat(serviceAreas(context).getCurrent().contains(TEL_AVIV))
                         .isTrue());
     }
@@ -218,7 +218,7 @@ class BoundaryFileServiceAreasTest {
             throws IOException {
         Path wrongFile = Files.writeString(folder.resolve("wrong.properties"), "token-a1b2c3=value\n");
 
-        withBoundary(wrongFile.toString()).run(context -> {
+        runnerWithBoundary(wrongFile.toString()).run(context -> {
             String trace = stackTraceOf(context.getStartupFailure());
             assertThat(trace).contains(BoundaryFileServiceAreas.VARIABLE).contains("line 1");
             assertThat(trace).doesNotContain("a1b2c3");
@@ -227,7 +227,7 @@ class BoundaryFileServiceAreasTest {
 
     @Test
     void GivenTheVariableHoldingNoPath_WhenStarting_ThenStartupFailsNamingTheVariable() {
-        withBoundary("bad\u0000path")
+        runnerWithBoundary("bad\u0000path")
                 .run(context ->
                         assertThat(context).getFailure().hasStackTraceContaining(BoundaryFileServiceAreas.VARIABLE));
     }
@@ -241,7 +241,7 @@ class BoundaryFileServiceAreasTest {
                 ]}
                 """);
 
-        withBoundary(holed.toString()).run(context -> {
+        runnerWithBoundary(holed.toString()).run(context -> {
             ServiceAreas areas = serviceAreas(context);
             assertThat(areas.getCurrent().contains(CENTRAL_BEER_SHEVA)).isFalse();
             assertThat(areas.getCurrent().contains(INSIDE_THE_CLIPS_CORNER)).isTrue();
@@ -271,7 +271,7 @@ class BoundaryFileServiceAreasTest {
                 """);
 
         // The variable is named by the failure that wraps JTS's own refusal of the ring.
-        withBoundary(open.toString())
+        runnerWithBoundary(open.toString())
                 .run(context -> assertThat(context)
                         .getFailure()
                         .hasStackTraceContaining(BoundaryFileServiceAreas.VARIABLE)
@@ -309,7 +309,7 @@ class BoundaryFileServiceAreasTest {
                 ]]}
                 """);
 
-        withBoundary(bowtie.toString())
+        runnerWithBoundary(bowtie.toString())
                 .run(context -> assertThat(context)
                         .getFailure()
                         .rootCause()

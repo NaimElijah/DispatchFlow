@@ -17,8 +17,8 @@ import static com.dispatchflow.orders.domain.OrdersTestData.TODAY_DATE;
 import static com.dispatchflow.orders.domain.OrdersTestData.TOMORROW;
 import static com.dispatchflow.orders.domain.OrdersTestData.YESTERDAY;
 import static com.dispatchflow.orders.domain.OrdersTestData.bareDetails;
-import static com.dispatchflow.orders.domain.OrdersTestData.dateWith;
-import static com.dispatchflow.orders.domain.OrdersTestData.dateWithAnd;
+import static com.dispatchflow.orders.domain.OrdersTestData.dateWithOrders;
+import static com.dispatchflow.orders.domain.OrdersTestData.dateWithOrdersAnd;
 import static com.dispatchflow.orders.domain.OrdersTestData.dateWithReference;
 import static com.dispatchflow.orders.domain.OrdersTestData.details;
 import static com.dispatchflow.orders.domain.OrdersTestData.emptyDate;
@@ -236,8 +236,8 @@ class OrderTest {
 
         @Test
         void GivenADateHolding199Orders_WhenPlaced_ThenThe200thIsPlaced() {
-            Order order =
-                    Order.place(ORDER, CUSTOMER, details(TOMORROW), DEFAULTS, dateWith(TOMORROW, 199), TODAY, NOW);
+            Order order = Order.place(
+                    ORDER, CUSTOMER, details(TOMORROW), DEFAULTS, dateWithOrders(TOMORROW, 199), TODAY, NOW);
 
             assertThat(order.date()).isEqualTo(TOMORROW);
         }
@@ -246,7 +246,7 @@ class OrderTest {
         void GivenADateHolding200Orders_WhenPlaced_ThenDateFull() {
             assertRefused(
                     () -> Order.place(
-                            ORDER, CUSTOMER, details(TOMORROW), DEFAULTS, dateWith(TOMORROW, 200), TODAY, NOW),
+                            ORDER, CUSTOMER, details(TOMORROW), DEFAULTS, dateWithOrders(TOMORROW, 200), TODAY, NOW),
                     new DateFull(TOMORROW, 200));
         }
 
@@ -447,7 +447,7 @@ class OrderTest {
 
             assertRefusedUnchanged(
                     order,
-                    () -> order.reschedule(tenToNoon(NEXT_WEEK), dateWith(NEXT_WEEK, 200), NO_FACT, TODAY, LATER),
+                    () -> order.reschedule(tenToNoon(NEXT_WEEK), dateWithOrders(NEXT_WEEK, 200), NO_FACT, TODAY, LATER),
                     new DateFull(NEXT_WEEK, 200));
         }
 
@@ -626,7 +626,12 @@ class OrderTest {
             Order order = anOrder().build();
 
             order.putBack(
-                    DROPPED_IN_FORCE, NO_FACT, tenToNoon(TOMORROW), dateWithAnd(TOMORROW, 199, ORDER), TODAY, LATER);
+                    DROPPED_IN_FORCE,
+                    NO_FACT,
+                    tenToNoon(TOMORROW),
+                    dateWithOrdersAnd(TOMORROW, 199, ORDER),
+                    TODAY,
+                    LATER);
 
             assertThat(order.attempt()).isEqualTo(Attempt.of(2));
             assertThat(order.date()).isEqualTo(TOMORROW);
@@ -651,7 +656,12 @@ class OrderTest {
             assertRefusedUnchanged(
                     order,
                     () -> order.putBack(
-                            DROPPED_IN_FORCE, NO_FACT, tenToNoon(NEXT_WEEK), dateWith(NEXT_WEEK, 200), TODAY, LATER),
+                            DROPPED_IN_FORCE,
+                            NO_FACT,
+                            tenToNoon(NEXT_WEEK),
+                            dateWithOrders(NEXT_WEEK, 200),
+                            TODAY,
+                            LATER),
                     new DateFull(NEXT_WEEK, 200));
         }
 
@@ -851,7 +861,7 @@ class OrderTest {
             }
         }
 
-        private static Order inState(OrderState state) {
+        private static Order orderInState(OrderState state) {
             OrderBuilder builder = anOrder().on(OLD);
             return switch (state) {
                 case ACTIVE -> builder.build();
@@ -885,7 +895,7 @@ class OrderTest {
         @MethodSource("matrix")
         void GivenAnOrderInEachState_WhenEachCommandRuns_ThenItTakesItsResultOrIsRefusedByName(
                 OrderState state, Command command, @Nullable OrdersError expected) {
-            Order order = inState(state);
+            Order order = orderInState(state);
 
             if (expected == null) {
                 OrderDescription before = OrderDescription.of(order);

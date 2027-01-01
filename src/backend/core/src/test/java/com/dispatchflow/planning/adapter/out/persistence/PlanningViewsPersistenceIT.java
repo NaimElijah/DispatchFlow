@@ -10,7 +10,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.evaluationOf;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -143,7 +143,7 @@ class PlanningViewsPersistenceIT {
                         plan.date(),
                         plan.version(),
                         plan.status(),
-                        routesOf(plan),
+                        expectedRouteViews(plan),
                         loaded.dropped(),
                         loaded.excluded(),
                         loaded.pins(),
@@ -214,7 +214,7 @@ class PlanningViewsPersistenceIT {
         RouteId route = routeId(ready, V1);
         StopId second = stopId(ready, O2);
         Plan reordered = new StoredPlans(plans, transactions)
-                .changed(
+                .changeAndSave(
                         ready,
                         plan -> plan.moveStop(
                                 second,
@@ -235,11 +235,11 @@ class PlanningViewsPersistenceIT {
         Plan ready = builder.ready();
         RouteId first = routeId(ready, V1);
         RouteId second = routeId(ready, V2);
-        Plan pinned = stored.changed(
+        Plan pinned = stored.changeAndSave(
                 ready,
                 plan -> plan.pin(
                         O3, new PinTarget.ToDriver(D2), evaluationOf(plan).build(), builder.today()));
-        Plan pinnedTwice = stored.changed(
+        Plan pinnedTwice = stored.changeAndSave(
                 pinned,
                 plan -> plan.pin(
                         O1,
@@ -260,15 +260,17 @@ class PlanningViewsPersistenceIT {
     /** One query per list across the whole plan, never one per route (ADR-178 decision 2). */
     @Test
     void GivenPlansOfOneAndThreeRoutes_WhenEachWorkspaceIsRead_ThenBothTakeTheSameStatements() {
-        ValidatedSolution oneRoute =
-                ValidatedSolution.of(ValidationReport.of(List.of(), List.of(solved(V1, D1, O1)), List.of(), List.of()));
+        ValidatedSolution oneRoute = ValidatedSolution.of(
+                ValidationReport.of(List.of(), List.of(solvedRoute(V1, D1, O1)), List.of(), List.of()));
         PlanId one = planKeyed(27).solvedAs(oneRoute).ready().id();
         PlanId three = planKeyed(28)
                 .solvedAs(StoredSolutions.everyKindOfSolution())
                 .ready()
                 .id();
 
-        assertThat(statementsToRead(three)).isEqualTo(statementsToRead(one)).isPositive();
+        assertThat(countStatementsToRead(three))
+                .isEqualTo(countStatementsToRead(one))
+                .isPositive();
     }
 
     @Test
@@ -287,7 +289,7 @@ class PlanningViewsPersistenceIT {
     void GivenAPlanInEachStateWithRoutes_WhenEachRouteIsRead_ThenItIsTheWorkspacesRoute(State state) {
         Plan plan = state.build.apply(planKeyed(30 + state.ordinal()));
 
-        for (RouteView expected : routesOf(plan)) {
+        for (RouteView expected : expectedRouteViews(plan)) {
             assertThat(transactions.inTransaction(() -> views.findRoute(expected.route())))
                     .contains(expected);
         }
@@ -319,7 +321,7 @@ class PlanningViewsPersistenceIT {
         Instant openedFirst = PlanDescription.of(cancelled).openedAt();
         Instant reopened = openedFirst.plusSeconds(3_600);
         Plan draft = new StoredPlans(plans, transactions)
-                .added(Plan.open(
+                .add(Plan.open(
                         planId(51),
                         cancelled.date(),
                         PlansOnDate.none(),
@@ -517,7 +519,7 @@ class PlanningViewsPersistenceIT {
         return planKeyed(n).draft().id();
     }
 
-    private long statementsToRead(PlanId plan) {
+    private long countStatementsToRead(PlanId plan) {
         Statistics statistics =
                 entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
@@ -539,7 +541,7 @@ class PlanningViewsPersistenceIT {
     }
 
     /** The route views a plan as loaded should give. */
-    private static List<RouteView> routesOf(Plan plan) {
+    private static List<RouteView> expectedRouteViews(Plan plan) {
         return PlanDescription.of(plan).routes().stream()
                 .map(route -> new RouteView(
                         plan.id(),

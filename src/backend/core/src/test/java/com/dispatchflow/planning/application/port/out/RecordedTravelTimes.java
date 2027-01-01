@@ -41,11 +41,12 @@ public final class RecordedTravelTimes implements TravelTimes {
     }
 
     /**
-     * Runs an action while the next matrix is built, as another transaction might commit meanwhile.
+     * Runs an action during every later call, while its matrix is built, as another transaction
+     * might commit meanwhile.
      *
      * @param action what happens meanwhile
      */
-    public void meanwhile(Runnable action) {
+    public void runDuringEachCall(Runnable action) {
         this.meanwhile = action;
     }
 

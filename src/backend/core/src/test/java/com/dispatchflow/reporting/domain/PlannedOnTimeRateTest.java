@@ -5,7 +5,7 @@ import static com.dispatchflow.reporting.domain.ReportingFixtures.ORDER_B;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.ORDER_C;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.PLAN_FIGURES;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.WINDOW;
-import static com.dispatchflow.reporting.domain.ReportingFixtures.served;
+import static com.dispatchflow.reporting.domain.ReportingFixtures.servedOrder;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,13 +55,14 @@ class PlannedOnTimeRateTest {
     @MethodSource("plannedStarts")
     void GivenAServedOrder_WhenTheRateIsComputed_ThenItIsOnTimeOnlyWhenItStartsInsideItsWindow(
             String when, long startSeconds, int onTime) {
-        assertThat(rate(List.of(served(ORDER_A, startSeconds)))).isEqualTo(new PlannedOnTimeRate.Measured(onTime, 1));
+        assertThat(rate(List.of(servedOrder(ORDER_A, startSeconds))))
+                .isEqualTo(new PlannedOnTimeRate.Measured(onTime, 1));
     }
 
     @Test
     void GivenADroppedOrder_WhenTheRateIsComputed_ThenItCountsAsNotOnTime() {
         assertThat(rate(List.of(
-                        served(ORDER_A, 39_600), new PlannedOrder(ORDER_B, WINDOW, new PlannedService.Dropped()))))
+                        servedOrder(ORDER_A, 39_600), new PlannedOrder(ORDER_B, WINDOW, new PlannedService.Dropped()))))
                 .isEqualTo(new PlannedOnTimeRate.Measured(1, 2));
     }
 

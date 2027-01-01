@@ -92,17 +92,17 @@ class PlaceOrderTest {
         return new PlaceOrder(change, auditLog, clock);
     }
 
-    private Customer held(Customer customer) {
-        customers.holding(customer);
+    private Customer saveCustomer(Customer customer) {
+        customers.addSaved(customer);
         return customer;
     }
 
-    private Order placedFor(Form form) {
+    private Order placeAndGet(Form form) {
         PlacedOrder placed = placeOrder().place(dispatcher, form.command());
         return orders.find(placed.order()).orElseThrow();
     }
 
-    private static DateCapacity dateWith(LocalDate date, int count) {
+    private static DateCapacity dateWithOrders(LocalDate date, int count) {
         return DateCapacity.readUnderLock(
                 DeliveryDate.of(date),
                 IntStream.rangeClosed(1, count)
@@ -120,18 +120,18 @@ class PlaceOrderTest {
 
     @Test
     void GivenAnOrderWithNoWindow_WhenPlaced_ThenItTakesTheCustomersDefaultWindow() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
 
-        Order stored = placedFor(Form.bare(customer.id()));
+        Order stored = placeAndGet(Form.bare(customer.id()));
 
         assertThat(stored.window()).isEqualTo(customer.orderDefaults().window().on(DeliveryDate.of(TOMORROW)));
     }
 
     @Test
     void GivenABareForm_WhenPlaced_ThenItTakesTheDefaultServiceTimeAndPriorityAndNoTextOrRecipient() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
 
-        Order stored = placedFor(Form.bare(customer.id()));
+        Order stored = placeAndGet(Form.bare(customer.id()));
 
         assertThat(stored.serviceTime())
                 .isEqualTo(customer.orderDefaults().serviceTime().orElseThrow());
@@ -145,7 +145,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenAValidForm_WhenPlaced_ThenTheOrderJoinsItsDateUnderTheLockAndOneSucceededRecordNamesIt() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
 
         PlacedOrder placed =
                 placeOrder().place(dispatcher, Form.bare(customer.id()).command());
@@ -156,13 +156,13 @@ class PlaceOrderTest {
         assertThat(stored.date()).isEqualTo(DeliveryDate.of(TOMORROW));
         assertThat(stored.placedAt()).isEqualTo(NOW);
         assertThat(stored.lastChangedAt()).isEqualTo(NOW);
-        assertThat(orders.locked()).containsExactly(DeliveryDate.of(TOMORROW));
+        assertThat(orders.lockedDates()).containsExactly(DeliveryDate.of(TOMORROW));
         assertRecorded(AuditOutcome.succeeded(), NamedRecord.of(FIRST_ORDER));
     }
 
     @Test
     void GivenEveryFieldOfTheForm_WhenPlaced_ThenTheOrderHoldsThemBuilt() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         Form full = Form.bare(customer.id());
         full.window = Optional.of(new ProposedWindow(LocalTime.of(10, 0), LocalTime.of(12, 30)));
         full.weight = new BigDecimal("3.25");
@@ -177,7 +177,7 @@ class PlaceOrderTest {
         full.apartment = Optional.of("12");
         full.entranceCode = Optional.of("1234#");
 
-        Order stored = placedFor(full);
+        Order stored = placeAndGet(full);
 
         assertThat(stored.window())
                 .isEqualTo(TimeWindow.on(DeliveryDate.of(TOMORROW), LocalTime.of(10, 0), LocalTime.of(12, 30)));
@@ -196,7 +196,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenBlankTextsBesideTheRecipient_WhenPlaced_ThenEachReadsAsLeftOut() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         Form blanks = Form.bare(customer.id());
         blanks.reference = Optional.of("  ");
         blanks.note = Optional.of("  ");
@@ -204,7 +204,7 @@ class PlaceOrderTest {
         blanks.apartment = Optional.of("  ");
         blanks.entranceCode = Optional.of("  ");
 
-        Order stored = placedFor(blanks);
+        Order stored = placeAndGet(blanks);
 
         assertThat(stored.reference()).isEmpty();
         assertThat(stored.note()).isEmpty();
@@ -215,8 +215,8 @@ class PlaceOrderTest {
 
     @Test
     void GivenADateWith200Orders_WhenOneMoreIsPlaced_ThenDateFull() {
-        Customer customer = held(aCustomer().build());
-        orders.withCapacity(dateWith(TOMORROW, DateCapacity.LIMIT));
+        Customer customer = saveCustomer(aCustomer().build());
+        orders.withCapacity(dateWithOrders(TOMORROW, DateCapacity.LIMIT));
         DateFull refusal = new DateFull(DeliveryDate.of(TOMORROW), DateCapacity.LIMIT);
 
         assertRefused(
@@ -228,8 +228,8 @@ class PlaceOrderTest {
 
     @Test
     void GivenADateWith199Orders_WhenOneMoreIsPlaced_ThenThe200thIsPlaced() {
-        Customer customer = held(aCustomer().build());
-        orders.withCapacity(dateWith(TOMORROW, DateCapacity.LIMIT - 1));
+        Customer customer = saveCustomer(aCustomer().build());
+        orders.withCapacity(dateWithOrders(TOMORROW, DateCapacity.LIMIT - 1));
 
         placeOrder().place(dispatcher, Form.bare(customer.id()).command());
 
@@ -238,7 +238,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenAReferenceUsedOnTheDate_WhenPlacedWithIt_ThenDuplicateOrderReference() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         orders.withCapacity(dateWithReference(TOMORROW));
         DuplicateOrderReference refusal = new DuplicateOrderReference(DeliveryDate.of(TOMORROW));
         Form withReference = Form.bare(customer.id());
@@ -252,19 +252,19 @@ class PlaceOrderTest {
 
     @Test
     void GivenAReferenceUsedOnAnotherDate_WhenPlacedWithIt_ThenItIsPlaced() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         orders.withCapacity(dateWithReference(TOMORROW.plusDays(1)));
         Form withReference = Form.bare(customer.id());
         withReference.reference = Optional.of(REFERENCE);
 
-        Order stored = placedFor(withReference);
+        Order stored = placeAndGet(withReference);
 
         assertThat(stored.reference()).isEqualTo(ExternalReference.of(REFERENCE));
     }
 
     @Test
     void GivenYesterday_WhenPlaced_ThenDateInPast() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         // 14 June: today in UTC at NOW, yesterday in Israel.
         LocalDate yesterday = TODAY.minusDays(1);
         DateInPast refusal = new DateInPast(DeliveryDate.of(yesterday));
@@ -280,17 +280,17 @@ class PlaceOrderTest {
     /** NOW is 14 June in UTC and 15 June in Israel, whose today the year counts from. */
     @Test
     void GivenAYearAfterTodayInIsraelWhileUtcIsStillYesterday_WhenPlaced_ThenItIsPlaced() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         LocalDate aYearAhead = LocalDate.of(2028, 6, 15);
         Form latestDate = Form.bare(customer.id());
         latestDate.date = aYearAhead;
 
-        assertThat(placedFor(latestDate).date()).isEqualTo(DeliveryDate.of(aYearAhead));
+        assertThat(placeAndGet(latestDate).date()).isEqualTo(DeliveryDate.of(aYearAhead));
     }
 
     @Test
     void GivenADateOverAYearAhead_WhenPlaced_ThenDateTooFarAhead() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         LocalDate tooFar = LocalDate.of(2028, 6, 16);
         DateTooFarAhead refusal =
                 new DateTooFarAhead(DeliveryDate.of(tooFar), DeliveryDate.of(LocalDate.of(2028, 6, 15)));
@@ -305,11 +305,11 @@ class PlaceOrderTest {
 
     @Test
     void GivenTodayInIsraelWhileUtcIsStillYesterday_WhenPlaced_ThenItIsPlacedOnToday() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         Form today = Form.bare(customer.id());
         today.date = TODAY;
 
-        Order stored = placedFor(today);
+        Order stored = placeAndGet(today);
 
         assertThat(stored.date()).isEqualTo(DeliveryDate.of(TODAY));
     }
@@ -325,7 +325,7 @@ class PlaceOrderTest {
                     assertThat(refusal.id()).isEqualTo(UNKNOWN.value());
                 });
 
-        assertThat(orders.locked()).isEmpty();
+        assertThat(orders.lockedDates()).isEmpty();
         assertRecorded(AuditOutcome.refused(ErrorCode.of(NotFound.CODE)), NamedRecord.of(UNKNOWN));
     }
 
@@ -342,19 +342,19 @@ class PlaceOrderTest {
 
     @Test
     void GivenARetiredCustomer_WhenPlaced_ThenCustomerRetired() {
-        Customer retired = held(aCustomer().retiredAt(RETIRED).build());
+        Customer retired = saveCustomer(aCustomer().retiredAt(RETIRED).build());
         CustomerRetired refusal = new CustomerRetired(retired.id());
 
         assertRefused(
                 () -> placeOrder().place(dispatcher, Form.bare(retired.id()).command()), refusal);
 
-        assertThat(orders.locked()).isEmpty();
+        assertThat(orders.lockedDates()).isEmpty();
         assertRecorded(AuditOutcome.refused(refusal), NamedRecord.of(retired.id()));
     }
 
     @Test
     void GivenARetiredCustomerAndAnInvalidPhone_WhenPlaced_ThenCustomerRetired() {
-        Customer retired = held(aCustomer().retiredAt(RETIRED).build());
+        Customer retired = saveCustomer(aCustomer().retiredAt(RETIRED).build());
         Form badPhone = Form.bare(retired.id());
         badPhone.recipientPhone = Optional.of("not-a-phone");
 
@@ -365,21 +365,21 @@ class PlaceOrderTest {
 
     @Test
     void GivenAnInvalidRecipientPhone_WhenPlaced_ThenInvalidPhoneNumber() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         Form badPhone = Form.bare(customer.id());
         badPhone.recipientName = Optional.of("דנה לוי");
         badPhone.recipientPhone = Optional.of("not-a-phone");
 
         assertRefused(() -> placeOrder().place(dispatcher, badPhone.command()), new InvalidPhoneNumber());
 
-        assertThat(orders.locked()).isEmpty();
+        assertThat(orders.lockedDates()).isEmpty();
         assertRecorded(AuditOutcome.refused(new InvalidPhoneNumber()), NamedRecord.of(customer.id()));
     }
 
     /** One refusal answers a form with several, so it is the first in the form's order. */
     @Test
     void GivenEveryTextAndPhoneRefused_WhenCorrectedOneByOne_ThenEachRefusalNamesTheFirstStillRefused() {
-        Form form = Form.bare(held(aCustomer().build()).id());
+        Form form = Form.bare(saveCustomer(aCustomer().build()).id());
         Optional<String> refused = Optional.of("a\u202Eb");
         form.reference = refused;
         form.note = refused;
@@ -416,7 +416,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenABlankRecipientName_WhenPlaced_ThenBlankContactName() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         Form blankName = Form.bare(customer.id());
         blankName.recipientName = Optional.of("  ");
 
@@ -427,7 +427,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenABlankRecipientPhone_WhenPlaced_ThenInvalidPhoneNumber() {
-        Customer customer = held(aCustomer().build());
+        Customer customer = saveCustomer(aCustomer().build());
         Form blankPhone = Form.bare(customer.id());
         blankPhone.recipientPhone = Optional.of("  ");
 
@@ -437,7 +437,7 @@ class PlaceOrderTest {
     }
 
     private void assertRecorded(AuditOutcome outcome, NamedRecord named) {
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).containsExactly(named);
         assertThat(record.at()).isEqualTo(NOW);

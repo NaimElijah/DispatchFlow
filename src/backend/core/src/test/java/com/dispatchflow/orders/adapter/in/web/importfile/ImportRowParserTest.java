@@ -73,7 +73,7 @@ class ImportRowParserTest {
     /** The demo's rejected row: each time reads, but the window ends before it starts (ARD §5.2). */
     @Test
     void GivenAWindowThatEndsBeforeItStarts_WhenParsed_ThenEveryCellsTextIsKeptTheTwoTimesIncluded() {
-        Map<ImportColumn, String> cells = valid();
+        Map<ImportColumn, String> cells = validCells();
         cells.put(WINDOW_START, "10:00");
         cells.put(WINDOW_END, "09:00");
 
@@ -145,7 +145,7 @@ class ImportRowParserTest {
 
     @Test
     void GivenAnUnreadableStartAndNoEnd_WhenParsed_ThenBothFieldErrorsAreKept() {
-        Map<ImportColumn, String> cells = valid();
+        Map<ImportColumn, String> cells = validCells();
         cells.put(WINDOW_START, "8am");
         cells.put(WINDOW_END, "");
 
@@ -160,7 +160,7 @@ class ImportRowParserTest {
 
     @Test
     void GivenASkippedHourEndTime_WhenParsed_ThenFieldRefusedOnWindowEndNotStart() {
-        Map<ImportColumn, String> cells = valid();
+        Map<ImportColumn, String> cells = validCells();
         // 26 March 2027 springs forward: 02:00 to 02:59 does not exist in Israel (ADR-088).
         cells.put(DATE, "26/03/2027");
         cells.put(WINDOW_START, "01:30");
@@ -197,7 +197,7 @@ class ImportRowParserTest {
 
     @Test
     void GivenTwoBadFieldsInOneRow_WhenParsed_ThenBothErrorsAreKeptInColumnOrder() {
-        Map<ImportColumn, String> cells = valid();
+        Map<ImportColumn, String> cells = validCells();
         cells.put(WEIGHT_KG, "1.234");
         cells.put(PRIORITY, "high");
 
@@ -264,8 +264,8 @@ class ImportRowParserTest {
 
     @Test
     void GivenRowsAtDifferentNumbers_WhenParsed_ThenEachKeepsItsOwnNumber() {
-        ImportRow fourth = parser.parse(new RawRow(RowNumber.of(4), valid(), 12, 12));
-        ImportRow seventh = parser.parse(new RawRow(RowNumber.of(7), valid(), 12, 12));
+        ImportRow fourth = parser.parse(new RawRow(RowNumber.of(4), validCells(), 12, 12));
+        ImportRow seventh = parser.parse(new RawRow(RowNumber.of(7), validCells(), 12, 12));
 
         assertThat(fourth.number()).isEqualTo(RowNumber.of(4));
         assertThat(seventh.number()).isEqualTo(RowNumber.of(7));
@@ -273,7 +273,7 @@ class ImportRowParserTest {
 
     @Test
     void GivenEveryOptionalColumnFilled_WhenParsed_ThenEachIsKept() {
-        Map<ImportColumn, String> cells = valid();
+        Map<ImportColumn, String> cells = validCells();
         cells.put(ImportColumn.RECIPIENT_NAME, "מרים כהן");
         cells.put(ImportColumn.RECIPIENT_PHONE, "052-345-6789");
         cells.put(ImportColumn.FLOOR, "3");
@@ -295,33 +295,33 @@ class ImportRowParserTest {
 
     static Stream<Arguments> fieldRefusals() {
         return Stream.of(
-                refusal(ADDRESS, INVISIBLE, new FieldRefused(ADDRESS, FieldRefusal.BLANK_ADDRESS)),
-                refusal(CUSTOMER_NAME, INVISIBLE, new FieldRefused(CUSTOMER_NAME, FieldRefusal.BLANK_CONTACT_NAME)),
-                refusal(PHONE, "123", new FieldRefused(PHONE, FieldRefusal.INVALID_PHONE_NUMBER)),
-                refusal(
+                refusalCase(ADDRESS, INVISIBLE, new FieldRefused(ADDRESS, FieldRefusal.BLANK_ADDRESS)),
+                refusalCase(CUSTOMER_NAME, INVISIBLE, new FieldRefused(CUSTOMER_NAME, FieldRefusal.BLANK_CONTACT_NAME)),
+                refusalCase(PHONE, "123", new FieldRefused(PHONE, FieldRefusal.INVALID_PHONE_NUMBER)),
+                refusalCase(
                         ImportColumn.REFERENCE,
                         "R".repeat(300),
                         new FieldRefused(ImportColumn.REFERENCE, FieldRefusal.TEXT_TOO_LONG)),
-                refusal(
+                refusalCase(
                         ImportColumn.REFERENCE,
                         "R\u0007",
                         new FieldRefused(ImportColumn.REFERENCE, FieldRefusal.TEXT_HAS_FORBIDDEN_CHARACTERS)),
-                refusal(DATE, "01/01/0000", new FieldRefused(DATE, FieldRefusal.DATE_OUT_OF_RANGE)),
-                refusalWindow(
+                refusalCase(DATE, "01/01/0000", new FieldRefused(DATE, FieldRefusal.DATE_OUT_OF_RANGE)),
+                windowRefusalCase(
                         "12:00",
                         "08:00",
                         "10/11/2026",
                         new FieldRefused(WINDOW_START, FieldRefusal.INVALID_TIME_WINDOW)),
-                refusalWindow(
+                windowRefusalCase(
                         "02:30",
                         "10:00",
                         "26/03/2027",
                         new FieldRefused(WINDOW_START, FieldRefusal.NONEXISTENT_LOCAL_TIME)),
-                refusal(WEIGHT_KG, "0", new FieldRefused(WEIGHT_KG, FieldRefusal.NON_POSITIVE_QUANTITY)),
-                refusal(WEIGHT_KG, "1.234", new FieldRefused(WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE)),
-                refusal(PRIORITY, "9", new FieldRefused(PRIORITY, FieldRefusal.PRIORITY_OUT_OF_RANGE)),
-                refusal(SERVICE_MIN, "0", new FieldRefused(SERVICE_MIN, FieldRefusal.NON_POSITIVE_SERVICE_TIME)),
-                refusal(SERVICE_MIN, "1441", new FieldRefused(SERVICE_MIN, FieldRefusal.SERVICE_TIME_TOO_LONG)));
+                refusalCase(WEIGHT_KG, "0", new FieldRefused(WEIGHT_KG, FieldRefusal.NON_POSITIVE_QUANTITY)),
+                refusalCase(WEIGHT_KG, "1.234", new FieldRefused(WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE)),
+                refusalCase(PRIORITY, "9", new FieldRefused(PRIORITY, FieldRefusal.PRIORITY_OUT_OF_RANGE)),
+                refusalCase(SERVICE_MIN, "0", new FieldRefused(SERVICE_MIN, FieldRefusal.NON_POSITIVE_SERVICE_TIME)),
+                refusalCase(SERVICE_MIN, "1441", new FieldRefused(SERVICE_MIN, FieldRefusal.SERVICE_TIME_TOO_LONG)));
     }
 
     @ParameterizedTest(name = "{1}")
@@ -461,12 +461,12 @@ class ImportRowParserTest {
         assertThat(textsOf(parser.parse(wideRow))).isEmpty();
     }
 
-    private static Arguments refusal(ImportColumn column, String value, FieldRefused expected) {
+    private static Arguments refusalCase(ImportColumn column, String value, FieldRefused expected) {
         return Arguments.of(rowWith(column, value), expected);
     }
 
-    private static Arguments refusalWindow(String start, String end, String date, FieldRefused expected) {
-        Map<ImportColumn, String> cells = valid();
+    private static Arguments windowRefusalCase(String start, String end, String date, FieldRefused expected) {
+        Map<ImportColumn, String> cells = validCells();
         cells.put(WINDOW_START, start);
         cells.put(WINDOW_END, end);
         cells.put(DATE, date);
@@ -480,12 +480,12 @@ class ImportRowParserTest {
     }
 
     private static RawRow rowWith(ImportColumn column, String value) {
-        Map<ImportColumn, String> cells = valid();
+        Map<ImportColumn, String> cells = validCells();
         cells.put(column, value);
         return new RawRow(RowNumber.of(2), cells, 12, 12);
     }
 
-    private static Map<ImportColumn, String> valid() {
+    private static Map<ImportColumn, String> validCells() {
         Map<ImportColumn, String> cells = new EnumMap<>(ImportColumn.class);
         cells.put(CUSTOMER_NAME, "דני כהן");
         cells.put(ADDRESS, "שדרות רגר 1, באר שבע");

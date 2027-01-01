@@ -15,11 +15,11 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.SIGNATURE;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.TYPO;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0800;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.aDelivery;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byB;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byC;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByB;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByC;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.uuid;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.liveops.domain.CancellationKind;
@@ -155,7 +155,7 @@ class DeliverySequenceTest {
                 if (delivery.pendingEvents().stream().anyMatch(PutBackSuperseded.class::isInstance)) {
                     counts.putBacksSuperseded++;
                 }
-                delivery = asSaved(delivery);
+                delivery = saveInMemory(delivery);
             } catch (RuleViolation refused) {
                 assertThat(DeliveryDescription.of(delivery)).as(where).isEqualTo(before);
                 assertThat(delivery.pendingEvents()).as(where).isEqualTo(eventsBefore);
@@ -177,7 +177,7 @@ class DeliverySequenceTest {
                 firstOutcome = Optional.of(s.outcomes().get(0));
             }
             counts.reachedHeld |= delivery.status() == DeliveryStatus.HELD;
-            checkInvariants(delivery, s, where);
+            assertInvariants(delivery, s, where);
         }
         return counts;
     }
@@ -220,9 +220,9 @@ class DeliverySequenceTest {
         CorrectedTime time =
                 random.nextInt(10) < 7 ? CorrectedTime.of(T_0800, now, now) : CorrectedTime.of(T_0800, T_0800, T_0800);
         report = switch (driver) {
-            case 0 -> byA(time);
-            case 1 -> byB(time);
-            default -> byC(time);
+            case 0 -> reportByA(time);
+            case 1 -> reportByB(time);
+            default -> reportByC(time);
         };
         Entitlement entitlement = switch (entitled) {
             case 0 -> new Entitlement.NotOnRoute();
@@ -284,11 +284,11 @@ class DeliverySequenceTest {
                 return later instanceof LaterAttempt.WithoutOutcome;
             }
             case "confirm" -> {
-                delivery.confirmHeldReport(pickHeld(delivery, random, next), DISPATCHER, now);
+                delivery.confirmHeldReport(pickHeldReport(delivery, random, next), DISPATCHER, now);
                 counts.confirmed++;
             }
             case "refuse" -> {
-                delivery.refuseHeldReport(pickHeld(delivery, random, next), DISPATCHER, now);
+                delivery.refuseHeldReport(pickHeldReport(delivery, random, next), DISPATCHER, now);
                 counts.refused++;
             }
             case "erase" -> delivery.eraseExpiredData(now.plus(Duration.ofDays(random.nextInt(2) * 120L)));
@@ -303,13 +303,13 @@ class DeliverySequenceTest {
     }
 
     /** Mostly a held report the delivery has, sometimes one it doesn't, so both answers occur. */
-    private static HeldReportId pickHeld(Delivery delivery, Random random, HeldReportId unknown) {
+    private static HeldReportId pickHeldReport(Delivery delivery, Random random, HeldReportId unknown) {
         List<HeldReportId> ids =
                 delivery.heldReports().stream().map(HeldReport::id).toList();
         return ids.isEmpty() || random.nextInt(5) == 0 ? unknown : ids.get(random.nextInt(ids.size()));
     }
 
-    private static void checkInvariants(Delivery delivery, DeliveryDescription s, String where) {
+    private static void assertInvariants(Delivery delivery, DeliveryDescription s, String where) {
         boolean anyOpen = s.heldReports().stream().anyMatch(HeldReport::isOpen);
         long confirmed = s.heldReports().stream()
                 .filter(report -> report.state() instanceof HeldState.Confirmed)

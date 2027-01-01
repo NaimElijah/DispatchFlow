@@ -140,7 +140,7 @@ class ApplicationTest {
 
     @Test
     void GivenTheProductionClasses_WhenNullMarkedSubjectsAreListed_ThenTheSharedPortsAndAModulesLayersAreAmongThem() {
-        assertThat(ApplicationRules.nullMarkedSubjects(ROOT, ProductionClasses.ALL))
+        assertThat(ApplicationRules.packagesCheckedForNullMarked(ROOT, ProductionClasses.ALL))
                 .contains(
                         ROOT + ".shared.application",
                         ROOT + ".audit.application.api",

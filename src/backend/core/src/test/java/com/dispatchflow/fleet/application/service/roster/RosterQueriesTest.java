@@ -37,7 +37,7 @@ class RosterQueriesTest {
     @Test
     void GivenAnAccountThatLostTheDriverRole_WhenTheRosterIsRead_ThenItsLineIsNotADriver() {
         views.withRoster(roster(line(DANA, DriverStatusFact.ACTIVE), line(OMER, DriverStatusFact.ACTIVE)));
-        accounts.withActiveDriver(DANA, "dana@dispatchflow.test").withoutTheDriverRole(OMER);
+        accounts.addActiveDriver(DANA, "dana@dispatchflow.test").addAccountWithoutDriverRole(OMER);
 
         RosterView read = queries.getRoster(TestActors.dispatcher(), DATE.value());
 
@@ -68,7 +68,7 @@ class RosterQueriesTest {
                 List.of(line(DANA, DriverStatusFact.RETIRED), line(OMER, DriverStatusFact.ACTIVE)),
                 List.of(DayRosterBuilder.V2),
                 Optional.of(Version.of(3))));
-        accounts.withActiveDriver(OMER, "omer@dispatchflow.test");
+        accounts.addActiveDriver(OMER, "omer@dispatchflow.test");
 
         RosterView read = queries.getRoster(TestActors.dispatcher(), DATE.value());
 

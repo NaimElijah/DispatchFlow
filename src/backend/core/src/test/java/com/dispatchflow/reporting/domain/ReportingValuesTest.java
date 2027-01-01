@@ -3,7 +3,7 @@ package com.dispatchflow.reporting.domain;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.ORDER_A;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.ORDER_B;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.UNAVAILABLE_1;
-import static com.dispatchflow.reporting.domain.ReportingFixtures.served;
+import static com.dispatchflow.reporting.domain.ReportingFixtures.servedOrder;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,16 +46,16 @@ class ReportingValuesTest {
     @Test
     void GivenAnOrderListedTwice_WhenTheDaysOrdersAreMade_ThenOrderCountedTwice() {
         assertRefused(
-                () -> PlannedOrders.of(
-                        List.of(served(ORDER_A, 39_600), served(ORDER_B, 39_600), served(ORDER_A, 40_000))),
+                () -> PlannedOrders.of(List.of(
+                        servedOrder(ORDER_A, 39_600), servedOrder(ORDER_B, 39_600), servedOrder(ORDER_A, 40_000))),
                 new OrderCountedTwice(ORDER_A));
     }
 
     @Test
     void GivenEachOrderOnce_WhenTheDaysOrdersAreMade_ThenTheyKeepTheirOrder() {
-        PlannedOrders orders = PlannedOrders.of(List.of(served(ORDER_B, 39_600), served(ORDER_A, 40_000)));
+        PlannedOrders orders = PlannedOrders.of(List.of(servedOrder(ORDER_B, 39_600), servedOrder(ORDER_A, 40_000)));
 
-        assertThat(orders.orders()).containsExactly(served(ORDER_B, 39_600), served(ORDER_A, 40_000));
+        assertThat(orders.orders()).containsExactly(servedOrder(ORDER_B, 39_600), servedOrder(ORDER_A, 40_000));
     }
 
     @Test

@@ -185,21 +185,21 @@ class AccessInterceptorTest {
         }
     }
 
-    private void under(String profile, Consumer<Fixture> test) {
+    private void runUnderProfile(String profile, Consumer<Fixture> test) {
         runner.withPropertyValues("spring.profiles.active=" + profile).run(context -> {
             assertThat(context).hasNotFailed();
             test.accept(new Fixture(context));
         });
     }
 
-    private void withNoStandIn(Consumer<Fixture> test) {
+    private void runWithNoStandIn(Consumer<Fixture> test) {
         runner.run(context -> {
             assertThat(context).hasNotFailed().doesNotHaveBean(StandInSession.class);
             test.accept(new Fixture(context));
         });
     }
 
-    private static void isTheOne401(MvcTestResult result) {
+    private static void assertTheOne401(MvcTestResult result) {
         assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(result.getResponse().getHeaders(HttpHeaders.WWW_AUTHENTICATE))
                 .containsExactly("Bearer");
@@ -210,7 +210,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenTheStandIn_WhenACallArrives_ThenTheActorNamesTheStandInAccountItsRolesAndTheOperation() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc().get().uri(PROBE).exchange();
 
             assertThat(result).hasStatusOk();
@@ -229,7 +229,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenATraceparent_WhenACallArrives_ThenItsCallContextCarriesThatTraceId() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -242,7 +242,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenXAppWebAndAVersion_WhenTheActorIsBuilt_ThenItsCallContextCarriesTheClientRelease() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -257,7 +257,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenAnUnknownXApp_WhenTheActorIsBuilt_ThenTheClientIsLeftOut() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -285,10 +285,10 @@ class AccessInterceptorTest {
 
     @Test
     void GivenNoStandIn_WhenAnOperationNeedingAnActorIsCalled_Then401() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc().get().uri(PROBE).exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
         });
     }
@@ -297,7 +297,7 @@ class AccessInterceptorTest {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "OPTIONS"})
     void GivenNoPrincipal_WhenAReadIsCalled_Then401AndNoAuditRecord(String method) {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result =
                     fixture.mvc().method(HttpMethod.valueOf(method)).uri(PROBE).exchange();
 
@@ -310,7 +310,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenNoPrincipal_WhenAPostThatOnlyReadsIsCalled_Then401AndNoAuditRecord() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(SEARCHED)
@@ -318,14 +318,14 @@ class AccessInterceptorTest {
                     .content("{\"text\":\"found\"}")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.auditLog().refusals).isEmpty();
         });
     }
 
     @Test
     void GivenNoPrincipalAndAnInvalidBody_WhenAChangingOperationIsCalled_Then401NotTheBodysRefusal() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(NOTE)
@@ -333,7 +333,7 @@ class AccessInterceptorTest {
                     .content("{\"undeclared\":1}")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.auditLog().refusals)
                     .singleElement()
                     .satisfies(refusal -> assertThat(refusal.call().operation()).isEqualTo("sendANote"));
@@ -342,7 +342,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenASignedInChangingCallWithAnInvalidBody_WhenTheContractRefusesIt_Then400AndOneRecordWithItsCode() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(NOTE)
@@ -364,7 +364,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenASignedInReadThatBreaksTheContract_WhenItIsRefused_Then400AndNoRecord() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result =
                     fixture.mvc().get().uri(COUNTED).param("count", "many").exchange();
 
@@ -375,7 +375,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenASignedInPostThatOnlyReads_WhenTheContractRefusesIt_Then400AndNoRecord() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(SEARCHED)
@@ -390,7 +390,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenASignedInChangingCallWhoseAnswerCantBeWritten_WhenRefusedAfterItsHandlerRan_ThenNoRecord() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(ANSWERED)
@@ -405,7 +405,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenTheAuditLogFails_WhenTheContractRefusesASignedInChangingCall_Then500AndOneErrorLineWithNoRefusedValue() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             fixture.auditLog().failing = true;
 
             MvcTestResult result = fixture.mvc()
@@ -432,7 +432,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenAnErrorDispatchOfASignedInChangingCall_WhenTheContractRefusesIt_ThenNoRecord() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(NOTE)
@@ -455,7 +455,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenASignedInChangingCallOverTheBodyLimit_WhenTheContractRefusesIt_Then413AndOneRecordWithItsCode() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             // One byte over BodySizeLimit.MAX_BODY_BYTES, which is package-private to web.
             String overTheLimit = "{\"text\":\"" + "a".repeat(1_048_576) + "\"}";
 
@@ -475,7 +475,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenTheAuditLogFails_WhenAChangingCallIsRefused_ThenItAnswers500AndNoCallerIsServed() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             fixture.auditLog().failing = true;
 
             MvcTestResult result = fixture.mvc().post().uri(PROBE).exchange();
@@ -490,7 +490,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenASignedInCallThatLosesARaceOnce_WhenItIsRetried_ThenTheRetryReadsTheSameActor() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc().get().uri(RETRIED).exchange();
 
             assertThat(result).hasStatusOk();
@@ -505,7 +505,7 @@ class AccessInterceptorTest {
     @ValueSource(strings = {"POST", "PUT", "PATCH", "DELETE"})
     void GivenNoPrincipal_WhenAChangingOperationIsCalled_Then401WithTheBareChallengeAndARefusedAuditRecord(
             String method) {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc()
                     .method(HttpMethod.valueOf(method))
                     .uri(PROBE)
@@ -513,7 +513,7 @@ class AccessInterceptorTest {
                     .header(Caller.X_APP_VERSION, "2.0.1")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
             assertThat(fixture.auditLog().refusals).singleElement().satisfies(refusal -> {
                 assertThat(refusal.errorCode()).isEqualTo("ACCESS_TOKEN_REFUSED");
@@ -544,8 +544,8 @@ class AccessInterceptorTest {
                             .header(Caller.X_APP_VERSION, "2.0.1")
                             .exchange();
 
-                    isTheOne401(result);
-                    AuditRecord record = records.only();
+                    assertTheOne401(result);
+                    AuditRecord record = records.onlyRecord();
                     assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(ErrorCode.of("ACCESS_TOKEN_REFUSED")));
                     assertThat(record.operation())
                             .isEqualTo(OperationName.of(
@@ -558,14 +558,14 @@ class AccessInterceptorTest {
 
     @Test
     void GivenAFailingToken_WhenTheStandInExists_Then401() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(PROBE)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer eyJhbGciOiJub25lIn0.e30.")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
             assertThat(fixture.auditLog().refusals)
                     .singleElement()
@@ -575,21 +575,21 @@ class AccessInterceptorTest {
 
     @Test
     void GivenOnlyTheRefreshCookie_WhenTheStandInExists_ThenItServesNothing() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(PROBE)
                     .cookie(new Cookie(StandInSession.REFRESH_COOKIE, "an-opaque-refresh-token"))
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
         });
     }
 
     @Test
     void GivenACrossSiteRequestFromAPage_WhenTheStandInExists_ThenItServesNothing() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(PROBE)
@@ -597,21 +597,21 @@ class AccessInterceptorTest {
                     .header("Sec-Fetch-Site", "cross-site")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
         });
     }
 
     @Test
     void GivenAHostNameRebindToTheLoopback_WhenTheStandInExists_ThenItServesNothing() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri("http://evil.example:8080" + PROBE)
                     .header("Sec-Fetch-Site", "same-origin")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
         });
     }
@@ -619,7 +619,7 @@ class AccessInterceptorTest {
     @Test
     void GivenASameSiteRequestFromAPageOnAnotherPort_WhenTheStandInExists_ThenItServesNothing() {
         // A site ignores the port, so any page on localhost is same-site with the core.
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .post()
                     .uri(PROBE)
@@ -628,7 +628,7 @@ class AccessInterceptorTest {
                     .header("Sec-Fetch-Site", "same-site")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
         });
     }
@@ -636,7 +636,7 @@ class AccessInterceptorTest {
     @ParameterizedTest
     @ValueSource(strings = {"cross-site", "same-site", "an-unknown-value", ""})
     void GivenAnyOtherSecFetchSite_WhenTheStandInExists_ThenItServesNothing(String site) {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -644,7 +644,7 @@ class AccessInterceptorTest {
                     .header("Sec-Fetch-Site", site)
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
         });
     }
 
@@ -652,7 +652,7 @@ class AccessInterceptorTest {
     @ValueSource(strings = {"same-origin", "none"})
     void GivenTheWebAppsOwnOriginOrATypedAddress_WhenTheStandInExists_ThenItIsServed(String site) {
         // The web app reaches the core through its own origin's proxy, which keeps the Host.
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -670,7 +670,7 @@ class AccessInterceptorTest {
     @ValueSource(
             strings = {"localhost", "localhost:8080", "LOCALHOST:8080", "LocalHost", "127.0.0.1:8080", "[::1]:8080"})
     void GivenALoopbackHostHeader_WhenTheStandInExists_ThenItIsServed(String host) {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -685,14 +685,14 @@ class AccessInterceptorTest {
     @ParameterizedTest
     @ValueSource(strings = {"evil.example:8080", "localhost.evil.example", "localhost.", "[::1", ":8080", ""})
     void GivenAnotherHostHeader_WhenTheStandInExists_ThenItServesNothing(String host) {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(PROBE)
                     .header(HttpHeaders.HOST, host)
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
         });
     }
 
@@ -701,7 +701,7 @@ class AccessInterceptorTest {
         // The rebinding page's origin is no secure context, so its browser sends no Sec-Fetch-Site,
         // and it may add any header to its own origin. The filter rewrites the server name from
         // X-Forwarded-Host, so only the Host header itself still tells the page's own name.
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvcBehindForwardedHeaders()
                     .post()
                     .uri(PROBE)
@@ -709,26 +709,26 @@ class AccessInterceptorTest {
                     .header("X-Forwarded-Host", "localhost")
                     .exchange();
 
-            isTheOne401(result);
+            assertTheOne401(result);
             assertThat(fixture.controller().actor.get()).isNull();
         });
     }
 
     @Test
     void GivenNoPrincipal_WhenAPathNoOperationHasIsCalled_ThenTheOne401AndNoAuditRecord() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult read = fixture.mvc().get().uri(NO_OPERATION).exchange();
             MvcTestResult change = fixture.mvc().post().uri(NO_OPERATION).exchange();
 
-            isTheOne401(read);
-            isTheOne401(change);
+            assertTheOne401(read);
+            assertTheOne401(change);
             assertThat(fixture.auditLog().refusals).isEmpty();
         });
     }
 
     @Test
     void GivenTheStandIn_WhenAPathNoOperationHasIsCalled_ThenNoSuchOperation() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc().get().uri(NO_OPERATION).exchange();
 
             assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
@@ -741,7 +741,7 @@ class AccessInterceptorTest {
         runner.withBean("routed", RouterFunction.class, this::routed).run(context -> {
             assertThat(context).hasNotFailed().doesNotHaveBean(StandInSession.class);
 
-            isTheOne401(new Fixture(context).mvc().get().uri(ROUTED).exchange());
+            assertTheOne401(new Fixture(context).mvc().get().uri(ROUTED).exchange());
             assertThat(handlerRuns).hasValue(0);
         });
     }
@@ -815,7 +815,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenNoPrincipal_WhenTheCallIsRefused_ThenOneInfoLineNamesTheStatusAndTheCode() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -838,7 +838,7 @@ class AccessInterceptorTest {
     @ParameterizedTest
     @ValueSource(strings = {"http://127.0.0.1:8080", "http://[::1]:8080"})
     void GivenALoopbackAddress_WhenTheStandInExists_ThenItIsServed(String origin) {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc().get().uri(origin + PROBE).exchange();
 
             assertThat(result).hasStatusOk();
@@ -848,7 +848,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenAnErrorDispatchOfASignedInRequest_WhenItsHandlerRuns_ThenNoHolderIsBound() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(OUTSIDE)
@@ -871,7 +871,7 @@ class AccessInterceptorTest {
     void GivenAnErrorDispatchOfASignedInRequest_WhenItLogs_ThenTheMdcStillNamesTheCallersAccountAndSession() {
         // The trace filter cleared the MDC when the request's own dispatch ended; the error
         // endpoint's one line must still say whose call failed.
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             fixture.mvc()
                     .get()
                     .uri(OUTSIDE)
@@ -896,7 +896,7 @@ class AccessInterceptorTest {
     void GivenACallerWithNoActor_WhenItsHandlerRuns_ThenOnlyCurrentCallIsBound() {
         // No operation is open yet, so only a caller kept by hand reaches a handler unsigned, as an
         // open operation's will after #199.
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(OUTSIDE)
@@ -917,7 +917,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenAnotherCookie_WhenTheStandInExists_ThenItStillServesTheCall() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .get()
                     .uri(PROBE)
@@ -930,7 +930,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenACorsPreflight_WhenItArrivesWithNoPrincipal_ThenItIsNotRefused() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc()
                     .options()
                     .uri(PROBE)
@@ -981,7 +981,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenAHandlerOutsideApiV1_WhenItRuns_ThenNoHolderIsBound() {
-        withNoStandIn(fixture -> {
+        runWithNoStandIn(fixture -> {
             MvcTestResult result = fixture.mvc().get().uri(OUTSIDE).exchange();
 
             assertThat(result).hasStatusOk();
@@ -991,7 +991,7 @@ class AccessInterceptorTest {
 
     @Test
     void GivenARaceOnASignedInCall_WhenItIsAudited_ThenItsRecordNamesTheCaller() {
-        under(StandInProfiles.TEST, fixture -> {
+        runUnderProfile(StandInProfiles.TEST, fixture -> {
             MvcTestResult result = fixture.mvc()
                     .put()
                     .uri(RACE)

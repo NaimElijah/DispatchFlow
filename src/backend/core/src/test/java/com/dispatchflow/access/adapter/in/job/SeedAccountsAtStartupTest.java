@@ -86,12 +86,12 @@ class SeedAccountsAtStartupTest {
             .withInitializer(ProcessEnvironment.empty())
             // The real profile files, so each profile imports the list as it does at startup.
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .withBean(SeedAccounts.class, this::seedAccounts)
+            .withBean(SeedAccounts.class, this::seedAccountsUseCase)
             .withUserConfiguration(SeedAccountsAtStartup.class);
 
     @Test
     void GivenNoProfile_WhenTheCoreStarts_ThenNoAccountIsSeeded() {
-        startedUnder("", context -> assertThat(context).doesNotHaveBean(SeedAccountsAtStartup.class));
+        startWithProfiles("", context -> assertThat(context).doesNotHaveBean(SeedAccountsAtStartup.class));
 
         assertThat(accounts.all()).isEmpty();
     }
@@ -100,7 +100,7 @@ class SeedAccountsAtStartupTest {
     @ParameterizedTest(name = "[{0}]")
     @ValueSource(strings = {"prod", "dev,prod", "test,prod", "test,dev", "dev,e2e"})
     void GivenAnotherMixOfProfiles_WhenTheCoreStarts_ThenNoAccountIsSeeded(String profiles) {
-        startedUnder(profiles, context -> assertThat(context).doesNotHaveBean(SeedAccountsAtStartup.class));
+        startWithProfiles(profiles, context -> assertThat(context).doesNotHaveBean(SeedAccountsAtStartup.class));
 
         assertThat(accounts.all()).isEmpty();
     }
@@ -108,23 +108,23 @@ class SeedAccountsAtStartupTest {
     @ParameterizedTest(name = "[{0}]")
     @ValueSource(strings = {StandInProfiles.DEV, StandInProfiles.TEST})
     void GivenExactlyDevOrExactlyTest_WhenTheCoreStarts_ThenEveryListedAccountIsSeeded(String profile) {
-        startedUnder(profile, context -> assertThat(context).hasSingleBean(SeedAccountsAtStartup.class));
+        startWithProfiles(profile, context -> assertThat(context).hasSingleBean(SeedAccountsAtStartup.class));
 
         assertThat(accounts.all()).extracting(UserAccount::id).containsExactlyInAnyOrderElementsOf(listedIds());
     }
 
     @Test
     void GivenTheSharedList_WhenRun_ThenEveryEntryIsStoredUnderItsIdAsListed() throws IOException {
-        Properties list = list();
+        Properties list = readSeededList();
 
-        trigger(environmentWithTheList()).run(new DefaultApplicationArguments());
+        startupTrigger(environmentWithTheList()).run(new DefaultApplicationArguments());
 
-        assertThat(accounts.all()).hasSameSizeAs(entries(list));
-        for (String entry : entries(list)) {
+        assertThat(accounts.all()).hasSameSizeAs(entryNames(list));
+        for (String entry : entryNames(list)) {
             AccountId id = AccountId.of(UUID.fromString(list.getProperty(PREFIX + entry + ".id")));
             assertThat(accounts.find(id)).as(entry).hasValueSatisfying(account -> {
                 assertThat(account.state()).isEqualTo(new AccountState.Active());
-                assertThat(account.roles()).isEqualTo(roles(list.getProperty(PREFIX + entry + ".roles")));
+                assertThat(account.roles()).isEqualTo(parseRoles(list.getProperty(PREFIX + entry + ".roles")));
                 assertThat(account.email()).contains(EmailAddress.parse(list.getProperty(PREFIX + entry + ".address")));
                 assertThat(account.language())
                         .isEqualTo(Language.valueOf(list.getProperty(PREFIX + entry + ".language")));
@@ -134,7 +134,7 @@ class SeedAccountsAtStartupTest {
 
     @Test
     void GivenTheSharedList_WhenRun_ThenOneServerStepTraceCoversEveryRecord() throws IOException {
-        trigger(environmentWithTheList()).run(new DefaultApplicationArguments());
+        startupTrigger(environmentWithTheList()).run(new DefaultApplicationArguments());
 
         assertThat(appended.records()).hasSize(listedIds().size()).allSatisfy(record -> {
             assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
@@ -150,7 +150,7 @@ class SeedAccountsAtStartupTest {
     /** The log line and the audit records carry one trace ID, so a start's records can be found from its log. */
     @Test
     void GivenTheSharedList_WhenRun_ThenItsLogLineCarriesTheRecordsTraceAndTheCounts() throws IOException {
-        trigger(environmentWithTheList()).run(new DefaultApplicationArguments());
+        startupTrigger(environmentWithTheList()).run(new DefaultApplicationArguments());
 
         String recordsTrace = appended.records().getFirst().traceId().value();
         assertThat(logs.events()).singleElement().satisfies(line -> {
@@ -168,11 +168,12 @@ class SeedAccountsAtStartupTest {
      */
     @Test
     void GivenARolelessEntryOnTheList_WhenRun_ThenTheFailureNamesTheTraceOfItsRefusedRecord() {
-        MockEnvironment environment = oneEntry("lone@dispatchflow.test").withProperty(PREFIX + "lone.roles", "");
+        MockEnvironment environment =
+                environmentWithOneEntry("lone@dispatchflow.test").withProperty(PREFIX + "lone.roles", "");
 
-        Throwable stopped = catchThrowable(() -> trigger(environment).run(new DefaultApplicationArguments()));
+        Throwable stopped = catchThrowable(() -> startupTrigger(environment).run(new DefaultApplicationArguments()));
 
-        AuditRecord refused = appended.only();
+        AuditRecord refused = appended.onlyRecord();
         assertThat(refused.outcome()).isEqualTo(AuditOutcome.refused(new NoRoleGiven()));
         assertThat(stopped)
                 .isInstanceOf(IllegalStateException.class)
@@ -186,7 +187,7 @@ class SeedAccountsAtStartupTest {
 
     @Test
     void GivenTheSeedHasRun_WhenItRunsAgain_ThenItStoresNothingMore() throws IOException {
-        SeedAccountsAtStartup trigger = trigger(environmentWithTheList());
+        SeedAccountsAtStartup trigger = startupTrigger(environmentWithTheList());
         trigger.run(new DefaultApplicationArguments());
 
         trigger.run(new DefaultApplicationArguments());
@@ -198,14 +199,14 @@ class SeedAccountsAtStartupTest {
     /** A good entry sorts first, so the failure shows the whole list is read before any account is stored. */
     @Test
     void GivenAnInvalidAddressAfterAGoodEntry_WhenRun_ThenItFailsNamingTheEntryAndStoresNothing() {
-        MockEnvironment environment = oneEntry("not-an-address")
+        MockEnvironment environment = environmentWithOneEntry("not-an-address")
                 .withProperty(PREFIX + "a-good.id", "0198c3a0-5d1e-7a01-8a00-00000000f002")
                 .withProperty(PREFIX + "a-good.roles", "DISPATCHER")
                 .withProperty(PREFIX + "a-good.address", "good@dispatchflow.test")
                 .withProperty(PREFIX + "a-good.language", "HEBREW");
 
         assertThatIllegalStateException()
-                .isThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .isThrownBy(() -> startupTrigger(environment).run(new DefaultApplicationArguments()))
                 .withMessageNotContaining("not-an-address")
                 .havingCause()
                 .isInstanceOf(IllegalStateException.class)
@@ -221,10 +222,11 @@ class SeedAccountsAtStartupTest {
 
     @Test
     void GivenAnUnknownRoleOnTheList_WhenRun_ThenItFailsAndStoresNothing() {
-        MockEnvironment environment = oneEntry("lone@dispatchflow.test").withProperty(PREFIX + "lone.roles", "PILOT");
+        MockEnvironment environment =
+                environmentWithOneEntry("lone@dispatchflow.test").withProperty(PREFIX + "lone.roles", "PILOT");
 
         assertThatIllegalStateException()
-                .isThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .isThrownBy(() -> startupTrigger(environment).run(new DefaultApplicationArguments()))
                 .havingCause()
                 .isInstanceOf(BindException.class);
         assertThat(accounts.all()).isEmpty();
@@ -234,7 +236,7 @@ class SeedAccountsAtStartupTest {
     @Test
     void GivenNoListImported_WhenRun_ThenItFails() {
         assertThatIllegalStateException()
-                .isThrownBy(() -> trigger(new MockEnvironment()).run(new DefaultApplicationArguments()))
+                .isThrownBy(() -> startupTrigger(new MockEnvironment()).run(new DefaultApplicationArguments()))
                 .havingCause()
                 .isInstanceOf(IllegalStateException.class)
                 .withMessageContaining(StandInProfiles.SEEDED_ACCOUNTS);
@@ -298,13 +300,13 @@ class SeedAccountsAtStartupTest {
                 .withProperty(PREFIX + "lone.address", "lone@dispatchflow.test");
 
         assertThatIllegalStateException()
-                .isThrownBy(() -> trigger(environment).run(new DefaultApplicationArguments()))
+                .isThrownBy(() -> startupTrigger(environment).run(new DefaultApplicationArguments()))
                 .havingCause()
                 .isInstanceOf(BindException.class);
         assertThat(accounts.all()).isEmpty();
     }
 
-    private void startedUnder(String profiles, Consumer<AssertableApplicationContext> check) {
+    private void startWithProfiles(String profiles, Consumer<AssertableApplicationContext> check) {
         runner.withPropertyValues("spring.profiles.active=" + profiles).run(context -> {
             assertThat(context).hasNotFailed();
             check.accept(context);
@@ -315,14 +317,14 @@ class SeedAccountsAtStartupTest {
         });
     }
 
-    private SeedAccounts seedAccounts() {
+    private SeedAccounts seedAccountsUseCase() {
         FixedClock clock = new FixedClock(NOW, TODAY);
         AuditLogService auditLog = new AuditLogService(appended);
         return new SeedAccounts(new SeedAccountsChange(accounts, clock, auditLog), auditLog, clock);
     }
 
-    private SeedAccountsAtStartup trigger(Environment environment) {
-        return new SeedAccountsAtStartup(seedAccounts(), environment);
+    private SeedAccountsAtStartup startupTrigger(Environment environment) {
+        return new SeedAccountsAtStartup(seedAccountsUseCase(), environment);
     }
 
     /** The list alone, with no system property or variable a developer exported, which could bind as an entry. */
@@ -332,7 +334,7 @@ class SeedAccountsAtStartupTest {
         return environment;
     }
 
-    private static MockEnvironment oneEntry(String address) {
+    private static MockEnvironment environmentWithOneEntry(String address) {
         return new MockEnvironment()
                 .withProperty(PREFIX + "lone.id", LONE_ID)
                 .withProperty(PREFIX + "lone.roles", "DRIVER")
@@ -340,7 +342,7 @@ class SeedAccountsAtStartupTest {
                 .withProperty(PREFIX + "lone.language", "HEBREW");
     }
 
-    private static Properties list() throws IOException {
+    private static Properties readSeededList() throws IOException {
         Properties list = new Properties();
         try (InputStream in = SeedAccountsAtStartupTest.class.getResourceAsStream(LIST)) {
             list.load(in);
@@ -348,7 +350,7 @@ class SeedAccountsAtStartupTest {
         return list;
     }
 
-    private static Set<String> entries(Properties list) {
+    private static Set<String> entryNames(Properties list) {
         return list.stringPropertyNames().stream()
                 .map(key -> key.substring(PREFIX.length(), key.lastIndexOf('.')))
                 .collect(Collectors.toSet());
@@ -356,8 +358,8 @@ class SeedAccountsAtStartupTest {
 
     private static Set<AccountId> listedIds() {
         try {
-            Properties list = list();
-            return entries(list).stream()
+            Properties list = readSeededList();
+            return entryNames(list).stream()
                     .map(entry -> AccountId.of(UUID.fromString(list.getProperty(PREFIX + entry + ".id"))))
                     .collect(Collectors.toSet());
         } catch (IOException unreadable) {
@@ -365,7 +367,7 @@ class SeedAccountsAtStartupTest {
         }
     }
 
-    private static RoleSet roles(String listed) {
+    private static RoleSet parseRoles(String listed) {
         return RoleSet.of(Arrays.stream(listed.split(","))
                 .map(String::strip)
                 .map(Role::valueOf)

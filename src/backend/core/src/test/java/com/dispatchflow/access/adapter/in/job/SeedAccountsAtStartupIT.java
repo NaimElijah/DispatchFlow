@@ -43,7 +43,7 @@ class SeedAccountsAtStartupIT {
 
     private static final String LIST = "/seeded-accounts.properties";
     private static final String PREFIX = StandInProfiles.SEEDED_ACCOUNTS + ".";
-    private static final Map<AccountId, Set<Role>> LISTED = listed();
+    private static final Map<AccountId, Set<Role>> LISTED = readListedRoles();
     private static final Instant ROLE_REMOVED = Instant.parse("2031-03-10T08:00:00Z");
 
     @Autowired
@@ -68,7 +68,7 @@ class SeedAccountsAtStartupIT {
 
         assertThat(seeded).hasSize(LISTED.size());
         for (Role role : Role.values()) {
-            Set<AccountId> listed = listedHolding(role);
+            Set<AccountId> listed = listedAccountsWithRole(role);
 
             assertThat(listed).as(role.name()).isNotEmpty();
             assertThat(seeded)
@@ -82,7 +82,7 @@ class SeedAccountsAtStartupIT {
 
     @Test
     void GivenTheSharedList_WhenSeeded_ThenAtLeastFiveActiveDriverAccountsExist() {
-        Set<AccountId> drivers = listedHolding(Role.DRIVER);
+        Set<AccountId> drivers = listedAccountsWithRole(Role.DRIVER);
 
         List<UserAccount> stored = transactions.inTransaction(() -> accounts.listByIds(drivers));
 
@@ -96,24 +96,26 @@ class SeedAccountsAtStartupIT {
     @Test
     void GivenTheTestProfile_WhenSeeded_ThenEachStoredAccountHasAnAuditRecord() {
         for (AccountId seeded : LISTED.keySet()) {
-            assertThat(seedRecordsNaming(seeded)).as(seeded.value().toString()).isOne();
+            assertThat(countSeedRecordsNaming(seeded))
+                    .as(seeded.value().toString())
+                    .isOne();
         }
     }
 
     @Test
     void GivenTheSeedHasRun_WhenItRunsAgainOnTheSameDatabase_ThenItStoresNoDuplicateAndNoRecord() {
-        long accountsBefore = storedSeededAccounts();
-        long recordsBefore = seedRecords();
+        long accountsBefore = countStoredSeededAccounts();
+        long recordsBefore = countSeedRecords();
 
         trigger.run(new DefaultApplicationArguments());
 
-        assertThat(storedSeededAccounts()).isEqualTo(accountsBefore).isEqualTo(LISTED.size());
-        assertThat(seedRecords()).isEqualTo(recordsBefore);
+        assertThat(countStoredSeededAccounts()).isEqualTo(accountsBefore).isEqualTo(LISTED.size());
+        assertThat(countSeedRecords()).isEqualTo(recordsBefore);
     }
 
     @Test
     void GivenASeededAccountWhoseRolesChanged_WhenTheSeedRunsAgain_ThenTheChangeStands() {
-        AccountId driver = listedHolding(Role.DRIVER).iterator().next();
+        AccountId driver = listedAccountsWithRole(Role.DRIVER).iterator().next();
 
         transactions.inRolledBackTransaction(() -> {
             UserAccount retired = accounts.find(driver).orElseThrow();
@@ -152,14 +154,14 @@ class SeedAccountsAtStartupIT {
                 .hasMessageContaining("The stand-ins' configuration is set, but the active profiles are [test, dev]");
     }
 
-    private long storedSeededAccounts() {
+    private long countStoredSeededAccounts() {
         return jdbc.sql("SELECT count(*) FROM access.user_account WHERE id IN (:ids)")
-                .param("ids", ids(LISTED.keySet()))
+                .param("ids", toUuids(LISTED.keySet()))
                 .query(Long.class)
                 .single();
     }
 
-    private long seedRecords() {
+    private long countSeedRecords() {
         return jdbc.sql("SELECT count(*) FROM audit.audit_record WHERE operation = :step")
                 .param("step", SeedAccountsAtStartup.STEP)
                 .query(Long.class)
@@ -167,7 +169,7 @@ class SeedAccountsAtStartupIT {
     }
 
     /** The seed's records naming an account, written by a server step: no user and no session. */
-    private long seedRecordsNaming(AccountId account) {
+    private long countSeedRecordsNaming(AccountId account) {
         return jdbc.sql("""
                         SELECT count(*)
                         FROM audit.audit_record stored
@@ -182,19 +184,19 @@ class SeedAccountsAtStartupIT {
                 .single();
     }
 
-    private static Set<AccountId> listedHolding(Role role) {
+    private static Set<AccountId> listedAccountsWithRole(Role role) {
         return LISTED.entrySet().stream()
                 .filter(entry -> entry.getValue().contains(role))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
     }
 
-    private static List<UUID> ids(Set<AccountId> accounts) {
+    private static List<UUID> toUuids(Set<AccountId> accounts) {
         return accounts.stream().map(AccountId::value).toList();
     }
 
     /** Each entry's ID and roles, read from the list itself, never from a copy. */
-    private static Map<AccountId, Set<Role>> listed() {
+    private static Map<AccountId, Set<Role>> readListedRoles() {
         Properties list = new Properties();
         try (InputStream in = SeedAccountsAtStartupIT.class.getResourceAsStream(LIST)) {
             list.load(in);

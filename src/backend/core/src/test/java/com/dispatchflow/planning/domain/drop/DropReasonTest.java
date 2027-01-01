@@ -1,8 +1,8 @@
 package com.dispatchflow.planning.domain.drop;
 
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.at;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.dayAt;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.daySeconds;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solveTime;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.planning.domain.PinTarget;
@@ -29,9 +29,9 @@ class DropReasonTest {
                         new DropReason.RemovedByDispatcher(),
                         new DropReason.PinNotHonoured(new PinTarget.ToVehicle(V1), false),
                         new DropReason.Capacity(kilograms, litres, kilograms, litres),
-                        new DropReason.TimeWindow(dayAt(30_000), at(31_000)),
-                        new DropReason.Shift(dayAt(60_000), at(61_000)),
-                        new DropReason.DepotHours(dayAt(60_000), at(61_000)),
+                        new DropReason.TimeWindow(daySeconds(30_000), solveTime(31_000)),
+                        new DropReason.Shift(daySeconds(60_000), solveTime(61_000)),
+                        new DropReason.DepotHours(daySeconds(60_000), solveTime(61_000)),
                         new DropReason.VehicleLimit(),
                         new DropReason.Displaced())
                 .forEach(reason -> samples.put(reason.getClass(), reason));
@@ -47,7 +47,7 @@ class DropReasonTest {
 
     @Test
     void GivenALateShift_WhenADropsEarliestReturnPassesTheDay_ThenItKeepsTheSecondsFromTheDaysStart() {
-        DropReason.Shift shift = new DropReason.Shift(dayAt(84_600), at(88_200));
+        DropReason.Shift shift = new DropReason.Shift(daySeconds(84_600), solveTime(88_200));
 
         assertThat(shift.earliestReturn().seconds()).isEqualTo(88_200);
         assertThat(shift.earliestReturn().isPastTheDay()).isTrue();

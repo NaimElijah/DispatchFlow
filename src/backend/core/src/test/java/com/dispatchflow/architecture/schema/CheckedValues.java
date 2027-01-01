@@ -63,20 +63,22 @@ final class CheckedValues {
      * @throws IllegalArgumentException when a given column appears other than in a comparison with
      *     text values or a test for null
      */
-    static Map<String, Set<String>> read(String name, String table, String definition, Set<String> columns) {
+    static Map<String, Set<String>> parse(String name, String table, String definition, Set<String> columns) {
         String outsideTexts = blankTexts(definition);
         Map<String, Set<String>> valuesByColumn = new LinkedHashMap<>();
         Matcher nullCount = NULL_COUNT.matcher(outsideTexts);
         while (nullCount.find()) {
             for (String column : columns) {
-                if (useOf(column).matcher(nullCount.group("arguments")).find()) {
+                if (columnUsePattern(column)
+                        .matcher(nullCount.group("arguments"))
+                        .find()) {
                     valuesByColumn.computeIfAbsent(column, unused -> new LinkedHashSet<>());
                 }
             }
         }
         String outsideNullCounts = blankArgumentsOfNullCounts(outsideTexts);
         for (String column : columns) {
-            Matcher use = useOf(column).matcher(outsideNullCounts);
+            Matcher use = columnUsePattern(column).matcher(outsideNullCounts);
             while (use.find()) {
                 Matcher readable = READABLE_USE.matcher(definition).region(use.end(), definition.length());
                 if (!readable.lookingAt()) {
@@ -101,7 +103,7 @@ final class CheckedValues {
      * Finds a column's name where it names the column. A name PostgreSQL has to quote, such as {@code
      * "order"}, is printed in quotes; the closing one is the first thing {@link #READABLE_USE} reads.
      */
-    private static Pattern useOf(String column) {
+    private static Pattern columnUsePattern(String column) {
         return Pattern.compile("(?<![\\w\":])\"?" + Pattern.quote(column) + "(?!\\w)");
     }
 

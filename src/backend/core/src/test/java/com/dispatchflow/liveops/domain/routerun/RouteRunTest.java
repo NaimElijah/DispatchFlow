@@ -9,8 +9,8 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.REV_2;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.ROUTE_A;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.STOP;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0800;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -62,13 +62,14 @@ class RouteRunTest {
             Instant.parse("2027-03-01T13:00:00Z"));
 
     private static RouteRun started() {
-        return asSaved(RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_A, DRIVER_A, RunStartCause.DRIVER_STARTED, NOW));
+        return saveInMemory(
+                RouteRun.start(ROUTE_A, reportByA(ONLINE), DRIVER_A, DRIVER_A, RunStartCause.DRIVER_STARTED, NOW));
     }
 
     private static RouteRun finished() {
         RouteRun run = started();
-        run.finish(byA(FINISH_1300), DRIVER_A, DRIVER_A, List.of(STOP));
-        return asSaved(run);
+        run.finish(reportByA(FINISH_1300), DRIVER_A, DRIVER_A, List.of(STOP));
+        return saveInMemory(run);
     }
 
     private static void assertRefusedUnchanged(RouteRun run, ThrowingCallable call, DomainError expected) {
@@ -82,7 +83,7 @@ class RouteRunTest {
 
     @Test
     void GivenNoRun_WhenTheFirstReportStartsTheRoute_ThenRouteStartedNamesItsCorrectedTime() {
-        RouteRun run = RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_A, DRIVER_A, RunStartCause.FIRST_REPORT, NOW);
+        RouteRun run = RouteRun.start(ROUTE_A, reportByA(ONLINE), DRIVER_A, DRIVER_A, RunStartCause.FIRST_REPORT, NOW);
 
         assertThat(run.isFinished()).isFalse();
         assertThat(run.pendingEvents())
@@ -97,8 +98,8 @@ class RouteRunTest {
     }
 
     enum Command {
-        START(run -> run.refuseSecondStart(byA(ONLINE), DRIVER_A, DRIVER_A, NOW)),
-        FINISH(run -> run.finish(byA(FINISH_1300), DRIVER_A, DRIVER_A, List.of()));
+        START(run -> run.refuseSecondStart(reportByA(ONLINE), DRIVER_A, DRIVER_A, NOW)),
+        FINISH(run -> run.finish(reportByA(FINISH_1300), DRIVER_A, DRIVER_A, List.of()));
 
         private final Consumer<RouteRun> call;
 
@@ -126,7 +127,7 @@ class RouteRunTest {
     @Test
     void GivenARouteDrivenByBAtTheStart_WhenAStartsIt_ThenNotYourRouteAndNoRunStarts() {
         assertRefused(
-                () -> RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_B, DRIVER_B, RunStartCause.DRIVER_STARTED, NOW),
+                () -> RouteRun.start(ROUTE_A, reportByA(ONLINE), DRIVER_B, DRIVER_B, RunStartCause.DRIVER_STARTED, NOW),
                 new NotYourRoute(ROUTE_A));
     }
 
@@ -135,7 +136,9 @@ class RouteRunTest {
         RouteRun run = started();
 
         assertRefusedUnchanged(
-                run, () -> run.refuseSecondStart(byA(ONLINE), DRIVER_B, DRIVER_B, NOW), new NotYourRoute(ROUTE_A));
+                run,
+                () -> run.refuseSecondStart(reportByA(ONLINE), DRIVER_B, DRIVER_B, NOW),
+                new NotYourRoute(ROUTE_A));
     }
 
     @Test
@@ -147,7 +150,7 @@ class RouteRunTest {
 
         assertRefused(
                 () -> RouteRun.start(
-                        ROUTE_A, byA(beforeTheHandOver), DRIVER_A, DRIVER_B, RunStartCause.DRIVER_STARTED, NOW),
+                        ROUTE_A, reportByA(beforeTheHandOver), DRIVER_A, DRIVER_B, RunStartCause.DRIVER_STARTED, NOW),
                 new NotYourRoute(ROUTE_A));
         RouteRun run = RouteRun.start(
                 ROUTE_A,
@@ -171,7 +174,7 @@ class RouteRunTest {
     @Test
     void GivenARouteHandedToBAndBackToA_WhenAStartsWithATimeInBsTurn_ThenNotYourRoute() {
         assertRefused(
-                () -> RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_B, DRIVER_A, RunStartCause.DRIVER_STARTED, NOW),
+                () -> RouteRun.start(ROUTE_A, reportByA(ONLINE), DRIVER_B, DRIVER_A, RunStartCause.DRIVER_STARTED, NOW),
                 new NotYourRoute(ROUTE_A));
     }
 
@@ -180,7 +183,9 @@ class RouteRunTest {
         RouteRun run = started();
 
         assertRefusedUnchanged(
-                run, () -> run.refuseSecondStart(byA(ONLINE), DRIVER_A, DRIVER_B, NOW), new NotYourRoute(ROUTE_A));
+                run,
+                () -> run.refuseSecondStart(reportByA(ONLINE), DRIVER_A, DRIVER_B, NOW),
+                new NotYourRoute(ROUTE_A));
     }
 
     @Test
@@ -189,7 +194,9 @@ class RouteRunTest {
         RouteRun run = finished();
 
         assertRefusedUnchanged(
-                run, () -> run.refuseSecondStart(byA(ONLINE), DRIVER_A, DRIVER_B, NOW), new NotYourRoute(ROUTE_A));
+                run,
+                () -> run.refuseSecondStart(reportByA(ONLINE), DRIVER_A, DRIVER_B, NOW),
+                new NotYourRoute(ROUTE_A));
     }
 
     @Test
@@ -197,7 +204,9 @@ class RouteRunTest {
         RouteRun run = started();
 
         assertRefusedUnchanged(
-                run, () -> run.refuseSecondStart(byA(ONLINE), DRIVER_B, DRIVER_A, NOW), new NotYourRoute(ROUTE_A));
+                run,
+                () -> run.refuseSecondStart(reportByA(ONLINE), DRIVER_B, DRIVER_A, NOW),
+                new NotYourRoute(ROUTE_A));
     }
 
     @Test
@@ -205,7 +214,9 @@ class RouteRunTest {
         RouteRun run = started();
 
         assertRefusedUnchanged(
-                run, () -> run.finish(byA(FINISH_1300), DRIVER_B, DRIVER_B, List.of()), new NotYourRoute(ROUTE_A));
+                run,
+                () -> run.finish(reportByA(FINISH_1300), DRIVER_B, DRIVER_B, List.of()),
+                new NotYourRoute(ROUTE_A));
     }
 
     @Test
@@ -213,7 +224,9 @@ class RouteRunTest {
         RouteRun run = finished();
 
         assertRefusedUnchanged(
-                run, () -> run.finish(byA(FINISH_1300), DRIVER_B, DRIVER_B, List.of()), new NotYourRoute(ROUTE_A));
+                run,
+                () -> run.finish(reportByA(FINISH_1300), DRIVER_B, DRIVER_B, List.of()),
+                new NotYourRoute(ROUTE_A));
     }
 
     @Test
@@ -226,7 +239,7 @@ class RouteRunTest {
 
         assertRefusedUnchanged(
                 run,
-                () -> run.finish(byA(beforeTheHandOver), DRIVER_A, DRIVER_B, List.of(STOP)),
+                () -> run.finish(reportByA(beforeTheHandOver), DRIVER_A, DRIVER_B, List.of(STOP)),
                 new NotYourRoute(ROUTE_A));
         run.finish(new DriverReport(DRIVER_B, ROUTE_A, FINISH_1300), DRIVER_B, DRIVER_B, List.of());
 
@@ -239,7 +252,9 @@ class RouteRunTest {
         RouteRun run = started();
 
         assertRefusedUnchanged(
-                run, () -> run.finish(byA(FINISH_1300), DRIVER_B, DRIVER_A, List.of()), new NotYourRoute(ROUTE_A));
+                run,
+                () -> run.finish(reportByA(FINISH_1300), DRIVER_B, DRIVER_A, List.of()),
+                new NotYourRoute(ROUTE_A));
     }
 
     @Test
@@ -283,7 +298,7 @@ class RouteRunTest {
     void GivenAStartedRun_WhenFinishedWithAStopPending_ThenItIsFinishedWithThatStop() {
         RouteRun run = started();
 
-        run.finish(byA(FINISH_1300), DRIVER_A, DRIVER_A, List.of(STOP));
+        run.finish(reportByA(FINISH_1300), DRIVER_A, DRIVER_A, List.of(STOP));
 
         assertThat(run.isFinished()).isTrue();
         assertThat(run.status())
@@ -305,7 +320,7 @@ class RouteRunTest {
     void GivenRev1Confirmed_WhenRev2Seen_ThenRev2Stored() {
         RouteRun run = started();
         run.confirmRevision(DRIVER_A, DRIVER_A, REV_1, REV_1);
-        RouteRun reloaded = asSaved(run);
+        RouteRun reloaded = saveInMemory(run);
 
         reloaded.confirmRevision(DRIVER_A, DRIVER_A, REV_2, REV_2);
 
@@ -317,7 +332,9 @@ class RouteRunTest {
         RouteRun run = started();
 
         assertRefusedUnchanged(
-                run, () -> run.refuseSecondStart(byA(ONLINE), DRIVER_A, DRIVER_A, NOW), new RunAlreadyStarted(ROUTE_A));
+                run,
+                () -> run.refuseSecondStart(reportByA(ONLINE), DRIVER_A, DRIVER_A, NOW),
+                new RunAlreadyStarted(ROUTE_A));
     }
 
     @Test
@@ -326,7 +343,7 @@ class RouteRunTest {
 
         assertRefusedUnchanged(
                 run,
-                () -> run.finish(byA(FINISH_1300), DRIVER_A, DRIVER_A, List.of()),
+                () -> run.finish(reportByA(FINISH_1300), DRIVER_A, DRIVER_A, List.of()),
                 new RouteAlreadyFinished(ROUTE_A));
     }
 
@@ -334,7 +351,7 @@ class RouteRunTest {
     void GivenARevisionTheDriverConfirmed_WhenAnOlderOrTheSameOneArrives_ThenItIsIgnored() {
         RouteRun run = started();
         run.confirmRevision(DRIVER_A, DRIVER_A, REV_2, REV_2);
-        RouteRun reloaded = asSaved(run);
+        RouteRun reloaded = saveInMemory(run);
         RouteRunDescription before = RouteRunDescription.of(reloaded);
 
         reloaded.confirmRevision(DRIVER_A, DRIVER_A, REV_1, REV_2);
@@ -476,11 +493,11 @@ class RouteRunTest {
     void GivenAMissingParameter_WhenEachCommandRuns_ThenItFailsLoudly() {
         RouteRun run = started();
 
-        assertThatThrownBy(() -> run.finish(byA(FINISH_1300), DRIVER_A, DRIVER_A, null))
+        assertThatThrownBy(() -> run.finish(reportByA(FINISH_1300), DRIVER_A, DRIVER_A, null))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> run.finish(byA(FINISH_1300), null, DRIVER_A, List.of()))
+        assertThatThrownBy(() -> run.finish(reportByA(FINISH_1300), null, DRIVER_A, List.of()))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> run.finish(byA(FINISH_1300), DRIVER_A, null, List.of()))
+        assertThatThrownBy(() -> run.finish(reportByA(FINISH_1300), DRIVER_A, null, List.of()))
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> run.confirmRevision(DRIVER_A, DRIVER_A, REV_1, null))
                 .isInstanceOf(NullPointerException.class);
@@ -490,11 +507,12 @@ class RouteRunTest {
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> run.requirePositionAccepted(NOW, null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> new PositionSender(true, true, null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_A, DRIVER_A, null, NOW))
+        assertThatThrownBy(() -> RouteRun.start(ROUTE_A, reportByA(ONLINE), DRIVER_A, DRIVER_A, null, NOW))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> RouteRun.start(ROUTE_A, byA(ONLINE), DRIVER_A, null, RunStartCause.FIRST_REPORT, NOW))
+        assertThatThrownBy(() ->
+                        RouteRun.start(ROUTE_A, reportByA(ONLINE), DRIVER_A, null, RunStartCause.FIRST_REPORT, NOW))
                 .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> run.refuseSecondStart(byA(ONLINE), DRIVER_A, null, NOW))
+        assertThatThrownBy(() -> run.refuseSecondStart(reportByA(ONLINE), DRIVER_A, null, NOW))
                 .isInstanceOf(NullPointerException.class);
         assertThat(run.isFinished()).isFalse();
     }

@@ -51,7 +51,7 @@ final class ExpectedRatingRequest {
     }
 
     /** The phone and every comment removed. */
-    ExpectedRatingRequest removed(Instant at) {
+    ExpectedRatingRequest personalDataRemoved(Instant at) {
         this.phone = Optional.empty();
         this.comments.clear();
         this.removedAt = Optional.of(at);

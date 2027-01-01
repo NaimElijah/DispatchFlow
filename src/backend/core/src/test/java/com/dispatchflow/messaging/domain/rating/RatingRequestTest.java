@@ -4,7 +4,7 @@ import static com.dispatchflow.messaging.domain.MessagingFixtures.MOBILE;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.STOP;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.TEN;
 import static com.dispatchflow.messaging.domain.MessagingFixtures.conditions;
-import static com.dispatchflow.messaging.domain.MessagingFixtures.on;
+import static com.dispatchflow.messaging.domain.MessagingFixtures.messagesOn;
 import static com.dispatchflow.messaging.domain.rating.ExpectedRatingRequest.expectedRequest;
 import static com.dispatchflow.messaging.domain.rating.RatingRequestBuilder.LOADED;
 import static com.dispatchflow.messaging.domain.rating.RatingRequestBuilder.REQUEST;
@@ -45,8 +45,8 @@ class RatingRequestTest {
     /** 90 days after 10:00 on 15 June 2027, in Israel time: 13 September, still summer time. */
     private static final Instant RETENTION_END = Instant.parse("2027-09-13T07:00:00Z");
 
-    private static Answer answer(RatingRequest request, String reply, Instant at) {
-        return request.receiveReply(Reply.parse(reply), on(), at);
+    private static Answer receiveReply(RatingRequest request, String reply, Instant at) {
+        return request.receiveReply(Reply.parse(reply), messagesOn(), at);
     }
 
     private static Optional<Rated> ratedAt(int value, Instant at) {
@@ -89,7 +89,7 @@ class RatingRequestTest {
     void GivenAnOpenRequest_WhenABareRatingArrives_ThenItRatesTheDeliveryGetsTheThankYouAndRaisesRatingReceived() {
         RatingRequest request = aRatingRequest().build();
 
-        Answer answer = answer(request, "3", HOUR_LATER);
+        Answer answer = receiveReply(request, "3", HOUR_LATER);
 
         assertThat(answer).isEqualTo(new Answer(Counted.RATING, Optional.of(ReplyMessage.THANK_YOU)));
         assertThat(RatingRequestDescription.of(request))
@@ -108,7 +108,7 @@ class RatingRequestTest {
     void GivenAnOpenRequest_WhenARatingWithWordsArrives_ThenItIsBothTheRatingAndAComment() {
         RatingRequest request = aRatingRequest().build();
 
-        Answer answer = answer(request, "8 thanks", HOUR_LATER);
+        Answer answer = receiveReply(request, "8 thanks", HOUR_LATER);
 
         assertThat(answer).isEqualTo(new Answer(Counted.RATING_AND_COMMENT, Optional.of(ReplyMessage.THANK_YOU)));
         assertThat(RatingRequestDescription.of(request))
@@ -124,7 +124,7 @@ class RatingRequestTest {
 
         assertUnchanged(
                 request,
-                () -> assertThat(answer(request, "10", HOUR_LATER))
+                () -> assertThat(receiveReply(request, "10", HOUR_LATER))
                         .isEqualTo(new Answer(Counted.NOTHING, Optional.empty())));
     }
 
@@ -132,7 +132,7 @@ class RatingRequestTest {
     void GivenARatedRequest_WhenARatingWithWordsArrives_ThenOnlyTheCommentIsKept() {
         RatingRequest request = aRatingRequest().rated(3, TEN).build();
 
-        assertThat(answer(request, "9 sorry, it was fine", HOUR_LATER))
+        assertThat(receiveReply(request, "9 sorry, it was fine", HOUR_LATER))
                 .isEqualTo(new Answer(Counted.COMMENT, Optional.empty()));
         assertThat(RatingRequestDescription.of(request))
                 .isEqualTo(expectedRequest()
@@ -148,9 +148,9 @@ class RatingRequestTest {
     void GivenAnOpenRequest_WhenTheFirstReplyIsNotARating_ThenItIsKeptAndGetsTheOneReminder() {
         RatingRequest request = aRatingRequest().build();
 
-        assertThat(answer(request, "great driver", HOUR_LATER))
+        assertThat(receiveReply(request, "great driver", HOUR_LATER))
                 .isEqualTo(new Answer(Counted.COMMENT, Optional.of(ReplyMessage.FORMAT_REMINDER)));
-        assertThat(answer(request, "really", HOUR_LATER.plusSeconds(60)))
+        assertThat(receiveReply(request, "really", HOUR_LATER.plusSeconds(60)))
                 .isEqualTo(new Answer(Counted.COMMENT, Optional.empty()));
 
         assertThat(RatingRequestDescription.of(request))
@@ -165,7 +165,7 @@ class RatingRequestTest {
     void GivenAnOpenRequest_WhenTheFirstReplyIsBlank_ThenNothingIsKeptAndTheReminderIsSent() {
         RatingRequest request = aRatingRequest().build();
 
-        assertThat(answer(request, "  ", HOUR_LATER))
+        assertThat(receiveReply(request, "  ", HOUR_LATER))
                 .isEqualTo(new Answer(Counted.NOTHING, Optional.of(ReplyMessage.FORMAT_REMINDER)));
         assertThat(RatingRequestDescription.of(request))
                 .isEqualTo(expectedRequest().withReminder(OneTimeReply.SENT).described());
@@ -175,7 +175,7 @@ class RatingRequestTest {
     void GivenARatedRequest_WhenACommentArrives_ThenItIsKeptWithNoReminder() {
         RatingRequest request = aRatingRequest().rated(9, TEN).build();
 
-        assertThat(answer(request, "thanks again", HOUR_LATER))
+        assertThat(receiveReply(request, "thanks again", HOUR_LATER))
                 .isEqualTo(new Answer(Counted.COMMENT, Optional.empty()));
         assertThat(request.reminder()).isEqualTo(OneTimeReply.NOT_YET);
     }
@@ -186,7 +186,7 @@ class RatingRequestTest {
 
         assertUnchanged(
                 request,
-                () -> assertThat(answer(request, "STOP", HOUR_LATER))
+                () -> assertThat(receiveReply(request, "STOP", HOUR_LATER))
                         .isEqualTo(new Answer(Counted.NOTHING, Optional.empty())));
     }
 
@@ -211,7 +211,7 @@ class RatingRequestTest {
 
         assertThat(request.receiveReply(Reply.parse("hello"), optedOut, HOUR_LATER))
                 .isEqualTo(new Answer(Counted.COMMENT, Optional.empty()));
-        assertThat(answer(request, "hello again", HOUR_LATER.plusSeconds(60)))
+        assertThat(receiveReply(request, "hello again", HOUR_LATER.plusSeconds(60)))
                 .isEqualTo(new Answer(Counted.COMMENT, Optional.empty()));
         assertThat(request.reminder()).isEqualTo(OneTimeReply.SKIPPED);
     }
@@ -222,7 +222,7 @@ class RatingRequestTest {
     void GivenAReplyExactly48HoursAfterTheQuestion_WhenItArrives_ThenItStillRates() {
         RatingRequest request = aRatingRequest().build();
 
-        assertThat(answer(request, "5", WINDOW_END).countedAs()).isEqualTo(Counted.RATING);
+        assertThat(receiveReply(request, "5", WINDOW_END).countedAs()).isEqualTo(Counted.RATING);
         assertThat(request.statusAt(WINDOW_END)).isEqualTo(Status.RATED);
     }
 
@@ -232,11 +232,11 @@ class RatingRequestTest {
 
         assertUnchanged(
                 request,
-                () -> assertThat(answer(request, "5 lovely", WINDOW_END.plusSeconds(1)))
+                () -> assertThat(receiveReply(request, "5 lovely", WINDOW_END.plusSeconds(1)))
                         .isEqualTo(new Answer(Counted.DISCARDED, Optional.empty())));
         assertUnchanged(
                 request,
-                () -> assertThat(answer(request, "5", TEN.minusSeconds(1)))
+                () -> assertThat(receiveReply(request, "5", TEN.minusSeconds(1)))
                         .isEqualTo(new Answer(Counted.DISCARDED, Optional.empty())));
         assertThat(request.statusAt(WINDOW_END.plusSeconds(1))).isEqualTo(Status.CLOSED);
     }
@@ -251,8 +251,10 @@ class RatingRequestTest {
         request.eraseExpiredData(RETENTION_END);
 
         assertThat(RatingRequestDescription.of(request))
-                .isEqualTo(
-                        expectedRequest().rated(4, TEN).removed(RETENTION_END).described());
+                .isEqualTo(expectedRequest()
+                        .rated(4, TEN)
+                        .personalDataRemoved(RETENTION_END)
+                        .described());
         assertThat(request.pendingEvents()).isEmpty();
     }
 
@@ -324,7 +326,8 @@ class RatingRequestTest {
         assertUnchanged(request, () -> request.eraseExpiredData(RETENTION_END.plusSeconds(86_400)));
         assertUnchanged(
                 request,
-                () -> assertThat(answer(request, "9", HOUR_LATER).countedAs()).isEqualTo(Counted.DISCARDED));
+                () -> assertThat(receiveReply(request, "9", HOUR_LATER).countedAs())
+                        .isEqualTo(Counted.DISCARDED));
     }
 
     // --- the comment cap (ADR-108)
@@ -337,25 +340,26 @@ class RatingRequestTest {
         }
         RatingRequest request = nineteen.build();
 
-        assertThat(answer(request, "comment 20", HOUR_LATER)).isEqualTo(new Answer(Counted.COMMENT, Optional.empty()));
+        assertThat(receiveReply(request, "comment 20", HOUR_LATER))
+                .isEqualTo(new Answer(Counted.COMMENT, Optional.empty()));
         assertThat(request.comments()).hasSize(20);
     }
 
     @Test
     void GivenARequestKeeping20Comments_WhenA21stReplyArrives_ThenItIsIgnoredWithNoAnswer() {
-        RatingRequest request = twentyComments().build();
+        RatingRequest request = requestWithTwentyComments().build();
 
         assertUnchanged(
                 request,
-                () -> assertThat(answer(request, "one more", HOUR_LATER))
+                () -> assertThat(receiveReply(request, "one more", HOUR_LATER))
                         .isEqualTo(new Answer(Counted.NOTHING, Optional.empty())));
         assertUnchanged(
                 request,
-                () -> assertThat(answer(request, "8 now", HOUR_LATER))
+                () -> assertThat(receiveReply(request, "8 now", HOUR_LATER))
                         .isEqualTo(new Answer(Counted.NOTHING, Optional.empty())));
     }
 
-    private static RatingRequestBuilder twentyComments() {
+    private static RatingRequestBuilder requestWithTwentyComments() {
         RatingRequestBuilder builder = aRatingRequest();
         for (int i = 1; i <= 20; i++) {
             builder.withComment("comment " + i, HOUR_LATER);
@@ -384,7 +388,7 @@ class RatingRequestTest {
         return switch (state) {
             case OPEN, CLOSED -> expectedRequest();
             case RATED -> expectedRequest().rated(2, TEN);
-            case REMOVED -> expectedRequest().rated(2, TEN).removed(RETENTION_END);
+            case REMOVED -> expectedRequest().rated(2, TEN).personalDataRemoved(RETENTION_END);
         };
     }
 
@@ -452,7 +456,7 @@ class RatingRequestTest {
         RatingRequest request = builderFor(state).build();
         Instant at = state == State.CLOSED ? WINDOW_END.plusSeconds(1) : HOUR_LATER;
 
-        assertThat(answer(request, reply, at)).isEqualTo(expected);
+        assertThat(receiveReply(request, reply, at)).isEqualTo(expected);
         assertThat(RatingRequestDescription.of(request)).isEqualTo(after.described());
         assertThat(request.pendingEvents()).containsExactlyElementsOf(events);
     }
@@ -460,7 +464,7 @@ class RatingRequestTest {
     @Test
     void GivenARequestWithAComment_WhenItAndItsEventArePrinted_ThenNeitherShowsThePhoneOrTheComment() {
         RatingRequest request = aRatingRequest().build();
-        answer(request, "6 call me 0549998877", HOUR_LATER);
+        receiveReply(request, "6 call me 0549998877", HOUR_LATER);
 
         assertThat(request.toString()).doesNotContain("345").doesNotContain("0549998877");
         assertThat(request.pendingEvents().toString()).doesNotContain("345").doesNotContain("0549998877");

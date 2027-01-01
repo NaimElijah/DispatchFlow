@@ -151,11 +151,11 @@ class DomainPurityRulesTest {
     // beside the one archfixture.shared.application carries.
     private static final String ETA = "eta";
 
-    private static boolean flags(ArchRule rule, Class<?>... fixtures) {
+    private static boolean reportsViolation(ArchRule rule, Class<?>... fixtures) {
         return rule.evaluate(FixtureClasses.only(fixtures)).hasViolation();
     }
 
-    private static ArchRule rule1() {
+    private static ArchRule onlyAllowedDependencies() {
         return DomainPurityRules.onlyAllowedDependencies(FIXTURE_ROOT);
     }
 
@@ -184,7 +184,7 @@ class DomainPurityRulesTest {
                 KernelUsesTheSharedAdapter.class
             })
     void GivenAForbiddenDependency_WhenRule1Evaluates_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(rule1(), fixture)).isTrue();
+        assertThat(reportsViolation(onlyAllowedDependencies(), fixture)).isTrue();
     }
 
     @ParameterizedTest
@@ -199,45 +199,49 @@ class DomainPurityRulesTest {
                 KernelMappedSuperclass.class
             })
     void GivenOnlyAllowedDependencies_WhenRule1Evaluates_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(rule1(), fixture)).isFalse();
+        assertThat(reportsViolation(onlyAllowedDependencies(), fixture)).isFalse();
     }
 
     @Test
     void GivenTheSharedAdapterBesideTheKernel_WhenThePurityRulesEvaluate_ThenNothingIsFlagged() {
-        assertThat(flags(rule1(), KernelAdapterUsesJpa.class, KernelValue.class))
+        assertThat(reportsViolation(onlyAllowedDependencies(), KernelAdapterUsesJpa.class, KernelValue.class))
                 .isFalse();
-        assertThat(flags(DomainPurityRules.noIo(FIXTURE_ROOT), KernelAdapterUsesJpa.class, KernelValue.class))
+        assertThat(reportsViolation(
+                        DomainPurityRules.noIo(FIXTURE_ROOT), KernelAdapterUsesJpa.class, KernelValue.class))
                 .isFalse();
-        assertThat(flags(DomainPurityRules.noLogging(FIXTURE_ROOT), KernelAdapterUsesJpa.class, KernelValue.class))
+        assertThat(reportsViolation(
+                        DomainPurityRules.noLogging(FIXTURE_ROOT), KernelAdapterUsesJpa.class, KernelValue.class))
                 .isFalse();
     }
 
     @Test
     void GivenTheSharedClockAndIdAdaptersBesideTheKernel_WhenThePurityRulesEvaluate_ThenNothingIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         DomainPurityRules.noSystemClock(FIXTURE_ROOT),
                         SystemClockReadsTheClock.class,
                         KernelValue.class))
                 .isFalse();
-        assertThat(flags(DomainPurityRules.noIdGeneration(FIXTURE_ROOT), RandomIdsDrawAUuid.class, KernelValue.class))
+        assertThat(reportsViolation(
+                        DomainPurityRules.noIdGeneration(FIXTURE_ROOT), RandomIdsDrawAUuid.class, KernelValue.class))
                 .isFalse();
     }
 
     @Test
     void GivenASharedInboundAdapterBesideTheKernel_WhenRule2Evaluates_ThenNothingIsFlagged() {
-        assertThat(flags(DomainPurityRules.noSystemClock(FIXTURE_ROOT), CliReadsTheClock.class, KernelValue.class))
+        assertThat(reportsViolation(
+                        DomainPurityRules.noSystemClock(FIXTURE_ROOT), CliReadsTheClock.class, KernelValue.class))
                 .isFalse();
     }
 
     @Test
     void GivenAClassDirectlyInTheKernelsAdapterOut_WhenRule2Evaluates_ThenItIsFlagged() {
-        assertThat(flags(DomainPurityRules.noSystemClock(FIXTURE_ROOT), DirectOutboundReadsTheClock.class))
+        assertThat(reportsViolation(DomainPurityRules.noSystemClock(FIXTURE_ROOT), DirectOutboundReadsTheClock.class))
                 .isTrue();
     }
 
     @Test
     void GivenAKernelAdapterPackageThatIsNeitherInboundNorOutbound_WhenRule2Evaluates_ThenItIsFlagged() {
-        assertThat(flags(DomainPurityRules.noSystemClock(FIXTURE_ROOT), AdapterUtilityReadsTheClock.class))
+        assertThat(reportsViolation(DomainPurityRules.noSystemClock(FIXTURE_ROOT), AdapterUtilityReadsTheClock.class))
                 .isTrue();
     }
 
@@ -246,7 +250,7 @@ class DomainPurityRulesTest {
         JavaClasses gamma = FixtureClasses.inPackage("gamma");
 
         assertThat(gamma.stream().map(type -> type.getSimpleName())).contains("package-info");
-        assertThat(rule1().evaluate(gamma).hasViolation()).isFalse();
+        assertThat(onlyAllowedDependencies().evaluate(gamma).hasViolation()).isFalse();
     }
 
     @Test
@@ -255,7 +259,8 @@ class DomainPurityRulesTest {
                 FixtureClasses.inPackage("shared.application").that(JavaClass.Predicates.simpleName("package-info"));
 
         assertThat(packageInfo).hasSize(1);
-        assertThat(rule1().evaluate(packageInfo).hasViolation()).isFalse();
+        assertThat(onlyAllowedDependencies().evaluate(packageInfo).hasViolation())
+                .isFalse();
     }
 
     @Test
@@ -264,7 +269,8 @@ class DomainPurityRulesTest {
                 FixtureClasses.inPackage("shared.other").that(JavaClass.Predicates.simpleName("package-info"));
 
         assertThat(packageInfo).hasSize(1);
-        assertThat(rule1().evaluate(packageInfo).hasViolation()).isTrue();
+        assertThat(onlyAllowedDependencies().evaluate(packageInfo).hasViolation())
+                .isTrue();
     }
 
     @Test
@@ -284,7 +290,7 @@ class DomainPurityRulesTest {
         JavaClasses delta = FixtureClasses.inPackage("delta");
 
         assertThat(delta.stream().map(type -> type.getSimpleName())).containsExactly("package-info");
-        assertThat(rule1().evaluate(delta).hasViolation()).isTrue();
+        assertThat(onlyAllowedDependencies().evaluate(delta).hasViolation()).isTrue();
     }
 
     @ParameterizedTest
@@ -307,21 +313,21 @@ class DomainPurityRulesTest {
                 HoldsAClock.class
             })
     void GivenAClockRead_WhenRule2Evaluates_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noSystemClock(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainPurityRules.noSystemClock(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {AlphaValue.class, AlphaAggregate.class})
     void GivenNoClock_WhenRule2Evaluates_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noSystemClock(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainPurityRules.noSystemClock(FIXTURE_ROOT), fixture))
                 .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {GeneratesARandomUuid.class, GeneratesARandomUuidByReference.class})
     void GivenAGeneratedId_WhenRule3Evaluates_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noIdGeneration(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainPurityRules.noIdGeneration(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
@@ -335,7 +341,8 @@ class DomainPurityRulesTest {
                 ShufflesAList.class
             })
     void GivenRandomness_WhenRule4Evaluates_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noRandomness(FIXTURE_ROOT), fixture)).isTrue();
+        assertThat(reportsViolation(DomainPurityRules.noRandomness(FIXTURE_ROOT), fixture))
+                .isTrue();
     }
 
     @ParameterizedTest
@@ -390,19 +397,22 @@ class DomainPurityRulesTest {
                 BuildsAThreadPoolExecutor.class
             })
     void GivenIo_WhenRule4Evaluates_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noIo(FIXTURE_ROOT), fixture)).isTrue();
+        assertThat(reportsViolation(DomainPurityRules.noIo(FIXTURE_ROOT), fixture))
+                .isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {AlphaValue.class, AlphaAggregate.class})
     void GivenIdnAFixedLocaleOrNoIoAtAll_WhenRule4Evaluates_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noIo(FIXTURE_ROOT), fixture)).isFalse();
+        assertThat(reportsViolation(DomainPurityRules.noIo(FIXTURE_ROOT), fixture))
+                .isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(classes = {LogsWithJul.class, LogsWithSlf4j.class, LogsWithTheSystemLogger.class})
     void GivenLogging_WhenRule4Evaluates_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noLogging(FIXTURE_ROOT), fixture)).isTrue();
+        assertThat(reportsViolation(DomainPurityRules.noLogging(FIXTURE_ROOT), fixture))
+                .isTrue();
     }
 
     @ParameterizedTest
@@ -416,19 +426,20 @@ class DomainPurityRulesTest {
                 EventCreatesAnIllegalState.class
             })
     void GivenAGenericException_WhenRule5Evaluates_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.noGenericExceptions(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainPurityRules.noGenericExceptions(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
     @Test
     void GivenAGenericExceptionCaughtButNotCreated_WhenRule5Evaluates_ThenNothingIsFlagged() {
-        assertThat(flags(DomainPurityRules.noGenericExceptions(FIXTURE_ROOT), CatchesAnIllegalArgument.class))
+        assertThat(reportsViolation(
+                        DomainPurityRules.noGenericExceptions(FIXTURE_ROOT), CatchesAnIllegalArgument.class))
                 .isFalse();
     }
 
     @Test
     void GivenALockReadOutsidePersistence_WhenRule6Evaluates_ThenItIsFlagged() {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         DomainPurityRules.lockReadsOnlyFromPersistence(FIXTURE_ROOT),
                         ReadsUnderLockOutsidePersistence.class))
                 .isTrue();
@@ -437,7 +448,8 @@ class DomainPurityRulesTest {
     @ParameterizedTest
     @ValueSource(classes = {ReadsUnderLockInPersistence.class, AlphaCapacity.class})
     void GivenALockReadInPersistenceOrByTheTypeItself_WhenRule6Evaluates_ThenNothingIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.lockReadsOnlyFromPersistence(FIXTURE_ROOT), fixture, AlphaUseCase.class))
+        assertThat(reportsViolation(
+                        DomainPurityRules.lockReadsOnlyFromPersistence(FIXTURE_ROOT), fixture, AlphaUseCase.class))
                 .isFalse();
     }
 
@@ -451,7 +463,7 @@ class DomainPurityRulesTest {
                 BuildsThroughTheNestedBuilder.class
             })
     void GivenAnOptimizerResultBuiltOutsideTheOptimizerAdapter_WhenEvaluated_ThenItIsFlagged(Class<?> fixture) {
-        assertThat(flags(DomainPurityRules.optimizerResultsOnlyFromOptimizerAdapter(FIXTURE_ROOT), fixture))
+        assertThat(reportsViolation(DomainPurityRules.optimizerResultsOnlyFromOptimizerAdapter(FIXTURE_ROOT), fixture))
                 .isTrue();
     }
 
@@ -467,7 +479,7 @@ class DomainPurityRulesTest {
             })
     void GivenTheOptimizerAdapterTheTypeItselfOrAnotherModulesType_WhenEvaluated_ThenNothingIsFlagged(
             Class<?> fixture) {
-        assertThat(flags(
+        assertThat(reportsViolation(
                         DomainPurityRules.optimizerResultsOnlyFromOptimizerAdapter(FIXTURE_ROOT),
                         fixture,
                         AlphaUseCase.class))

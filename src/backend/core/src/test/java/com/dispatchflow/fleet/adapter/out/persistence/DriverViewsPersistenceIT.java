@@ -89,38 +89,38 @@ class DriverViewsPersistenceIT {
     @Test
     void GivenDriversInEveryState_WhenTheDriversViewIsRead_ThenEachComesWithItsVersionInScreenOrder() {
         // Registered from the highest ID to the lowest, so a read in ID order would fail.
-        register(5);
-        register(4);
-        change(4, driver -> driver.changeWeeklyShifts(TWO_DAYS));
-        change(4, driver -> driver.changeDetails(contact(40), MORNING, vehicle(40)));
-        register(3);
-        change(3, driver -> driver.changeWeeklyShifts(ONE_DAY));
-        change(3, driver -> driver.retire(PlanUses.none(), RETIRED_ON, RETIRED_AT));
-        register(2);
-        change(2, driver -> driver.retire(PlanUses.none(), RETIRED_ON, RETIRED_AT));
-        change(2, driver -> driver.anonymize(RETENTION_END));
-        register(1);
-        change(1, driver -> driver.anonymizeWithAccount(RETIRED_AT));
+        registerDriver(5);
+        registerDriver(4);
+        changeStoredDriver(4, driver -> driver.changeWeeklyShifts(TWO_DAYS));
+        changeStoredDriver(4, driver -> driver.changeDetails(contact(40), MORNING, vehicleId(40)));
+        registerDriver(3);
+        changeStoredDriver(3, driver -> driver.changeWeeklyShifts(ONE_DAY));
+        changeStoredDriver(3, driver -> driver.retire(PlanUses.none(), RETIRED_ON, RETIRED_AT));
+        registerDriver(2);
+        changeStoredDriver(2, driver -> driver.retire(PlanUses.none(), RETIRED_ON, RETIRED_AT));
+        changeStoredDriver(2, driver -> driver.anonymize(RETENTION_END));
+        registerDriver(1);
+        changeStoredDriver(1, driver -> driver.anonymizeWithAccount(RETIRED_AT));
 
         assertThat(views.listDrivers())
                 .containsExactly(
-                        view(5, new DriverStatus.Active(), Optional.of(contact(5)), WeeklyShifts.none(), 0),
+                        driverView(5, new DriverStatus.Active(), Optional.of(contact(5)), WeeklyShifts.none(), 0),
                         new DriverView(
-                                account(4),
+                                accountId(4),
                                 new DriverStatus.Active(),
                                 Optional.of(contact(40)),
                                 MORNING,
-                                vehicle(40),
+                                vehicleId(40),
                                 TWO_DAYS,
                                 Version.of(2)),
-                        view(3, new DriverStatus.Retired(RETIRED_AT), Optional.of(contact(3)), ONE_DAY, 2),
-                        view(
+                        driverView(3, new DriverStatus.Retired(RETIRED_AT), Optional.of(contact(3)), ONE_DAY, 2),
+                        driverView(
                                 2,
                                 new DriverStatus.Anonymized(Optional.of(RETIRED_AT), RETENTION_END),
                                 Optional.empty(),
                                 WeeklyShifts.none(),
                                 2),
-                        view(
+                        driverView(
                                 1,
                                 new DriverStatus.Anonymized(Optional.empty(), RETIRED_AT),
                                 Optional.empty(),
@@ -158,8 +158,8 @@ class DriverViewsPersistenceIT {
     @MethodSource("damages")
     void GivenADamagedRowTheSchemaLetsThrough_WhenTheDriversViewIsRead_ThenStoredStateInvalidNamesTheRule(
             String damage, String rule) {
-        register(6);
-        change(6, driver -> driver.changeWeeklyShifts(ONE_DAY));
+        registerDriver(6);
+        changeStoredDriver(6, driver -> driver.changeWeeklyShifts(ONE_DAY));
         assertThat(owner.sql(damage).update()).isOne();
 
         Throwable thrown = catchThrowable(() -> views.listDrivers());
@@ -172,29 +172,29 @@ class DriverViewsPersistenceIT {
                 .contains(rule);
     }
 
-    private void register(int n) {
+    private void registerDriver(int n) {
         transactions.inTransaction(() -> drivers.add(
-                Driver.register(account(n), contact(n), DAY, vehicle(n), ActiveState.ACTIVE, Optional.empty())));
+                Driver.register(accountId(n), contact(n), DAY, vehicleId(n), ActiveState.ACTIVE, Optional.empty())));
     }
 
-    private void change(int n, Consumer<Driver> change) {
+    private void changeStoredDriver(int n, Consumer<Driver> change) {
         transactions.inTransaction(() -> {
-            Driver driver = drivers.find(account(n)).orElseThrow();
+            Driver driver = drivers.find(accountId(n)).orElseThrow();
             change.accept(driver);
             drivers.save(driver);
         });
     }
 
-    private static DriverView view(
+    private static DriverView driverView(
             int n, DriverStatus status, Optional<DriverContact> contact, WeeklyShifts weeklyShifts, long version) {
-        return new DriverView(account(n), status, contact, DAY, vehicle(n), weeklyShifts, Version.of(version));
+        return new DriverView(accountId(n), status, contact, DAY, vehicleId(n), weeklyShifts, Version.of(version));
     }
 
-    private static AccountId account(int n) {
+    private static AccountId accountId(int n) {
         return AccountId.of(new UUID(KEY_PREFIX, n));
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(new UUID(KEY_PREFIX + 1, n));
     }
 

@@ -2,7 +2,7 @@ package com.dispatchflow.reporting.domain.baseline;
 
 import static com.dispatchflow.reporting.domain.ReportingFixtures.BASELINE_FIGURES;
 import static com.dispatchflow.reporting.domain.ReportingFixtures.PLAN;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.reporting.domain.ReportingFixtures;
 import com.dispatchflow.shared.Version;
@@ -51,10 +51,10 @@ final class BaselineBuilder {
     /** A new baseline computed, and recomputed when vehicles were withdrawn, then saved. */
     Baseline build() {
         if (withdrawn.isEmpty()) {
-            return asSaved(Baseline.compute(PLAN, result, COMPUTED_AT));
+            return saveInMemory(Baseline.compute(PLAN, result, COMPUTED_AT));
         }
         Baseline baseline = Baseline.compute(PLAN, BASELINE_FIGURES, PUBLISHED_AT);
         baseline.recompute(withdrawn, List.of(), result, COMPUTED_AT);
-        return asSaved(baseline);
+        return saveInMemory(baseline);
     }
 }

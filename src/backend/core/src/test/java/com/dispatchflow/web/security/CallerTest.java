@@ -38,7 +38,7 @@ class CallerTest {
         MDC.clear();
     }
 
-    private static MockHttpServletRequest declaring(String app, String version) {
+    private static MockHttpServletRequest requestDeclaring(String app, String version) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader(Caller.X_APP, app);
         request.addHeader(Caller.X_APP_VERSION, version);
@@ -47,7 +47,8 @@ class CallerTest {
 
     @Test
     void GivenXAppPhoneAndAVersion_WhenTheClientIsRead_ThenItIsThePhoneRelease() {
-        assertThat(Caller.clientOf(declaring("phone", "2.0.1"))).contains(new ClientRelease(ClientKind.PHONE, "2.0.1"));
+        assertThat(Caller.clientOf(requestDeclaring("phone", "2.0.1")))
+                .contains(new ClientRelease(ClientKind.PHONE, "2.0.1"));
     }
 
     @ParameterizedTest
@@ -63,7 +64,7 @@ class CallerTest {
 
     @Test
     void GivenXAppInCapitals_WhenTheClientIsRead_ThenItIsLeftOut() {
-        assertThat(Caller.clientOf(declaring("WEB", "1.4.0"))).isEmpty();
+        assertThat(Caller.clientOf(requestDeclaring("WEB", "1.4.0"))).isEmpty();
     }
 
     @Test
@@ -84,7 +85,7 @@ class CallerTest {
 
     @Test
     void GivenTwoXAppHeaders_WhenTheClientIsRead_ThenItIsLeftOut() {
-        MockHttpServletRequest request = declaring("web", "1.4.0");
+        MockHttpServletRequest request = requestDeclaring("web", "1.4.0");
         request.addHeader(Caller.X_APP, "phone");
 
         assertThat(Caller.clientOf(request)).isEmpty();
@@ -92,7 +93,7 @@ class CallerTest {
 
     @Test
     void GivenTwoXAppVersionHeaders_WhenTheClientIsRead_ThenItIsLeftOut() {
-        MockHttpServletRequest request = declaring("web", "1.4.0");
+        MockHttpServletRequest request = requestDeclaring("web", "1.4.0");
         request.addHeader(Caller.X_APP_VERSION, "1.4.1");
 
         assertThat(Caller.clientOf(request)).isEmpty();
@@ -100,19 +101,19 @@ class CallerTest {
 
     @Test
     void GivenNineDigitParts_WhenTheClientIsRead_ThenItIsTheRelease() {
-        assertThat(Caller.clientOf(declaring("web", "999999999.0.999999999")))
+        assertThat(Caller.clientOf(requestDeclaring("web", "999999999.0.999999999")))
                 .contains(new ClientRelease(ClientKind.WEB, "999999999.0.999999999"));
     }
 
     @Test
     void GivenTwoAppsInOneXAppHeader_WhenTheClientIsRead_ThenItIsLeftOut() {
-        assertThat(Caller.clientOf(declaring("web, phone", "1.4.0"))).isEmpty();
+        assertThat(Caller.clientOf(requestDeclaring("web, phone", "1.4.0"))).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"1.4.0-beta", "1.4", "v1.4.0", "1.4.0 ", "1234567890.0.0", "<script>"})
     void GivenAVersionThatIsNoReleaseNumber_WhenTheClientIsRead_ThenItIsLeftOut(String version) {
-        assertThat(Caller.clientOf(declaring("web", version))).isEmpty();
+        assertThat(Caller.clientOf(requestDeclaring("web", version))).isEmpty();
     }
 
     @Test

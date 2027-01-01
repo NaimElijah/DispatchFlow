@@ -39,7 +39,7 @@ public final class TestActors {
 
     private static final String LIST = "/seeded-accounts.properties";
     private static final String PREFIX = "dispatchflow.seeded-accounts.";
-    private static final Properties SEEDED = read();
+    private static final Properties SEEDED = readSeededAccounts();
 
     private TestActors() {}
 
@@ -79,8 +79,8 @@ public final class TestActors {
      * @throws IllegalArgumentException when the list has no such entry
      */
     public static Actor of(String entry) {
-        AccountId account = AccountId.of(UUID.fromString(required(entry, "id")));
-        Set<ActorRole> roles = Arrays.stream(required(entry, "roles").split(","))
+        AccountId account = AccountId.of(UUID.fromString(requireProperty(entry, "id")));
+        Set<ActorRole> roles = Arrays.stream(requireProperty(entry, "roles").split(","))
                 .map(String::strip)
                 .map(ActorRole::valueOf)
                 .collect(Collectors.toUnmodifiableSet());
@@ -89,7 +89,7 @@ public final class TestActors {
         return new Actor(account, roles, call);
     }
 
-    private static String required(String entry, String property) {
+    private static String requireProperty(String entry, String property) {
         String value = SEEDED.getProperty(PREFIX + entry + "." + property);
         if (value == null) {
             throw new IllegalArgumentException("The seeded accounts have no entry " + entry + " with a " + property);
@@ -97,7 +97,7 @@ public final class TestActors {
         return value;
     }
 
-    private static Properties read() {
+    private static Properties readSeededAccounts() {
         Properties properties = new Properties();
         try (InputStream file = TestActors.class.getResourceAsStream(LIST)) {
             if (file == null) {

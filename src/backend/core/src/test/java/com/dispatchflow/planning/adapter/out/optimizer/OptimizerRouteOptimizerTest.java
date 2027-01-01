@@ -18,7 +18,7 @@ import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.with
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withTravel;
 import static com.dispatchflow.planning.adapter.out.optimizer.DailyRequests.withVehicles;
 import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.SOLVED;
-import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.failed;
+import static com.dispatchflow.planning.adapter.out.optimizer.OptimizerAnswers.failedAnswer;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
@@ -174,57 +174,57 @@ class OptimizerRouteOptimizerTest {
      */
     @Test
     void GivenADailySolve_WhenSent_ThenItIsTheContractsExampleByPosition() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.ordinaryDay());
 
         // As trees, which tell 45 from 45.0, as the optimizer does and JSONAssert doesn't.
-        assertThat(sent())
+        assertThat(sentJson())
                 .isEqualTo(OptimizerJson.mapper().readTree(OptimizationApiExamples.request(ORDINARY_DAYS_EXAMPLE)));
     }
 
     @Test
     void GivenAMatrix_WhenSent_ThenItIsBase64LittleEndianInt32() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.ordinaryDay());
 
-        JsonNode matrix = sent().get("inputs").get("matrix");
-        assertThat(littleEndianInt32(matrix.get("durations").asString()))
+        JsonNode matrix = sentJson().get("inputs").get("matrix");
+        assertThat(parseLittleEndianBase64(matrix.get("durations").asString()))
                 .containsExactly(0, 420, -1, 410, 0, 300, -1, 310, 0);
-        assertThat(littleEndianInt32(matrix.get("distances").asString()))
+        assertThat(parseLittleEndianBase64(matrix.get("distances").asString()))
                 .containsExactly(0, 3_500, -1, 3_400, 0, 2_500, -1, 2_600, 0);
     }
 
     @Test
     void GivenOrdersInsideAndOutsideTheServiceArea_WhenSent_ThenEachCarriesItsFlag() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.ordinaryDay());
 
-        JsonNode orders = sent().get("inputs").get("orders");
+        JsonNode orders = sentJson().get("inputs").get("orders");
         assertThat(orders.get(0).get("outsideServiceArea").asBoolean()).isFalse();
         assertThat(orders.get(1).get("outsideServiceArea").asBoolean()).isTrue();
     }
 
     @Test
     void GivenTheBufferAndTheAllowance_WhenSent_ThenAFractionAndSeconds() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.ordinaryDay());
 
-        JsonNode inputs = sent().get("inputs");
+        JsonNode inputs = sentJson().get("inputs");
         assertThat(inputs.get("travel").get("bufferFraction").decimalValue()).isEqualByComparingTo("0.1");
         assertThat(inputs.get("departureAllowanceSeconds").asLong()).isEqualTo(900);
     }
 
     @Test
     void GivenAClockChangeDay_WhenSent_ThenTimesAreElapsedSecondsOfA23HourDay() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.on(SPRING_FORWARD, DailyRequests.LIMIT));
 
-        JsonNode inputs = sent().get("inputs");
+        JsonNode inputs = sentJson().get("inputs");
         assertThat(inputs.get("dayLengthSeconds").asLong()).isEqualTo(82_800);
         // 10:00 comes 9 hours after midnight once 02:00 has jumped to 03:00 (ADR-088).
         assertThat(inputs.get("orders").get(0).get("windowStart").asLong()).isEqualTo(32_400);
@@ -234,11 +234,11 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenAFallBackDay_WhenSent_ThenTimesAreElapsedSecondsOfA25HourDay() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.on(FALL_BACK, DailyRequests.LIMIT));
 
-        JsonNode inputs = sent().get("inputs");
+        JsonNode inputs = sentJson().get("inputs");
         assertThat(inputs.get("dayLengthSeconds").asLong()).isEqualTo(90_000);
         // 10:00 comes 11 hours after midnight once 02:00 has gone back to 01:00 (ADR-088).
         assertThat(inputs.get("orders").get(0).get("windowStart").asLong()).isEqualTo(39_600);
@@ -246,11 +246,12 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenAPinToADriverNotRostered_WhenSolve_ThenItsDropNamesThatDriver() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
-        assertThat(sent().get("inputs")
+        assertThat(sentJson()
+                        .get("inputs")
                         .get("orders")
                         .get(1)
                         .get("pin")
@@ -267,31 +268,31 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenAPinToARosteredDriver_WhenSent_ThenItIsToThatDriverByTheDriversPosition() throws Exception {
         // D1 is the first driver, and drives the second vehicle: its position is 0 whichever list is read.
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.withPins(List.of(new Pin(O1, new PinTarget.ToDriver(D1)))));
 
         JSONAssert.assertEquals(
                 "{\"kind\": \"TO_DRIVER\", \"driverIndex\": 0}",
-                sent().get("inputs").get("orders").get(0).get("pin").toString(),
+                sentJson().get("inputs").get("orders").get(0).get("pin").toString(),
                 JSONCompareMode.STRICT);
     }
 
     @Test
     void GivenAPinToAVehicleNotInTheRequest_WhenSent_ThenItsTargetIsNotSent() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.withPins(List.of(new Pin(O1, new PinTarget.ToVehicle(VEHICLE_NOT_SENT)))));
 
         JSONAssert.assertEquals(
                 "{\"kind\": \"TARGET_NOT_SENT\"}",
-                sent().get("inputs").get("orders").get(0).get("pin").toString(),
+                sentJson().get("inputs").get("orders").get(0).get("pin").toString(),
                 JSONCompareMode.STRICT);
     }
 
     @Test
     void GivenAFixedVehicleCost_WhenSent_ThenItIsItsSeconds() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
         SolveRequest withCost = DailyRequests.withFacts(facts -> withTravel(
                 facts,
                 new ProblemFacts.TravelModel(
@@ -304,18 +305,19 @@ class OptimizerRouteOptimizerTest {
 
         adapter().solve(withCost);
 
-        assertThat(sent().get("inputs").get("fixedVehicleCostSeconds").asLong()).isEqualTo(1_800);
+        assertThat(sentJson().get("inputs").get("fixedVehicleCostSeconds").asLong())
+                .isEqualTo(1_800);
     }
 
     @ParameterizedTest
     @MethodSource("hoursAroundTheSkippedOne")
     void GivenADepotHourAroundTheOneTheClockSkips_WhenSent_ThenASkippedOneIsTheFirstMomentAfterIt(
             LocalTime opens, long seconds) throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
-        adapter().solve(openOn(SPRING_FORWARD, new ProblemFacts.Hours(opens, LocalTime.of(20, 0))));
+        adapter().solve(requestWithDepotHours(SPRING_FORWARD, new ProblemFacts.Hours(opens, LocalTime.of(20, 0))));
 
-        JsonNode sent = sent().get("inputs").get("depots").get(0).get("hours");
+        JsonNode sent = sentJson().get("inputs").get("depots").get(0).get("hours");
         assertThat(sent.get("opens").asLong()).isEqualTo(seconds);
         assertThat(sent.get("closes").asLong()).isEqualTo(68_400);
     }
@@ -332,34 +334,38 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenDepotHoursWhollyInTheHourTheClockSkips_WhenSent_ThenTheyAreOneMoment() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
-        adapter().solve(openOn(SPRING_FORWARD, new ProblemFacts.Hours(LocalTime.of(2, 10), LocalTime.of(2, 50))));
+        adapter()
+                .solve(requestWithDepotHours(
+                        SPRING_FORWARD, new ProblemFacts.Hours(LocalTime.of(2, 10), LocalTime.of(2, 50))));
 
         // Sent, and not left out: a depot without hours has none to keep to.
-        JsonNode hours = sent().get("inputs").get("depots").get(0).get("hours");
+        JsonNode hours = sentJson().get("inputs").get("depots").get(0).get("hours");
         assertThat(hours.get("opens").asLong()).isEqualTo(7_200);
         assertThat(hours.get("closes").asLong()).isEqualTo(7_200);
     }
 
     @Test
     void GivenADepotHourInTheHourTheClockRepeats_WhenSent_ThenItIsItsFirstOccurrence() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
-        adapter().solve(openOn(FALL_BACK, new ProblemFacts.Hours(LocalTime.of(1, 30), LocalTime.of(20, 0))));
+        adapter()
+                .solve(requestWithDepotHours(
+                        FALL_BACK, new ProblemFacts.Hours(LocalTime.of(1, 30), LocalTime.of(20, 0))));
 
         // 31 October 2027 has two 01:30s: an hour and a half after midnight, and an hour later.
-        JsonNode hours = sent().get("inputs").get("depots").get(0).get("hours");
+        JsonNode hours = sentJson().get("inputs").get("depots").get(0).get("hours");
         assertThat(hours.get("opens").asLong()).isEqualTo(5_400);
     }
 
     @Test
     void GivenAPeakThatStartsInTheHourTheClockSkips_WhenSent_ThenItStartsAtTheFirstMomentAfterIt() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
-        adapter().solve(onTheSkippedHoursDay(LocalTime.of(2, 30), LocalTime.of(5, 0)));
+        adapter().solve(requestOnSkippedHourDay(LocalTime.of(2, 30), LocalTime.of(5, 0)));
 
-        JsonNode buckets = sent().get("inputs").get("travel").get("buckets");
+        JsonNode buckets = sentJson().get("inputs").get("travel").get("buckets");
         assertThat(buckets.size()).isEqualTo(2);
         assertThat(buckets.get(0).get("start").asLong()).isEqualTo(7_200);
         assertThat(buckets.get(0).get("end").asLong()).isEqualTo(14_400);
@@ -367,11 +373,11 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenAPeakWhollyInTheHourTheClockSkips_WhenSent_ThenThatDayHasNoSuchPeak() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
-        adapter().solve(onTheSkippedHoursDay(LocalTime.of(2, 10), LocalTime.of(2, 50)));
+        adapter().solve(requestOnSkippedHourDay(LocalTime.of(2, 10), LocalTime.of(2, 50)));
 
-        JsonNode buckets = sent().get("inputs").get("travel").get("buckets");
+        JsonNode buckets = sentJson().get("inputs").get("travel").get("buckets");
         assertThat(buckets.size()).isEqualTo(1);
         assertThat(buckets.get(0).get("start").asLong())
                 .as("the evening peak, 15:30 on a day an hour short")
@@ -380,14 +386,14 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenADepotWithoutHours_WhenSent_ThenItHasNoHours() throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
         SolveRequest withoutHours = DailyRequests.withFacts(facts -> withDepots(
                 facts,
                 List.of(new ProblemFacts.Depot(DEPOT, facts.depots().getFirst().location(), Optional.empty()))));
 
         adapter().solve(withoutHours);
 
-        JsonNode depot = sent().get("inputs").get("depots").get(0);
+        JsonNode depot = sentJson().get("inputs").get("depots").get(0);
         assertThat(depot.has("hours")).as("the depot %s has hours", depot).isFalse();
         assertThat(depot.get("locationIndex").asInt()).isZero();
     }
@@ -395,7 +401,7 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenAVehicleThatEndsAtAnotherDepot_WhenSent_ThenItsStartAndItsEndAreEachThatDepotsPosition()
             throws Exception {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
         ProblemFacts.Depot first = DailyRequests.ordinaryDay().facts().depots().getFirst();
         ProblemFacts.Depot second = new ProblemFacts.Depot(SECOND_DEPOT, first.location(), first.hours());
         SolveRequest betweenDepots = DailyRequests.withFacts(facts -> withVehicles(
@@ -406,7 +412,7 @@ class OptimizerRouteOptimizerTest {
 
         adapter().solve(betweenDepots);
 
-        JsonNode vehicles = sent().get("inputs").get("vehicles");
+        JsonNode vehicles = sentJson().get("inputs").get("vehicles");
         assertThat(vehicles.get(0).get("startDepotIndex").asInt()).isZero();
         assertThat(vehicles.get(0).get("endDepotIndex").asInt()).isOne();
         assertThat(vehicles.get(1).get("startDepotIndex").asInt()).isOne();
@@ -530,7 +536,7 @@ class OptimizerRouteOptimizerTest {
     @MethodSource("requestsItCantSendWhole")
     void GivenARequestItCantSendWhole_WhenSolve_ThenIllegalStateExceptionAndNothingIsSent(
             String defect, SolveRequest request) {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         assertThatThrownBy(() -> adapter().solve(request))
                 .as("solving a request with %s", defect)
@@ -542,7 +548,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenARefusal_WhenSolve_ThenOptimizerRefusedRequestWithItsCode() {
-        answer(problem(422, "UNKNOWN_SOLVER"));
+        answerSolve(problem(422, "UNKNOWN_SOLVER"));
 
         assertThatThrownBy(() -> adapter().solve(DailyRequests.ordinaryDay()))
                 .isInstanceOfSatisfying(
@@ -552,7 +558,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenAnInvalidRequest_WhenSolve_ThenOptimizerRefusedRequestWithItsCode() {
-        answer(problem(400, "INVALID_REQUEST"));
+        answerSolve(problem(400, "INVALID_REQUEST"));
 
         assertThatThrownBy(() -> adapter().solve(DailyRequests.ordinaryDay()))
                 .isInstanceOfSatisfying(
@@ -562,14 +568,14 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenARefusalWithNoProblem_WhenSolve_ThenOptimizerUnavailable() {
-        answer(aResponse().withStatus(422).withBody(ANSWER_TEXT));
+        answerSolve(aResponse().withStatus(422).withBody(ANSWER_TEXT));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
 
     @Test
     void GivenALaneNotReady_WhenSolve_ThenOptimizerUnavailableAndNoRetry() {
-        answer(problem(503, "LANE_NOT_READY"));
+        answerSolve(problem(503, "LANE_NOT_READY"));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -584,7 +590,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenASolveTimeout_WhenSolve_ThenOverran() {
-        answer(problem(504, "SOLVE_TIMEOUT"));
+        answerSolve(problem(504, "SOLVE_TIMEOUT"));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay()))
                 .isEqualTo(failedWithoutStats(SolveFailureReason.OVERRAN));
@@ -593,7 +599,7 @@ class OptimizerRouteOptimizerTest {
     @ParameterizedTest
     @ValueSource(ints = {404, 413, 500})
     void GivenAnErrorThatIsNoRefusal_WhenSolve_ThenOptimizerUnavailable(int status) {
-        answer(aResponse().withStatus(status).withBody(ANSWER_TEXT));
+        answerSolve(aResponse().withStatus(status).withBody(ANSWER_TEXT));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
@@ -610,7 +616,7 @@ class OptimizerRouteOptimizerTest {
     @MethodSource("statusesThatAreNoAnswer")
     void GivenAStatusThatIsNoAnswerToASolve_WhenSolve_ThenOptimizerUnavailableAsNotServed(
             int status, ResponseDefinitionBuilder response) {
-        answer(response);
+        answerSolve(response);
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -627,7 +633,7 @@ class OptimizerRouteOptimizerTest {
     @ParameterizedTest(name = "a body of \"{0}\"")
     @ValueSource(strings = {"", "null"})
     void GivenA200WithNoOutcome_WhenSolve_ThenOptimizerUnavailableAsMalformed(String body) {
-        answer(okJson(body));
+        answerSolve(okJson(body));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -643,8 +649,8 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenASolvedAnswerLongerThanTheLimit_WhenSolve_ThenOptimizerUnavailableAsTooLarge() {
         // A field the core ignores, so only the answer's length keeps it from being read as solved.
-        answer(okJson("{\"padding\": \"" + "x".repeat(Math.toIntExact(AnswerSizeLimit.LARGEST_ANSWER_BYTES)) + "\", "
-                + SOLVED.substring(1)));
+        answerSolve(okJson("{\"padding\": \"" + "x".repeat(Math.toIntExact(AnswerSizeLimit.LARGEST_ANSWER_BYTES))
+                + "\", " + SOLVED.substring(1)));
 
         DailyAnswer answer = adapter().solve(DailyRequests.ordinaryDay());
 
@@ -659,7 +665,7 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenARefusalLongerThanTheLimit_WhenSolve_ThenOptimizerUnavailableAndNotRefused() {
         // Its code comes first, so only the answer's length keeps it from being read as a refusal.
-        answer(aResponse()
+        answerSolve(aResponse()
                 .withStatus(422)
                 .withHeader("Content-Type", PROBLEM_JSON)
                 .withBody("{\"code\": \"UNKNOWN_SOLVER\", \"type\": \"about:blank\", \"status\": 422, \"params\": {},"
@@ -718,7 +724,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenTheConnectionDropsBeforeTheAnswer_WhenSolve_ThenOptimizerUnavailable() {
-        answer(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
+        answerSolve(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
     }
@@ -726,7 +732,7 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenTheConnectionDropsPartwayThroughTheAnswer_WhenSolve_ThenOptimizerUnavailableAsConnectionLost() {
         // A 200 status and headers, then a broken body and a closed connection.
-        answer(okJson(SOLVED).withFault(Fault.MALFORMED_RESPONSE_CHUNK));
+        answerSolve(okJson(SOLVED).withFault(Fault.MALFORMED_RESPONSE_CHUNK));
 
         assertThat(adapter().solve(DailyRequests.ordinaryDay())).isEqualTo(unavailable());
 
@@ -736,7 +742,7 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenAnAnswerThatStartsInTimeAndEndsPastTheTimeout_WhenSolve_ThenOverran() {
         // Its status comes with the first piece, in time, and its last piece past the timeout.
-        answer(okJson(SOLVED).withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS));
+        answerSolve(okJson(SOLVED).withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS));
 
         DailyAnswer answer = adapter().solve(DailyRequests.on(ORDINARY_DAY, SHORTEST));
 
@@ -747,7 +753,7 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenAnAnswerPastTheTimeout_WhenSolve_ThenOverranAndNoRetry() {
         // The timeout is the limit plus the grace: 5 seconds and 200 milliseconds here.
-        answer(okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
+        answerSolve(okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
         SolveRequest shortest = DailyRequests.on(ORDINARY_DAY, SHORTEST);
 
         DailyAnswer answer = adapter().solve(shortest);
@@ -759,7 +765,7 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenAnAnswerAfterTheLimitButWithinTheGrace_WhenSolve_ThenSolved() {
         // 5.6 seconds is past the 5-second limit, and within it plus the 2-second grace (ADR-051).
-        answer(okJson(SOLVED).withFixedDelay(5_600));
+        answerSolve(okJson(SOLVED).withFixedDelay(5_600));
         SolveRequest shortest = DailyRequests.on(ORDINARY_DAY, SHORTEST);
 
         DailyAnswer answer = adapter(optimizer.baseUrl(), "2s").solve(shortest);
@@ -770,7 +776,7 @@ class OptimizerRouteOptimizerTest {
     @Test
     void GivenAnInterruptedThread_WhenSolve_ThenResourceAccessExceptionAndTheThreadStaysInterrupted() {
         // The answer is late, so the call is still waiting when it meets the interrupt.
-        answer(okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
+        answerSolve(okJson(SOLVED).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
         OptimizerRouteOptimizer adapter = adapter();
         SolveRequest request = DailyRequests.ordinaryDay();
 
@@ -789,7 +795,7 @@ class OptimizerRouteOptimizerTest {
     @MethodSource("answersReadInPieces")
     void GivenAnInterruptWhileAnAnswerIsRead_WhenSolve_ThenTheExceptionLeavesAndTheThreadStaysInterrupted(
             ResponseDefinitionBuilder slowAnswer) throws Exception {
-        answer(slowAnswer.withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS));
+        answerSolve(slowAnswer.withChunkedDribbleDelay(BODY_PIECES, PAST_THE_TIMEOUT_MILLIS));
         OptimizerRouteOptimizer adapter = adapter();
         SolveRequest request = DailyRequests.ordinaryDay();
         Thread worker = Thread.currentThread();
@@ -812,7 +818,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenASolve_WhenSent_ThenItAsksForNoCompressedAnswer() {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.ordinaryDay());
 
@@ -826,7 +832,7 @@ class OptimizerRouteOptimizerTest {
         SolveRequest request = DailyRequests.ordinaryDay();
         List<ResponseDefinitionBuilder> answers = List.of(
                 okJson("{\"routes\": \"" + ANSWER_TEXT + "\"}"),
-                okJson(failed(ANSWER_TEXT)),
+                okJson(failedAnswer(ANSWER_TEXT)),
                 aResponse().withStatus(500).withBody(ANSWER_TEXT),
                 aResponse().withStatus(422).withBody(ANSWER_TEXT),
                 aResponse()
@@ -837,7 +843,7 @@ class OptimizerRouteOptimizerTest {
                                 + "\"}"));
 
         for (ResponseDefinitionBuilder each : answers) {
-            answer(each);
+            answerSolve(each);
             adapter().solve(request);
         }
 
@@ -875,7 +881,10 @@ class OptimizerRouteOptimizerTest {
                         Level.ERROR,
                         RestClientException.class),
                 Arguments.of(
-                        "an answer it can't map", okJson(failed("OUT_OF_MEMORY")), Level.ERROR, UnknownAnswer.class),
+                        "an answer it can't map",
+                        okJson(failedAnswer("OUT_OF_MEMORY")),
+                        Level.ERROR,
+                        UnknownAnswer.class),
                 Arguments.of(
                         "a refusal with no code",
                         aResponse().withStatus(422).withBody(ANSWER_TEXT),
@@ -892,7 +901,7 @@ class OptimizerRouteOptimizerTest {
         if (response == null) {
             baseUrl = "http://127.0.0.1:" + freePort();
         } else {
-            answer(response);
+            answerSolve(response);
         }
 
         adapter(baseUrl, SHORT_GRACE).solve(DailyRequests.on(ORDINARY_DAY, SHORTEST));
@@ -908,7 +917,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenATraceIdInTheMdc_WhenSolve_ThenTheTraceparentCarriesIt() {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
         MDC.put(Problems.TRACE_ID, TRACE_ID);
 
         adapter().solve(DailyRequests.ordinaryDay());
@@ -919,7 +928,7 @@ class OptimizerRouteOptimizerTest {
 
     @Test
     void GivenNoTraceIdInTheMdc_WhenSolve_ThenNoTraceparentIsSent() {
-        answer(okJson(SOLVED));
+        answerSolve(okJson(SOLVED));
 
         adapter().solve(DailyRequests.ordinaryDay());
 
@@ -986,7 +995,7 @@ class OptimizerRouteOptimizerTest {
                         + code + "\", \"params\": {}, \"traceId\": \"" + TRACE_ID + "\"}");
     }
 
-    private static void answer(ResponseDefinitionBuilder response) {
+    private static void answerSolve(ResponseDefinitionBuilder response) {
         optimizer.resetAll();
         optimizer.stubFor(post(urlEqualTo(SOLVE)).willReturn(response));
     }
@@ -1005,11 +1014,11 @@ class OptimizerRouteOptimizerTest {
         return optimizer.findAll(postRequestedFor(urlEqualTo(SOLVE))).getFirst().getBodyAsString();
     }
 
-    private static JsonNode sent() {
+    private static JsonNode sentJson() {
         return OptimizerJson.mapper().readTree(sentBody());
     }
 
-    private static List<Integer> littleEndianInt32(String base64) {
+    private static List<Integer> parseLittleEndianBase64(String base64) {
         ByteBuffer bytes = ByteBuffer.wrap(Base64.getDecoder().decode(base64)).order(ByteOrder.LITTLE_ENDIAN);
         return IntStream.range(0, bytes.capacity() / Integer.BYTES)
                 .mapToObj(cell -> bytes.getInt())
@@ -1021,7 +1030,7 @@ class OptimizerRouteOptimizerTest {
     }
 
     /** A solve of the date, with the depot open for the given hours. */
-    private static SolveRequest openOn(DeliveryDate date, ProblemFacts.Hours hours) {
+    private static SolveRequest requestWithDepotHours(DeliveryDate date, ProblemFacts.Hours hours) {
         return DailyRequests.withFacts(
                 DailyRequests.on(date, DailyRequests.LIMIT),
                 facts -> withDepots(
@@ -1031,7 +1040,7 @@ class OptimizerRouteOptimizerTest {
     }
 
     /** The day the clock jumps from 02:00 to 03:00, with a morning peak of the given hours. */
-    private static SolveRequest onTheSkippedHoursDay(LocalTime peakStarts, LocalTime peakEnds) {
+    private static SolveRequest requestOnSkippedHourDay(LocalTime peakStarts, LocalTime peakEnds) {
         TravelBuckets starting = TravelBuckets.STARTING;
         TravelBucket morning =
                 new TravelBucket(peakStarts, peakEnds, starting.morningPeak().factor());

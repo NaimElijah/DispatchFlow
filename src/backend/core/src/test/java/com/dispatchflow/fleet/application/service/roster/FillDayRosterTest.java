@@ -51,31 +51,31 @@ class FillDayRosterTest {
 
     @Test
     void GivenADateWithNoRoster_WhenFilled_ThenEachActiveDriverGetsTheirDefaultShiftAndVehicle() {
-        aRegisterWithTwoVans();
-        activeDriver(DANA, EARLY, V1);
-        activeDriver(OMER, LATE, V2);
+        saveRegisterWithTwoVehicles();
+        addActiveDriver(DANA, EARLY, V1);
+        addActiveDriver(OMER, LATE, V2);
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
         assertThat(filled.fillResult().filledDrivers()).containsExactly(DANA, OMER);
         assertThat(filled.fillResult().skippedDrivers()).isEmpty();
         assertThat(filled.version()).contains(Version.of(0));
-        assertThat(stored())
+        assertThat(storedRoster())
                 .contains(new RosterDescription(
                         DELIVERY_DATE, List.of(entry(DANA, EARLY, V1), entry(OMER, LATE, V2)), List.of()));
-        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(fixtures.appended.only().records())
+        assertThat(fixtures.appended.onlyRecord().outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(fixtures.appended.onlyRecord().records())
                 .containsExactly(fixtures.storedRosterOn(DELIVERY_DATE), NamedRecord.of(DANA), NamedRecord.of(OMER));
-        assertThat(fixtures.appended.only().at()).isEqualTo(RosterFixtures.NOW);
+        assertThat(fixtures.appended.onlyRecord().at()).isEqualTo(RosterFixtures.NOW);
     }
 
     @Test
     void GivenADriverWhoseDefaultVehicleIsRetired_WhenFilled_ThenTheyAreSkippedWithTheReason() {
-        fixtures.registers.holding(aRegister()
+        fixtures.registers.addSaved(aRegister()
                 .withVehicle(FleetRegisterBuilder.retiredVehicle(1))
                 .withActiveVehicles(0)
                 .build());
-        activeDriver(DANA, EARLY, V1);
+        addActiveDriver(DANA, EARLY, V1);
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
@@ -88,10 +88,10 @@ class FillDayRosterTest {
 
     @Test
     void GivenAFilledRoster_WhenFilledAgain_ThenNothingChangesAndTheRecordNamesTheRosterAlone() {
-        aRegisterWithTwoVans();
-        activeDriver(DANA, EARLY, V1);
+        saveRegisterWithTwoVehicles();
+        addActiveDriver(DANA, EARLY, V1);
         fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
-        Optional<RosterDescription> once = stored();
+        Optional<RosterDescription> once = storedRoster();
 
         FilledRoster again = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
@@ -99,16 +99,16 @@ class FillDayRosterTest {
         assertThat(again.fillResult().skippedDrivers()).isEmpty();
         assertThat(again.version()).contains(Version.of(0));
         assertThat(fixtures.rosters.storedVersion(DELIVERY_DATE)).contains(Version.of(0));
-        assertThat(stored()).isEqualTo(once);
+        assertThat(storedRoster()).isEqualTo(once);
         assertThat(fixtures.appended.records().getLast().records())
                 .containsExactly(fixtures.storedRosterOn(DELIVERY_DATE));
     }
 
     @Test
     void GivenADriverWhoseAccountLostTheDriverRole_WhenFilled_ThenTheyAreSkippedAsNotAnActiveDriver() {
-        aRegisterWithTwoVans();
-        fixtures.drivers.holding(aDriver().withId(DANA).withDefaults(EARLY, V1).build());
-        fixtures.accounts.withoutTheDriverRole(DANA);
+        saveRegisterWithTwoVehicles();
+        fixtures.drivers.addSaved(aDriver().withId(DANA).withDefaults(EARLY, V1).build());
+        fixtures.accounts.addAccountWithoutDriverRole(DANA);
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
@@ -120,10 +120,10 @@ class FillDayRosterTest {
     @Test
     void
             GivenARetiredDriverBesideAnActiveOne_WhenFilled_ThenOnlyTheActiveOneIsFilledAndAccessIsNotAskedAboutTheOther() {
-        aRegisterWithTwoVans();
-        fixtures.drivers.holding(
+        saveRegisterWithTwoVehicles();
+        fixtures.drivers.addSaved(
                 aDriver().withId(OMER).withDefaults(LATE, V2).retired().build());
-        activeDriver(DANA, EARLY, V1);
+        addActiveDriver(DANA, EARLY, V1);
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
@@ -133,15 +133,15 @@ class FillDayRosterTest {
 
     @Test
     void GivenADispatchersVehicleChoice_WhenFilled_ThenItStays() {
-        aRegisterWithTwoVans();
-        activeDriver(DANA, EARLY, V1);
-        fixtures.rosters.holding(
+        saveRegisterWithTwoVehicles();
+        addActiveDriver(DANA, EARLY, V1);
+        fixtures.rosters.addSaved(
                 DayRosterBuilder.aRoster().withDriverWithoutVehicle(DANA).build());
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
         assertThat(filled.fillResult().filledDrivers()).isEmpty();
-        assertThat(stored().orElseThrow().entries())
+        assertThat(storedRoster().orElseThrow().entries())
                 .singleElement()
                 .extracting(RosterEntry::vehicle)
                 .isEqualTo(new RosterVehicle.NoVehicle());
@@ -149,9 +149,9 @@ class FillDayRosterTest {
 
     @Test
     void GivenAShiftSetByHand_WhenFilled_ThenTheyGetTheirDefaultVehicleAndTheVersionMovesOn() {
-        aRegisterWithTwoVans();
-        activeDriver(DANA, EARLY, V1);
-        fixtures.rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
+        saveRegisterWithTwoVehicles();
+        addActiveDriver(DANA, EARLY, V1);
+        fixtures.rosters.addSaved(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
@@ -159,7 +159,7 @@ class FillDayRosterTest {
         assertThat(filled.version()).contains(Version.of(1));
         // The fake returns the live roster, so only the stored version proves the save.
         assertThat(fixtures.rosters.storedVersion(DELIVERY_DATE)).contains(Version.of(1));
-        assertThat(stored().orElseThrow().entries()).singleElement().satisfies(entry -> {
+        assertThat(storedRoster().orElseThrow().entries()).singleElement().satisfies(entry -> {
             assertThat(entry.shift().hours()).isEqualTo(DayRosterBuilder.DAY_SHIFT);
             assertThat(entry.vehicle()).isEqualTo(new RosterVehicle.Assigned(V1));
         });
@@ -168,8 +168,8 @@ class FillDayRosterTest {
     /** Access may not know an anonymized driver's account, so asking about it would fail the fill. */
     @Test
     void GivenAnAnonymizedDriverAccessDoesNotKnow_WhenFilled_ThenNobodyIsFilledAndItsSuccessIsStillRecorded() {
-        aRegisterWithTwoVans();
-        fixtures.drivers.holding(
+        saveRegisterWithTwoVehicles();
+        fixtures.drivers.addSaved(
                 aDriver().withId(DANA).withDefaults(EARLY, V1).anonymized().build());
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
@@ -178,21 +178,21 @@ class FillDayRosterTest {
         assertThat(filled.fillResult().skippedDrivers()).isEmpty();
         assertThat(filled.version()).isEmpty();
         assertThat(fixtures.rosters.find(DELIVERY_DATE)).isEmpty();
-        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
-        assertThat(fixtures.appended.only().records()).isEmpty();
+        assertThat(fixtures.appended.onlyRecord().outcome()).isEqualTo(AuditOutcome.succeeded());
+        assertThat(fixtures.appended.onlyRecord().records()).isEmpty();
     }
 
     @Test
     void GivenYesterday_WhenFilled_ThenDateInPast() {
-        aRegisterWithTwoVans();
-        activeDriver(DANA, EARLY, V1);
+        saveRegisterWithTwoVehicles();
+        addActiveDriver(DANA, EARLY, V1);
         DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
 
         assertRefused(
                 () -> fixtures.fillDayRoster().fill(fixtures.dispatcher, yesterday.value()), new DateInPast(yesterday));
         assertThat(fixtures.rosters.find(yesterday)).isEmpty();
-        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DateInPast(yesterday)));
-        assertThat(fixtures.appended.only().records()).isEmpty();
+        assertThat(fixtures.appended.onlyRecord().outcome()).isEqualTo(AuditOutcome.refused(new DateInPast(yesterday)));
+        assertThat(fixtures.appended.onlyRecord().records()).isEmpty();
     }
 
     /** With nobody to fill, a past date is still refused, never answered as a fill of nobody. */
@@ -209,20 +209,21 @@ class FillDayRosterTest {
         LocalDate past9999 = LocalDate.of(10_000, 1, 1);
 
         assertRefused(() -> fixtures.fillDayRoster().fill(fixtures.dispatcher, past9999), new DateOutOfRange(past9999));
-        assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DateOutOfRange(past9999)));
+        assertThat(fixtures.appended.onlyRecord().outcome())
+                .isEqualTo(AuditOutcome.refused(new DateOutOfRange(past9999)));
     }
 
-    private void aRegisterWithTwoVans() {
-        fixtures.registers.holding(aRegister().withActiveVehicles(2).build());
+    private void saveRegisterWithTwoVehicles() {
+        fixtures.registers.addSaved(aRegister().withActiveVehicles(2).build());
     }
 
-    private void activeDriver(AccountId account, ShiftHours shift, VehicleId vehicle) {
-        fixtures.drivers.holding(
+    private void addActiveDriver(AccountId account, ShiftHours shift, VehicleId vehicle) {
+        fixtures.drivers.addSaved(
                 aDriver().withId(account).withDefaults(shift, vehicle).build());
-        fixtures.accounts.withActiveDriver(account, account.value() + "@dispatchflow.test");
+        fixtures.accounts.addActiveDriver(account, account.value() + "@dispatchflow.test");
     }
 
-    private Optional<RosterDescription> stored() {
+    private Optional<RosterDescription> storedRoster() {
         return fixtures.rosters.find(DELIVERY_DATE).map(RosterDescription::of);
     }
 

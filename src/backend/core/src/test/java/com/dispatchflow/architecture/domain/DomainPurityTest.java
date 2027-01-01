@@ -18,24 +18,25 @@ class DomainPurityTest {
 
     private static final String ROOT = ProductionClasses.ROOT;
 
-    private static Stream<String> picked(Predicate<JavaClass> predicate) {
+    private static Stream<String> productionTypeNamesMatching(Predicate<JavaClass> predicate) {
         return ProductionClasses.ALL.stream().filter(predicate).map(JavaClass::getSimpleName);
     }
 
     @Test
     void GivenTheProductionClasses_WhenAggregatesArePicked_ThenEachModulesAggregatesAreAmongThem() {
-        assertThat(picked(RestrictedTypes::isAggregate)).contains("Plan", "Order", "Delivery", "Session");
+        assertThat(productionTypeNamesMatching(RestrictedTypes::isAggregate))
+                .contains("Plan", "Order", "Delivery", "Session");
     }
 
     @Test
     void GivenTheProductionClasses_WhenSnapshotsReadUnderALockArePicked_ThenTheyAreTheThreeSnapshots() {
-        assertThat(picked(RestrictedTypes::readsUnderLock))
+        assertThat(productionTypeNamesMatching(RestrictedTypes::isReadUnderLock))
                 .containsExactlyInAnyOrder("ActiveAdmins", "DateCapacity", "LaneCapacity");
     }
 
     @Test
     void GivenTheProductionClasses_WhenOptimizerResultsArePicked_ThenTheReportAndTheEvaluationAreAmongThem() {
-        assertThat(picked(type -> RestrictedTypes.optimizerResultOf(type)
+        assertThat(productionTypeNamesMatching(type -> RestrictedTypes.optimizerResultOf(type)
                         .filter(result -> result.equals(type))
                         .isPresent()))
                 .containsExactlyInAnyOrder("ValidationReport", "Evaluation");

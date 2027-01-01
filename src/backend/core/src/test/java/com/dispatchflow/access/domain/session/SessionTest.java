@@ -7,8 +7,8 @@ import static com.dispatchflow.access.domain.session.SessionBuilder.LOADED;
 import static com.dispatchflow.access.domain.session.SessionBuilder.OPENED;
 import static com.dispatchflow.access.domain.session.SessionBuilder.SESSION;
 import static com.dispatchflow.access.domain.session.SessionBuilder.aSession;
-import static com.dispatchflow.access.domain.session.SessionBuilder.token;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.access.domain.session.SessionBuilder.expectedToken;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,7 +71,7 @@ class SessionTest {
     }
 
     /** A session whose first token was exchanged at {@link #EXCHANGED} for the second, still current. */
-    private static SessionBuilder exchangedOnce() {
+    private static SessionBuilder sessionExchangedOnce() {
         return aSession().exchanged("first", "2", "second", EXCHANGED);
     }
 
@@ -87,7 +87,7 @@ class SessionTest {
 
     @Test
     void GivenASessionWithAChainOfTokens_WhenItIsPrinted_ThenNoTokenHashShows() {
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
 
         assertThat(session.toString() + session.tokens()).doesNotContain(FIRST_HASH.value(), SECOND_HASH.value());
     }
@@ -103,7 +103,7 @@ class SessionTest {
 
     @Test
     void GivenASessionWithAChainOfTokens_WhenItIsPrinted_ThenItNamesHowManyAndNoTokenTime() {
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
 
         assertThat(session.toString() + session.tokens())
                 .contains("tokens=2 redacted")
@@ -184,7 +184,7 @@ class SessionTest {
                         OPENED,
                         OPENED,
                         List.of(),
-                        List.of(token("1", "first", OPENED, new TokenState.Current()))));
+                        List.of(expectedToken("1", "first", OPENED, new TokenState.Current()))));
         assertThat(session.pendingEvents()).isEmpty();
     }
 
@@ -222,8 +222,8 @@ class SessionTest {
         assertThat(outcome).isEqualTo(new RefreshOutcome.Issued(SECOND));
         assertThat(TokenDescription.everyTokenOf(session))
                 .containsExactly(
-                        token("1", "first", OPENED, new TokenState.Exchanged(EXCHANGED, SECOND)),
-                        token("2", "second", EXCHANGED, new TokenState.Current()));
+                        expectedToken("1", "first", OPENED, new TokenState.Exchanged(EXCHANGED, SECOND)),
+                        expectedToken("2", "second", EXCHANGED, new TokenState.Current()));
         assertThat(session.state()).isEqualTo(new SessionState.Live());
         assertThat(session.pendingEvents()).isEmpty();
     }
@@ -288,7 +288,7 @@ class SessionTest {
 
     @Test
     void GivenATokenExchanged30SecondsAgo_WhenPresentedAgain_ThenANewTokenReplacesTheSuccessorAndNothingIsRevoked() {
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
         Instant retry = EXCHANGED.plusSeconds(30);
 
         RefreshOutcome outcome = session.exchange(FIRST_HASH, ACCOUNT_GENERATION, THIRD, THIRD_HASH, retry);
@@ -296,24 +296,24 @@ class SessionTest {
         assertThat(outcome).isEqualTo(new RefreshOutcome.Issued(THIRD));
         assertThat(TokenDescription.everyTokenOf(session))
                 .containsExactly(
-                        token("1", "first", OPENED, new TokenState.Exchanged(EXCHANGED, THIRD)),
-                        token("2", "second", EXCHANGED, new TokenState.Replaced(retry)),
-                        token("3", "third", retry, new TokenState.Current()));
+                        expectedToken("1", "first", OPENED, new TokenState.Exchanged(EXCHANGED, THIRD)),
+                        expectedToken("2", "second", EXCHANGED, new TokenState.Replaced(retry)),
+                        expectedToken("3", "third", retry, new TokenState.Current()));
         assertThat(session.state()).isEqualTo(new SessionState.Live());
     }
 
     @Test
     void GivenATokenPresentedTwiceInItsGrace_WhenPresentedAThirdTime_ThenTheGraceStillCountsFromTheFirstExchange() {
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
         session.exchange(FIRST_HASH, ACCOUNT_GENERATION, THIRD, THIRD_HASH, EXCHANGED.plusSeconds(10));
-        Session saved = asSaved(session);
+        Session saved = saveInMemory(session);
 
         assertRefusedAndRevoked(saved, FIRST_HASH, EXCHANGED.plusSeconds(31));
     }
 
     @Test
     void GivenATokenExchanged31SecondsAgo_WhenPresentedAgain_ThenTheSessionIsRevokedAndRefreshRefused() {
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
 
         assertRefusedAndRevoked(session, FIRST_HASH, EXCHANGED.plusSeconds(31));
     }
@@ -322,7 +322,7 @@ class SessionTest {
     void GivenAReplacedToken_WhenPresented_ThenTheSessionIsRevokedAndRefreshRefused() {
         Instant retry = EXCHANGED.plusSeconds(5);
         Session session =
-                exchangedOnce().exchanged("first", "3", "third", retry).build();
+                sessionExchangedOnce().exchanged("first", "3", "third", retry).build();
 
         assertRefusedAndRevoked(session, SECOND_HASH, retry.plusSeconds(1));
     }
@@ -331,7 +331,7 @@ class SessionTest {
     void GivenATokenWhoseSuccessorWasAlsoExchanged_WhenPresentedInItsGrace_ThenTheSessionIsRevokedAndRefreshRefused() {
         Instant second = EXCHANGED.plusSeconds(5);
         Session session =
-                exchangedOnce().exchanged("second", "3", "third", second).build();
+                sessionExchangedOnce().exchanged("second", "3", "third", second).build();
 
         assertRefusedAndRevoked(session, FIRST_HASH, EXCHANGED.plusSeconds(10));
     }
@@ -346,7 +346,7 @@ class SessionTest {
     @Test
     void GivenATokenWhoseSuccessorAStepUpSuperseded_WhenPresentedInItsGrace_ThenRefreshRefusedAndTheSessionStaysLive() {
         Instant stepUp = EXCHANGED.plusSeconds(5);
-        Session session = exchangedOnce().steppedUp("3", "third", stepUp).build();
+        Session session = sessionExchangedOnce().steppedUp("3", "third", stepUp).build();
 
         assertRefusedUnchanged(session, FIRST_HASH, EXCHANGED.plusSeconds(30));
     }
@@ -355,28 +355,28 @@ class SessionTest {
     void
             GivenATokenWhoseSuccessorAStepUpSuperseded_WhenPresentedAfterItsGrace_ThenTheSessionIsRevokedAndRefreshRefused() {
         Instant stepUp = EXCHANGED.plusSeconds(5);
-        Session session = exchangedOnce().steppedUp("3", "third", stepUp).build();
+        Session session = sessionExchangedOnce().steppedUp("3", "third", stepUp).build();
 
         assertRefusedAndRevoked(session, FIRST_HASH, EXCHANGED.plusSeconds(31));
     }
 
     @Test
     void GivenATokenPresentedTwiceInItsGrace_WhenPresentedAThirdTimeInIt_ThenItsLatestSuccessorIsReplacedToo() {
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
         Instant second = EXCHANGED.plusSeconds(10);
         Instant third = EXCHANGED.plusSeconds(20);
         session.exchange(FIRST_HASH, ACCOUNT_GENERATION, THIRD, THIRD_HASH, second);
-        Session saved = asSaved(session);
+        Session saved = saveInMemory(session);
 
         RefreshOutcome outcome = saved.exchange(FIRST_HASH, ACCOUNT_GENERATION, FOURTH, FOURTH_HASH, third);
 
         assertThat(outcome).isEqualTo(new RefreshOutcome.Issued(FOURTH));
         assertThat(TokenDescription.everyTokenOf(saved))
                 .containsExactly(
-                        token("1", "first", OPENED, new TokenState.Exchanged(EXCHANGED, FOURTH)),
-                        token("2", "second", EXCHANGED, new TokenState.Replaced(second)),
-                        token("3", "third", second, new TokenState.Replaced(third)),
-                        token("4", "fourth", third, new TokenState.Current()));
+                        expectedToken("1", "first", OPENED, new TokenState.Exchanged(EXCHANGED, FOURTH)),
+                        expectedToken("2", "second", EXCHANGED, new TokenState.Replaced(second)),
+                        expectedToken("3", "third", second, new TokenState.Replaced(third)),
+                        expectedToken("4", "fourth", third, new TokenState.Current()));
         assertThat(saved.state()).isEqualTo(new SessionState.Live());
     }
 
@@ -397,14 +397,14 @@ class SessionTest {
 
         assertThat(TokenDescription.everyTokenOf(session))
                 .containsExactly(
-                        token("3", "third", thirdIssued, new TokenState.Exchanged(now, FOURTH)),
-                        token("4", "fourth", now, new TokenState.Current()));
+                        expectedToken("3", "third", thirdIssued, new TokenState.Exchanged(now, FOURTH)),
+                        expectedToken("4", "fourth", now, new TokenState.Current()));
     }
 
     @Test
     void GivenAnExchangedTokenIssuedExactlyTheKeptPeriodAgo_WhenTheChainIsPruned_ThenItIsKept() {
         Instant now = OPENED.plus(Session.TOKEN_KEPT_FOR);
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
 
         session.exchange(SECOND_HASH, ACCOUNT_GENERATION, THIRD, THIRD_HASH, EXCHANGED.plus(THIRTEEN_DAYS));
         session.exchange(new TokenHash("not-ours"), ACCOUNT_GENERATION, FOURTH, FOURTH_HASH, now);
@@ -457,8 +457,8 @@ class SessionTest {
 
         assertThat(TokenDescription.everyTokenOf(session))
                 .containsExactly(
-                        token("2", "second", secondIssued, new TokenState.Superseded(now)),
-                        token("3", "third", now, new TokenState.Current()));
+                        expectedToken("2", "second", secondIssued, new TokenState.Superseded(now)),
+                        expectedToken("3", "third", now, new TokenState.Current()));
     }
 
     // Giving the password again
@@ -474,8 +474,8 @@ class SessionTest {
         assertThat(session.lastPasswordAt()).isEqualTo(NOW);
         assertThat(TokenDescription.everyTokenOf(session))
                 .containsExactly(
-                        token("1", "first", OPENED, new TokenState.Superseded(NOW)),
-                        token("2", "second", NOW, new TokenState.Current()));
+                        expectedToken("1", "first", OPENED, new TokenState.Superseded(NOW)),
+                        expectedToken("2", "second", NOW, new TokenState.Current()));
         assertThat(session.pendingEvents()).isEmpty();
     }
 
@@ -713,7 +713,7 @@ class SessionTest {
 
     @Test
     void GivenALiveSession_WhenAskedWhenItEnds_ThenItIsItsCurrentTokensExpiry() {
-        Session session = exchangedOnce().build();
+        Session session = sessionExchangedOnce().build();
 
         assertThat(session.endedAt()).isEqualTo(EXCHANGED.plus(Duration.ofDays(14)));
     }

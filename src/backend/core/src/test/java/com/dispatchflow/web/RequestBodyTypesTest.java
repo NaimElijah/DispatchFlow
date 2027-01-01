@@ -108,7 +108,7 @@ class RequestBodyTypesTest {
                                 .map(value -> arguments(
                                         bodyType,
                                         place.pointer().toString(),
-                                        with(exampleOf(bodyType), place.pointer(), value)
+                                        withValueAt(exampleOf(bodyType), place.pointer(), value)
                                                 .toString()))));
     }
 
@@ -145,7 +145,7 @@ class RequestBodyTypesTest {
         return example;
     }
 
-    private static JsonNode with(ObjectNode body, JsonPointer pointer, JsonNode value) {
+    private static JsonNode withValueAt(ObjectNode body, JsonPointer pointer, JsonNode value) {
         if (pointer.matches()) {
             return value;
         }

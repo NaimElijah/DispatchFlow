@@ -13,7 +13,7 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.ROUTE_A;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.ROUTE_B;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.STOP;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.uuid;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -41,7 +41,7 @@ class AlertTest {
     private static final String S = "0190a5e2-0000-7000-a000-000000000001";
     private static final String A = "0190a5e2-0000-7000-a000-000000000020";
 
-    static Stream<Arguments> keys() {
+    static Stream<Arguments> subjectsAndKeys() {
         return Stream.of(
                 arguments(new AlertSubject.StopAtRisk(PLAN, ROUTE_A, STOP, REV_2), "STOP_AT_RISK:" + S + ":2"),
                 arguments(
@@ -68,7 +68,7 @@ class AlertTest {
     }
 
     @ParameterizedTest(name = "{1}")
-    @MethodSource("keys")
+    @MethodSource("subjectsAndKeys")
     void GivenEachKindsSubject_WhenRaised_ThenItIsOpenAndKeyedOnItsKindAndSubjectIds(AlertSubject subject, String key) {
         Alert alert = Alert.raise(ALERT, subject, NOW);
 
@@ -80,7 +80,7 @@ class AlertTest {
 
     @Test
     void GivenEveryKind_WhenItsSubjectsAreListed_ThenEachKindHasOne() {
-        assertThat(keys().map(arguments -> ((AlertSubject) arguments.get()[0]).kind()))
+        assertThat(subjectsAndKeys().map(arguments -> ((AlertSubject) arguments.get()[0]).kind()))
                 .containsExactlyInAnyOrder(AlertKind.values());
     }
 
@@ -154,9 +154,9 @@ class AlertTest {
 
     @Test
     void GivenAnAcknowledgedAlert_WhenAcknowledgedAgain_ThenAlertAlreadyAcknowledged() {
-        Alert alert = asSaved(Alert.raise(ALERT, new AlertSubject.StopFailed(PLAN, ROUTE_A, STOP), NOW));
+        Alert alert = saveInMemory(Alert.raise(ALERT, new AlertSubject.StopFailed(PLAN, ROUTE_A, STOP), NOW));
         alert.acknowledge(DISPATCHER, LATER);
-        Alert reloaded = asSaved(alert);
+        Alert reloaded = saveInMemory(alert);
         AlertDescription before = AlertDescription.of(reloaded);
 
         assertRefused(() -> reloaded.acknowledge(DISPATCHER, LATER), new AlertAlreadyAcknowledged(ALERT));

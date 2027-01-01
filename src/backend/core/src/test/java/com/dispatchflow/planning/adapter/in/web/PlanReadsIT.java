@@ -10,7 +10,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V3;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -182,7 +182,7 @@ class PlanReadsIT {
                 Attempt.of(2),
                 new DropReason.Capacity(kilograms("450"), litres("900.5"), kilograms("400"), litres("2000")));
         Plan ready = planKeyed(3)
-                .solvedAs(solution(List.of(solved(V1, D1, O1)), List.of(tooHeavy)))
+                .solvedAs(solution(List.of(solvedRoute(V1, D1, O1)), List.of(tooHeavy)))
                 .ready();
 
         MvcTestResult answer = getPlan(ready.id());
@@ -201,7 +201,7 @@ class PlanReadsIT {
         ExcludedVehicle excluded = new ExcludedVehicle(V3, ExclusionCause.DEPOT_WITHOUT_LOCATION);
         Plan ready = planKeyed(4)
                 .solvedAs(ValidatedSolution.of(
-                        ValidationReport.of(List.of(), List.of(solved(V1, D1, O1)), List.of(), List.of(excluded))))
+                        ValidationReport.of(List.of(), List.of(solvedRoute(V1, D1, O1)), List.of(), List.of(excluded))))
                 .ready();
 
         assertThat(read(getPlan(ready.id()), "$.excluded", List.class))
@@ -280,7 +280,7 @@ class PlanReadsIT {
     void GivenAStopTakenOffAReadyPlan_WhenGetPlan_ThenItsRouteIsNotYetCheckedAndHasNoDistance() {
         Plan ready = planKeyed(19).ready();
         StoredPlans stored = new StoredPlans(plans, transactions);
-        stored.changed(
+        stored.changeAndSave(
                 ready,
                 plan -> plan.removeStopOf(
                         O1, Attempt.FIRST, RemovalCause.ORDER_CANCELLED, Instant.parse("2027-06-15T04:10:00Z")));
@@ -356,7 +356,7 @@ class PlanReadsIT {
         PlanId second = PlanId.of(new UUID(KEY_PREFIX + 21, 1));
         Instant reopened = PlanDescription.of(cancelled).openedAt().plusMillis(3_600_500);
         new StoredPlans(plans, transactions)
-                .added(Plan.open(
+                .add(Plan.open(
                         second,
                         cancelled.date(),
                         PlansOnDate.none(),
@@ -439,7 +439,7 @@ class PlanReadsIT {
     @Test
     void GivenARouteWithNoStops_WhenGetRouteShape_ThenItsIndexComesWithAnEmptyLine() {
         Plan ready = planKeyed(40)
-                .solvedAs(solution(List.of(solved(V1, D1, O1), solved(V2, D2)), List.of()))
+                .solvedAs(solution(List.of(solvedRoute(V1, D1, O1), solvedRoute(V2, D2)), List.of()))
                 .ready();
         String route = routeId(ready, V2).value().toString();
 

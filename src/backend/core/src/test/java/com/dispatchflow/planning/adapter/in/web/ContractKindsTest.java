@@ -62,9 +62,9 @@ class ContractKindsTest {
             new DropReason.RemovedByDispatcher(),
             new DropReason.PinNotHonoured(TO_VEHICLE, true),
             new DropReason.Capacity(kilograms(2), litres(2), kilograms(1), litres(1)),
-            new DropReason.TimeWindow(PlanningFixtures.dayAt(1), PlanningFixtures.at(2)),
-            new DropReason.Shift(PlanningFixtures.dayAt(1), PlanningFixtures.at(2)),
-            new DropReason.DepotHours(PlanningFixtures.dayAt(1), PlanningFixtures.at(2)),
+            new DropReason.TimeWindow(PlanningFixtures.daySeconds(1), PlanningFixtures.solveTime(2)),
+            new DropReason.Shift(PlanningFixtures.daySeconds(1), PlanningFixtures.solveTime(2)),
+            new DropReason.DepotHours(PlanningFixtures.daySeconds(1), PlanningFixtures.solveTime(2)),
             new DropReason.VehicleLimit(),
             new DropReason.Displaced());
     private static final List<PinTarget> PIN_TARGETS = List.of(TO_VEHICLE, TO_DRIVER);

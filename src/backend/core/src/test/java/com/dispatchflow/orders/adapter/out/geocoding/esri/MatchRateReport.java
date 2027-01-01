@@ -42,19 +42,19 @@ final class MatchRateReport {
     static String of(LocalDate day, String listCommit, int rowsInTheList, List<Measured> measured) {
         MatchRateReport report = new MatchRateReport();
         MatchRateTally tally = new MatchRateTally(measured);
-        report.heading(day, listCommit, rowsInTheList, measured.size());
-        report.rates(tally);
-        report.qualitiesAndTypes(tally.main());
-        report.distances(tally.main());
-        report.groupsApart(tally);
-        report.maxLocations(tally);
-        report.cautions();
-        report.everyRow(measured);
+        report.addHeading(day, listCommit, rowsInTheList, measured.size());
+        report.addRates(tally);
+        report.addQualitiesAndTypes(tally.mainGroup());
+        report.addDistances(tally.mainGroup());
+        report.addSeparateGroups(tally);
+        report.addMaxLocations(tally);
+        report.addCautions();
+        report.addEveryRow(measured);
         return String.join("\n", report.lines) + "\n";
     }
 
-    private void heading(LocalDate day, String listCommit, int rowsInTheList, int asked) {
-        add(
+    private void addHeading(LocalDate day, String listCommit, int rowsInTheList, int asked) {
+        addLines(
                 "# Esri's match rate on Be'er Sheva's public places",
                 BLANK,
                 "**For the team only. Never publish a figure from here,** not even a total: not in the repository, an"
@@ -64,99 +64,100 @@ final class MatchRateReport {
                 "- The list's commit: " + listCommit,
                 "- Rows asked: " + asked + " of " + rowsInTheList);
         if (asked < rowsInTheList) {
-            add(
+            addLines(
                     BLANK,
                     "**INCOMPLETE: " + asked + " of " + rowsInTheList + " rows were asked.** The figures below cover"
                             + " only those.");
         }
     }
 
-    private void rates(MatchRateTally tally) {
-        Group main = tally.main();
-        section("Match rate");
-        add(
+    private void addRates(MatchRateTally tally) {
+        Group main = tally.mainGroup();
+        addSectionTitle("Match rate");
+        addLines(
                 "Over the Hebrew and Latin rows with a house number. Found means that Esri returned any candidate, so"
                         + " read it beside the qualities below.",
                 BLANK);
-        table("Rows", "Found", "Rate");
-        rate("All", main.rate());
-        rate("`he`", main.ofScript("he").rate());
-        rate("`latin`", main.ofScript("latin").rate());
-        rate("One Hebrew row per place", main.onePerPlace().rate());
-        add(BLANK, "Not answered, and so in no rate: " + ids(tally.unavailable()), BLANK);
-        add("Not found: " + ids(main.missed()));
+        addTableHeader("Rows", "Found", "Rate");
+        addRateRow("All", main.rate());
+        addRateRow("`he`", main.ofScript("he").rate());
+        addRateRow("`latin`", main.ofScript("latin").rate());
+        addRateRow("One Hebrew row per place", main.onePerPlace().rate());
+        addLines(BLANK, "Not answered, and so in no rate: " + ids(tally.unavailable()), BLANK);
+        addLines("Not found: " + ids(main.missed()));
     }
 
-    private void qualitiesAndTypes(Group main) {
-        section("Quality and answer type");
-        add("Over the same rows as the match rate.", BLANK);
-        table("Quality", "Rows");
+    private void addQualitiesAndTypes(Group main) {
+        addSectionTitle("Quality and answer type");
+        addLines("Over the same rows as the match rate.", BLANK);
+        addTableHeader("Quality", "Rows");
         for (MatchQuality quality : MatchQuality.values()) {
-            row(quality.name(), String.valueOf(main.count(quality)));
+            addTableRow(quality.name(), String.valueOf(main.count(quality)));
         }
-        add(BLANK);
-        table("`Addr_type`", "Rows", "Median score", "Lowest score", "Median m", "90th percentile m", "Largest m");
+        addLines(BLANK);
+        addTableHeader(
+                "`Addr_type`", "Rows", "Median score", "Lowest score", "Median m", "90th percentile m", "Largest m");
         main.addrTypes()
-                .forEach((type, of) -> row(
+                .forEach((type, of) -> addTableRow(
                         type,
                         String.valueOf(of.matches().size()),
-                        points(of.medianScore()),
-                        points(of.lowestScore()),
-                        metres(of.distances().median()),
-                        metres(of.distances().ninetieth()),
-                        metres(of.distances().largest())));
+                        formatScore(of.medianScore()),
+                        formatScore(of.lowestScore()),
+                        formatMetres(of.distances().median()),
+                        formatMetres(of.distances().ninetieth()),
+                        formatMetres(of.distances().largest())));
     }
 
-    private void distances(Group main) {
-        section("Distance from the known location");
-        add("Over the same rows as the match rate.", BLANK);
+    private void addDistances(Group main) {
+        addSectionTitle("Distance from the known location");
+        addLines("Over the same rows as the match rate.", BLANK);
         if (main.distances().isEmpty()) {
-            add("No answer to measure.");
+            addLines("No answer to measure.");
             return;
         }
         Spread spread = main.distances().get();
-        table("Median m", "90th percentile m", "Largest m", "Beyond 100 m", "Beyond 300 m");
-        row(
-                metres(spread.median()),
-                metres(spread.ninetieth()),
-                metres(spread.largest()),
-                String.valueOf(main.beyond(EsriCandidates.DIFFERENT_PLACES_METRES)),
-                String.valueOf(main.beyond(Customer.FAR_FROM_ROAD_METRES)));
-        add(BLANK, "`EXACT`, yet beyond 100 m: " + ids(main.exactButFar()));
+        addTableHeader("Median m", "90th percentile m", "Largest m", "Beyond 100 m", "Beyond 300 m");
+        addTableRow(
+                formatMetres(spread.median()),
+                formatMetres(spread.ninetieth()),
+                formatMetres(spread.largest()),
+                String.valueOf(main.countBeyond(EsriCandidates.DIFFERENT_PLACES_METRES)),
+                String.valueOf(main.countBeyond(Customer.FAR_FROM_ROAD_METRES)));
+        addLines(BLANK, "`EXACT`, yet beyond 100 m: " + ids(main.exactButFar()));
     }
 
-    private void groupsApart(MatchRateTally tally) {
-        section("Rows with no house number");
-        add("Their known location is one point of a long street, so a right answer can lie far from it.", BLANK);
-        group(tally.withoutANumber());
-        section("Arabic rows");
-        add(
+    private void addSeparateGroups(MatchRateTally tally) {
+        addSectionTitle("Rows with no house number");
+        addLines("Their known location is one point of a long street, so a right answer can lie far from it.", BLANK);
+        addGroup(tally.withoutANumber());
+        addSectionTitle("Arabic rows");
+        addLines(
                 "Too few for a rate of their own, and their spelling may differ from the street sign's.",
                 BLANK,
                 "**Bring to the team** (`EXACT`, yet beyond 100 m): "
                         + ids(tally.arabic().exactButFar()),
                 BLANK);
-        group(tally.arabic());
-        section("Second Hebrew spellings (FR-140)");
-        add("Compare each with its place's first row, whose ID has no last digit.", BLANK);
-        group(tally.spelledAnotherWay());
-        section("Rows that keep an apostrophe or a geresh (FR-398)");
-        group(tally.keepingAGeresh());
+        addGroup(tally.arabic());
+        addSectionTitle("Second Hebrew spellings (FR-140)");
+        addLines("Compare each with its place's first row, whose ID has no last digit.", BLANK);
+        addGroup(tally.spelledAnotherWay());
+        addSectionTitle("Rows that keep an apostrophe or a geresh (FR-398)");
+        addGroup(tally.keepingAGeresh());
     }
 
-    private void maxLocations(MatchRateTally tally) {
+    private void addMaxLocations(MatchRateTally tally) {
         List<Measured> twice = tally.houseTwiceAtOnePlace();
-        section("Is a house's other candidate at the same place?");
-        add(
+        addSectionTitle("Is a house's other candidate at the same place?");
+        addLines(
                 twice.isEmpty()
                         ? "No row."
                         : "Yes, which is ADR-200's trigger to look at `maxLocations=2` again. A third candidate could"
                                 + " change only a row whose gap below is 5 points or less: " + ids(twice));
     }
 
-    private void cautions() {
-        section("Before reading a threshold from this");
-        add(
+    private void addCautions() {
+        addSectionTitle("Before reading a threshold from this");
+        addLines(
                 "- Check the largest distances against the municipality's data first.",
                 "- The Latin spellings are ours, so a miss there may be the spelling's fault.",
                 "- BS-048, BS-081 and BS-090 carry a letter that the published addresses lack, so an answer with the"
@@ -166,66 +167,67 @@ final class MatchRateReport {
                 "- A changed threshold comes with a new ADR.");
     }
 
-    private void everyRow(List<Measured> measured) {
-        section("Every row");
-        table("Row", "Found", "Quality", "`Addr_type`", "Score", "Gap to the second", "Metres apart", "Metres off");
+    private void addEveryRow(List<Measured> measured) {
+        addSectionTitle("Every row");
+        addTableHeader(
+                "Row", "Found", "Quality", "`Addr_type`", "Score", "Gap to the second", "Metres apart", "Metres off");
         for (Measured each : measured) {
             String id = each.row().id();
             switch (each.answer()) {
                 case Match match ->
-                    row(
+                    addTableRow(
                             id,
                             "yes",
                             match.quality().name(),
                             match.addrType(),
-                            points(match.score()),
+                            formatScore(match.score()),
                             match.second()
                                     .map(Second::scoreGap)
-                                    .map(MatchRateReport::points)
+                                    .map(MatchRateReport::formatScore)
                                     .orElse(BLANK),
                             match.second()
                                     .map(Second::metresApart)
-                                    .map(MatchRateReport::metres)
+                                    .map(MatchRateReport::formatMetres)
                                     .orElse(BLANK),
-                            metres(match.metresOff()));
-                case Miss() -> row(id, "no", BLANK, BLANK, BLANK, BLANK, BLANK, BLANK);
+                            formatMetres(match.metresOff()));
+                case Miss() -> addTableRow(id, "no", BLANK, BLANK, BLANK, BLANK, BLANK, BLANK);
                 case Unavailable(String reason) ->
-                    row(id, "unavailable: " + reason, BLANK, BLANK, BLANK, BLANK, BLANK, BLANK);
+                    addTableRow(id, "unavailable: " + reason, BLANK, BLANK, BLANK, BLANK, BLANK, BLANK);
             }
         }
     }
 
-    private void group(Group group) {
+    private void addGroup(Group group) {
         Rate rate = group.rate();
-        add("- Found: " + rate.matched() + " of " + rate.answered());
-        add("- Not found: " + ids(group.missed()));
-        add("- Found, but not `EXACT`: " + ids(group.flagged()));
+        addLines("- Found: " + rate.matched() + " of " + rate.answered());
+        addLines("- Not found: " + ids(group.missed()));
+        addLines("- Found, but not `EXACT`: " + ids(group.flagged()));
     }
 
-    private void rate(String name, Rate rate) {
+    private void addRateRow(String name, Rate rate) {
         OptionalDouble percent = rate.percent();
-        row(
+        addTableRow(
                 name,
                 rate.matched() + " of " + rate.answered(),
                 percent.isPresent() ? String.format(Locale.ROOT, "%.1f%%", percent.getAsDouble()) : "none answered");
     }
 
-    private void section(String title) {
-        add(BLANK, "## " + title, BLANK);
+    private void addSectionTitle(String title) {
+        addLines(BLANK, "## " + title, BLANK);
     }
 
-    private void table(String... columns) {
-        row(columns);
-        add("|" + "---|".repeat(columns.length));
+    private void addTableHeader(String... columns) {
+        addTableRow(columns);
+        addLines("|" + "---|".repeat(columns.length));
     }
 
-    private void row(String... cells) {
-        add(Arrays.stream(cells)
+    private void addTableRow(String... cells) {
+        addLines(Arrays.stream(cells)
                 .map(cell -> cell.isEmpty() ? " |" : " " + cell + " |")
                 .collect(Collectors.joining("", "|", "")));
     }
 
-    private void add(String... added) {
+    private void addLines(String... added) {
         lines.addAll(List.of(added));
     }
 
@@ -236,12 +238,12 @@ final class MatchRateReport {
     }
 
     /** Two decimals, so a score just under a threshold isn't printed as the threshold. */
-    private static String points(double score) {
+    private static String formatScore(double score) {
         return String.format(Locale.ROOT, "%.2f", score);
     }
 
     /** One decimal, for the same reason. */
-    private static String metres(double metres) {
+    private static String formatMetres(double metres) {
         return String.format(Locale.ROOT, "%.1f", metres);
     }
 }

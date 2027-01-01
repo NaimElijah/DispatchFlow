@@ -60,13 +60,13 @@ class PlaceCustomerLocationTest {
         return new PlaceCustomerLocation(change, auditLog, clock);
     }
 
-    private Customer held(Customer customer) {
-        customers.holding(customer);
+    private Customer saveCustomer(Customer customer) {
+        customers.addSaved(customer);
         return customer;
     }
 
-    private Customer aFlaggedCustomer() {
-        return held(aCustomer()
+    private Customer saveFlaggedCustomer() {
+        return saveCustomer(aCustomer()
                 .geocodedAt(INSIDE, MatchQuality.AMBIGUOUS, AddressFlag.AMBIGUOUS_MATCH, AddressFlag.CREATED_BY_IMPORT)
                 .build());
     }
@@ -77,7 +77,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenAFlaggedCustomer_WhenPlacingALocation_ThenItIsHandPlacedAndTheFlagsClear() {
-        Customer customer = aFlaggedCustomer();
+        Customer customer = saveFlaggedCustomer();
         Version loaded = customer.version();
 
         Version placed = place(customer, loaded);
@@ -90,7 +90,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenAFlaggedCustomer_WhenPlacingALocation_ThenOneSucceededRecordNamesTheCustomer() {
-        Customer customer = aFlaggedCustomer();
+        Customer customer = saveFlaggedCustomer();
 
         place(customer, customer.version());
 
@@ -99,7 +99,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenAPointOutsideTheArea_WhenPlacing_ThenOutsideServiceArea() {
-        Customer customer = aFlaggedCustomer();
+        Customer customer = saveFlaggedCustomer();
 
         assertRefused(
                 () -> placeCustomerLocation().place(dispatcher, customer.id(), OUTSIDE, customer.version()),
@@ -111,7 +111,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenARetiredCustomer_WhenPlacing_ThenCustomerRetired() {
-        Customer retired = held(aCustomer().retiredAt(RETIRED).build());
+        Customer retired = saveCustomer(aCustomer().retiredAt(RETIRED).build());
         CustomerRetired refusal = new CustomerRetired(retired.id());
 
         assertRefused(() -> place(retired, retired.version()), refusal);
@@ -121,7 +121,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenAnAnonymizedCustomer_WhenPlacing_ThenCustomerAnonymized() {
-        Customer anonymized = held(aCustomer().anonymizedAt(ANONYMIZED).build());
+        Customer anonymized = saveCustomer(aCustomer().anonymizedAt(ANONYMIZED).build());
         CustomerAnonymized refusal = new CustomerAnonymized(anonymized.id());
 
         assertRefused(() -> place(anonymized, anonymized.version()), refusal);
@@ -131,7 +131,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenAnOlderVersion_WhenPlacing_ThenStaleVersion() {
-        Customer customer = aFlaggedCustomer();
+        Customer customer = saveFlaggedCustomer();
         Version older = customer.version();
         place(customer, older);
         int recorded = appended.records().size();
@@ -151,7 +151,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenANewerVersion_WhenPlacing_ThenStaleVersion() {
-        Customer customer = aFlaggedCustomer();
+        Customer customer = saveFlaggedCustomer();
         Version newer = customer.version().next();
 
         assertThatThrownBy(() -> place(customer, newer)).isInstanceOf(StaleVersion.class);
@@ -174,7 +174,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenARefusal_WhenPlacing_ThenTheRefusedAttemptIsAudited() {
-        Customer customer = aFlaggedCustomer();
+        Customer customer = saveFlaggedCustomer();
         Version before = customer.version();
 
         assertRefused(
@@ -186,7 +186,7 @@ class PlaceCustomerLocationTest {
     }
 
     private void assertRecorded(AuditOutcome outcome, CustomerId customer) {
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(List.of(NamedRecord.of(customer)));
         assertThat(record.at()).isEqualTo(NOW);

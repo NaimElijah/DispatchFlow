@@ -37,7 +37,7 @@ class JpaGeocodeCacheTest {
     }
 
     /** A repository that finds nothing and refuses every save on the named constraint. */
-    private static GeocodeCacheEntries refusing(String constraint) {
+    private static GeocodeCacheEntries entriesRefusingSavesOn(String constraint) {
         return new GeocodeCacheEntries() {
             @Override
             public Optional<GeocodeCacheEntry> findById(GeocodeCacheKey key) {
@@ -54,14 +54,14 @@ class JpaGeocodeCacheTest {
 
     @Test
     void GivenAnotherRunsRowOnTheKey_WhenStoring_ThenItReturns() {
-        JpaGeocodeCache cache = new JpaGeocodeCache(refusing(JpaGeocodeCache.PRIMARY_KEY));
+        JpaGeocodeCache cache = new JpaGeocodeCache(entriesRefusingSavesOn(JpaGeocodeCache.PRIMARY_KEY));
 
         assertThatCode(() -> cache.store(QUERY, ESRI, ANSWER, FETCHED)).doesNotThrowAnyException();
     }
 
     @Test
     void GivenAnotherConstraintRefusesTheRow_WhenStoring_ThenTheRefusalIsRethrown() {
-        JpaGeocodeCache cache = new JpaGeocodeCache(refusing("geocode_cache_quality_known"));
+        JpaGeocodeCache cache = new JpaGeocodeCache(entriesRefusingSavesOn("geocode_cache_quality_known"));
 
         assertThatThrownBy(() -> cache.store(QUERY, ESRI, ANSWER, FETCHED))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -69,7 +69,7 @@ class JpaGeocodeCacheTest {
 
     @Test
     void GivenAnOpenTransaction_WhenStoring_ThenItIsRefusedBeforeTheRowIsRead() {
-        JpaGeocodeCache cache = new JpaGeocodeCache(refusing(JpaGeocodeCache.PRIMARY_KEY));
+        JpaGeocodeCache cache = new JpaGeocodeCache(entriesRefusingSavesOn(JpaGeocodeCache.PRIMARY_KEY));
         TransactionSynchronizationManager.setActualTransactionActive(true);
 
         assertThatThrownBy(() -> cache.store(QUERY, ESRI, ANSWER, FETCHED))

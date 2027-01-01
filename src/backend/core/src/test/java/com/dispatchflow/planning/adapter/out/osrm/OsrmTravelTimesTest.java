@@ -116,7 +116,7 @@ class OsrmTravelTimesTest {
         return adapter("http://127.0.0.1:" + osrm.getPort(), timeout);
     }
 
-    private static void answer(ResponseDefinitionBuilder response) {
+    private static void answerTable(ResponseDefinitionBuilder response) {
         osrm.stubFor(post(anyUrl()).willReturn(response));
     }
 
@@ -160,7 +160,7 @@ class OsrmTravelTimesTest {
 
     @Test
     void GivenTwoPoints_WhenBetween_ThenOnePostWithThePointsInItsBodyAndNoneInItsAddress() {
-        answer(okJson(TABLE));
+        answerTable(okJson(TABLE));
 
         TravelMatrix matrix = adapter(PATIENT).between(TWO);
 
@@ -178,7 +178,7 @@ class OsrmTravelTimesTest {
 
     @Test
     void GivenABaseUrlWithAnEscapedPath_WhenBetween_ThenItIsAskedAsWritten() {
-        answer(okJson(TABLE));
+        answerTable(okJson(TABLE));
 
         adapter("http://127.0.0.1:" + osrm.getPort() + "/a%20road", PATIENT).between(TWO);
 
@@ -187,7 +187,7 @@ class OsrmTravelTimesTest {
 
     @Test
     void GivenACoordinateNearZero_WhenBetween_ThenItIsSentAsItsValue() {
-        answer(okJson(TABLE));
+        answerTable(okJson(TABLE));
 
         adapter(PATIENT).between(List.of(GeoPoint.of(0.000012, -0.000023), NORTH));
 
@@ -311,7 +311,7 @@ class OsrmTravelTimesTest {
             Level level,
             @Nullable Integer status,
             @Nullable String osrmCode) {
-        answer(answer);
+        answerTable(answer);
 
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
@@ -333,15 +333,15 @@ class OsrmTravelTimesTest {
 
     @Test
     void GivenALengthThatIsNoNumber_WhenBetween_ThenRoadNetworkUnavailable() throws Exception {
-        Throwable thrown = betweenAgainstABareServer("HTTP/1.1 200 OK\r\nContent-Length: 34.7915\r\n\r\n");
+        Throwable thrown = askABareServer("HTTP/1.1 200 OK\r\nContent-Length: 34.7915\r\n\r\n");
 
         assertUnavailable(thrown, OsrmTable.UNREADABLE, Level.ERROR, null, null);
     }
 
     @Test
     void GivenAnAnswerThatNeverEnds_WhenBetween_ThenItIsGivenUpAtTheLimitAndNotAtTheTimeout() throws Exception {
-        Throwable thrown = betweenAgainstABareServer(
-                "HTTP/1.1 200 OK\r\nContent-Length: " + Integer.MAX_VALUE + "\r\n\r\n" + PAST_THE_LIMIT);
+        Throwable thrown =
+                askABareServer("HTTP/1.1 200 OK\r\nContent-Length: " + Integer.MAX_VALUE + "\r\n\r\n" + PAST_THE_LIMIT);
 
         assertUnavailable(thrown, OsrmTable.UNREADABLE, Level.ERROR, 200, null);
     }
@@ -352,7 +352,7 @@ class OsrmTravelTimesTest {
      *
      * @return what the call threw
      */
-    private static Throwable betweenAgainstABareServer(String answer) throws Exception {
+    private static Throwable askABareServer(String answer) throws Exception {
         try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             CountDownLatch over = new CountDownLatch(1);
             Thread serving = Thread.ofVirtual().start(() -> {
@@ -381,7 +381,7 @@ class OsrmTravelTimesTest {
     @ParameterizedTest
     @MethodSource("brokenConnections")
     void GivenTheConnectionBreaks_WhenBetween_ThenRoadNetworkUnavailable(ResponseDefinitionBuilder broken) {
-        answer(broken);
+        answerTable(broken);
 
         Throwable thrown = catchThrowable(() -> adapter(PATIENT).between(TWO));
 
@@ -390,7 +390,7 @@ class OsrmTravelTimesTest {
 
     @Test
     void GivenOsrmTimesOut_WhenBetween_ThenRoadNetworkUnavailable() {
-        answer(okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
+        answerTable(okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
 
         Throwable thrown = catchThrowable(() -> adapter(SHORT_TIMEOUT).between(TWO));
 
@@ -399,7 +399,7 @@ class OsrmTravelTimesTest {
 
     @Test
     void GivenABodyThatEndsPastTheTimeout_WhenBetween_ThenOsrmDidntAnswerInTime() {
-        answer(okJson(TABLE).withChunkedDribbleDelay(BODY_PIECES, BODY_MILLIS));
+        answerTable(okJson(TABLE).withChunkedDribbleDelay(BODY_PIECES, BODY_MILLIS));
 
         Throwable thrown = catchThrowable(() -> adapter(MID_BODY_TIMEOUT).between(TWO));
 
@@ -412,7 +412,7 @@ class OsrmTravelTimesTest {
     @Test
     void GivenAnInterruptedThread_WhenBetween_ThenItLeavesNamingNoPointAndTheThreadStaysInterrupted() {
         // The answer is late, so the call is still waiting when it meets the interrupt.
-        answer(okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
+        answerTable(okJson(TABLE).withFixedDelay(PAST_THE_TIMEOUT_MILLIS));
         OsrmTravelTimes adapter = adapter(PATIENT);
 
         Thread.currentThread().interrupt();
@@ -431,7 +431,7 @@ class OsrmTravelTimesTest {
     @ValueSource(ints = {200, 503})
     void GivenAnInterruptWhileTheBodyIsRead_WhenBetween_ThenItLeavesAndTheThreadStaysInterrupted(int status)
             throws Exception {
-        answer(aResponse().withStatus(status).withBody(TABLE).withChunkedDribbleDelay(BODY_PIECES, BODY_MILLIS));
+        answerTable(aResponse().withStatus(status).withBody(TABLE).withChunkedDribbleDelay(BODY_PIECES, BODY_MILLIS));
         OsrmTravelTimes adapter = adapter(PATIENT);
         Thread worker = Thread.currentThread();
         AtomicBoolean readTheBody = new AtomicBoolean();

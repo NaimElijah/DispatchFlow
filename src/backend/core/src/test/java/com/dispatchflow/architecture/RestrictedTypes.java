@@ -34,7 +34,7 @@ public final class RestrictedTypes {
     /**
      * Whether a type is a snapshot read under a lock: it declares a static {@code readUnderLock}.
      */
-    public static boolean readsUnderLock(JavaClass type) {
+    public static boolean isReadUnderLock(JavaClass type) {
         return type.getMethods().stream()
                 .anyMatch(method -> method.getName().equals(READ_UNDER_LOCK)
                         && method.getModifiers().contains(JavaModifier.STATIC));

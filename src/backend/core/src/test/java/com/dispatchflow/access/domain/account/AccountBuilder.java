@@ -1,6 +1,6 @@
 package com.dispatchflow.access.domain.account;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.access.domain.Language;
 import com.dispatchflow.access.domain.TokenHash;
@@ -185,7 +185,7 @@ public final class AccountBuilder {
 
     /** A new account that ran every step, saved as a use case would have saved it. */
     public UserAccount build() {
-        UserAccount account = opened();
+        UserAccount account = openAccount();
         if (withPassword) {
             account.changePassword(PASSWORD, OPENED);
         }
@@ -213,10 +213,10 @@ public final class AccountBuilder {
                 account.anonymize(anonymized.anonymizedAt());
             }
         }
-        return asSaved(account);
+        return saveInMemory(account);
     }
 
-    private UserAccount opened() {
+    private UserAccount openAccount() {
         EmailAddress address = emailSetByAnother == null ? email : FIRST_EMAIL;
         RoleSet openedWith = roles.isEmpty() ? RoleSet.of(Role.DRIVER) : roles;
         UserAccount account = UserAccount.open(id, address, openedWith, Language.HEBREW, EmailHolder.nobody(address));

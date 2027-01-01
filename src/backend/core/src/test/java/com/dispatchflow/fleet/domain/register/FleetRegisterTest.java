@@ -323,50 +323,59 @@ class FleetRegisterTest {
      * the Hebrew letters is built from its code point, so none of them hides in the source.
      */
     static Stream<Arguments> lookalikeNames() {
-        String truck = cp(0x1F69A);
-        String heart = cp(0x2764);
-        String precomposedE = "Van " + cp(0x00E9);
-        String alefWithMadda = "Van " + cp(0x0622);
-        String geresh = cp(0x05F3);
-        String gershayim = cp(0x05F4);
+        String truck = toText(0x1F69A);
+        String heart = toText(0x2764);
+        String precomposedE = "Van " + toText(0x00E9);
+        String alefWithMadda = "Van " + toText(0x0622);
+        String geresh = toText(0x05F3);
+        String gershayim = toText(0x05F4);
         return Stream.of(
-                Arguments.of("a left-to-right mark after Van", "Van " + truck, "Van" + cp(0x200E) + " " + truck),
-                Arguments.of("a no-break space for the space", "Van " + truck, "Van" + cp(0x00A0) + truck),
-                Arguments.of("an emoji selector after the heart", "Van " + heart, "Van " + heart + cp(0xFE0F)),
+                Arguments.of("a left-to-right mark after Van", "Van " + truck, "Van" + toText(0x200E) + " " + truck),
+                Arguments.of("a no-break space for the space", "Van " + truck, "Van" + toText(0x00A0) + truck),
+                Arguments.of("an emoji selector after the heart", "Van " + heart, "Van " + heart + toText(0xFE0F)),
                 Arguments.of("two spaces for one", "Van 1", "Van  1"),
-                Arguments.of("a hair space for the space", "Van 1", "Van" + cp(0x200A) + "1"),
-                Arguments.of("a non-joiner inside a decomposed é", precomposedE, "Van e" + cp(0x200C) + cp(0x0301)),
-                Arguments.of("a joiner inside a decomposed é", precomposedE, "Van e" + cp(0x200D) + cp(0x0301)),
+                Arguments.of("a hair space for the space", "Van 1", "Van" + toText(0x200A) + "1"),
                 Arguments.of(
-                        "a left-to-right mark inside a decomposed é", precomposedE, "Van e" + cp(0x200E) + cp(0x0301)),
+                        "a non-joiner inside a decomposed é", precomposedE, "Van e" + toText(0x200C) + toText(0x0301)),
+                Arguments.of("a joiner inside a decomposed é", precomposedE, "Van e" + toText(0x200D) + toText(0x0301)),
+                Arguments.of(
+                        "a left-to-right mark inside a decomposed é",
+                        precomposedE,
+                        "Van e" + toText(0x200E) + toText(0x0301)),
                 Arguments.of(
                         "an Arabic letter mark inside a decomposed alef with madda",
                         alefWithMadda,
-                        "Van " + cp(0x0627) + cp(0x061C) + cp(0x0653)),
+                        "Van " + toText(0x0627) + toText(0x061C) + toText(0x0653)),
                 Arguments.of("an apostrophe for the geresh", "ג" + geresh + "יפ 1", "ג'יפ 1"),
-                Arguments.of("a left single quote for the geresh", "ג" + geresh + "יפ 1", "ג" + cp(0x2018) + "יפ 1"),
-                Arguments.of("a right single quote for the geresh", "ג" + geresh + "יפ 1", "ג" + cp(0x2019) + "יפ 1"),
+                Arguments.of(
+                        "a left single quote for the geresh", "ג" + geresh + "יפ 1", "ג" + toText(0x2018) + "יפ 1"),
+                Arguments.of(
+                        "a right single quote for the geresh", "ג" + geresh + "יפ 1", "ג" + toText(0x2019) + "יפ 1"),
                 Arguments.of("a backtick for the geresh", "ג" + geresh + "יפ 1", "ג`יפ 1"),
                 Arguments.of("a double quote for the gershayim", "צה" + gershayim + "ל 1", "צה\"ל 1"),
                 Arguments.of("two apostrophes for the gershayim", "צה" + gershayim + "ל 1", "צה''ל 1"),
                 Arguments.of(
                         "two gereshes for the gershayim", "צה" + gershayim + "ל 1", "צה" + geresh + geresh + "ל 1"),
                 Arguments.of(
-                        "a left double quote for the gershayim", "צה" + gershayim + "ל 1", "צה" + cp(0x201C) + "ל 1"),
+                        "a left double quote for the gershayim",
+                        "צה" + gershayim + "ל 1",
+                        "צה" + toText(0x201C) + "ל 1"),
                 Arguments.of(
-                        "a right double quote for the gershayim", "צה" + gershayim + "ל 1", "צה" + cp(0x201D) + "ל 1"),
-                Arguments.of("a hyphen for the hyphen-minus", "Van-1", "Van" + cp(0x2010) + "1"),
-                Arguments.of("a non-breaking hyphen for the hyphen-minus", "Van-1", "Van" + cp(0x2011) + "1"),
-                Arguments.of("a figure dash for the hyphen-minus", "Van-1", "Van" + cp(0x2012) + "1"),
-                Arguments.of("an en dash for the hyphen-minus", "Van-1", "Van" + cp(0x2013) + "1"),
-                Arguments.of("an em dash for the hyphen-minus", "Van-1", "Van" + cp(0x2014) + "1"),
-                Arguments.of("a horizontal bar for the hyphen-minus", "Van-1", "Van" + cp(0x2015) + "1"),
-                Arguments.of("a minus sign for the hyphen-minus", "Van-1", "Van" + cp(0x2212) + "1"),
-                Arguments.of("a small hyphen-minus for the hyphen-minus", "Van-1", "Van" + cp(0xFE63) + "1"),
-                Arguments.of("a fullwidth hyphen-minus for the hyphen-minus", "Van-1", "Van" + cp(0xFF0D) + "1"));
+                        "a right double quote for the gershayim",
+                        "צה" + gershayim + "ל 1",
+                        "צה" + toText(0x201D) + "ל 1"),
+                Arguments.of("a hyphen for the hyphen-minus", "Van-1", "Van" + toText(0x2010) + "1"),
+                Arguments.of("a non-breaking hyphen for the hyphen-minus", "Van-1", "Van" + toText(0x2011) + "1"),
+                Arguments.of("a figure dash for the hyphen-minus", "Van-1", "Van" + toText(0x2012) + "1"),
+                Arguments.of("an en dash for the hyphen-minus", "Van-1", "Van" + toText(0x2013) + "1"),
+                Arguments.of("an em dash for the hyphen-minus", "Van-1", "Van" + toText(0x2014) + "1"),
+                Arguments.of("a horizontal bar for the hyphen-minus", "Van-1", "Van" + toText(0x2015) + "1"),
+                Arguments.of("a minus sign for the hyphen-minus", "Van-1", "Van" + toText(0x2212) + "1"),
+                Arguments.of("a small hyphen-minus for the hyphen-minus", "Van-1", "Van" + toText(0xFE63) + "1"),
+                Arguments.of("a fullwidth hyphen-minus for the hyphen-minus", "Van-1", "Van" + toText(0xFF0D) + "1"));
     }
 
-    private static String cp(int codePoint) {
+    private static String toText(int codePoint) {
         return Character.toString(codePoint);
     }
 
@@ -706,13 +715,13 @@ class FleetRegisterTest {
         void run(FleetRegister register);
     }
 
-    private static FleetRegister withVehicleIn(RecordState state) {
+    private static FleetRegister registerWithVehicleIn(RecordState state) {
         return aRegister()
                 .withVehicle(state == RecordState.ACTIVE ? activeVehicle(1) : retiredVehicle(1))
                 .build();
     }
 
-    private static FleetRegister withDepotIn(RecordState state) {
+    private static FleetRegister registerWithDepotIn(RecordState state) {
         FleetRegisterBuilder builder = aRegister();
         return (state == RecordState.ACTIVE
                         ? builder.withDepot(activeDepot(EAST, "East"))
@@ -754,8 +763,8 @@ class FleetRegisterTest {
     @MethodSource("vehicleLifecycle")
     void GivenAVehicleInEachState_WhenEachCommandRuns_ThenItTakesTheAllowedResultOrRefusesWithTheNamedError(
             RecordState state, String name, Command command, Expected expected) {
-        FleetRegister register = withVehicleIn(state);
-        runAndCheck(register, command, expected);
+        FleetRegister register = registerWithVehicleIn(state);
+        assertCommandGives(register, command, expected);
     }
 
     static Stream<Arguments> depotLifecycle() {
@@ -795,11 +804,11 @@ class FleetRegisterTest {
     @MethodSource("depotLifecycle")
     void GivenADepotInEachState_WhenEachCommandRuns_ThenItTakesTheAllowedResultOrRefusesWithTheNamedError(
             RecordState state, String name, Command command, Expected expected) {
-        FleetRegister register = withDepotIn(state);
-        runAndCheck(register, command, expected);
+        FleetRegister register = registerWithDepotIn(state);
+        assertCommandGives(register, command, expected);
     }
 
-    private static void runAndCheck(FleetRegister register, Command command, Expected expected) {
+    private static void assertCommandGives(FleetRegister register, Command command, Expected expected) {
         if (expected.error() != null) {
             assertRefusedUnchanged(register, () -> command.run(register), expected.error());
         } else {

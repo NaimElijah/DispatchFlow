@@ -22,7 +22,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.evaluationO
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.uuid;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -144,7 +144,7 @@ class PlanQueriesTest {
     void GivenAnUndoneMove_WhenARedoIsQueriedAndThenMade_ThenThePlanHoldsTheQueriedLayout() {
         Plan plan = movedO1ToV2();
         plan.undo(evaluationOf(plan, plan.layoutAfterUndo()).build(), TODAY);
-        plan = asSaved(plan);
+        plan = saveInMemory(plan);
         PlanDescription before = PlanDescription.of(plan);
         Optional<PlanRevision> pending = plan.pendingRevision();
 
@@ -205,7 +205,7 @@ class PlanQueriesTest {
     void GivenAPinnedOrder_WhenAnUnpinIsQueriedAndThenMade_ThenThePlanHoldsTheQueriedLayout() {
         Plan plan = aPlan().ready();
         plan.pin(O4, TO_V2, evaluationOf(plan, plan.layoutAfterPin(O4, TO_V2)).build(), TODAY);
-        Plan pinned = asSaved(plan);
+        Plan pinned = saveInMemory(plan);
         PlanDescription before = PlanDescription.of(pinned);
         Optional<PlanRevision> pending = pinned.pendingRevision();
 
@@ -257,7 +257,7 @@ class PlanQueriesTest {
         Plan plan = aPlan().ready();
         RouteId v2 = routeId(plan, V2);
         plan.lockRoute(v2, RouteLock.WHOLE_ROUTE, TODAY);
-        Plan locked = asSaved(plan);
+        Plan locked = saveInMemory(plan);
         StopId o1 = stopId(locked, O1);
 
         assertPlanRefused(locked, () -> locked.layoutAfterMove(o1, v2, 0), new RouteLocked(v2));
@@ -317,7 +317,7 @@ class PlanQueriesTest {
         RouteId v2 = routeId(plan, V2);
         plan.moveStop(
                 o1, v2, 1, evaluationOf(plan, plan.layoutAfterMove(o1, v2, 1)).build(), TODAY);
-        return asSaved(plan);
+        return saveInMemory(plan);
     }
 
     private static List<OrderId> ordersIn(PlanLayout layout, VehicleId vehicle) {

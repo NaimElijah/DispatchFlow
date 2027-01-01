@@ -65,7 +65,7 @@ class CallWrapperTest {
             .withBean(StubTransactionManager.class, StubTransactionManager::new)
             .withBean(RacingController.class);
 
-    private void run(Consumer<Fixture> test) {
+    private void runWithFixture(Consumer<Fixture> test) {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
             test.accept(new Fixture(context));
@@ -100,13 +100,13 @@ class CallWrapperTest {
 
     @Test
     void GivenBootsMvcConfiguration_WhenTheAdapterIsRead_ThenItIsTheCallWrappersRetryingAdapter() {
-        run(fixture -> assertThat(fixture.context().getBean(RequestMappingHandlerAdapter.class))
+        runWithFixture(fixture -> assertThat(fixture.context().getBean(RequestMappingHandlerAdapter.class))
                 .isInstanceOf(CallWrapper.RetryingAdapter.class));
     }
 
     @Test
     void GivenAHandlerThatTakesABody_WhenTheCallIsRetried_ThenItGetsTheArgumentsItAlreadyRead() {
-        run(fixture -> {
+        runWithFixture(fixture -> {
             RacingController controller = fixture.controller();
             controller.conflicts = 2;
 
@@ -121,7 +121,7 @@ class CallWrapperTest {
 
     @Test
     void GivenAStaleVersionCausedByALockWait_WhenACallWithAVersionRuns_Then412() {
-        run(fixture -> {
+        runWithFixture(fixture -> {
             RacingController controller = fixture.controller();
             HttpHeaders ifMatch = new HttpHeaders();
             ifMatch.setIfMatch("\"3\"");
@@ -143,7 +143,7 @@ class CallWrapperTest {
 
     @Test
     void GivenATryWhoseFirstTransactionCommitted_WhenALaterStepFailsALockWait_ThenItIsNotRetriedAndAnswers500() {
-        run(fixture -> {
+        runWithFixture(fixture -> {
             RacingController controller = fixture.controller();
 
             MvcTestResult result = fixture.post(RacingController.COMMIT_THEN_LOCK_WAIT, new HttpHeaders());
@@ -159,7 +159,7 @@ class CallWrapperTest {
 
     @Test
     void GivenFourConflicts_WhenACallWithoutAVersionRuns_Then503WithRetryAfterAfterFourTries() {
-        run(fixture -> {
+        runWithFixture(fixture -> {
             RacingController controller = fixture.controller();
             controller.conflicts = 1 + CallRetry.MORE_TRIES;
 
@@ -177,7 +177,7 @@ class CallWrapperTest {
 
     @Test
     void GivenATryWhoseOnlyCommitWasReadOnly_WhenALaterStepFailsALockWait_ThenItIsRetried() {
-        run(fixture -> {
+        runWithFixture(fixture -> {
             RacingController controller = fixture.controller();
 
             MvcTestResult result = fixture.post(RacingController.READ_ONLY_COMMIT_THEN_LOCK_WAIT, new HttpHeaders());
@@ -193,7 +193,7 @@ class CallWrapperTest {
      */
     @Test
     void GivenATryWhoseCommitFailed_WhenALaterStepFailsALockWait_ThenItIsNotRetriedAndAnswers500() {
-        run(fixture -> {
+        runWithFixture(fixture -> {
             RacingController controller = fixture.controller();
             fixture.context().getBean(StubTransactionManager.class).commitsFail = true;
 

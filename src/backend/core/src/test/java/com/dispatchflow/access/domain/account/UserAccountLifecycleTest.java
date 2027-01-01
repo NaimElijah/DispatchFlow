@@ -71,7 +71,7 @@ class UserAccountLifecycleTest {
         }
     }
 
-    private static void revokedOnce(AccountDescription before, UserAccount after) {
+    private static void assertRevokedOnce(AccountDescription before, UserAccount after) {
         assertThat(after.generation()).isEqualTo(before.generation().next());
         assertThat(after.pendingEvents())
                 .containsExactly(new SessionsRevoked(
@@ -81,55 +81,55 @@ class UserAccountLifecycleTest {
                         before.generation().next().value()));
     }
 
-    private static void nothingRaised(AccountDescription before, UserAccount after) {
+    private static void assertNothingRaised(AccountDescription before, UserAccount after) {
         assertThat(after.generation()).isEqualTo(before.generation());
         assertThat(after.pendingEvents()).isEmpty();
     }
 
-    private static void linksVoided(UserAccount after) {
+    private static void assertLinksVoided(UserAccount after) {
         assertThat(after.links()).extracting(CredentialLink::status).containsOnly(LinkStatus.VOIDED);
     }
 
     private static final Command SIGN_IN =
             new Command("requireSignInAllowed", UserAccount::requireSignInAllowed, (before, after) -> {
                 assertThat(AccountDescription.of(after)).isEqualTo(before);
-                nothingRaised(before, after);
+                assertNothingRaised(before, after);
             });
     private static final Command CHANGE_ROLES = new Command(
             "changeRoles",
             account -> account.changeRoles(RoleSet.of(Role.DISPATCHER), THREE_ADMINS, OTHER_ADMIN, NOW),
             (before, after) -> {
                 assertThat(after.roles()).isEqualTo(RoleSet.of(Role.DISPATCHER));
-                revokedOnce(before, after);
+                assertRevokedOnce(before, after);
             });
     private static final Command REMOVE_DRIVER_ROLE =
             new Command("removeDriverRole", account -> account.removeDriverRole(NOW), (before, after) -> {
                 assertThat(after.roles()).isEqualTo(RoleSet.of(Role.ADMIN));
                 assertThat(after.state()).isEqualTo(before.state());
-                revokedOnce(before, after);
+                assertRevokedOnce(before, after);
             });
     private static final Command DEACTIVATE =
             new Command("deactivate", account -> account.deactivate(THREE_ADMINS, NOW), (before, after) -> {
                 assertThat(after.state()).isEqualTo(new AccountState.Deactivated(NOW));
-                linksVoided(after);
-                revokedOnce(before, after);
+                assertLinksVoided(after);
+                assertRevokedOnce(before, after);
             });
     private static final Command DEACTIVATE_ON_REQUEST = new Command(
             "deactivateOnWrittenRequest", account -> account.deactivateOnWrittenRequest(NOW), (before, after) -> {
                 assertThat(after.state()).isEqualTo(new AccountState.Deactivated(NOW));
-                linksVoided(after);
-                revokedOnce(before, after);
+                assertLinksVoided(after);
+                assertRevokedOnce(before, after);
             });
     private static final Command REACTIVATE = new Command("reactivate", UserAccount::reactivate, (before, after) -> {
         assertThat(after.state()).isEqualTo(new AccountState.Active());
         assertThat(LinkDescription.everyLinkOf(after)).isEqualTo(before.links());
-        nothingRaised(before, after);
+        assertNothingRaised(before, after);
     });
     private static final Command END_EVERY_SESSION =
             new Command("endEverySession", account -> account.endEverySession(NOW), (before, after) -> {
                 assertThat(after.state()).isEqualTo(before.state());
-                linksVoided(after);
-                revokedOnce(before, after);
+                assertLinksVoided(after);
+                assertRevokedOnce(before, after);
             });
     private static final Command ISSUE_LINK = new Command(
             "issueLink",
@@ -138,7 +138,7 @@ class UserAccountLifecycleTest {
                 List<CredentialLink> links = after.links();
                 assertThat(links).hasSize(before.links().size() + 1);
                 assertThat(links.get(links.size() - 1).status()).isEqualTo(LinkStatus.OPEN);
-                nothingRaised(before, after);
+                assertNothingRaised(before, after);
             });
     private static final Command SET_PASSWORD_BY_LINK = new Command(
             "setPasswordByLink",
@@ -148,7 +148,7 @@ class UserAccountLifecycleTest {
                 assertThat(after.links())
                         .extracting(CredentialLink::status)
                         .containsExactly(LinkStatus.SPENT, LinkStatus.VOIDED);
-                revokedOnce(before, after);
+                assertRevokedOnce(before, after);
             });
     private static final Command CONFIRM_EMAIL_BY_LINK = new Command(
             "confirmEmailByLink",
@@ -158,23 +158,23 @@ class UserAccountLifecycleTest {
                 assertThat(after.links())
                         .extracting(CredentialLink::status)
                         .containsExactly(LinkStatus.VOIDED, LinkStatus.SPENT);
-                revokedOnce(before, after);
+                assertRevokedOnce(before, after);
             });
     private static final Command CHANGE_PASSWORD =
             new Command("changePassword", account -> account.changePassword(NEW_HASH, NOW), (before, after) -> {
                 assertThat(after.passwordHash()).contains(NEW_HASH);
-                linksVoided(after);
-                revokedOnce(before, after);
+                assertLinksVoided(after);
+                assertRevokedOnce(before, after);
             });
     private static final Command CHANGE_LANGUAGE =
             new Command("changeLanguage", account -> account.changeLanguage(Language.ENGLISH), (before, after) -> {
                 assertThat(after.language()).isEqualTo(Language.ENGLISH);
-                nothingRaised(before, after);
+                assertNothingRaised(before, after);
             });
     private static final Command ACCEPT_TERMS =
             new Command("acceptTerms", account -> account.acceptTerms(NOW), (before, after) -> {
                 assertThat(after.termsAcceptedAt()).contains(NOW);
-                nothingRaised(before, after);
+                assertNothingRaised(before, after);
             });
     private static final Command ANONYMIZE =
             new Command("anonymize", account -> account.anonymize(NOW), (before, after) -> {
@@ -192,7 +192,7 @@ class UserAccountLifecycleTest {
      * set-password link can't be open beside a password (FR-294), so the recovery link is the one
      * {@code setPasswordByLink} spends.
      */
-    private static UserAccount in(State state) {
+    private static UserAccount accountInState(State state) {
         AccountBuilder builder = switch (state) {
             case ACTIVE -> anAccount();
             case DEACTIVATED -> anAccount().withState(new AccountState.Deactivated(DEACTIVATED_AT));
@@ -260,7 +260,7 @@ class UserAccountLifecycleTest {
     @MethodSource("stateAndCommand")
     void GivenAnAccountInEachState_WhenEachCommandIsCalled_ThenItIsTakenOrRefusedByName(
             State state, Command command, @Nullable DomainError refusal) {
-        UserAccount account = in(state);
+        UserAccount account = accountInState(state);
         AccountDescription before = AccountDescription.of(account);
 
         if (refusal == null) {

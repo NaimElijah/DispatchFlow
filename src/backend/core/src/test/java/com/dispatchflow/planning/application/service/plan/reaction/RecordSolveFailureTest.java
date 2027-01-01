@@ -63,10 +63,10 @@ class RecordSolveFailureTest {
 
     @Test
     void GivenANeverSolvedPlan_WhenItsSolveFails_ThenItIsDraftWithNoRoutes() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
         Version solving = plan.version();
 
-        recordSolveFailure.on(failed(plan), CALL);
+        recordSolveFailure.on(saveFailedJob(plan), CALL);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Draft());
         assertThat(PlanDescription.of(plan).routes()).isEmpty();
@@ -75,10 +75,10 @@ class RecordSolveFailureTest {
 
     @Test
     void GivenASolvedPlan_WhenItsNextSolveFails_ThenItIsReadyWithItsRoutes() {
-        Plan plan = held(aPlan().solvingAgain());
+        Plan plan = keepInRepository(aPlan().solvingAgain());
         List<RouteDescription> routes = PlanDescription.of(plan).routes();
 
-        recordSolveFailure.on(failed(plan), CALL);
+        recordSolveFailure.on(saveFailedJob(plan), CALL);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Ready());
         assertThat(PlanDescription.of(plan).routes()).isNotEmpty().isEqualTo(routes);
@@ -86,12 +86,12 @@ class RecordSolveFailureTest {
 
     @Test
     void GivenASolvingPlan_WhenItsSolveFails_ThenOneRecordOfTheServerStepNamesThePlanAndTheJob() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
         JobId job = EndedJobs.jobOf(plan);
 
-        recordSolveFailure.on(failed(plan), CALL);
+        recordSolveFailure.on(saveFailedJob(plan), CALL);
 
-        AuditRecord record = appended.only();
+        AuditRecord record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(record.records()).containsExactly(NamedRecord.of(plan.id()), NamedRecord.of(job));
         assertThat(record.at()).isEqualTo(NOW);
@@ -102,9 +102,9 @@ class RecordSolveFailureTest {
 
     @Test
     void GivenASolvingPlan_WhenItsSolveFails_ThenTheOpenScreensAreToldOnce() {
-        Plan plan = held(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solving());
 
-        recordSolveFailure.on(failed(plan), CALL);
+        recordSolveFailure.on(saveFailedJob(plan), CALL);
 
         assertThat(liveUpdates.sent()).containsExactly(new PlanChanged(plan.id()));
     }
@@ -112,16 +112,16 @@ class RecordSolveFailureTest {
     /** A late repeat of the first solve's failure, while the plan already solves again. */
     @Test
     void GivenAPlanWaitingForAnotherJob_WhenAFailureArrives_ThenNothingChanges() {
-        SolveFailed late = failed(aPlan().solving());
-        Plan plan = held(aPlan().solvingAgain());
+        SolveFailed late = saveFailedJob(aPlan().solving());
+        Plan plan = keepInRepository(aPlan().solvingAgain());
 
         assertNothingChanges(plan, late);
     }
 
     @Test
     void GivenTheSameFailureTwice_WhenRecorded_ThenTheSecondChangesNothing() {
-        Plan plan = held(aPlan().solving());
-        SolveFailed event = failed(plan);
+        Plan plan = keepInRepository(aPlan().solving());
+        SolveFailed event = saveFailedJob(plan);
         recordSolveFailure.on(event, CALL);
         Version onceVersion = plan.version();
 
@@ -136,8 +136,8 @@ class RecordSolveFailureTest {
     /** The same event but for its lane, so the lane alone decides (BR-26). */
     @Test
     void GivenAReoptimizationsFailure_WhenRecorded_ThenNoPlanChanges() {
-        Plan plan = held(aPlan().solving());
-        SolveFailed daily = failed(plan);
+        Plan plan = keepInRepository(aPlan().solving());
+        SolveFailed daily = saveFailedJob(plan);
 
         assertNothingChanges(
                 plan,
@@ -153,8 +153,8 @@ class RecordSolveFailureTest {
     /** The midnight job fails a date's jobs just before it abandons the plan (BR-128, ADR-053). */
     @Test
     void GivenAPlanAbandonedWhileItsJobRan_WhenTheFailureArrives_ThenNothingChanges() {
-        Plan plan = held(aPlan().solving());
-        SolveFailed late = failed(plan);
+        Plan plan = keepInRepository(aPlan().solving());
+        SolveFailed late = saveFailedJob(plan);
         plan.abandon(PLANS_DATE.plusDays(1));
         plans.save(plan);
 
@@ -163,7 +163,7 @@ class RecordSolveFailureTest {
 
     @Test
     void GivenNoPlanWithTheEventsId_WhenAFailureArrives_ThenNotFoundNamesThePlan() {
-        SolveFailed event = failed(aPlan().solving());
+        SolveFailed event = saveFailedJob(aPlan().solving());
 
         assertThatThrownBy(() -> recordSolveFailure.on(event, CALL)).isInstanceOfSatisfying(NotFound.class, missing -> {
             assertThat(missing.kind()).isEqualTo("Plan");
@@ -173,13 +173,13 @@ class RecordSolveFailureTest {
         assertThat(liveUpdates.sent()).isEmpty();
     }
 
-    private Plan held(Plan plan) {
-        plans.holding(plan);
+    private Plan keepInRepository(Plan plan) {
+        plans.addSaved(plan);
         return plan;
     }
 
     /** Fails the job the plan waits for as rejected, and stores it, as the worker does. */
-    private SolveFailed failed(Plan solving) {
+    private SolveFailed saveFailedJob(Plan solving) {
         jobs.add(EndedJobs.failedFor(solving, REJECTED, JOB_ENDED));
         return (SolveFailed) jobs.published().getLast();
     }

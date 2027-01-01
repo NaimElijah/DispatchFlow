@@ -1,6 +1,6 @@
 package com.dispatchflow.access.application.port.out;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.access.domain.AccessError.EmailInUse;
 import com.dispatchflow.access.domain.AccountGeneration;
@@ -21,13 +21,13 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Access's user accounts, in memory, for application tests. It keeps the instances it is given,
- * and does to them what the JPA adapter does: {@link #add} refuses an address another account holds
+ * Access's user accounts, in memory, for application tests. It keeps the instances it is given, and
+ * does to them what the JPA adapter does: {@link #add} refuses an address another account holds
  * with {@code EmailInUse}, as the unique email index makes it (BR-45), publishes the account's
  * events through {@code SaveEvents.publish} and moves its version, by {@link
- * com.dispatchflow.shared.AsSaved#asSaved}. Its reads answer in the order the accounts were kept,
- * which the port leaves open, so a test of an order the use case promises shows the use case sets
- * it.
+ * com.dispatchflow.shared.AsSaved#saveInMemory}. Its reads answer in the order the accounts were
+ * kept, which the port leaves open, so a test of an order the use case promises shows the use case
+ * sets it.
  */
 public final class InMemoryUserAccountRepository implements UserAccountRepository {
 
@@ -40,10 +40,10 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @return this repository
      * @throws IllegalArgumentException when an account was never saved
      */
-    public InMemoryUserAccountRepository holding(UserAccount... saved) {
+    public InMemoryUserAccountRepository addSaved(UserAccount... saved) {
         for (UserAccount account : saved) {
             if (account.savedVersion().isEmpty()) {
-                throw new IllegalArgumentException("an account held must have been saved");
+                throw new IllegalArgumentException("an account added as saved must have been saved");
             }
             accounts.put(account.id(), account);
         }
@@ -102,7 +102,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
         if (findEmailHolder(email).isHeldByAnotherThan(account.id())) {
             throw new RuleViolation(new EmailInUse());
         }
-        asSaved(account);
+        saveInMemory(account);
         accounts.put(account.id(), account);
     }
 

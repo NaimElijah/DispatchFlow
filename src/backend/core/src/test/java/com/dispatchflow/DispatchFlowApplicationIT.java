@@ -200,7 +200,7 @@ class DispatchFlowApplicationIT {
     void
             GivenAReadOnlyTransactionAtRepeatableReadThatCommits_WhenTheNextTransactionTakesItsConnection_ThenItReadsAtReadCommitted() {
         AtomicReference<Map<String, Object>> inside = new AtomicReference<>();
-        oneCopy()
+        repeatableReadTransaction()
                 .executeWithoutResult(status ->
                         inside.set(jdbc.sql(THE_TRANSACTIONS_CONNECTION).query().singleRow()));
 
@@ -211,7 +211,7 @@ class DispatchFlowApplicationIT {
     void
             GivenAReadOnlyTransactionAtRepeatableReadThatThrows_WhenTheNextTransactionTakesItsConnection_ThenItReadsAtReadCommitted() {
         AtomicReference<Map<String, Object>> inside = new AtomicReference<>();
-        assertThatThrownBy(() -> oneCopy().executeWithoutResult(status -> {
+        assertThatThrownBy(() -> repeatableReadTransaction().executeWithoutResult(status -> {
                     inside.set(jdbc.sql(THE_TRANSACTIONS_CONNECTION).query().singleRow());
                     throw new IllegalStateException("a view's read failed");
                 }))
@@ -221,7 +221,7 @@ class DispatchFlowApplicationIT {
     }
 
     /** A read-only transaction that reads one copy of the data, as a view's does. */
-    private TransactionTemplate oneCopy() {
+    private TransactionTemplate repeatableReadTransaction() {
         TransactionTemplate oneCopy = new TransactionTemplate(transactionManager);
         oneCopy.setReadOnly(true);
         oneCopy.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);

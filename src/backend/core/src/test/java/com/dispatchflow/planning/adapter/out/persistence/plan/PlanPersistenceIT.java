@@ -11,7 +11,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V3;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.aPlan;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.evaluationOf;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.routeId;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.stopId;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.violation;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,18 +159,21 @@ class PlanPersistenceIT {
         CANCELLED(PlanBuilder::cancelled),
         ABANDONED(PlanBuilder::abandoned),
         /** Ready, its last edit moving O1 from the front of V1's route to V2's, after O3. */
-        LAST_MOVED_O1_TO_V2((KeyedBuilder keyed) -> keyed.edited(keyed.builder().ready(), (plan, today) -> {
-            StopId o1 = stopId(plan, O1);
-            RouteId v2 = routeId(plan, V2);
-            plan.moveStop(o1, v2, 1, evaluationOf(plan).moving(o1, v2, 1).build(), today);
-        })),
+        LAST_MOVED_O1_TO_V2((KeyedBuilder keyed) ->
+                keyed.editAndSave(keyed.builder().ready(), (plan, today) -> {
+                    StopId o1 = stopId(plan, O1);
+                    RouteId v2 = routeId(plan, V2);
+                    plan.moveStop(
+                            o1, v2, 1, evaluationOf(plan).moving(o1, v2, 1).build(), today);
+                })),
         /** Ready, its last edit taking O3, V2's only stop, off its route. */
-        LAST_TOOK_OFF_O3((KeyedBuilder keyed) -> keyed.edited(keyed.builder().ready(), (plan, today) -> {
-            StopId o3 = stopId(plan, O3);
-            plan.takeOffRoute(o3, evaluationOf(plan).removing(o3).build(), today);
-        })),
+        LAST_TOOK_OFF_O3((KeyedBuilder keyed) ->
+                keyed.editAndSave(keyed.builder().ready(), (plan, today) -> {
+                    StopId o3 = stopId(plan, O3);
+                    plan.takeOffRoute(o3, evaluationOf(plan).removing(o3).build(), today);
+                })),
         /** The edited ready plan, saved, then its undone pin redone. */
-        REDONE_AFTER_A_SAVE((KeyedBuilder keyed) -> keyed.edited(
+        REDONE_AFTER_A_SAVE((KeyedBuilder keyed) -> keyed.editAndSave(
                 keyed.builder().readyEdited(),
                 (plan, today) -> plan.redo(
                         evaluationOf(plan)
@@ -178,12 +181,12 @@ class PlanPersistenceIT {
                                 .build(),
                         today))),
         /** Ready, then solved again with V3 excluded from the solve. */
-        SOLVED_AGAIN_EXCLUDING_V3((KeyedBuilder keyed) -> solvedAgain(
+        SOLVED_AGAIN_EXCLUDING_V3((KeyedBuilder keyed) -> solveAgain(
                 keyed,
                 keyed.builder().ready(),
                 List.of(new ExcludedVehicle(V3, ExclusionCause.VEHICLE_UNAVAILABLE)),
-                solved(V1, D1, O1, O2),
-                solved(V2, D2, O3)));
+                solvedRoute(V1, D1, O1, O2),
+                solvedRoute(V2, D2, O3)));
 
         private final Function<KeyedBuilder, Plan> build;
 
@@ -192,7 +195,7 @@ class PlanPersistenceIT {
         }
 
         State(BuilderStep step) {
-            this.build = keyed -> step.of(keyed.builder());
+            this.build = keyed -> step.buildPlan(keyed.builder());
         }
 
         Plan build(KeyedBuilder builder) {
@@ -208,7 +211,7 @@ class PlanPersistenceIT {
 
         Plan loaded = state.build(builder);
 
-        builder.saves().hasStored(loaded);
+        builder.saves().assertStored(loaded);
         assertThat(loaded.pendingRevision()).isEmpty();
         assertThat(loaded.pendingEvents()).isEmpty();
     }
@@ -227,12 +230,12 @@ class PlanPersistenceIT {
         Plan ready = builder.builder().ready();
         StopId o1 = stopId(ready, O1);
 
-        Plan moved = builder.edited(ready, (plan, today) -> {
+        Plan moved = builder.editAndSave(ready, (plan, today) -> {
             RouteId v2 = routeId(plan, V2);
             plan.moveStop(o1, v2, 0, evaluationOf(plan).moving(o1, v2, 0).build(), today);
         });
 
-        builder.saves().hasStored(moved);
+        builder.saves().assertStored(moved);
         assertThat(stopsOn(moved, V2)).containsExactly(o1, stopId(ready, O3));
         assertThat(storedStops(moved.id()))
                 .containsExactlyInAnyOrder(stopId(ready, O1), stopId(ready, O2), stopId(ready, O3));
@@ -244,12 +247,12 @@ class PlanPersistenceIT {
         Plan ready = builder.builder().ready();
         StopId o3 = stopId(ready, O3);
 
-        Plan moved = builder.edited(ready, (plan, today) -> {
+        Plan moved = builder.editAndSave(ready, (plan, today) -> {
             RouteId v1 = routeId(plan, V1);
             plan.moveStop(o3, v1, 0, evaluationOf(plan).moving(o3, v1, 0).build(), today);
         });
 
-        builder.saves().hasStored(moved);
+        builder.saves().assertStored(moved);
         assertThat(stopsOn(moved, V1)).containsExactly(o3, stopId(ready, O1), stopId(ready, O2));
         assertThat(stopsOn(moved, V2)).isEmpty();
         assertThat(storedStops(moved.id()))
@@ -261,9 +264,9 @@ class PlanPersistenceIT {
         KeyedBuilder builder = builder(22);
         Plan ready = builder.builder().ready();
 
-        Plan solved = solvedAgain(builder, ready, solved(V1, D1, O3, O1, O2));
+        Plan solved = solveAgain(builder, ready, solvedRoute(V1, D1, O3, O1, O2));
 
-        builder.saves().hasStored(solved);
+        builder.saves().assertStored(solved);
         assertThat(stopsOn(solved, V1)).containsExactly(stopId(ready, O3), stopId(ready, O1), stopId(ready, O2));
         assertThat(storedRoutes(solved.id())).containsExactly(routeId(ready, V1));
         assertThat(storedStops(solved.id())).hasSize(3);
@@ -274,9 +277,9 @@ class PlanPersistenceIT {
         KeyedBuilder builder = builder(23);
         Plan ready = builder.builder().ready();
 
-        Plan solved = solvedAgain(builder, ready, solved(V2, D2, O1, O2, O3));
+        Plan solved = solveAgain(builder, ready, solvedRoute(V2, D2, O1, O2, O3));
 
-        builder.saves().hasStored(solved);
+        builder.saves().assertStored(solved);
         assertThat(stopsOn(solved, V2)).containsExactly(stopId(ready, O1), stopId(ready, O2), stopId(ready, O3));
         assertThat(storedRoutes(solved.id())).containsExactly(routeId(ready, V2));
         assertThat(storedStops(solved.id())).hasSize(3);
@@ -322,7 +325,7 @@ class PlanPersistenceIT {
                 });
 
         assertThat(storedVersion(id)).isEqualTo(3L);
-        assertThat(PlanDescription.of(loaded(id)).undo())
+        assertThat(PlanDescription.of(load(id)).undo())
                 .containsExactly(new Edit.Locked(v1, Optional.empty(), RouteLock.WHOLE_ROUTE));
     }
 
@@ -360,14 +363,14 @@ class PlanPersistenceIT {
         assertThat(revisionStops(published.id(), 1)).isEqualTo(stopsInPlanOrder(published));
 
         Plan revised = builder.saves()
-                .changed(
+                .changeAndSave(
                         published,
                         plan -> plan.removeStopOf(O1, Attempt.FIRST, RemovalCause.ORDER_CANCELLED, SOLVED_AGAIN));
         Plan checked = builder.saves()
-                .changed(
+                .changeAndSave(
                         revised,
                         plan -> plan.recordRouteCheck(evaluationOf(plan).build()));
-        Plan saved = builder.saves().changed(checked, plan -> {});
+        Plan saved = builder.saves().changeAndSave(checked, plan -> {});
 
         assertThat(storedRevisions(saved.id())).containsExactly("1 PUBLISHED by someone", "2 ORDER_CANCELLED");
         assertThat(revisionRoutes(saved.id(), 2)).isEqualTo(routesInPlanOrder(revised));
@@ -399,7 +402,7 @@ class PlanPersistenceIT {
         KeyedBuilder builder = builder(50);
         Plan ready = builder.builder().ready();
 
-        Plan pinned = builder.edited(
+        Plan pinned = builder.editAndSave(
                 ready,
                 (plan, today) -> IntStream.range(0, 101)
                         .forEach(n -> plan.pin(
@@ -408,16 +411,16 @@ class PlanPersistenceIT {
                                 evaluationOf(plan).build(),
                                 today)));
 
-        builder.saves().hasStored(pinned);
+        builder.saves().assertStored(pinned);
         assertThat(PlanDescription.of(pinned).undo()).hasSize(100);
         assertThat(PlanDescription.of(pinned).undo().getFirst())
                 .isEqualTo(new Edit.Pinned(O1, Optional.of(new PinTarget.ToVehicle(V1)), new PinTarget.ToVehicle(V2)));
 
-        Plan undone = builder.edited(
+        Plan undone = builder.editAndSave(
                 pinned, (plan, today) -> plan.undo(evaluationOf(plan).build(), today));
 
-        builder.saves().hasStored(undone);
-        assertThat(journalRows(undone.id())).isEqualTo(Map.of("plan_undo", 99, "plan_redo", 1));
+        builder.saves().assertStored(undone);
+        assertThat(countJournalRows(undone.id())).isEqualTo(Map.of("plan_undo", 99, "plan_redo", 1));
     }
 
     // --- one uncancelled plan per date (BR-34)
@@ -452,12 +455,12 @@ class PlanPersistenceIT {
         transactions.inTransaction(() -> {
             repository.add(first);
             transactions.inANewTransaction(() -> {
-                assertThat(triedDateLock(date(66))).isFalse();
-                assertThat(triedDateLock(date(67))).isTrue();
+                assertThat(tryDateLock(date(66))).isFalse();
+                assertThat(tryDateLock(date(67))).isTrue();
             });
         });
 
-        assertThat(transactions.inTransaction(() -> triedDateLock(date(66)))).isTrue();
+        assertThat(transactions.inTransaction(() -> tryDateLock(date(66)))).isTrue();
     }
 
     @Test
@@ -504,7 +507,7 @@ class PlanPersistenceIT {
         KeyedBuilder builder = builder(90);
         Plan stored = State.PUBLISHED.build(builder);
         // A revision number below 1, which the plan's converter refuses as it loads.
-        new Rows(owner, stored.id()).plan("revision = 0");
+        new Rows(owner, stored.id()).updatePlan("revision = 0");
 
         assertThat(transactions.inTransaction(() -> repository.findDate(stored.id())))
                 .contains(builder.date());
@@ -557,14 +560,14 @@ class PlanPersistenceIT {
             GivenPlansWithAndWithoutRoutesNotYetChecked_WhenThePlansToRecheckAreRead_ThenTheyAreTheReadyAndPublishedOnesEachOnce() {
         Plan checked = builder(100).builder().ready();
         KeyedBuilder ready = builder(101);
-        Plan readyUnchecked = removed(ready, ready.builder().ready(), O1, O3);
+        Plan readyUnchecked = removeStops(ready, ready.builder().ready(), O1, O3);
         KeyedBuilder published = builder(102);
-        Plan publishedUnchecked = removed(published, published.builder().published(), O1);
+        Plan publishedUnchecked = removeStops(published, published.builder().published(), O1);
         KeyedBuilder completed = builder(103);
         Plan completedUnchecked = completed
                 .saves()
-                .changed(
-                        removed(completed, completed.builder().published(), O1),
+                .changeAndSave(
+                        removeStops(completed, completed.builder().published(), O1),
                         plan -> plan.complete(completed.today().plusDays(1)));
 
         List<PlanId> toRecheck = transactions.inTransaction(() -> repository.listIdsWithUncheckedRoutes());
@@ -577,17 +580,17 @@ class PlanPersistenceIT {
     // built, PlanRestoreTest's and PlanOptimizerOutputsTest's, then the stored values it rebuilds
 
     static Stream<Arguments> damagedRows() {
-        String undoUnpinnedO1 = unpinnedO1("plan_undo", 1);
+        String undoUnpinnedO1 = sqlInsertingUnpinsOfO1("plan_undo", 1);
         String violationOnO1 = "INSERT INTO planning.plan_violation (plan_id, position, rule, order_id)"
                 + " VALUES (:plan, 0, 'FR-91', '" + O1.value() + "')";
-        return numbered(
+        return numberCases(
                 1_000,
-                damaged("a draft with routes", State.DRAFT, rows -> rows.run("""
+                damagedCase("a draft with routes", State.DRAFT, rows -> rows.run("""
                                 INSERT INTO planning.route (id, plan_id, position, route_index, vehicle_id, driver_id,
                                     check_state)
                                 VALUES (gen_random_uuid(), :plan, 0, 1, gen_random_uuid(), gen_random_uuid(), 'CHECKED')
                                 """), "Plan", DRAFT_HOLDS_NOTHING),
-                damaged(
+                damagedCase(
                         "a draft with an applied solve",
                         State.READY,
                         rows -> {
@@ -595,86 +598,86 @@ class PlanPersistenceIT {
                                     + " (SELECT id FROM planning.route WHERE plan_id = :plan)");
                             rows.run("DELETE FROM planning.route WHERE plan_id = :plan");
                             rows.run("DELETE FROM planning.plan_drop WHERE plan_id = :plan");
-                            rows.plan("status = 'DRAFT'");
+                            rows.updatePlan("status = 'DRAFT'");
                         },
                         "Plan",
                         DRAFT_HOLDS_NOTHING),
-                damaged(
+                damagedCase(
                         "a solving plan with routes and no applied solve",
                         State.SOLVING_AGAIN,
-                        rows -> rows.plan(NO_APPLIED_SOLVE),
+                        rows -> rows.updatePlan(NO_APPLIED_SOLVE),
                         "Plan",
                         "a solving plan has routes only from an applied solve"),
-                damaged(
+                damagedCase(
                         "a solving plan waiting for the job it applied",
                         State.READY,
-                        rows -> rows.plan("status = 'SOLVING', solving_job_id = applied_job_id,"
+                        rows -> rows.updatePlan("status = 'SOLVING', solving_job_id = applied_job_id,"
                                 + " solving_requested_at = applied_requested_at"),
                         "Plan",
                         "a solving plan waits for a job it has not applied"),
-                damaged(
+                damagedCase(
                         "a ready plan with no applied solve",
                         State.READY,
-                        rows -> rows.plan(NO_APPLIED_SOLVE),
+                        rows -> rows.updatePlan(NO_APPLIED_SOLVE),
                         "Plan",
                         "a ready plan has an applied solve"),
-                damaged(
+                damagedCase(
                         "a published plan with a journal",
                         State.PUBLISHED,
                         rows -> rows.run(undoUnpinnedO1),
                         "Plan",
                         JOURNAL_BEFORE_PUBLISHING),
-                damaged(
+                damagedCase(
                         "a published plan with no applied solve",
                         State.PUBLISHED,
-                        rows -> rows.plan(NO_APPLIED_SOLVE),
+                        rows -> rows.updatePlan(NO_APPLIED_SOLVE),
                         "Plan",
                         PUBLISHED_WAS_SOLVED),
-                damaged(
+                damagedCase(
                         "an abandoned plan with a journal",
                         State.ABANDONED,
                         rows -> rows.run(undoUnpinnedO1),
                         "Plan",
                         JOURNAL_BEFORE_PUBLISHING),
-                damaged(
+                damagedCase(
                         "a withdrawal before publishing",
                         State.READY,
                         rows -> rows.update("route", "withdrawal_cause = 'NO_DRIVER'", "position = 0"),
                         "Plan",
                         FACTS_AFTER_PUBLISHING),
-                damaged(
+                damagedCase(
                         "a late outcome before publishing",
                         State.READY,
                         rows -> rows.run("UPDATE planning.planned_stop SET late = 'SERVED_LATE' WHERE route_id = "
                                 + FIRST_ROUTE),
                         "Plan",
                         FACTS_AFTER_PUBLISHING),
-                damaged(
+                damagedCase(
                         "an order both served and dropped",
                         State.READY,
-                        rows -> rows.run(droppedO1(2)),
+                        rows -> rows.run(sqlInsertingDropOfO1(2)),
                         "Plan",
                         "an order and attempt is served or dropped at most once"),
-                damaged(
+                damagedCase(
                         "a vehicle with two routes",
                         State.READY,
                         rows -> rows.update("route", "vehicle_id = '" + V1.value() + "'", "position = 1"),
                         "Plan",
                         "a vehicle or driver drives at most one route"),
-                damaged(
+                damagedCase(
                         "a driver with two routes",
                         State.READY,
                         rows -> rows.update("route", "driver_id = '" + D1.value() + "'", "position = 1"),
                         "Plan",
                         "a vehicle or driver drives at most one route"),
-                damaged(
+                damagedCase(
                         "a violation on an unknown route",
                         State.READY,
                         rows -> rows.run("INSERT INTO planning.plan_violation (plan_id, position, rule, route_id)"
                                 + " VALUES (:plan, 0, 'BR-03', gen_random_uuid())"),
                         "Plan",
                         ROUTES_OF_THE_PLAN),
-                damaged(
+                damagedCase(
                         "an edit of an unknown route",
                         State.READY,
                         rows -> rows.run(
@@ -682,19 +685,19 @@ class PlanPersistenceIT {
                                         + " VALUES (:plan, 0, 'UNLOCKED', gen_random_uuid(), 'WHOLE_ROUTE')"),
                         "Plan",
                         ROUTES_OF_THE_PLAN),
-                damaged(
+                damagedCase(
                         "a solve applied before it was requested",
                         State.READY,
-                        rows -> rows.plan("applied_at = applied_requested_at - interval '1 second'"),
+                        rows -> rows.updatePlan("applied_at = applied_requested_at - interval '1 second'"),
                         "Plan",
                         "a solve is applied no earlier than it was requested"),
-                damaged(
+                damagedCase(
                         "a solving plan with a journal and no applied solve",
                         State.SOLVING,
                         rows -> rows.run(undoUnpinnedO1),
                         "Plan",
                         "a journal belongs to a plan solved before"),
-                damaged(
+                damagedCase(
                         "a confirmed return before publishing",
                         State.READY,
                         rows -> rows.update(
@@ -703,82 +706,82 @@ class PlanPersistenceIT {
                                 "position = 0"),
                         "Plan",
                         FACTS_AFTER_PUBLISHING),
-                damaged(
+                damagedCase(
                         "a completed plan with no applied solve",
                         State.COMPLETED,
-                        rows -> rows.plan(NO_APPLIED_SOLVE),
+                        rows -> rows.updatePlan(NO_APPLIED_SOLVE),
                         "Plan",
                         PUBLISHED_WAS_SOLVED),
-                damaged(
+                damagedCase(
                         "a cancelled plan with no applied solve",
                         State.CANCELLED,
-                        rows -> rows.plan(NO_APPLIED_SOLVE),
+                        rows -> rows.updatePlan(NO_APPLIED_SOLVE),
                         "Plan",
                         PUBLISHED_WAS_SOLVED),
-                damaged(
+                damagedCase(
                         "a completed plan with a journal",
                         State.COMPLETED,
                         rows -> rows.run(undoUnpinnedO1),
                         "Plan",
                         JOURNAL_BEFORE_PUBLISHING),
-                damaged(
+                damagedCase(
                         "a cancelled plan with a journal",
                         State.CANCELLED,
                         rows -> rows.run(undoUnpinnedO1),
                         "Plan",
                         JOURNAL_BEFORE_PUBLISHING),
-                damaged(
+                damagedCase(
                         "a published plan with a lock",
                         State.PUBLISHED,
                         rows -> rows.update("route", "route_lock = 'WHOLE_ROUTE'", "position = 0"),
                         "Plan",
                         "locks belong to a plan not yet published"),
-                damaged(
+                damagedCase(
                         "a ready plan with 101 journal entries",
                         State.READY,
                         rows -> {
-                            rows.run(unpinnedO1("plan_undo", 51));
-                            rows.run(unpinnedO1("plan_redo", 50));
+                            rows.run(sqlInsertingUnpinsOfO1("plan_undo", 51));
+                            rows.run(sqlInsertingUnpinsOfO1("plan_redo", 50));
                         },
                         "Plan",
                         "a journal holds at most 100 edits"),
-                damaged(
+                damagedCase(
                         "a draft with drops only",
                         State.DRAFT,
-                        rows -> rows.run(droppedO1(0)),
+                        rows -> rows.run(sqlInsertingDropOfO1(0)),
                         "Plan",
                         DRAFT_HOLDS_NOTHING),
-                damaged(
+                damagedCase(
                         "a draft with violations only",
                         State.DRAFT,
                         rows -> rows.run(violationOnO1),
                         "Plan",
                         DRAFT_HOLDS_NOTHING),
-                damaged(
+                damagedCase(
                         "a solving plan never solved with violations",
                         State.SOLVING,
                         rows -> rows.run(violationOnO1),
                         "Plan",
                         "a plan never solved holds no violations"),
-                damaged(
+                damagedCase(
                         "a last move whose way back is past the route's end",
                         State.LAST_MOVED_O1_TO_V2,
                         rows -> rows.update("plan_undo", "from_position = 9"),
                         "Plan",
                         JOURNAL_TOPS),
-                damaged(
+                damagedCase(
                         "a last move whose stop isn't where it says",
                         State.LAST_MOVED_O1_TO_V2,
                         rows -> rows.update("plan_undo", "to_position = 0"),
                         "Plan",
                         JOURNAL_TOPS),
-                damaged(
+                damagedCase(
                         "a last removal whose way back is past the route's end",
                         State.LAST_TOOK_OFF_O3,
                         rows -> rows.update("plan_undo", "from_position = 9"),
                         "Plan",
                         JOURNAL_TOPS),
-                damaged(
+                damagedCase(
                         "a last taken-off stop that is still on a route",
                         State.READY,
                         rows -> rows.run("INSERT INTO planning.plan_undo (plan_id, position, kind, stop_id, order_id,"
@@ -786,7 +789,7 @@ class PlanPersistenceIT {
                                 + ", '" + O1.value() + "', 1, " + FIRST_ROUTE + ", 0)"),
                         "Plan",
                         JOURNAL_TOPS),
-                damaged(
+                damagedCase(
                         "a last move of a stop the plan doesn't hold",
                         State.READY,
                         rows -> rows.run(
@@ -795,7 +798,7 @@ class PlanPersistenceIT {
                                         + " gen_random_uuid(), " + FIRST_ROUTE + ", 0, " + FIRST_ROUTE + ", 0)"),
                         "Plan",
                         JOURNAL_TOPS),
-                damaged(
+                damagedCase(
                         "a last undone placement whose stop is still on a route",
                         State.READY,
                         rows -> rows.run("INSERT INTO planning.plan_redo (plan_id, position, kind, stop_id, order_id,"
@@ -804,73 +807,74 @@ class PlanPersistenceIT {
                                 + ", '" + O1.value() + "', 1, " + FIRST_ROUTE + ", 0, 'DISPLACED')"),
                         "Plan",
                         JOURNAL_TOPS),
-                damaged(
+                damagedCase(
                         "a draft that names an excluded vehicle",
                         State.DRAFT,
                         rows -> rows.run("INSERT INTO planning.plan_excluded_vehicle (plan_id, position, vehicle_id,"
                                 + " cause) VALUES (:plan, 0, gen_random_uuid(), 'DEPOT_WITHOUT_LOCATION')"),
                         "Plan",
                         DRAFT_HOLDS_NOTHING),
-                damaged(
+                damagedCase(
                         "a stop served before it is reached",
                         State.READY,
                         rows -> rows.run("UPDATE planning.planned_stop SET start_seconds = arrival_seconds - 1"
                                 + " WHERE route_id = " + FIRST_ROUTE),
                         "StopPlan",
                         REFUSED + "INVALID_STOP_TIMES"),
-                damaged(
+                damagedCase(
                         "a route that returns before it leaves",
                         State.READY,
                         rows -> rows.update("route", "returns_at_seconds = leaves_at_seconds - 1", "position = 0"),
                         "RoutePlan",
                         REFUSED + "INVALID_ROUTE_TIMES"),
-                damaged(
+                damagedCase(
                         "a confirmed return before its day, on a route after a withdrawn one",
                         State.PUBLISHED_AT_REVISION_4_WITH_A_WITHDRAWN_ROUTE_A_LATE_OUTCOME_AND_A_CONFIRMED_RETURN,
                         rows -> rows.update(
                                 "route", "confirmed_return_seconds = -1", "confirmed_return_seconds IS NOT NULL"),
                         "SolveTime",
                         REFUSED + "TIME_BEFORE_THE_DAY"),
-                damaged(
+                damagedCase(
                         "a taken-off stop's times out of order in the journal",
                         State.LAST_TOOK_OFF_O3,
                         rows -> rows.update("plan_undo", "start_seconds = arrival_seconds - 1"),
                         "StopPlan",
                         REFUSED + "INVALID_STOP_TIMES"),
-                damaged(
+                damagedCase(
                         "two drops out of drop order",
                         State.READY,
                         rows -> rows.update("plan_drop", "position = 1 - position"),
                         "Plan",
                         "drops are in drop order"),
-                damaged(
+                damagedCase(
                         "two pins out of pin order",
                         State.REDONE_AFTER_A_SAVE,
                         rows -> rows.update("plan_pin", "position = 1 - position"),
                         "Plan",
                         "pins are in pin order"),
-                damaged(
+                damagedCase(
                         "routes whose positions start past the first",
                         State.READY,
                         rows -> rows.update("route", "position = position + 1"),
                         "Plan",
                         StoredLists.GAP),
-                damaged(
+                damagedCase(
                         "a route's stops whose positions start past the first",
                         State.READY,
                         rows -> rows.run("UPDATE planning.planned_stop SET position = position + 1 WHERE route_id = "
                                 + FIRST_ROUTE),
                         "Plan",
                         StoredLists.GAP),
-                shifted("drops", State.READY, "plan_drop"),
-                shifted("excluded vehicles", State.SOLVED_AGAIN_EXCLUDING_V3, "plan_excluded_vehicle"),
-                shifted("pins", State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS, "plan_pin"),
-                shifted("violations", State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS, "plan_violation"),
-                shifted(
+                shiftedRowsCase("drops", State.READY, "plan_drop"),
+                shiftedRowsCase("excluded vehicles", State.SOLVED_AGAIN_EXCLUDING_V3, "plan_excluded_vehicle"),
+                shiftedRowsCase("pins", State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS, "plan_pin"),
+                shiftedRowsCase(
+                        "violations", State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS, "plan_violation"),
+                shiftedRowsCase(
                         "undo journal entries",
                         State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS,
                         "plan_undo"),
-                shifted(
+                shiftedRowsCase(
                         "redo journal entries",
                         State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS,
                         "plan_redo"));
@@ -892,7 +896,7 @@ class PlanPersistenceIT {
     }
 
     static Stream<Arguments> damagedColumns() {
-        return numbered(
+        return numberCases(
                 1_100,
                 Arguments.of(
                         "a route index outside 1 to 30",
@@ -902,7 +906,7 @@ class PlanPersistenceIT {
                 Arguments.of(
                         "a revision number below 1",
                         State.PUBLISHED,
-                        (Damage) rows -> rows.plan("revision = 0"),
+                        (Damage) rows -> rows.updatePlan("revision = 0"),
                         "RevisionNo"),
                 Arguments.of(
                         "a violation's rule code that is no row ID",
@@ -925,96 +929,101 @@ class PlanPersistenceIT {
     }
 
     static Stream<Arguments> damageTheSchemaForbids() {
-        return numbered(
+        return numberCases(
                 1_200,
-                forbidden(
+                forbiddenCase(
                         "two routes with one ID",
                         State.READY,
                         rows -> rows.update("route", "id = " + FIRST_ROUTE, "position = 1")),
-                forbidden(
+                forbiddenCase(
                         "two stops with one ID",
                         State.READY,
                         rows -> rows.run("UPDATE planning.planned_stop SET id = " + FIRST_STOP + " WHERE route_id = "
                                 + SECOND_ROUTE)),
-                forbidden("a status no plan has", State.DRAFT, rows -> rows.plan("status = 'PAUSED'")),
-                forbidden(
+                forbiddenCase("a status no plan has", State.DRAFT, rows -> rows.updatePlan("status = 'PAUSED'")),
+                forbiddenCase(
                         "a solving plan without its basis",
                         State.SOLVING,
-                        rows -> rows.plan("solving_job_id = NULL, solving_requested_at = NULL")),
-                forbidden(
+                        rows -> rows.updatePlan("solving_job_id = NULL, solving_requested_at = NULL")),
+                forbiddenCase(
                         "a basis on a ready plan",
                         State.READY,
-                        rows -> rows.plan(
+                        rows -> rows.updatePlan(
                                 "solving_job_id = applied_job_id, solving_requested_at = applied_requested_at")),
-                forbidden(
-                        "a published plan without its revision", State.PUBLISHED, rows -> rows.plan("revision = NULL")),
-                forbidden("a revision on a ready plan", State.READY, rows -> rows.plan("revision = 1")),
-                forbidden(
-                        "a cancelled plan without its time", State.CANCELLED, rows -> rows.plan("cancelled_at = NULL")),
-                forbidden("an applied solve missing its time", State.READY, rows -> rows.plan("applied_at = NULL")),
-                forbidden("a lock no route has", State.READY, rows -> rows.update("route", "route_lock = 'HALF'")),
-                forbidden(
+                forbiddenCase(
+                        "a published plan without its revision",
+                        State.PUBLISHED,
+                        rows -> rows.updatePlan("revision = NULL")),
+                forbiddenCase("a revision on a ready plan", State.READY, rows -> rows.updatePlan("revision = 1")),
+                forbiddenCase(
+                        "a cancelled plan without its time",
+                        State.CANCELLED,
+                        rows -> rows.updatePlan("cancelled_at = NULL")),
+                forbiddenCase(
+                        "an applied solve missing its time", State.READY, rows -> rows.updatePlan("applied_at = NULL")),
+                forbiddenCase("a lock no route has", State.READY, rows -> rows.update("route", "route_lock = 'HALF'")),
+                forbiddenCase(
                         "a route plan missing its return",
                         State.READY,
                         rows -> rows.update("route", "returns_at_seconds = NULL", "position = 0")),
-                forbidden(
+                forbiddenCase(
                         "a stop plan missing its start",
                         State.READY,
                         rows -> rows.run("UPDATE planning.planned_stop SET start_seconds = NULL WHERE route_id = "
                                 + FIRST_ROUTE)),
-                forbidden(
+                forbiddenCase(
                         "two stops at one place on a route",
                         State.READY,
                         rows -> rows.run(
                                 "UPDATE planning.planned_stop SET position = 0 WHERE route_id = " + FIRST_ROUTE)),
-                forbidden(
+                forbiddenCase(
                         "a confirmed return without its date",
                         State.PUBLISHED_AT_REVISION_4_WITH_A_WITHDRAWN_ROUTE_A_LATE_OUTCOME_AND_A_CONFIRMED_RETURN,
                         rows -> rows.update(
                                 "route", "confirmed_return_date = NULL", "confirmed_return_seconds IS NOT NULL")),
-                forbidden(
+                forbiddenCase(
                         "a pin to a vehicle and a driver",
                         State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS,
                         rows -> rows.update("plan_pin", "driver_id = gen_random_uuid()")),
-                forbidden(
+                forbiddenCase(
                         "an edit of a kind no edit has",
                         State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS,
                         rows -> rows.update("plan_undo", "kind = 'SWAPPED'")),
-                forbidden(
+                forbiddenCase(
                         "a move without its destination",
                         State.LAST_MOVED_O1_TO_V2,
                         rows -> rows.update("plan_undo", "to_route_id = NULL, to_position = NULL")),
-                forbidden(
+                forbiddenCase(
                         "a lock without the lock it set",
                         State.READY_WITH_PINS_A_LOCK_A_VIOLATION_AND_BOTH_JOURNALS,
                         rows -> rows.update("plan_undo", "lock_after = NULL", "kind = 'LOCKED'")),
-                forbidden(
+                forbiddenCase(
                         "a removal's times on a move",
                         State.LAST_MOVED_O1_TO_V2,
                         rows -> rows.update(
                                 "plan_undo",
                                 "times_date = '2027-06-15', arrival_seconds = 1, start_seconds = 1,"
                                         + " departure_seconds = 1, leg_in_travel = 1, leg_in_metres = 1")),
-                forbidden(
+                forbiddenCase(
                         "a drop with a reason no drop has",
                         State.READY,
                         rows -> rows.update("plan_drop", "reason = 'LOST'")),
-                forbidden(
+                forbiddenCase(
                         "a cause no exclusion has",
                         State.DRAFT,
                         rows -> rows.run("INSERT INTO planning.plan_excluded_vehicle (plan_id, position, vehicle_id,"
                                 + " cause) VALUES (:plan, 0, gen_random_uuid(), 'BORED')")),
-                forbidden(
+                forbiddenCase(
                         "two routes with one index",
                         State.READY,
                         rows -> rows.update("route", "route_index = 1", "position = 1")),
-                forbidden(
+                forbiddenCase(
                         "an order with two pins",
                         State.READY,
                         rows -> rows.run("INSERT INTO planning.plan_pin (plan_id, position, order_id, vehicle_id)"
                                 + " VALUES (:plan, 0, '" + O1.value() + "', '" + V1.value() + "'),"
                                 + " (:plan, 1, '" + O1.value() + "', '" + V2.value() + "')")),
-                forbidden(
+                forbiddenCase(
                         "two stops for one order and attempt",
                         State.READY,
                         rows -> rows.run("UPDATE planning.planned_stop SET order_id = '" + O1.value()
@@ -1052,13 +1061,13 @@ class PlanPersistenceIT {
         assertThat(refused).rootCause().hasMessageContaining("\"planned_stop_on_a_route_of_its_plan\"");
     }
 
-    private static Arguments damaged(String broken, State state, Damage damage, String subject, String detail) {
+    private static Arguments damagedCase(String broken, State state, Damage damage, String subject, String detail) {
         return Arguments.of(broken, state, damage, subject, detail);
     }
 
     /** A gap case: every row of one of the plan's lists moved one position on, so none holds the first. */
-    private static Arguments shifted(String list, State state, String table) {
-        return damaged(
+    private static Arguments shiftedRowsCase(String list, State state, String table) {
+        return damagedCase(
                 list + " whose positions start past the first",
                 state,
                 rows -> rows.update(table, "position = position + 1"),
@@ -1066,12 +1075,12 @@ class PlanPersistenceIT {
                 StoredLists.GAP);
     }
 
-    private static Arguments forbidden(String broken, State state, Damage damage) {
+    private static Arguments forbiddenCase(String broken, State state, Damage damage) {
         return Arguments.of(broken, state, damage);
     }
 
     /** The cases, each given the key number {@code first} plus its place, after its name. */
-    private static Stream<Arguments> numbered(int first, Arguments... cases) {
+    private static Stream<Arguments> numberCases(int first, Arguments... cases) {
         return IntStream.range(0, cases.length).mapToObj(place -> {
             Object[] parts = cases[place].get();
             Object[] keyed = new Object[parts.length + 1];
@@ -1083,14 +1092,14 @@ class PlanPersistenceIT {
     }
 
     /** An insert of {@code count} journal entries, each the removal of O1's pin to V1. */
-    private static String unpinnedO1(String journal, int count) {
+    private static String sqlInsertingUnpinsOfO1(String journal, int count) {
         return "INSERT INTO planning." + journal + " (plan_id, position, kind, order_id, pin_before_vehicle_id)"
                 + " SELECT :plan, n, 'UNPINNED', '" + O1.value() + "', '" + V1.value() + "'"
                 + " FROM generate_series(0, " + (count - 1) + ") n";
     }
 
     /** An insert of a drop of O1's first attempt at a position of the plan's drops. */
-    private static String droppedO1(int position) {
+    private static String sqlInsertingDropOfO1(int position) {
         return "INSERT INTO planning.plan_drop (plan_id, position, order_id, attempt, reason)" + " VALUES (:plan, "
                 + position + ", '" + O1.value() + "', 1, 'DISPLACED')";
     }
@@ -1108,7 +1117,7 @@ class PlanPersistenceIT {
     record Rows(JdbcClient jdbc, PlanId plan) {
 
         /** Sets columns of the plan's own row. */
-        void plan(String assignments) {
+        void updatePlan(String assignments) {
             run("UPDATE planning.plan SET " + assignments + " WHERE id = :plan");
         }
 
@@ -1133,7 +1142,7 @@ class PlanPersistenceIT {
     /** A builder state, as a method reference to the builder. */
     @FunctionalInterface
     interface BuilderStep {
-        Plan of(PlanBuilder builder);
+        Plan buildPlan(PlanBuilder builder);
     }
 
     /** A command that also takes the date its builder's commands take as today. */
@@ -1150,8 +1159,8 @@ class PlanPersistenceIT {
         }
 
         /** Runs a dated command on the plan as stored, and saves it. */
-        Plan edited(Plan plan, DatedCommand command) {
-            return saves.changed(plan, stored -> command.run(stored, today()));
+        Plan editAndSave(Plan plan, DatedCommand command) {
+            return saves.changeAndSave(plan, stored -> command.run(stored, today()));
         }
     }
 
@@ -1168,16 +1177,16 @@ class PlanPersistenceIT {
         private final List<Long> storedVersions = new ArrayList<>();
 
         @Override
-        public Plan added(Plan opened) {
+        public Plan add(Plan opened) {
             lastSaved = PlanDescription.of(opened);
             lastVersion = Version.of(0);
             transactions.inTransaction(() -> repository.add(opened));
             storedVersions.add(storedVersion(opened.id()));
-            return loaded(opened.id());
+            return load(opened.id());
         }
 
         @Override
-        public Plan changed(Plan plan, Consumer<Plan> command) {
+        public Plan changeAndSave(Plan plan, Consumer<Plan> command) {
             transactions.inTransaction(() -> {
                 Plan stored = repository.find(plan.id()).orElseThrow();
                 command.accept(stored);
@@ -1186,14 +1195,14 @@ class PlanPersistenceIT {
                 repository.save(stored);
             });
             storedVersions.add(storedVersion(plan.id()));
-            return loaded(plan.id());
+            return load(plan.id());
         }
 
         /**
          * Checks a plan as loaded holds what the last command left, at the version its save stored.
          * Read outside the transaction, so a collection the load left unfetched fails here.
          */
-        void hasStored(Plan loaded) {
+        void assertStored(Plan loaded) {
             assertThat(PlanDescription.of(loaded)).isEqualTo(Objects.requireNonNull(lastSaved, "a plan was saved"));
             assertThat(loaded.version()).isEqualTo(lastVersion);
         }
@@ -1207,18 +1216,21 @@ class PlanPersistenceIT {
      * Solves a ready plan again with the given routes, through the repository: the plan requests a
      * solve, whose job succeeds with them in memory, and then applies its result.
      */
-    private static Plan solvedAgain(KeyedBuilder builder, Plan ready, SolvedRoute... routes) {
-        return solvedAgain(builder, ready, List.of(), routes);
+    private static Plan solveAgain(KeyedBuilder builder, Plan ready, SolvedRoute... routes) {
+        return solveAgain(builder, ready, List.of(), routes);
     }
 
-    /** Solves a ready plan again as {@link #solvedAgain(KeyedBuilder, Plan, SolvedRoute...)} does, excluding vehicles. */
-    private static Plan solvedAgain(
+    /**
+     * Solves a ready plan again as {@link #solveAgain(KeyedBuilder, Plan, SolvedRoute...)} does,
+     * excluding vehicles.
+     */
+    private static Plan solveAgain(
             KeyedBuilder builder, Plan ready, List<ExcludedVehicle> excluded, SolvedRoute... routes) {
         long keys = ready.id().value().getMostSignificantBits();
         JobId job = JobId.of(new UUID(keys, 50));
         List<SolveJob> requested = new ArrayList<>();
         Plan solving = builder.saves()
-                .changed(
+                .changeAndSave(
                         ready,
                         plan -> requested.add(plan.requestSolve(
                                 job,
@@ -1238,15 +1250,15 @@ class PlanPersistenceIT {
                 SOLVED_AGAIN);
         FreshIds ids = FreshIds.of(
                 IntStream.range(0, 10).mapToObj(i -> new UUID(keys, 20_000 + i)).toList());
-        return builder.saves().changed(solving, plan -> plan.applySolveResult(succeeded, ids, SOLVED_AGAIN));
+        return builder.saves().changeAndSave(solving, plan -> plan.applySolveResult(succeeded, ids, SOLVED_AGAIN));
     }
 
     /** Takes orders' stops off a ready or published plan, which leaves their routes not yet checked. */
-    private static Plan removed(KeyedBuilder builder, Plan plan, OrderId... orders) {
+    private static Plan removeStops(KeyedBuilder builder, Plan plan, OrderId... orders) {
         Plan changed = plan;
         for (OrderId order : orders) {
             changed = builder.saves()
-                    .changed(
+                    .changeAndSave(
                             changed,
                             stored -> stored.removeStopOf(
                                     order, Attempt.FIRST, RemovalCause.ORDER_CANCELLED, SOLVED_AGAIN));
@@ -1258,7 +1270,7 @@ class PlanPersistenceIT {
         return Plan.open(PlanId.of(new UUID(keys(n), 1)), date, PlansOnDate.none(), date.value(), SOLVED_AGAIN);
     }
 
-    private Plan loaded(PlanId plan) {
+    private Plan load(PlanId plan) {
         return transactions.inTransaction(() -> repository.find(plan).orElseThrow());
     }
 
@@ -1352,18 +1364,18 @@ class PlanPersistenceIT {
     }
 
     /** Tries the date's advisory lock under the key ADR-127 decision 9 names, without waiting. */
-    private boolean triedDateLock(DeliveryDate date) {
+    private boolean tryDateLock(DeliveryDate date) {
         return jdbc.sql("SELECT pg_try_advisory_xact_lock(hashtext('planning:plan-date:' || ?))")
                 .param(date.value().toString())
                 .query(Boolean.class)
                 .single();
     }
 
-    private Map<String, Integer> journalRows(PlanId plan) {
-        return Map.of("plan_undo", rowsOf("plan_undo", plan), "plan_redo", rowsOf("plan_redo", plan));
+    private Map<String, Integer> countJournalRows(PlanId plan) {
+        return Map.of("plan_undo", countRowsOf("plan_undo", plan), "plan_redo", countRowsOf("plan_redo", plan));
     }
 
-    private int rowsOf(String journal, PlanId plan) {
+    private int countRowsOf(String journal, PlanId plan) {
         return jdbc.sql("SELECT count(*) FROM planning." + journal + " WHERE plan_id = ?")
                 .param(plan.value())
                 .query(Integer.class)

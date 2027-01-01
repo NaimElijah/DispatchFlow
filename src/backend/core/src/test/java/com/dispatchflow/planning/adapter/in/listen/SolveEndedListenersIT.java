@@ -8,7 +8,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O3;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.anObjective;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -83,8 +83,8 @@ class SolveEndedListenersIT {
     private static final String APPLY_SOLVE_RESULT = "planning.apply-solve-result";
     private static final String RECORD_SOLVE_FAILURE = "planning.record-solve-failure";
 
-    private static final ValidatedSolution SOLUTION = ValidatedSolution.of(
-            ValidationReport.of(List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)), List.of(), List.of()));
+    private static final ValidatedSolution SOLUTION = ValidatedSolution.of(ValidationReport.of(
+            List.of(), List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)), List.of(), List.of()));
 
     @Autowired
     private PlanRepository plans;
@@ -117,13 +117,13 @@ class SolveEndedListenersIT {
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> successesHandled(solving), handled -> handled == 1)
                 .andVerify(handled -> {
-                    PlanDescription ready = stored(solving.plan());
+                    PlanDescription ready = describeStoredPlan(solving.plan());
                     assertThat(ready.status()).isEqualTo(new Plan.Status.Ready());
                     assertThat(ready.routes())
                             .extracting(RouteDescription::vehicle)
                             .containsExactly(V1, V2);
                 });
-        PlanDescription once = stored(solving.plan());
+        PlanDescription once = describeStoredPlan(solving.plan());
         Version versionOnce = versionOf(solving.plan());
         assertThat(versionOnce).isEqualTo(solving.version().next());
 
@@ -133,9 +133,10 @@ class SolveEndedListenersIT {
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> successesHandled(solving), handled -> handled == 1);
 
-        assertThat(stored(solving.plan())).isEqualTo(once);
+        assertThat(describeStoredPlan(solving.plan())).isEqualTo(once);
         assertThat(versionOf(solving.plan())).isEqualTo(versionOnce);
-        assertThat(auditRecords(ApplySolveResultListener.STEP, solving.plan())).isEqualTo(1);
+        assertThat(countAuditRecords(ApplySolveResultListener.STEP, solving.plan()))
+                .isEqualTo(1);
     }
 
     @Test
@@ -146,8 +147,8 @@ class SolveEndedListenersIT {
                 })
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> failuresHandled(solving), handled -> handled == 1)
-                .andVerify(
-                        handled -> assertThat(stored(solving.plan()).status()).isEqualTo(new Plan.Status.Draft()));
+                .andVerify(handled ->
+                        assertThat(describeStoredPlan(solving.plan()).status()).isEqualTo(new Plan.Status.Draft()));
         Version versionOnce = versionOf(solving.plan());
         assertThat(versionOnce).isEqualTo(solving.version().next());
 
@@ -157,9 +158,9 @@ class SolveEndedListenersIT {
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> failuresHandled(solving), handled -> handled == 1);
 
-        assertThat(stored(solving.plan()).status()).isEqualTo(new Plan.Status.Draft());
+        assertThat(describeStoredPlan(solving.plan()).status()).isEqualTo(new Plan.Status.Draft());
         assertThat(versionOf(solving.plan())).isEqualTo(versionOnce);
-        assertThat(auditRecords(RecordSolveFailureListener.STEP, solving.plan()))
+        assertThat(countAuditRecords(RecordSolveFailureListener.STEP, solving.plan()))
                 .isEqualTo(1);
     }
 
@@ -178,20 +179,21 @@ class SolveEndedListenersIT {
 
         scenario.stimulate((tx, publisher) -> {
                     transactions.inTransaction(() -> {
-                        holdRowOf(solving.plan());
+                        lockPlanRow(solving.plan());
                         transactions.inANewTransaction(() -> end(solving.job(), SolveEndedListenersIT::succeed));
                         awaitASessionBlockedByThisOne();
-                        moveVersionOf(solving.plan());
+                        incrementVersionOf(solving.plan());
                     });
                 })
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> successesHandled(solving), handled -> handled == 1);
 
-        assertThat(stored(solving.plan()).status()).isEqualTo(new Plan.Status.Ready());
+        assertThat(describeStoredPlan(solving.plan()).status()).isEqualTo(new Plan.Status.Ready());
         assertThat(versionOf(solving.plan()))
                 .as("one step for the other transaction's save, and one for the listener's")
                 .isEqualTo(solving.version().next().next());
-        assertThat(auditRecords(ApplySolveResultListener.STEP, solving.plan())).isEqualTo(1);
+        assertThat(countAuditRecords(ApplySolveResultListener.STEP, solving.plan()))
+                .isEqualTo(1);
     }
 
     /**
@@ -204,7 +206,7 @@ class SolveEndedListenersIT {
         JobId job = JobId.of(new UUID(KEY_PREFIX, JOB_NUMBERS_FROM + 4));
         LocalDate day = FIRST_DATE.plusDays(4);
         Plan unstored = Plan.open(plan, DeliveryDate.of(day), PlansOnDate.none(), day, REQUESTED);
-        SolveJob queued = queue(unstored, job, day);
+        SolveJob queued = requestSolve(unstored, job, day);
         transactions.inTransaction(() -> jobs.add(queued));
         scenario.stimulate((tx, publisher) -> {
                     end(job, SolveEndedListenersIT::succeed);
@@ -219,9 +221,11 @@ class SolveEndedListenersIT {
                 .andWaitAtMost(WAIT)
                 .andWaitForStateChange(() -> deliveryOfSuccess(job), status -> status == Status.COMPLETED);
 
-        assertThat(stored(plan).status()).isEqualTo(new Plan.Status.Ready());
-        assertThat(stored(plan).routes()).extracting(RouteDescription::vehicle).containsExactly(V1, V2);
-        assertThat(auditRecords(ApplySolveResultListener.STEP, plan)).isEqualTo(1);
+        assertThat(describeStoredPlan(plan).status()).isEqualTo(new Plan.Status.Ready());
+        assertThat(describeStoredPlan(plan).routes())
+                .extracting(RouteDescription::vehicle)
+                .containsExactly(V1, V2);
+        assertThat(countAuditRecords(ApplySolveResultListener.STEP, plan)).isEqualTo(1);
     }
 
     /** A delivery after a failure or a restart is rebuilt from the stored text, never from the object. */
@@ -254,14 +258,14 @@ class SolveEndedListenersIT {
                 () -> plans.add(Plan.open(plan, DeliveryDate.of(day), PlansOnDate.none(), day, REQUESTED)));
         transactions.inTransaction(() -> {
             Plan opened = plans.find(plan).orElseThrow();
-            SolveJob queued = queue(opened, job, day);
+            SolveJob queued = requestSolve(opened, job, day);
             plans.save(opened);
             jobs.add(queued);
         });
         return new SolvingPlan(plan, job, versionOf(plan));
     }
 
-    private static SolveJob queue(Plan plan, JobId job, LocalDate day) {
+    private static SolveJob requestSolve(Plan plan, JobId job, LocalDate day) {
         return plan.requestSolve(
                 job,
                 SolverName.OR_TOOLS,
@@ -313,14 +317,14 @@ class SolveEndedListenersIT {
     }
 
     private int successesHandled(SolvingPlan solving) {
-        return publications.completedBy(APPLY_SOLVE_RESULT, solving.job().value());
+        return publications.countCompletedBy(APPLY_SOLVE_RESULT, solving.job().value());
     }
 
     private int failuresHandled(SolvingPlan solving) {
-        return publications.completedBy(RECORD_SOLVE_FAILURE, solving.job().value());
+        return publications.countCompletedBy(RECORD_SOLVE_FAILURE, solving.job().value());
     }
 
-    private PlanDescription stored(PlanId plan) {
+    private PlanDescription describeStoredPlan(PlanId plan) {
         return transactions.inTransaction(
                 () -> PlanDescription.of(plans.find(plan).orElseThrow()));
     }
@@ -330,7 +334,7 @@ class SolveEndedListenersIT {
     }
 
     /** How many audit records of a server step name the plan. */
-    private int auditRecords(String step, PlanId plan) {
+    private int countAuditRecords(String step, PlanId plan) {
         return jdbc.sql("""
                         SELECT count(*)
                         FROM audit.audit_record r
@@ -343,14 +347,14 @@ class SolveEndedListenersIT {
      * Holds the plan's row against another save until this transaction ends, but not against a new
      * row that refers to the plan, such as a route's, which the listener's save writes first.
      */
-    private void holdRowOf(PlanId plan) {
+    private void lockPlanRow(PlanId plan) {
         jdbc.sql("SELECT version FROM planning.plan WHERE id = ? FOR NO KEY UPDATE")
                 .param(plan.value())
                 .query(Long.class)
                 .single();
     }
 
-    private void moveVersionOf(PlanId plan) {
+    private void incrementVersionOf(PlanId plan) {
         jdbc.sql("UPDATE planning.plan SET version = version + 1 WHERE id = ?")
                 .param(plan.value())
                 .update();
@@ -359,7 +363,7 @@ class SolveEndedListenersIT {
     /** Waits a bounded time, polling, until another session waits for a lock this one holds. */
     private void awaitASessionBlockedByThisOne() {
         long deadline = System.nanoTime() + WAIT.toNanos();
-        while (sessionsBlockedByThisOne() == 0) {
+        while (countSessionsBlockedByThisOne() == 0) {
             if (System.nanoTime() > deadline) {
                 throw new AssertionError("no session waited for the plan's row within " + WAIT);
             }
@@ -368,7 +372,7 @@ class SolveEndedListenersIT {
     }
 
     /** Read from {@code pg_locks}, which shows each look the locks as they are, even in one transaction. */
-    private int sessionsBlockedByThisOne() {
+    private int countSessionsBlockedByThisOne() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_locks
                         WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid))

@@ -444,7 +444,7 @@ final class ApplicationRules {
                             return;
                         }
                         item.getDirectDependenciesFromSelf().stream()
-                                .filter(dependency -> topLevelPackage(root, baseType(dependency.getTargetClass()))
+                                .filter(dependency -> topLevelPackage(root, unwrapArray(dependency.getTargetClass()))
                                         .filter(target -> !target.equals(module.get())
                                                 && !target.equals(KERNEL)
                                                 && !allowed.contains(target))
@@ -550,7 +550,7 @@ final class ApplicationRules {
                 .should(dependOnlyOn(
                         "the events of " + new TreeSet<>(sources) + " among those modules' classes, and of the api"
                                 + " of " + new TreeSet<>(narrowedApis.keySet()) + " only the types named for each",
-                        (item, target) -> isNoSourceOrItsEvents(root, sources, target)
+                        (item, target) -> isEventOrOutsideSources(root, sources, target)
                                 && isOutsideOrNamedInANarrowedApi(root, narrowedApis, target)))
                 .because("ADR-120 P5: Reporting reads the other modules only through the views they publish,"
                         + " and hears their events; it calls no other module's Java API, and takes only the"
@@ -574,7 +574,7 @@ final class ApplicationRules {
      * The names of the packages {@link #packagesNotNullMarked} checks: every application package
      * under a root, the shared application package included, that holds a class.
      */
-    static SortedSet<String> nullMarkedSubjects(String root, JavaClasses classes) {
+    static SortedSet<String> packagesCheckedForNullMarked(String root, JavaClasses classes) {
         return applicationPackages(root, classes)
                 .map(JavaPackage::getName)
                 .collect(Collectors.toCollection(TreeSet::new));
@@ -596,7 +596,7 @@ final class ApplicationRules {
      * under a root, the kernel's included, that holds a class. A package declared ahead holds its
      * {@code package-info}, which compiles to a class, so it is among them (ADR-130 decision 1).
      */
-    static SortedSet<String> nullMarkedAdapterSubjects(String root, JavaClasses classes) {
+    static SortedSet<String> adapterPackagesCheckedForNullMarked(String root, JavaClasses classes) {
         return adapterPackages(root, classes).map(JavaPackage::getName).collect(Collectors.toCollection(TreeSet::new));
     }
 
@@ -679,7 +679,7 @@ final class ApplicationRules {
                     public void check(JavaClass item, ConditionEvents events) {
                         String below = item.getPackageName() + ".";
                         item.getDirectDependenciesFromSelf().stream()
-                                .filter(dependency -> baseType(dependency.getTargetClass())
+                                .filter(dependency -> unwrapArray(dependency.getTargetClass())
                                         .getPackageName()
                                         .startsWith(below))
                                 .forEach(dependency ->
@@ -865,7 +865,7 @@ final class ApplicationRules {
                 .resideInAPackage(root + "." + WEB + "..")
                 .should(dependOnlyOn(
                         "the api and events of the modules among their classes",
-                        (item, target) -> isNoModuleOrItsApiOrEvents(root, target)))
+                        (item, target) -> isPublishedOrOutsideModules(root, target)))
                 .because("ADR-140: web reaches the modules only through their application.api and events");
     }
 
@@ -1075,7 +1075,7 @@ final class ApplicationRules {
                                 .filter(access -> typeNames.contains(
                                         access.getTargetOwner().getName()))
                                 .filter(access ->
-                                        !isOrNests(item, access.getTargetOwner().getName()))
+                                        !isWithin(item, access.getTargetOwner().getName()))
                                 .forEach(access ->
                                         events.add(SimpleConditionEvent.violated(item, access.getDescription())));
                     }
@@ -1116,8 +1116,8 @@ final class ApplicationRules {
                                 + " unless it is " + wrapper) {
                             @Override
                             public void check(JavaClass item, ConditionEvents events) {
-                                if (isOrNests(item, wrapperName)
-                                        || holderNames.stream().anyMatch(holder -> isOrNests(item, holder))) {
+                                if (isWithin(item, wrapperName)
+                                        || holderNames.stream().anyMatch(holder -> isWithin(item, holder))) {
                                     return;
                                 }
                                 Stream.concat(
@@ -1125,7 +1125,7 @@ final class ApplicationRules {
                                                 item.getMethodReferencesFromSelf().stream())
                                         .filter(access -> holderNames.contains(
                                                 access.getTargetOwner().getName()))
-                                        .filter(access -> !isTheHoldersRead(access))
+                                        .filter(access -> !readsTheHolder(access))
                                         .forEach(access -> events.add(
                                                 SimpleConditionEvent.violated(item, access.getDescription())));
                             }
@@ -1207,7 +1207,7 @@ final class ApplicationRules {
                                         || method.isMetaAnnotatedWith(REQUEST_MAPPING))
                                 .forEach(method -> method.getParameterTypes().stream()
                                         .flatMap(parameter -> parameter.getAllInvolvedRawTypes().stream())
-                                        .map(involved -> baseType(involved).getName())
+                                        .map(involved -> unwrapArray(involved).getName())
                                         .filter(typeNames::contains)
                                         .distinct()
                                         .forEach(taken -> events.add(SimpleConditionEvent.violated(
@@ -1232,13 +1232,13 @@ final class ApplicationRules {
     }
 
     /** Whether an access to a holder is its one read: {@code get()}, with no parameter. */
-    private static boolean isTheHoldersRead(JavaCodeUnitAccess<?> access) {
+    private static boolean readsTheHolder(JavaCodeUnitAccess<?> access) {
         return access.getName().equals(HOLDERS_READ)
                 && access.getTarget().getRawParameterTypes().isEmpty();
     }
 
     /** Whether a class is the named one, or nested in it. */
-    private static boolean isOrNests(JavaClass item, String name) {
+    private static boolean isWithin(JavaClass item, String name) {
         return item.getName().equals(name) || item.getName().startsWith(name + "$");
     }
 
@@ -1337,7 +1337,7 @@ final class ApplicationRules {
         }
         return item.getDirectDependenciesFromSelf().stream()
                 .filter(dependency -> {
-                    String target = baseType(dependency.getTargetClass()).getPackageName();
+                    String target = unwrapArray(dependency.getTargetClass()).getPackageName();
                     return isIn(target, apiPackage) || isIn(target, modelPackage);
                 })
                 .map(dependency -> GENERATED_TYPE_OUTSIDE_THE_EDGE + dependency.getDescription());
@@ -1350,9 +1350,9 @@ final class ApplicationRules {
     private static Stream<String> generatedInterfacesOfAnotherModule(String root, JavaClass item, String apiPackage) {
         return item.getAllRawInterfaces().stream()
                 .filter(type -> isIn(type.getPackageName(), apiPackage))
-                .filter(type -> !isIn(item.getPackageName(), webAdapterOfItsTag(root, type)))
+                .filter(type -> !isIn(item.getPackageName(), webAdapterPackageOf(root, type)))
                 .map(type -> CONTROLLER_OF_ANOTHER_MODULE + item.getName() + " implements " + type.getName()
-                        + ", outside " + webAdapterOfItsTag(root, type));
+                        + ", outside " + webAdapterPackageOf(root, type));
     }
 
     /**
@@ -1364,7 +1364,7 @@ final class ApplicationRules {
         if (!item.isInterface() || item.isAnnotation() || item.getSimpleName().equals(PACKAGE_INFO)) {
             return Stream.empty();
         }
-        String home = webAdapterOfItsTag(root, item);
+        String home = webAdapterPackageOf(root, item);
         List<JavaClass> implementations = concreteImplementations(item);
         if (implementations.size() != 1) {
             return Stream.of(NOT_ONE_CONTROLLER + item.getName() + " has " + implementations.size()
@@ -1390,7 +1390,7 @@ final class ApplicationRules {
      * module its tag starts with, which is the interface's first CamelCase word, lowercased, as
      * {@code PlanningPlansApi} gives {@code planning} (ADR-140 decision 2).
      */
-    private static String webAdapterOfItsTag(String root, JavaClass api) {
+    private static String webAdapterPackageOf(String root, JavaClass api) {
         String module = CAMEL_CASE_WORD_START.split(api.getSimpleName())[0].toLowerCase(Locale.ROOT);
         return root + "." + module + "." + ADAPTER + "." + IN + "." + WEB;
     }
@@ -1549,7 +1549,7 @@ final class ApplicationRules {
                 // A package-info compiles to a synthetic interface, which no class implements.
                 if (!item.isInterface()
                         || item.isAnnotation()
-                        || modelsAFactsVariants(item)
+                        || isSealedOverRecordsOrEnums(item)
                         || item.getSimpleName().equals(PACKAGE_INFO)) {
                     return;
                 }
@@ -1594,7 +1594,7 @@ final class ApplicationRules {
      * A sealed interface whose permitted subclasses are all records or enums: the variants of a
      * fact, which no service implements. One that permits a plain class is a port like any other.
      */
-    private static boolean modelsAFactsVariants(JavaClass type) {
+    private static boolean isSealedOverRecordsOrEnums(JavaClass type) {
         return type.isSealed()
                 && type.getPermittedSubclasses()
                         .map(permitted ->
@@ -1614,7 +1614,7 @@ final class ApplicationRules {
      * Whether a target is outside every source module, or in, or below, a source module's {@code
      * events}.
      */
-    private static boolean isNoSourceOrItsEvents(String root, Set<String> sources, JavaClass target) {
+    private static boolean isEventOrOutsideSources(String root, Set<String> sources, JavaClass target) {
         String[] segments = segmentsBelow(root, target.getPackageName());
         return segments.length == 0
                 || !sources.contains(segments[0])
@@ -1653,7 +1653,7 @@ final class ApplicationRules {
      * Whether a target is in no module, or in, or below, a module's {@code application.api} or
      * {@code events}.
      */
-    private static boolean isNoModuleOrItsApiOrEvents(String root, JavaClass target) {
+    private static boolean isPublishedOrOutsideModules(String root, JavaClass target) {
         String[] segments = segmentsBelow(root, target.getPackageName());
         return segments.length == 0 || NOT_MODULES.contains(segments[0]) || isInAnApiOrEvents(segments);
     }
@@ -1705,7 +1705,7 @@ final class ApplicationRules {
             public void check(JavaClass item, ConditionEvents events) {
                 item.getDirectDependenciesFromSelf().stream()
                         .filter(dependency -> {
-                            JavaClass target = baseType(dependency.getTargetClass());
+                            JavaClass target = unwrapArray(dependency.getTargetClass());
                             return !target.isPrimitive() && !allowed.test(item, target);
                         })
                         .forEach(dependency ->
@@ -1736,7 +1736,7 @@ final class ApplicationRules {
         return type.getName().substring(root.length() + 1);
     }
 
-    private static JavaClass baseType(JavaClass type) {
+    private static JavaClass unwrapArray(JavaClass type) {
         return type.isArray() ? type.getBaseComponentType() : type;
     }
 

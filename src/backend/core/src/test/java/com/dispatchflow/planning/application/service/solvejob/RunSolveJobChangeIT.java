@@ -8,7 +8,7 @@ import static com.dispatchflow.planning.domain.plan.PlanningFixtures.O3;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V1;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.V2;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.anObjective;
-import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solved;
+import static com.dispatchflow.planning.domain.plan.PlanningFixtures.solvedRoute;
 import static com.dispatchflow.planning.domain.plan.PlanningFixtures.someStats;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -75,8 +75,8 @@ class RunSolveJobChangeIT {
     /** Far enough ahead that no other test's plan is on these dates, and none is past. */
     private static final LocalDate FIRST_DATE = LocalDate.of(9_100, 1, 1);
 
-    private static final ValidatedSolution SOLUTION = ValidatedSolution.of(
-            ValidationReport.of(List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O3)), List.of(), List.of()));
+    private static final ValidatedSolution SOLUTION = ValidatedSolution.of(ValidationReport.of(
+            List.of(), List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O3)), List.of(), List.of()));
 
     @Autowired
     private OpenPlan openPlan;
@@ -120,7 +120,7 @@ class RunSolveJobChangeIT {
     @Test
     void GivenAQueuedDailyJob_WhenItIsClaimedStartedAndSolved_ThenEachStepCommitsAndTheResultIsStored() {
         CallContext call = callTraced("1");
-        QueuedJob queued = queuedOn(FIRST_DATE);
+        QueuedJob queued = requestSolveOn(FIRST_DATE);
 
         RunSolveJobChange.Claimed claimed = change.claim(Lane.DAILY, call).orElseThrow();
         assertThat(change.hasEnded(queued.job())).isFalse();
@@ -143,7 +143,7 @@ class RunSolveJobChangeIT {
                 .map(SolveSucceeded.class::cast)
                 .singleElement()
                 .satisfies(succeeded -> assertThat(succeeded.job()).isEqualTo(queued.job()));
-        assertThat(recordsOf(call, queued.job())).isEqualTo(3);
+        assertThat(countRecordsOf(call, queued.job())).isEqualTo(3);
         assertThat(change.hasEnded(queued.job())).isTrue();
     }
 
@@ -163,11 +163,11 @@ class RunSolveJobChangeIT {
     @Test
     void GivenAResultThatServesAnOrderTwice_WhenTheJobEnds_ThenItIsStoredRejectedWithItsStats() {
         CallContext call = callTraced("3");
-        QueuedJob queued = queuedOn(FIRST_DATE.plusDays(1));
+        QueuedJob queued = requestSolveOn(FIRST_DATE.plusDays(1));
         change.claim(Lane.DAILY, call).orElseThrow();
         change.startSearch(queued.job(), call);
         ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
-                List.of(), List.of(solved(V1, D1, O1, O2), solved(V2, D2, O1)), List.of(), List.of()));
+                List.of(), List.of(solvedRoute(V1, D1, O1, O2), solvedRoute(V2, D2, O1)), List.of(), List.of()));
 
         change.endDailyJob(
                 queued.job(), requestFor(queued), new DailyAnswer.Solved(twice, anObjective(), someStats()), call);
@@ -185,10 +185,10 @@ class RunSolveJobChangeIT {
     @Test
     void GivenAJobTheWatchdogEnded_WhenTheAnswerArrives_ThenJobAlreadyEndedAndTheWatchdogsEndStands() {
         CallContext call = callTraced("4");
-        QueuedJob queued = queuedOn(FIRST_DATE.plusDays(2));
+        QueuedJob queued = requestSolveOn(FIRST_DATE.plusDays(2));
         change.claim(Lane.DAILY, call).orElseThrow();
         change.startSearch(queued.job(), call);
-        overrun(queued.job());
+        failJobAsOverrun(queued.job());
 
         DomainAssertions.assertRefused(
                 () -> change.endDailyJob(
@@ -205,13 +205,13 @@ class RunSolveJobChangeIT {
                         SolveJob.Phase.Failed.class,
                         failed -> assertThat(failed.failure().reason()).isEqualTo(SolveFailureReason.OVERRAN));
         assertThat(change.hasEnded(queued.job())).isTrue();
-        assertThat(recordsOf(call, queued.job())).isEqualTo(2);
+        assertThat(countRecordsOf(call, queued.job())).isEqualTo(2);
     }
 
     @Test
     void GivenAClaimedJob_WhenItFailsWithNoAnswer_ThenItIsStoredFailedAndSolveFailedIsCommitted() {
         CallContext call = callTraced("5");
-        QueuedJob queued = queuedOn(FIRST_DATE.plusDays(3));
+        QueuedJob queued = requestSolveOn(FIRST_DATE.plusDays(3));
         change.claim(Lane.DAILY, call).orElseThrow();
 
         change.fail(queued.job(), SolveFailure.of(SolveFailureReason.NO_ORDERS), call);
@@ -221,11 +221,11 @@ class RunSolveJobChangeIT {
                 .map(SolveFailed.class::cast)
                 .singleElement()
                 .satisfies(failed -> assertThat(failed.reason()).isEqualTo(SolveFailureReason.NO_ORDERS));
-        assertThat(recordsOf(call, queued.job())).isEqualTo(2);
+        assertThat(countRecordsOf(call, queued.job())).isEqualTo(2);
     }
 
     /** A plan opened on a date and its daily solve requested, through the real use cases. */
-    private QueuedJob queuedOn(LocalDate date) {
+    private QueuedJob requestSolveOn(LocalDate date) {
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), date);
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());
@@ -268,7 +268,7 @@ class RunSolveJobChangeIT {
     }
 
     /** How many of the call's audit records name the job. */
-    private long recordsOf(CallContext call, JobId job) {
+    private long countRecordsOf(CallContext call, JobId job) {
         return jdbc.sql("""
                         SELECT count(*)
                         FROM audit.audit_record r
@@ -293,7 +293,7 @@ class RunSolveJobChangeIT {
      * Fails a running job as the watchdog does, past its limit, in a transaction of its own that
      * commits first: it ends as <em>overran</em>, and keeps only its end, as a failed job does (BR-32).
      */
-    private void overrun(JobId job) {
+    private void failJobAsOverrun(JobId job) {
         owner.sql("""
                 UPDATE planning.solve_job
                 SET phase = 'FAILED', failure_reason = 'OVERRAN', ended_at = search_started_at,

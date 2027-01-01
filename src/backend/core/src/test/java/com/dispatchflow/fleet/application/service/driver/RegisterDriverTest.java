@@ -67,10 +67,10 @@ class RegisterDriverTest {
 
     @Test
     void GivenAnActiveDriverAccount_WhenRegistered_ThenTheRecordIsAddedWithItsDefaults() {
-        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+        accounts.addActiveDriver(ACCOUNT, "driver@dispatchflow.test");
 
-        RegisteredDriver registered =
-                registerDriver().register(dispatcher, ACCOUNT, proposed("  Dana Levi ", "052-345-6789", SEVEN, THREE));
+        RegisteredDriver registered = registerDriver()
+                .register(dispatcher, ACCOUNT, proposedDriver("  Dana Levi ", "052-345-6789", SEVEN, THREE));
 
         assertThat(registered).isEqualTo(new RegisteredDriver(ACCOUNT, Version.of(0)));
         assertThat(drivers.find(ACCOUNT).map(DriverDescription::of))
@@ -86,103 +86,104 @@ class RegisterDriverTest {
 
     @Test
     void GivenAnAccountWithoutTheDriverRole_WhenRegistered_ThenNotAnActiveDriver() {
-        accounts.withoutTheDriverRole(ACCOUNT);
+        accounts.addAccountWithoutDriverRole(ACCOUNT);
 
-        assertRegistrationRefused(valid(), new NotAnActiveDriver(ACCOUNT));
+        assertRegistrationRefused(validDriver(), new NotAnActiveDriver(ACCOUNT));
     }
 
     @Test
     void GivenAnAccountWithADriverRecord_WhenRegisteredAgain_ThenDriverAlreadyRegistered() {
-        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
-        drivers.holding(aDriver().withId(ACCOUNT).build());
+        accounts.addActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+        drivers.addSaved(aDriver().withId(ACCOUNT).build());
 
-        assertRegistrationRefused(valid(), new DriverAlreadyRegistered(ACCOUNT));
+        assertRegistrationRefused(validDriver(), new DriverAlreadyRegistered(ACCOUNT));
     }
 
     @Test
     void GivenARetiredDriverWhoseAccountLostTheRole_WhenRegisteredAgain_ThenDriverAlreadyRegistered() {
-        accounts.withoutTheDriverRole(ACCOUNT);
-        drivers.holding(aDriver().withId(ACCOUNT).retired().build());
+        accounts.addAccountWithoutDriverRole(ACCOUNT);
+        drivers.addSaved(aDriver().withId(ACCOUNT).retired().build());
 
-        assertRegistrationRefused(valid(), new DriverAlreadyRegistered(ACCOUNT));
+        assertRegistrationRefused(validDriver(), new DriverAlreadyRegistered(ACCOUNT));
     }
 
     @Test
     void GivenNoAccountWithTheId_WhenRegistered_ThenNotFound() {
-        assertThatThrownBy(() -> registerDriver().register(dispatcher, ACCOUNT, valid()))
+        assertThatThrownBy(() -> registerDriver().register(dispatcher, ACCOUNT, validDriver()))
                 .isInstanceOfSatisfying(NotFound.class, missing -> {
                     assertThat(missing.kind()).isEqualTo("UserAccount");
                     assertThat(missing.id()).isEqualTo(ACCOUNT.value());
                 });
 
         assertThat(drivers.listAll()).isEmpty();
-        assertThat(appended.only().records()).isEqualTo(List.of(NamedRecord.of(ACCOUNT)));
+        assertThat(appended.onlyRecord().records()).isEqualTo(List.of(NamedRecord.of(ACCOUNT)));
     }
 
     @Test
     void GivenABlankName_WhenRegistered_ThenBlankDriverName() {
-        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+        accounts.addActiveDriver(ACCOUNT, "driver@dispatchflow.test");
 
-        assertRegistrationRefused(proposed("   ", "052-345-6789", SEVEN, THREE), new BlankDriverName());
+        assertRegistrationRefused(proposedDriver("   ", "052-345-6789", SEVEN, THREE), new BlankDriverName());
     }
 
     @Test
     void GivenAnInvalidPhone_WhenRegistered_ThenInvalidPhoneNumber() {
-        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+        accounts.addActiveDriver(ACCOUNT, "driver@dispatchflow.test");
 
-        assertRegistrationRefused(proposed("Dana Levi", "12", SEVEN, THREE), new InvalidPhoneNumber());
+        assertRegistrationRefused(proposedDriver("Dana Levi", "12", SEVEN, THREE), new InvalidPhoneNumber());
     }
 
     @Test
     void GivenAShiftThatEndsAsItStarts_WhenRegistered_ThenInvalidShift() {
-        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+        accounts.addActiveDriver(ACCOUNT, "driver@dispatchflow.test");
 
-        assertRegistrationRefused(proposed("Dana Levi", "052-345-6789", SEVEN, SEVEN), new InvalidShift(SEVEN, SEVEN));
+        assertRegistrationRefused(
+                proposedDriver("Dana Levi", "052-345-6789", SEVEN, SEVEN), new InvalidShift(SEVEN, SEVEN));
     }
 
     /** The order the contract states: the name answers first, then the phone, then the shift. */
     @Test
     void GivenABlankNameAndAnInvalidPhone_WhenRegistered_ThenBlankDriverName() {
-        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+        accounts.addActiveDriver(ACCOUNT, "driver@dispatchflow.test");
 
-        assertRegistrationRefused(proposed("   ", "12", SEVEN, THREE), new BlankDriverName());
+        assertRegistrationRefused(proposedDriver("   ", "12", SEVEN, THREE), new BlankDriverName());
     }
 
     @Test
     void GivenAnInvalidPhoneAndAReversedShift_WhenRegistered_ThenInvalidPhoneNumber() {
-        accounts.withActiveDriver(ACCOUNT, "driver@dispatchflow.test");
+        accounts.addActiveDriver(ACCOUNT, "driver@dispatchflow.test");
 
-        assertRegistrationRefused(proposed("Dana Levi", "12", THREE, SEVEN), new InvalidPhoneNumber());
+        assertRegistrationRefused(proposedDriver("Dana Levi", "12", THREE, SEVEN), new InvalidPhoneNumber());
     }
 
     @Test
     void GivenADriversDetails_WhenPrinted_ThenTheNameAndPhoneAreHidden() {
-        assertThat(valid()).hasToString("ProposedDriver[redacted]");
+        assertThat(validDriver()).hasToString("ProposedDriver[redacted]");
     }
 
-    private static ProposedDriver valid() {
-        return proposed("Dana Levi", "052-345-6789", SEVEN, THREE);
+    private static ProposedDriver validDriver() {
+        return proposedDriver("Dana Levi", "052-345-6789", SEVEN, THREE);
     }
 
-    private static ProposedDriver proposed(String name, String phone, LocalTime start, LocalTime end) {
+    private static ProposedDriver proposedDriver(String name, String phone, LocalTime start, LocalTime end) {
         return new ProposedDriver(name, phone, start, end, VEHICLE);
     }
 
     private void assertRegistrationRefused(ProposedDriver proposed, DomainError error) {
-        List<DriverDescription> before = stored();
+        List<DriverDescription> before = storedDrivers();
 
         assertRefused(() -> registerDriver().register(dispatcher, ACCOUNT, proposed), error);
 
-        assertThat(stored()).isEqualTo(before);
+        assertThat(storedDrivers()).isEqualTo(before);
         assertRecorded(AuditOutcome.refused(error));
     }
 
-    private List<DriverDescription> stored() {
+    private List<DriverDescription> storedDrivers() {
         return drivers.listAll().stream().map(DriverDescription::of).toList();
     }
 
     private void assertRecorded(AuditOutcome outcome) {
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(outcome);
         assertThat(record.records()).isEqualTo(List.of(NamedRecord.of(ACCOUNT)));
         assertThat(record.at()).isEqualTo(NOW);

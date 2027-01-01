@@ -156,7 +156,7 @@ class CompanyProfilePersistenceIT {
                 .update();
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find()))
-                .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown))
+                .satisfies(thrown -> assertThat(findStoredStateInvalid(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo("CompanyName")));
     }
@@ -266,7 +266,7 @@ class CompanyProfilePersistenceIT {
         owner.sql("UPDATE access.company_profile SET " + damage).update();
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find()))
-                .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown))
+                .satisfies(thrown -> assertThat(findStoredStateInvalid(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo(refusedBy)));
     }
@@ -283,7 +283,7 @@ class CompanyProfilePersistenceIT {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    private static Optional<StoredStateInvalid> storedStateInvalidIn(Throwable thrown) {
+    private static Optional<StoredStateInvalid> findStoredStateInvalid(Throwable thrown) {
         for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
             if (cause instanceof StoredStateInvalid invalid) {
                 return Optional.of(invalid);

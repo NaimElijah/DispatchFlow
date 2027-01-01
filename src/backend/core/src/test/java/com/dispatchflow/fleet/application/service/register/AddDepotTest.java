@@ -1,7 +1,7 @@
 package com.dispatchflow.fleet.application.service.register;
 
 import static com.dispatchflow.fleet.domain.register.FleetRegisterBuilder.aRegister;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static com.dispatchflow.shared.DomainAssertions.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,7 +68,7 @@ class AddDepotTest {
                         }));
         assertThat(added.version()).isEqualTo(Version.of(0));
         assertThat(registers.storedVersion()).contains(Version.of(0));
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(record.records()).isEqualTo(List.of(NamedRecord.of(FIRST_NEW_DEPOT)));
     }
@@ -77,7 +77,7 @@ class AddDepotTest {
     void GivenAStoredRegister_WhenADepotIsAddedWithTheCurrentVersion_ThenItIsSavedAtTheNextVersion() {
         FleetRegister register = FleetRegister.empty();
         register.addDepot(EXISTING_DEPOT, DepotName.of("East"), Optional.empty(), Optional.empty());
-        registers.holding(asSaved(register));
+        registers.addSaved(saveInMemory(register));
 
         AddedDepot added = addDepot()
                 .add(dispatcher, "North Depot", Optional.empty(), Optional.empty(), Optional.of(Version.of(0)));
@@ -94,7 +94,7 @@ class AddDepotTest {
                 () -> addDepot().add(dispatcher, "   ", Optional.empty(), Optional.empty(), Optional.empty()),
                 new BlankDepotName());
 
-        var record = appended.only();
+        var record = appended.onlyRecord();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(new BlankDepotName()));
         assertThat(record.records()).isEqualTo(List.of());
         assertThat(registers.find()).isEmpty();
@@ -116,9 +116,9 @@ class AddDepotTest {
     @Test
     void GivenARegisterAtVersion2_WhenAddedWithVersion1_ThenStaleVersion() {
         FleetRegister register = aRegister().build();
-        asSaved(register);
-        asSaved(register);
-        registers.holding(register);
+        saveInMemory(register);
+        saveInMemory(register);
+        registers.addSaved(register);
 
         assertThatThrownBy(() -> addDepot()
                         .add(dispatcher, "West Depot", Optional.empty(), Optional.empty(), Optional.of(Version.of(1))))

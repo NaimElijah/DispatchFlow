@@ -17,23 +17,25 @@ class DomainShapeTest {
 
     private static final String ROOT = ProductionClasses.ROOT;
 
-    private static Stream<String> picked(Predicate<JavaClass> predicate) {
+    private static Stream<String> productionTypeNamesMatching(Predicate<JavaClass> predicate) {
         return ProductionClasses.ALL.stream().filter(predicate).map(JavaClass::getSimpleName);
     }
 
     @Test
     void GivenTheProductionClasses_WhenEventsArePicked_ThenTheModulesEventsAreAmongThem() {
-        assertThat(picked(DomainShapeRules::isEvent)).contains("OrderCancelled", "PlanPublished", "OutcomeRecorded");
+        assertThat(productionTypeNamesMatching(DomainShapeRules::isEvent))
+                .contains("OrderCancelled", "PlanPublished", "OutcomeRecorded");
     }
 
     @Test
     void GivenTheProductionClasses_WhenPersonalValuesArePicked_ThenTheKernelsAndAModulesAreAmongThem() {
-        assertThat(picked(DomainShapeRules::isPersonalValue)).contains("PhoneNumber", "GeoPoint", "EmailAddress");
+        assertThat(productionTypeNamesMatching(DomainShapeRules::isPersonalValue))
+                .contains("PhoneNumber", "GeoPoint", "EmailAddress");
     }
 
     @Test
     void GivenTheProductionClasses_WhenRestrictedTypesArePicked_ThenAggregatesSnapshotsAndResultsAreAmongThem() {
-        assertThat(picked(DomainShapeRules::isRestricted))
+        assertThat(productionTypeNamesMatching(DomainShapeRules::isRestricted))
                 .contains(
                         "Plan",
                         "Order",

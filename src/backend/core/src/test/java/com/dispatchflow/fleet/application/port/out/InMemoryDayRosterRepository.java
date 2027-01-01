@@ -1,6 +1,6 @@
 package com.dispatchflow.fleet.application.port.out;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.fleet.domain.roster.DayRoster;
 import com.dispatchflow.shared.DeliveryDate;
@@ -15,7 +15,7 @@ import java.util.Optional;
  * writes do: {@link #add} refuses a date that already has a roster with {@code StaleVersion}, as a
  * losing first save does against the table's unique date, and {@link #save} refuses a roster whose
  * version moved since it was loaded. Both move the roster's version, by {@link
- * com.dispatchflow.shared.AsSaved#asSaved} (ADR-126, ADR-127).
+ * com.dispatchflow.shared.AsSaved#saveInMemory} (ADR-126, ADR-127).
  */
 public final class InMemoryDayRosterRepository implements DayRosterRepository {
 
@@ -31,9 +31,9 @@ public final class InMemoryDayRosterRepository implements DayRosterRepository {
      * @return this repository
      * @throws IllegalArgumentException when the roster was never saved
      */
-    public InMemoryDayRosterRepository holding(DayRoster saved) {
+    public InMemoryDayRosterRepository addSaved(DayRoster saved) {
         if (saved.savedVersion().isEmpty()) {
-            throw new IllegalArgumentException("a roster held must have been saved");
+            throw new IllegalArgumentException("a roster added as saved must have been saved");
         }
         keep(saved);
         return this;
@@ -64,7 +64,7 @@ public final class InMemoryDayRosterRepository implements DayRosterRepository {
         if (rosters.containsKey(roster.date())) {
             throw new StaleVersion(KIND, roster.id().value());
         }
-        keep(asSaved(roster));
+        keep(saveInMemory(roster));
     }
 
     @Override
@@ -72,7 +72,7 @@ public final class InMemoryDayRosterRepository implements DayRosterRepository {
         if (!roster.version().equals(storedVersions.get(roster.date()))) {
             throw new StaleVersion(KIND, roster.id().value());
         }
-        keep(asSaved(roster));
+        keep(saveInMemory(roster));
     }
 
     private void keep(DayRoster roster) {

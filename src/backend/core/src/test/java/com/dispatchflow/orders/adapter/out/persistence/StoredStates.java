@@ -17,7 +17,7 @@ final class StoredStates {
      * @param thrown what the load threw
      * @return the failure, or empty when the chain holds none
      */
-    static Optional<StoredStateInvalid> invalidIn(Throwable thrown) {
+    static Optional<StoredStateInvalid> findStoredStateInvalid(Throwable thrown) {
         for (Throwable cause = thrown; cause != null; cause = cause.getCause()) {
             if (cause instanceof StoredStateInvalid invalid) {
                 return Optional.of(invalid);

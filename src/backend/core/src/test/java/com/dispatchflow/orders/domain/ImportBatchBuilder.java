@@ -9,7 +9,7 @@ import static com.dispatchflow.orders.domain.OrdersTestData.bareDetails;
 import static com.dispatchflow.orders.domain.OrdersTestData.customerId;
 import static com.dispatchflow.orders.domain.OrdersTestData.details;
 import static com.dispatchflow.orders.domain.OrdersTestData.emptyDate;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 
 import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.FreshIds;
@@ -159,7 +159,7 @@ final class ImportBatchBuilder {
         if (!batch.state().equals(state)) {
             throw new AssertionError("the commands reached " + batch.state() + ", not " + state);
         }
-        return asSaved(batch);
+        return saveInMemory(batch);
     }
 
     /** A new customer's and an order's ID for each row, the most a confirmation draws. */

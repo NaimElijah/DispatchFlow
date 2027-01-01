@@ -27,9 +27,9 @@ import static com.dispatchflow.liveops.domain.LiveOpsFixtures.SIGNATURE;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.STOP;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.T_0800;
 import static com.dispatchflow.liveops.domain.LiveOpsFixtures.aDelivery;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byA;
-import static com.dispatchflow.liveops.domain.LiveOpsFixtures.byC;
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByA;
+import static com.dispatchflow.liveops.domain.LiveOpsFixtures.reportByC;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
@@ -75,7 +75,14 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().fresh();
 
         ReportAnswer answer = delivery.recordOrHoldDelivered(
-                byA(ONLINE), Optional.of(SIGNATURE), false, LeaveAtDoor.NOT_ALLOWED, ON_ROUTE, NO_HOLD, HELD_1, NOW);
+                reportByA(ONLINE),
+                Optional.of(SIGNATURE),
+                false,
+                LeaveAtDoor.NOT_ALLOWED,
+                ON_ROUTE,
+                NO_HOLD,
+                HELD_1,
+                NOW);
 
         assertThat(answer).isEqualTo(new ReportAnswer.Recorded(List.of()));
         assertThat(delivery.pendingEvents())
@@ -100,7 +107,7 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().fresh();
 
         delivery.recordOrHoldDelivered(
-                byA(ONLINE), Optional.of(PHOTO), true, LeaveAtDoor.ALLOWED, ON_ROUTE, NO_HOLD, HELD_1, NOW);
+                reportByA(ONLINE), Optional.of(PHOTO), true, LeaveAtDoor.ALLOWED, ON_ROUTE, NO_HOLD, HELD_1, NOW);
 
         assertThat(delivery.effectiveOutcome()).contains(Outcome.Delivered.withProof(PHOTO, true));
         assertThat(delivery.pendingEvents())
@@ -114,13 +121,13 @@ class DeliveryReportsTest {
     void GivenALeftAtTheDoorStop_WhenCorrectedToFailed_ThenTheFirstOutcomesEventStillSaysLeftAtTheDoor() {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOrHoldDelivered(
-                byA(ONLINE), Optional.of(PHOTO), true, LeaveAtDoor.ALLOWED, ON_ROUTE, NO_HOLD, HELD_1, NOW);
+                reportByA(ONLINE), Optional.of(PHOTO), true, LeaveAtDoor.ALLOWED, ON_ROUTE, NO_HOLD, HELD_1, NOW);
         assertThat(delivery.pendingEvents())
                 .singleElement()
                 .isInstanceOfSatisfying(
                         OutcomeRecorded.class,
                         recorded -> assertThat(recorded.leftAtDoor()).isTrue());
-        Delivery reloaded = asSaved(delivery);
+        Delivery reloaded = saveInMemory(delivery);
 
         reloaded.correct(
                 new DispatcherOutcome.Failed(ABSENT),
@@ -173,7 +180,7 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().fresh();
 
         ReportAnswer answer = delivery.recordOrHoldDelivered(
-                byA(LATE),
+                reportByA(LATE),
                 Optional.of(SIGNATURE),
                 false,
                 LeaveAtDoor.NOT_ALLOWED,
@@ -201,7 +208,7 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().fresh();
         HoldCheck check = HoldCheck.of(ON_B, List.of(Instant.parse(contact)));
 
-        ReportAnswer answer = delivery.recordOrHoldFailed(byA(LATE), ABSENT, ON_ROUTE, check, HELD_1, NOW);
+        ReportAnswer answer = delivery.recordOrHoldFailed(reportByA(LATE), ABSENT, ON_ROUTE, check, HELD_1, NOW);
 
         assertThat(answer instanceof ReportAnswer.Held).isEqualTo(held);
     }
@@ -212,7 +219,7 @@ class DeliveryReportsTest {
         StopWhereabouts cancelled = new StopWhereabouts.Cancelled(
                 CancellationKind.ORDER_RESCHEDULED, Instant.parse("2027-03-01T09:00:00Z"));
 
-        delivery.recordOrHoldFailed(byA(LATE), ABSENT, ON_ROUTE, HoldCheck.of(cancelled, List.of()), HELD_1, NOW);
+        delivery.recordOrHoldFailed(reportByA(LATE), ABSENT, ON_ROUTE, HoldCheck.of(cancelled, List.of()), HELD_1, NOW);
 
         assertThat(delivery.outcomes().get(0).origin())
                 .isEqualTo(new Origin.Reported(ROUTE_A, REV_1, LATE, Optional.of(CancellationKind.ORDER_RESCHEDULED)));
@@ -225,7 +232,7 @@ class DeliveryReportsTest {
                 new StopWhereabouts.Cancelled(CancellationKind.PLAN_CANCELLED, Instant.parse("2027-03-01T09:30:00Z"));
 
         ReportAnswer answer = delivery.recordOrHoldFailed(
-                byA(LATE),
+                reportByA(LATE),
                 ABSENT,
                 ON_ROUTE,
                 HoldCheck.of(cancelled, List.of(Instant.parse("2027-03-01T09:00:00Z"))),
@@ -241,7 +248,7 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().fresh();
 
         ReportAnswer answer = delivery.recordOrHoldFailed(
-                byA(LATE),
+                reportByA(LATE),
                 ABSENT,
                 ON_ROUTE,
                 HoldCheck.of(new StopWhereabouts.Dropped(), List.of(Instant.parse("2027-03-01T09:00:00Z"))),
@@ -257,7 +264,7 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().held();
 
         ReportAnswer answer =
-                delivery.recordOrHoldFailed(byC(LATE), ABSENT, ON_ROUTE_C, NOW_ON_A_NO_CONTACT, HELD_2, NOW);
+                delivery.recordOrHoldFailed(reportByC(LATE), ABSENT, ON_ROUTE_C, NOW_ON_A_NO_CONTACT, HELD_2, NOW);
 
         assertThat(answer).isEqualTo(new ReportAnswer.Held(HELD_2));
         assertThat(delivery.heldReports()).extracting(HeldReport::id).containsExactly(HELD_1, HELD_2);
@@ -266,11 +273,18 @@ class DeliveryReportsTest {
     @Test
     void GivenTwoHeldReports_WhenTheStopsCurrentDriverDelivers_ThenBothAreOvertakenAndTheOutcomeStands() {
         Delivery delivery = aDelivery().held();
-        DeliveryReportsTest.holdAnother(delivery);
-        Delivery reloaded = asSaved(delivery);
+        DeliveryReportsTest.holdAnotherReport(delivery);
+        Delivery reloaded = saveInMemory(delivery);
 
         ReportAnswer answer = reloaded.recordOrHoldDelivered(
-                byA(ONLINE), Optional.of(SIGNATURE), false, LeaveAtDoor.NOT_ALLOWED, ON_ROUTE, NO_HOLD, HELD_3, LATER);
+                reportByA(ONLINE),
+                Optional.of(SIGNATURE),
+                false,
+                LeaveAtDoor.NOT_ALLOWED,
+                ON_ROUTE,
+                NO_HOLD,
+                HELD_3,
+                LATER);
 
         assertThat(answer).isEqualTo(new ReportAnswer.Recorded(List.of(HELD_1, HELD_2)));
         assertThat(reloaded.heldReports())
@@ -282,8 +296,8 @@ class DeliveryReportsTest {
     @Test
     void GivenTwoHeldReports_WhenOneIsConfirmed_ThenItIsTheOutcomeAndTheOtherIsOvertaken() {
         Delivery delivery = aDelivery().held();
-        DeliveryReportsTest.holdAnother(delivery);
-        Delivery reloaded = asSaved(delivery);
+        DeliveryReportsTest.holdAnotherReport(delivery);
+        Delivery reloaded = saveInMemory(delivery);
 
         ReportAnswer answer = reloaded.confirmHeldReport(HELD_2, DISPATCHER, LATER);
 
@@ -311,8 +325,8 @@ class DeliveryReportsTest {
     @Test
     void GivenTwoHeldReports_WhenOneIsRefused_ThenTheStopStaysHeld() {
         Delivery delivery = aDelivery().held();
-        DeliveryReportsTest.holdAnother(delivery);
-        Delivery reloaded = asSaved(delivery);
+        DeliveryReportsTest.holdAnotherReport(delivery);
+        Delivery reloaded = saveInMemory(delivery);
 
         reloaded.refuseHeldReport(HELD_1, DISPATCHER, LATER);
 
@@ -326,7 +340,7 @@ class DeliveryReportsTest {
     void GivenAHeldReport_WhenTheCurrentRoutesDriverArrives_ThenTheArrivalIsKeptAndTheStopStaysHeld() {
         Delivery delivery = aDelivery().held();
 
-        delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
+        delivery.recordArrival(reportByA(ONLINE), ON_ROUTE, SERVING);
 
         assertThat(delivery.status()).isEqualTo(DeliveryStatus.HELD);
         assertThat(delivery.arrivedAt()).contains(T_0800);
@@ -351,7 +365,7 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().fresh();
 
         ReportAnswer answer = delivery.recordOrHoldDelivered(
-                byA(LATE),
+                reportByA(LATE),
                 Optional.of(SIGNATURE),
                 false,
                 LeaveAtDoor.NOT_ALLOWED,
@@ -373,7 +387,7 @@ class DeliveryReportsTest {
         Delivery delivery = aDelivery().fresh();
 
         ReportAnswer answer =
-                delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, HANDED_FROM_A_TO_B, NO_HOLD, HELD_1, NOW);
+                delivery.recordOrHoldFailed(reportByA(ONLINE), ABSENT, HANDED_FROM_A_TO_B, NO_HOLD, HELD_1, NOW);
 
         assertThat(answer).isEqualTo(new ReportAnswer.Held(HELD_1));
         assertThat(delivery.effectiveOutcome()).isEmpty();
@@ -383,8 +397,8 @@ class DeliveryReportsTest {
     @Test
     void GivenAsReportHeldAfterTheHandOver_WhenBDeliversOnTheRoute_ThenBsOutcomeOvertakesIt() {
         Delivery delivery = aDelivery().fresh();
-        delivery.recordOrHoldFailed(byA(LATE), ABSENT, HANDED_FROM_A_TO_B, NO_HOLD, HELD_1, NOW);
-        Delivery reloaded = asSaved(delivery);
+        delivery.recordOrHoldFailed(reportByA(LATE), ABSENT, HANDED_FROM_A_TO_B, NO_HOLD, HELD_1, NOW);
+        Delivery reloaded = saveInMemory(delivery);
 
         ReportAnswer answer = reloaded.recordOrHoldDelivered(
                 new DriverReport(DRIVER_B, ROUTE_A, LiveOpsFixtures.ONLINE),
@@ -404,8 +418,8 @@ class DeliveryReportsTest {
     @Test
     void GivenAsReportHeldAfterTheHandOver_WhenTheDispatcherConfirmsIt_ThenItIsTheOutcome() {
         Delivery delivery = aDelivery().fresh();
-        delivery.recordOrHoldFailed(byA(LATE), ABSENT, HANDED_FROM_A_TO_B, NO_HOLD, HELD_1, NOW);
-        Delivery reloaded = asSaved(delivery);
+        delivery.recordOrHoldFailed(reportByA(LATE), ABSENT, HANDED_FROM_A_TO_B, NO_HOLD, HELD_1, NOW);
+        Delivery reloaded = saveInMemory(delivery);
 
         reloaded.confirmHeldReport(HELD_1, DISPATCHER, LATER);
 
@@ -417,15 +431,15 @@ class DeliveryReportsTest {
     void GivenADeliveryWithEveryKindOfRecord_WhenPrinted_ThenNoReasonOrNoteAppears() {
         Delivery delivery = aDelivery().fresh();
         delivery.recordOrHoldFailed(
-                byA(ONLINE), FailureReason.other("neighbour said moved away"), ON_ROUTE, NO_HOLD, HELD_1, NOW);
+                reportByA(ONLINE), FailureReason.other("neighbour said moved away"), ON_ROUTE, NO_HOLD, HELD_1, NOW);
 
         assertThat(delivery.toString()).doesNotContain("neighbour");
         assertThat(delivery.outcomes().toString()).doesNotContain("neighbour");
     }
 
     /** Driver C's late *failed*, held as HELD_2 beside B's because a report is already held (BR-136). */
-    private static void holdAnother(Delivery delivery) {
-        delivery.recordOrHoldFailed(byC(LATE), ABSENT, ON_ROUTE_C, NOW_ON_A_NO_CONTACT, HELD_2, NOW);
+    private static void holdAnotherReport(Delivery delivery) {
+        delivery.recordOrHoldFailed(reportByC(LATE), ABSENT, ON_ROUTE_C, NOW_ON_A_NO_CONTACT, HELD_2, NOW);
     }
 
     @Test

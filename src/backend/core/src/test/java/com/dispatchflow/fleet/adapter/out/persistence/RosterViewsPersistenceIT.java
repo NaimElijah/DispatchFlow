@@ -69,12 +69,12 @@ class RosterViewsPersistenceIT {
     private static final DeliveryDate SPRING_FORWARD = DeliveryDate.of(LocalDate.of(2033, 3, 25));
 
     private static final UUID DAMAGED_ID = UUID.fromString("0190a5e2-0000-7000-c000-000000002104");
-    private static final AccountId ACTIVE = driver(1);
-    private static final AccountId RETIRED = driver(2);
-    private static final AccountId NO_RECORD = driver(3);
-    private static final VehicleId V1 = vehicle(1);
-    private static final VehicleId V2 = vehicle(2);
-    private static final VehicleId V3 = vehicle(3);
+    private static final AccountId ACTIVE = driverId(1);
+    private static final AccountId RETIRED = driverId(2);
+    private static final AccountId NO_RECORD = driverId(3);
+    private static final VehicleId V1 = vehicleId(1);
+    private static final VehicleId V2 = vehicleId(2);
+    private static final VehicleId V3 = vehicleId(3);
     private static final ShiftHours DAY = ShiftHours.of(LocalTime.of(8, 0), LocalTime.of(16, 0));
     private static final ShiftHours LATE = ShiftHours.of(LocalTime.of(10, 0), LocalTime.of(18, 0));
     private static final Instant RETIRED_AT = Instant.parse("2033-04-01T08:00:00Z");
@@ -114,8 +114,8 @@ class RosterViewsPersistenceIT {
 
     @Test
     void GivenARosterInTheDatabase_WhenTheRosterViewIsRead_ThenEachLineHasItsEntryAndItsRecordsStatusInOrder() {
-        register(ACTIVE);
-        register(RETIRED);
+        registerDriver(ACTIVE);
+        registerDriver(RETIRED);
         transactions.inTransaction(() -> {
             Driver retired = drivers.find(RETIRED).orElseThrow();
             retired.retire(PlanUses.none(), LocalDate.of(2033, 4, 1), RETIRED_AT);
@@ -158,8 +158,8 @@ class RosterViewsPersistenceIT {
      */
     @Test
     void GivenARosterACommandChanged_WhenTheRosterViewIsRead_ThenItReadsAsTheCommandLeftItAndNoOtherDatesLines() {
-        register(ACTIVE);
-        register(RETIRED);
+        registerDriver(ACTIVE);
+        registerDriver(RETIRED);
         transactions.inTransaction(() -> {
             Driver anonymized = drivers.find(RETIRED).orElseThrow();
             anonymized.retire(PlanUses.none(), LocalDate.of(2031, 4, 1), Instant.parse("2031-04-01T08:00:00Z"));
@@ -225,7 +225,7 @@ class RosterViewsPersistenceIT {
                         invalid -> assertThat(invalid.subject()).isEqualTo("Shift"));
     }
 
-    private void register(AccountId account) {
+    private void registerDriver(AccountId account) {
         transactions.inTransaction(() -> drivers.add(Driver.register(
                 account,
                 new DriverContact(DriverName.of("Roster Driver"), PhoneNumber.parse("050-0012347")),
@@ -240,11 +240,11 @@ class RosterViewsPersistenceIT {
         return new RosterEntry(driver, Shift.on(ROSTERED, hours), vehicle, availability);
     }
 
-    private static AccountId driver(int n) {
+    private static AccountId driverId(int n) {
         return AccountId.of(UUID.fromString("0190a5e2-0000-7000-b000-0000000021%02d".formatted(n)));
     }
 
-    private static VehicleId vehicle(int n) {
+    private static VehicleId vehicleId(int n) {
         return VehicleId.of(UUID.fromString("0190a5e2-0000-7000-9000-0000000021%02d".formatted(n)));
     }
 }

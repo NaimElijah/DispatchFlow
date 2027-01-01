@@ -122,7 +122,7 @@ class GeocodingAdapterTest {
         return NormalizedAddress.of(Address.of(typed));
     }
 
-    private static void answer(String body) {
+    private static void stubEsriAnswer(String body) {
         esri.stubFor(
                 post(urlPathEqualTo(SERVER_PATH + "/findAddressCandidates")).willReturn(okJson(body)));
     }
@@ -141,7 +141,7 @@ class GeocodingAdapterTest {
 
     @Test
     void GivenTheApartmentAndDoorCodeFixture_WhenLookingUp_ThenThePostBodyHoldsOnlyTheCutText() {
-        answer(ONE_POINT_ADDRESS);
+        stubEsriAnswer(ONE_POINT_ADDRESS);
 
         adapter().lookUp(address(FIXTURE));
 
@@ -155,7 +155,7 @@ class GeocodingAdapterTest {
 
     @Test
     void GivenTheApartmentAndDoorCodeFixture_WhenLookingUp_ThenTheCacheIsAskedForTheCutText() {
-        answer(ONE_POINT_ADDRESS);
+        stubEsriAnswer(ONE_POINT_ADDRESS);
 
         adapter().lookUp(address(FIXTURE));
 
@@ -165,7 +165,7 @@ class GeocodingAdapterTest {
 
     @Test
     void GivenAMiss_WhenLookingUp_ThenEsrisAnswerIsReturnedAndKeptWithItsTypeAndScore() {
-        answer(ONE_POINT_ADDRESS);
+        stubEsriAnswer(ONE_POINT_ADDRESS);
 
         Optional<GeocodeMatch> found = adapter().lookUp(address(FIXTURE));
 
@@ -192,7 +192,7 @@ class GeocodingAdapterTest {
 
     @Test
     void GivenNoCandidate_WhenLookingUp_ThenNoMatchAndNothingIsKept() {
-        answer("{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": []}");
+        stubEsriAnswer("{\"spatialReference\": {\"wkid\": 4326}, \"candidates\": []}");
 
         assertThat(adapter().lookUp(address(FIXTURE))).isEmpty();
         assertThat(cache.rows).isEmpty();
@@ -239,7 +239,7 @@ class GeocodingAdapterTest {
 
     @Test
     void GivenFakeModeWithAKeySet_WhenLookingUp_ThenNoAuthorizationHeaderReachesTheFake() {
-        answer(ONE_POINT_ADDRESS);
+        stubEsriAnswer(ONE_POINT_ADDRESS);
 
         fakeAdapterWithAKey().lookUp(address(FIXTURE));
 

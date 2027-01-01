@@ -1,6 +1,6 @@
 package com.dispatchflow.access.domain.companyprofile;
 
-import static com.dispatchflow.shared.AsSaved.asSaved;
+import static com.dispatchflow.shared.AsSaved.saveInMemory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dispatchflow.access.domain.Language;
@@ -36,7 +36,7 @@ class CompanyProfileTest {
 
     /** The profile as saved: Hebrew, 09:00 to 17:00, no default service time. */
     private static CompanyProfile aProfile() {
-        return asSaved(CompanyProfile.create(NAME, Language.HEBREW, NINE_TO_FIVE));
+        return saveInMemory(CompanyProfile.create(NAME, Language.HEBREW, NINE_TO_FIVE));
     }
 
     @Test

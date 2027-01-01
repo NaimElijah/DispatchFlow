@@ -136,7 +136,7 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenADateNobodyRostered_WhenAShiftIsSetWithIfNoneMatch_Then204AndTheRosterReadsBackWithItsETag() {
-        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
+        desk().registerDriverWithVehicle(DRIVER, desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT)));
 
         MvcTestResult changed = putShift(day(2), DRIVER, HttpHeaders.IF_NONE_MATCH, "*", DAY_SHIFT);
 
@@ -155,8 +155,8 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenAStaleIfMatch_WhenTheShiftIsChanged_Then412() {
-        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
-        desk().fill(day(3));
+        desk().registerDriverWithVehicle(DRIVER, desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT)));
+        desk().fillRoster(day(3));
 
         MvcTestResult result = putShift(day(3), DRIVER, HttpHeaders.IF_MATCH, "\"5\"", DAY_SHIFT);
 
@@ -169,8 +169,8 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenAStoredRoster_WhenAChangeSendsIfNoneMatch_Then412() {
-        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
-        desk().fill(day(4));
+        desk().registerDriverWithVehicle(DRIVER, desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT)));
+        desk().fillRoster(day(4));
 
         MvcTestResult result = putShift(day(4), DRIVER, HttpHeaders.IF_NONE_MATCH, "*", DAY_SHIFT);
 
@@ -180,9 +180,9 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenTwoDriversWithDefaults_WhenTheDateIsFilled_Then200WithBothFilledAndTheETag() {
-        DepotId depot = desk().depotAt(DEPOT_AT);
-        desk().driver(DRIVER, desk().van("Van 1", "1111111", depot));
-        desk().driver(OTHER_DRIVER, desk().van("Van 2", "2222222", depot));
+        DepotId depot = desk().addDepotAt(DEPOT_AT);
+        desk().registerDriverWithVehicle(DRIVER, desk().addVehicleAt("Van 1", "1111111", depot));
+        desk().registerDriverWithVehicle(OTHER_DRIVER, desk().addVehicleAt("Van 2", "2222222", depot));
 
         MvcTestResult result = mvc.post()
                 .uri("/api/v1/fleet/rosters/{date}/fill", day(5))
@@ -199,9 +199,9 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenADriverWhoseDefaultVanAnotherDriverHas_WhenTheDateIsFilled_ThenTheyAreSkippedWithTheCodeAndParams() {
-        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
-        desk().driver(DRIVER, van);
-        desk().driver(OTHER_DRIVER, van);
+        VehicleId van = desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT));
+        desk().registerDriverWithVehicle(DRIVER, van);
+        desk().registerDriverWithVehicle(OTHER_DRIVER, van);
 
         MvcTestResult result = mvc.post()
                 .uri("/api/v1/fleet/rosters/{date}/fill", day(6))
@@ -220,9 +220,9 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenARosteredDriver_WhenTheirVehicleIsTakenThenGiven_ThenEachAnswers204WithTheNextETag() {
-        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
-        desk().driver(DRIVER, van);
-        desk().fill(day(7));
+        VehicleId van = desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT));
+        desk().registerDriverWithVehicle(DRIVER, van);
+        desk().fillRoster(day(7));
 
         MvcTestResult taken = mvc.delete()
                 .uri("/api/v1/fleet/rosters/{date}/drivers/{accountId}/vehicle", day(7), DRIVER.value())
@@ -249,7 +249,7 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenAShiftThatStartsInTheSkippedHour_WhenChanged_Then422NonexistentLocalTime() {
-        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
+        desk().registerDriverWithVehicle(DRIVER, desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT)));
 
         MvcTestResult result = putShift(
                 SPRING_FORWARD, DRIVER, HttpHeaders.IF_NONE_MATCH, "*", "{\"start\":\"02:30\",\"end\":\"10:00\"}");
@@ -276,8 +276,8 @@ class FleetRosterControllerIT {
     @Test
     void
             GivenAStoredRosterWithAnUnavailableDriverWithNoVehicleAndAnUnavailableVan_WhenRead_ThenTheWholeAnswerHasThem() {
-        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
-        desk().driver(DRIVER, van);
+        VehicleId van = desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT));
+        desk().registerDriverWithVehicle(DRIVER, van);
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(
                     DayRosterId.of(UUID.fromString("0190a5e2-0000-7000-c000-000000002109")), DeliveryDate.of(day(9)));
@@ -306,10 +306,10 @@ class FleetRosterControllerIT {
 
     @Test
     void GivenAFilledDate_WhenFilledAgain_ThenTheRosterStillReadsAtItsFirstVersion() {
-        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
-        fill(day(10));
+        desk().registerDriverWithVehicle(DRIVER, desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT)));
+        fillRoster(day(10));
 
-        MvcTestResult again = fill(day(10));
+        MvcTestResult again = fillRoster(day(10));
 
         assertThat(again).hasStatus(HttpStatus.OK);
         assertThat(this.<List<?>>readValue(again, "$.filled")).isEmpty();
@@ -353,18 +353,18 @@ class FleetRosterControllerIT {
      */
     @Test
     void GivenAnotherCallIsFillingTheDate_WhenFillDayRosterWaitsForIt_Then200WithNobodyFilledAgain() throws Exception {
-        desk().driver(DRIVER, desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT)));
+        desk().registerDriverWithVehicle(DRIVER, desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT)));
         CompletableFuture<Void> filled = new CompletableFuture<>();
         CompletableFuture<Void> commit = new CompletableFuture<>();
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
             Future<?> winner = threads.submit(() -> transactions.inTransaction(() -> {
-                desk().fill(day(12));
+                desk().fillRoster(day(12));
                 filled.complete(null);
                 commit.orTimeout(RACE_WAIT.toSeconds(), TimeUnit.SECONDS).join();
             }));
             filled.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS);
-            Future<MvcTestResult> waiting = threads.submit(() -> fill(day(12)));
+            Future<MvcTestResult> waiting = threads.submit(() -> fillRoster(day(12)));
             awaitOneSessionWaitingForAnotherTransaction();
             commit.complete(null);
             winner.get(RACE_WAIT.toSeconds(), TimeUnit.SECONDS);
@@ -387,15 +387,15 @@ class FleetRosterControllerIT {
      */
     @Test
     void GivenEveryChangeAndAStaleOne_WhenTheAuditTrailIsReadByTheDatesRoster_ThenEachRecordNamesIt() {
-        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
-        desk().driver(DRIVER, van);
+        VehicleId van = desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT));
+        desk().registerDriverWithVehicle(DRIVER, van);
 
-        assertThat(fill(day(13))).hasStatus(HttpStatus.OK);
+        assertThat(fillRoster(day(13))).hasStatus(HttpStatus.OK);
         assertThat(putShift(day(13), DRIVER, HttpHeaders.IF_MATCH, "\"0\"", DAY_SHIFT))
                 .hasStatus(HttpStatus.NO_CONTENT);
-        assertThat(takeVehicle(day(13), "\"1\"")).hasStatus(HttpStatus.NO_CONTENT);
-        assertThat(giveVehicle(day(13), "\"2\"", van)).hasStatus(HttpStatus.NO_CONTENT);
-        assertThat(giveVehicle(day(13), "\"0\"", van)).hasStatus(HttpStatus.PRECONDITION_FAILED);
+        assertThat(unassignVehicle(day(13), "\"1\"")).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(assignVehicle(day(13), "\"2\"", van)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(assignVehicle(day(13), "\"0\"", van)).hasStatus(HttpStatus.PRECONDITION_FAILED);
 
         assertThat(recordsNamingTheRosterOf(day(13)))
                 .containsExactlyInAnyOrder(
@@ -412,19 +412,19 @@ class FleetRosterControllerIT {
      */
     @Test
     void GivenTodaysRoster_WhenMidnightPassesInIsrael_ThenEveryChangeAnswers422DateInPastAndTheRosterStillReads() {
-        VehicleId van = desk().van("Van 1", "1111111", desk().depotAt(DEPOT_AT));
-        desk().driver(DRIVER, van);
+        VehicleId van = desk().addVehicleAt("Van 1", "1111111", desk().addDepotAt(DEPOT_AT));
+        desk().registerDriverWithVehicle(DRIVER, van);
         LocalDate today = clock.today();
         Instant midnight = today.plusDays(1).atStartOfDay(IsraelDateTime.ZONE).toInstant();
         clock.advanceBy(Duration.between(clock.now(), midnight.minusSeconds(60)));
-        assertThat(fill(today)).hasStatus(HttpStatus.OK);
+        assertThat(fillRoster(today)).hasStatus(HttpStatus.OK);
 
         clock.advanceBy(Duration.ofSeconds(60));
 
-        assertDateInPast(fill(today), today);
+        assertDateInPast(fillRoster(today), today);
         assertDateInPast(putShift(today, DRIVER, HttpHeaders.IF_MATCH, "\"0\"", DAY_SHIFT), today);
-        assertDateInPast(takeVehicle(today, "\"0\""), today);
-        assertDateInPast(giveVehicle(today, "\"0\"", van), today);
+        assertDateInPast(unassignVehicle(today, "\"0\""), today);
+        assertDateInPast(assignVehicle(today, "\"0\"", van), today);
         MvcTestResult read = getRoster(today);
         assertThat(read).hasStatus(HttpStatus.OK);
         assertThat(read).headers().hasValue(HttpHeaders.ETAG, "\"0\"");
@@ -454,7 +454,7 @@ class FleetRosterControllerIT {
                         """).param(date).query(String.class).list();
     }
 
-    private MvcTestResult takeVehicle(LocalDate date, String ifMatch) {
+    private MvcTestResult unassignVehicle(LocalDate date, String ifMatch) {
         return mvc.delete()
                 .uri("/api/v1/fleet/rosters/{date}/drivers/{accountId}/vehicle", date, DRIVER.value())
                 .header(HttpHeaders.IF_MATCH, ifMatch)
@@ -462,7 +462,7 @@ class FleetRosterControllerIT {
                 .exchange();
     }
 
-    private MvcTestResult giveVehicle(LocalDate date, String ifMatch, VehicleId vehicle) {
+    private MvcTestResult assignVehicle(LocalDate date, String ifMatch, VehicleId vehicle) {
         return mvc.put()
                 .uri("/api/v1/fleet/rosters/{date}/drivers/{accountId}/vehicle", date, DRIVER.value())
                 .header(HttpHeaders.IF_MATCH, ifMatch)
@@ -491,7 +491,7 @@ class FleetRosterControllerIT {
                         """).query(Integer.class).single();
     }
 
-    private MvcTestResult fill(LocalDate date) {
+    private MvcTestResult fillRoster(LocalDate date) {
         return mvc.post()
                 .uri("/api/v1/fleet/rosters/{date}/fill", date)
                 .accept(MediaType.parseMediaTypes(APPS_ACCEPT).toArray(MediaType[]::new))
