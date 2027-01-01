@@ -50,7 +50,7 @@ def solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogL
         log_format: The console's format, the HTTP process's own.
         log_level: The lowest level written, the HTTP process's own.
     """
-    serve_jobs(connection, log_format, log_level, _product_solvers)
+    serve_jobs(connection, log_format, log_level, _load_production_solvers)
 
 
 def serve_jobs(
@@ -88,13 +88,13 @@ def serve_jobs(
         while True:
             job: Job = connection.recv()
             bind_trace_id(job.trace_id)
-            connection.send(_answer(solve, job.request))
+            connection.send(_run_solve(solve, job.request))
     except EOFError, OSError:
         # The HTTP process closed the pipe or is gone, so there is no one left to answer.
         return
 
 
-def _answer(solve: Solve, request: DailyRequest) -> Answer:
+def _run_solve(solve: Solve, request: DailyRequest) -> Answer:
     try:
         return Finished(solve.run(request))
     except (UnknownSolverError, UnsupportedBudgetError, InvalidProblemError) as error:
@@ -104,7 +104,7 @@ def _answer(solve: Solve, request: DailyRequest) -> Answer:
         return Defect(type(error).__qualname__)
 
 
-def _product_solvers() -> Sequence[Solver]:
+def _load_production_solvers() -> Sequence[Solver]:
     # Imported here, not above: loading OR-Tools must follow the logging's setup.
     from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
 

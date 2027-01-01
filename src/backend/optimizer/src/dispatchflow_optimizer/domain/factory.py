@@ -18,7 +18,7 @@ from typing import Final
 import numpy as np
 import numpy.typing as npt
 
-from dispatchflow_optimizer.domain._arrays import converted
+from dispatchflow_optimizer.domain._arrays import to_exact_array
 from dispatchflow_optimizer.domain.errors import InvalidProblemError
 from dispatchflow_optimizer.domain.exclusions import OrderExclusion, VehicleExclusion
 from dispatchflow_optimizer.domain.indices import NO_INDEX, require_float, require_int
@@ -30,11 +30,11 @@ from dispatchflow_optimizer.domain.problem import (
     Problem,
     ReoptContext,
     Vehicles,
-    depots_unconnected,
+    orders_servable_where_allowed,
     require_matrix,
     require_same_roads,
-    servable_where_they_may_go,
     unreachable_locations,
+    vehicles_without_road_to_end,
 )
 from dispatchflow_optimizer.domain.rules import LIMIT_TOLERANCE
 from dispatchflow_optimizer.domain.solution import Route, Solution
@@ -286,18 +286,18 @@ class ProblemFactory:
         distance_matrix = require_matrix("distances", distances)
         require_same_roads(duration_matrix, distance_matrix)
         size = duration_matrix.shape[0]
-        vehicle_struct = _vehicles(vehicles, depots, len(drivers), duration_matrix)
-        driver_struct = _drivers(drivers)
-        order_struct = _orders(orders, vehicle_struct, duration_matrix, size)
+        vehicle_struct = _build_vehicles(vehicles, depots, len(drivers), duration_matrix)
+        driver_struct = _build_drivers(drivers)
+        order_struct = _build_orders(orders, vehicle_struct, duration_matrix, size)
         every_order = np.ones(len(order_struct), dtype=np.bool_)
         penalties = PenaltyScale.for_date(
             longest_shift=_longest_shift(driver_struct),
-            longest_door_outside_window=_longest_door_outside_window(
+            longest_door_outside_window=_longest_door_time_outside_window(
                 order_struct,
                 vehicle_struct,
                 driver_struct,
                 every_order,
-                driver_struct.shift_start[_rostered(vehicle_struct)],
+                driver_struct.shift_start[_rostered_drivers(vehicle_struct)],
             ),
             largest_travel=_largest_travel(duration_matrix, travel),
             fixed_vehicle_cost=fixed_vehicle_cost,
@@ -311,7 +311,7 @@ class ProblemFactory:
             distances=distance_matrix,
             travel=travel,
             penalties=penalties,
-            drop_penalties=_floats(
+            drop_penalties=_to_float_array(
                 "drop_penalties",
                 [penalties.drop_penalty(int(priority)) for priority in order_struct.priority],
             ),
@@ -411,7 +411,7 @@ class ProblemFactory:
             raise InvalidProblemError(f"now must lie on the date, 0 to {day_length}: {now}")
         for index, depot in enumerate(depots):
             _require_depot(index, depot, size)
-        driver_struct = _drivers(drivers)
+        driver_struct = _build_drivers(drivers)
         for index, order in enumerate(orders):
             _require_order_location(index, order, size)
             if order.pin is not None:
@@ -422,23 +422,26 @@ class ProblemFactory:
             _require_live_vehicle(index, live, now, orders, len(depots), len(drivers), size)
             for index, live in enumerate(vehicles)
         ]
-        _require_one_stop_each(vehicles)
-        _require_put_back(put_back, vehicles, len(orders))
-        locations = _ints("orders.location", [_order_location(order) for order in orders])
-        service = _floats("orders.service_s", [order.service_s for order in orders])
+        _require_one_stop_per_order(vehicles)
+        _require_put_back_orders_failed(put_back, vehicles, len(orders))
+        locations = _to_int_array("orders.location", [_order_location(order) for order in orders])
+        service = _to_float_array("orders.service_s", [order.service_s for order in orders])
         placements = [
-            _place(live, now, locations, service, depots, driver_struct) for live in vehicles
+            _find_vehicle_start(live, now, locations, service, depots, driver_struct)
+            for live in vehicles
         ]
-        vehicle_struct = _placed_vehicles(vehicles, depots, placements, duration_matrix)
-        order_struct = _orders(orders, vehicle_struct, duration_matrix, size)
+        vehicle_struct = _build_placed_vehicles(vehicles, depots, placements, duration_matrix)
+        order_struct = _build_orders(orders, vehicle_struct, duration_matrix, size)
         locked, stays_on, orphaned = _where_stops_may_go(
             vehicles, put_back, vehicle_struct, len(orders)
         )
         open_orders = ~locked
-        start_time = _floats("start_time", [placement.start_time for placement in placements])
+        start_time = _to_float_array(
+            "start_time", [placement.start_time for placement in placements]
+        )
         penalties = PenaltyScale.for_date(
             longest_shift=_longest_shift(driver_struct),
-            longest_door_outside_window=_longest_door_outside_window(
+            longest_door_outside_window=_longest_door_time_outside_window(
                 order_struct,
                 vehicle_struct,
                 driver_struct,
@@ -448,11 +451,13 @@ class ProblemFactory:
             largest_travel=_largest_travel(duration_matrix, travel),
             fixed_vehicle_cost=fixed_vehicle_cost,
             door_window_rate=door_window_rate,
-            longest_late=_longest_late(order_struct, vehicle_struct, driver_struct, open_orders),
+            longest_late=_longest_lateness(
+                order_struct, vehicle_struct, driver_struct, open_orders
+            ),
             lateness_rate=lateness_rate,
             moved_stop_cost=moved_stop_cost,
         )
-        servable = servable_where_they_may_go(
+        servable = orders_servable_where_allowed(
             stays_on, order_struct, vehicle_struct, duration_matrix
         )
         # Step 5. A stop that stays but that its vehicle cannot serve is dropped whatever the
@@ -476,7 +481,7 @@ class ProblemFactory:
                 for vehicle, placement in enumerate(placements)
                 if not placement.usable_position
             ),
-            warm_start=_warm_start(vehicles, vehicle_struct, servable, locked, stays_on),
+            warm_start=_build_warm_start(vehicles, vehicle_struct, servable, locked, stays_on),
         )
         return Problem(
             orders=order_struct,
@@ -486,7 +491,7 @@ class ProblemFactory:
             distances=distance_matrix,
             travel=travel,
             penalties=penalties,
-            drop_penalties=_floats("drop_penalties", drop_penalties),
+            drop_penalties=_to_float_array("drop_penalties", drop_penalties),
             day_length=day_length,
             breaks_reserved=breaks_reserved,
             reoptimization=context,
@@ -514,7 +519,7 @@ _OUT_BEFORE_A_STOP: Final = {
 """The states that put a vehicle out, as its exclusion while it has made no stop (BR-106)."""
 
 
-def _place(
+def _find_vehicle_start(
     live: LiveVehicleSpec,
     now: float,
     locations: npt.NDArray[np.int64],
@@ -534,7 +539,7 @@ def _place(
     )
     last = reported[-1][1] if reported else None
     driver = NO_INDEX if spec.driver is None else spec.driver
-    usable_position = _position_usable(live, now)
+    usable_position = _is_position_usable(live, now)
     if last is not None and last.report is Report.ARRIVED and last.reported_at is not None:
         start = int(locations[last.order])
         start_time = max(now, last.reported_at + float(service[last.order]))
@@ -544,7 +549,7 @@ def _place(
         start, start_time = int(locations[last.order]), now
     else:
         depot = depots[spec.start_depot]
-        start = _location(depot)
+        start = _depot_location(depot)
         floors = [now, -math.inf if depot.opens is None else depot.opens]
         if driver != NO_INDEX:
             floors.append(float(drivers.shift_start[driver]))
@@ -555,7 +560,7 @@ def _place(
         # BR-52: the route ends where the vehicle last served; that is not a depot, so no hours.
         end, end_closes = int(locations[last.order]), math.inf
     else:
-        end = _location(end_depot)
+        end = _depot_location(end_depot)
         end_closes = math.inf if end_depot.closes is None else end_depot.closes
     return _Placement(
         start_location=start,
@@ -581,7 +586,7 @@ def _state_exclusion(state: VehicleState, *, made_stops: bool) -> VehicleExclusi
             return VehicleExclusion.WITHDRAWN if made_stops else _OUT_BEFORE_A_STOP[state]
 
 
-def _position_usable(live: LiveVehicleSpec, now: float) -> bool:
+def _is_position_usable(live: LiveVehicleSpec, now: float) -> bool:
     # BR-80: no older than 5 minutes, inside the service area, and no faster than 200 km/h from
     # the position before it. With no position before it, there is no speed to judge.
     latest, previous = live.latest_position, live.previous_position
@@ -606,17 +611,19 @@ def _metres_between(first: VehiclePosition, second: VehiclePosition) -> float:
     return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(a)))
 
 
-def _placed_vehicles(
+def _build_placed_vehicles(
     vehicles: Sequence[LiveVehicleSpec],
     depots: Sequence[DepotSpec],
     placements: list[_Placement],
     durations: npt.NDArray[np.float64],
 ) -> Vehicles:
-    start_location = _ints("vehicles.start_location", [p.start_location for p in placements])
-    end_location = _ints("vehicles.end_location", [p.end_location for p in placements])
-    unconnected = depots_unconnected(start_location, end_location, durations)
+    start_location = _to_int_array(
+        "vehicles.start_location", [p.start_location for p in placements]
+    )
+    end_location = _to_int_array("vehicles.end_location", [p.end_location for p in placements])
+    unconnected = vehicles_without_road_to_end(start_location, end_location, durations)
 
-    def exclusion(vehicle: int) -> VehicleExclusion | None:
+    def find_exclusion(vehicle: int) -> VehicleExclusion | None:
         # A vehicle's state comes first: a vehicle that is out is out, wherever its depot lies.
         state = placements[vehicle].state
         if state is not None:
@@ -629,22 +636,24 @@ def _placed_vehicles(
 
     specs = [live.vehicle for live in vehicles]
     return Vehicles(
-        weight_capacity_kg=_floats(
+        weight_capacity_kg=_to_float_array(
             "vehicles.weight_capacity_kg", [v.weight_capacity_kg for v in specs]
         ),
-        volume_capacity_l=_floats(
+        volume_capacity_l=_to_float_array(
             "vehicles.volume_capacity_l",
             [math.inf if v.volume_capacity_l is None else v.volume_capacity_l for v in specs],
         ),
         start_location=start_location,
         end_location=end_location,
-        start_depot_opens=_floats(
+        start_depot_opens=_to_float_array(
             "vehicles.start_depot_opens",
-            [_opens(depots[v.start_depot]) for v in specs],
+            [_depot_opening_time(depots[v.start_depot]) for v in specs],
         ),
-        end_depot_closes=_floats("vehicles.end_depot_closes", [p.end_closes for p in placements]),
-        driver=_ints("vehicles.driver", [p.driver for p in placements]),
-        exclusion=tuple(exclusion(vehicle) for vehicle in range(len(placements))),
+        end_depot_closes=_to_float_array(
+            "vehicles.end_depot_closes", [p.end_closes for p in placements]
+        ),
+        driver=_to_int_array("vehicles.driver", [p.driver for p in placements]),
+        exclusion=tuple(find_exclusion(vehicle) for vehicle in range(len(placements))),
     )
 
 
@@ -674,7 +683,7 @@ def _where_stops_may_go(
     return locked, stays_on, orphaned
 
 
-def _warm_start(
+def _build_warm_start(
     vehicles: Sequence[LiveVehicleSpec],
     placed: Vehicles,
     servable: npt.NDArray[np.bool_],
@@ -798,7 +807,7 @@ def _require_position(name: str, position: VehiclePosition, now: float) -> None:
         raise InvalidProblemError(f"{name}.in_service_area must be a bool")
 
 
-def _require_one_stop_each(vehicles: Sequence[LiveVehicleSpec]) -> None:
+def _require_one_stop_per_order(vehicles: Sequence[LiveVehicleSpec]) -> None:
     on: dict[int, int] = {}
     for vehicle, live in enumerate(vehicles):
         for stop in live.stops:
@@ -810,7 +819,7 @@ def _require_one_stop_each(vehicles: Sequence[LiveVehicleSpec]) -> None:
             on[stop.order] = vehicle
 
 
-def _require_put_back(
+def _require_put_back_orders_failed(
     put_back: frozenset[int], vehicles: Sequence[LiveVehicleSpec], order_count: int
 ) -> None:
     failed = {
@@ -826,7 +835,7 @@ def _require_put_back(
             )
 
 
-def _vehicles(
+def _build_vehicles(
     vehicles: Sequence[VehicleSpec],
     depots: Sequence[DepotSpec],
     driver_count: int,
@@ -840,11 +849,15 @@ def _vehicles(
     ]
     starts = [depots[vehicle.start_depot] for vehicle in vehicles]
     ends = [depots[vehicle.end_depot] for vehicle in vehicles]
-    start_location = _ints("vehicles.start_location", [_location(depot) for depot in starts])
-    end_location = _ints("vehicles.end_location", [_location(depot) for depot in ends])
-    unconnected = depots_unconnected(start_location, end_location, durations)
+    start_location = _to_int_array(
+        "vehicles.start_location", [_depot_location(depot) for depot in starts]
+    )
+    end_location = _to_int_array(
+        "vehicles.end_location", [_depot_location(depot) for depot in ends]
+    )
+    unconnected = vehicles_without_road_to_end(start_location, end_location, durations)
 
-    def exclusion(vehicle: int) -> VehicleExclusion | None:
+    def find_exclusion(vehicle: int) -> VehicleExclusion | None:
         if NO_INDEX in (start_location[vehicle], end_location[vehicle]):
             return VehicleExclusion.DEPOT_WITHOUT_LOCATION
         if unconnected[vehicle]:
@@ -852,24 +865,24 @@ def _vehicles(
         return None
 
     return Vehicles(
-        weight_capacity_kg=_floats(
+        weight_capacity_kg=_to_float_array(
             "vehicles.weight_capacity_kg", [v.weight_capacity_kg for v in vehicles]
         ),
-        volume_capacity_l=_floats(
+        volume_capacity_l=_to_float_array(
             "vehicles.volume_capacity_l",
             [math.inf if v.volume_capacity_l is None else v.volume_capacity_l for v in vehicles],
         ),
         start_location=start_location,
         end_location=end_location,
-        start_depot_opens=_floats(
-            "vehicles.start_depot_opens", [_opens(depot) for depot in starts]
+        start_depot_opens=_to_float_array(
+            "vehicles.start_depot_opens", [_depot_opening_time(depot) for depot in starts]
         ),
-        end_depot_closes=_floats(
+        end_depot_closes=_to_float_array(
             "vehicles.end_depot_closes",
             [math.inf if depot.closes is None else depot.closes for depot in ends],
         ),
-        driver=_ints("vehicles.driver", rostered),
-        exclusion=tuple(exclusion(vehicle) for vehicle in range(len(vehicles))),
+        driver=_to_int_array("vehicles.driver", rostered),
+        exclusion=tuple(find_exclusion(vehicle) for vehicle in range(len(vehicles))),
     )
 
 
@@ -926,18 +939,18 @@ def _require_depot(index: int, depot: DepotSpec, size: int) -> None:
         raise InvalidProblemError(f"depots[{index}].opens {opens} is after its closes {closes}")
 
 
-def _location(depot: DepotSpec) -> int:
+def _depot_location(depot: DepotSpec) -> int:
     return NO_INDEX if depot.location is None else depot.location
 
 
-def _opens(depot: DepotSpec) -> float:
+def _depot_opening_time(depot: DepotSpec) -> float:
     return -math.inf if depot.opens is None else depot.opens
 
 
-def _drivers(drivers: Sequence[DriverSpec]) -> Drivers:
+def _build_drivers(drivers: Sequence[DriverSpec]) -> Drivers:
     return Drivers(
-        shift_start=_floats("drivers.shift_start", [d.shift_start for d in drivers]),
-        shift_end=_floats("drivers.shift_end", [d.shift_end for d in drivers]),
+        shift_start=_to_float_array("drivers.shift_start", [d.shift_start for d in drivers]),
+        shift_end=_to_float_array("drivers.shift_end", [d.shift_end for d in drivers]),
     )
 
 
@@ -949,7 +962,7 @@ def _require_order_location(index: int, order: OrderSpec, size: int) -> None:
         )
 
 
-def _orders(
+def _build_orders(
     orders: Sequence[OrderSpec],
     vehicles: Vehicles,
     durations: npt.NDArray[np.float64],
@@ -957,18 +970,18 @@ def _orders(
 ) -> Orders:
     for index, order in enumerate(orders):
         _require_order_location(index, order, size)
-    location = _ints("orders.location", [_order_location(order) for order in orders])
+    location = _to_int_array("orders.location", [_order_location(order) for order in orders])
     usable = np.array(vehicles.usable(), dtype=np.int64)
     unreachable = unreachable_locations(
         location, vehicles.start_location[usable], vehicles.end_location[usable], durations
     )
 
-    outside = converted(
+    outside = to_exact_array(
         "orders.outside_service_area", [order.outside_service_area for order in orders], np.bool_
     )
-    unsent = np.array([_pin_target_not_sent(order) for order in orders], dtype=np.bool_)
+    unsent = np.array([_has_unsent_pin_target(order) for order in orders], dtype=np.bool_)
 
-    def exclusion(order: int) -> OrderExclusion | None:
+    def find_exclusion(order: int) -> OrderExclusion | None:
         if location[order] == NO_INDEX:
             return OrderExclusion.MISSING_LOCATION
         if unreachable[order] or outside[order]:
@@ -979,20 +992,22 @@ def _orders(
 
     return Orders(
         location=location,
-        weight_kg=_floats("orders.weight_kg", [order.weight_kg for order in orders]),
-        volume_l=_floats("orders.volume_l", [order.volume_l for order in orders]),
-        service_s=_floats("orders.service_s", [order.service_s for order in orders]),
-        window_start=_floats("orders.window_start", [order.window_start for order in orders]),
-        window_end=_floats("orders.window_end", [order.window_end for order in orders]),
-        priority=_ints("orders.priority", [order.priority for order in orders]),
-        leave_at_door=converted(
+        weight_kg=_to_float_array("orders.weight_kg", [order.weight_kg for order in orders]),
+        volume_l=_to_float_array("orders.volume_l", [order.volume_l for order in orders]),
+        service_s=_to_float_array("orders.service_s", [order.service_s for order in orders]),
+        window_start=_to_float_array(
+            "orders.window_start", [order.window_start for order in orders]
+        ),
+        window_end=_to_float_array("orders.window_end", [order.window_end for order in orders]),
+        priority=_to_int_array("orders.priority", [order.priority for order in orders]),
+        leave_at_door=to_exact_array(
             "orders.leave_at_door", [order.leave_at_door for order in orders], np.bool_
         ),
-        pinned_vehicle=_ints("orders.pinned_vehicle", [_pinned_vehicle(o) for o in orders]),
-        pinned_driver=_ints("orders.pinned_driver", [_pinned_driver(o) for o in orders]),
+        pinned_vehicle=_to_int_array("orders.pinned_vehicle", [_pinned_vehicle(o) for o in orders]),
+        pinned_driver=_to_int_array("orders.pinned_driver", [_pinned_driver(o) for o in orders]),
         pin_target_not_sent=unsent,
         outside_service_area=outside,
-        exclusion=tuple(exclusion(order) for order in range(len(orders))),
+        exclusion=tuple(find_exclusion(order) for order in range(len(orders))),
     )
 
 
@@ -1002,15 +1017,15 @@ def _longest_shift(drivers: Drivers) -> float:
 
 def _largest_travel(durations: npt.NDArray[np.float64], travel: TravelTimeModel) -> float:
     finite = durations[~np.isnan(durations)]
-    return travel.largest_unbuffered(float(finite.max(initial=0.0)))
+    return travel.longest_unbuffered_time(float(finite.max(initial=0.0)))
 
 
-def _rostered(vehicles: Vehicles) -> npt.NDArray[np.int64]:
+def _rostered_drivers(vehicles: Vehicles) -> npt.NDArray[np.int64]:
     """The rostered drivers of the usable vehicles, in index order; each has one."""
     return vehicles.driver[np.array(vehicles.usable(), dtype=np.int64)]
 
 
-def _longest_door_outside_window(
+def _longest_door_time_outside_window(
     orders: Orders,
     vehicles: Vehicles,
     drivers: Drivers,
@@ -1027,7 +1042,7 @@ def _longest_door_outside_window(
     # length: with every window on the date it is at most that already, because every shift lies
     # on the date (FR-190), and a cap would understate it for a window off the date (ADR-100).
     door = orders.leave_at_door & considered
-    rostered = _rostered(vehicles)
+    rostered = _rostered_drivers(vehicles)
     if not door.any() or rostered.size == 0:
         return 0.0
     early = orders.window_start[door].max() - earliest_starts.min()
@@ -1035,29 +1050,29 @@ def _longest_door_outside_window(
     return float(max(early, late, 0.0))
 
 
-def _longest_late(
+def _longest_lateness(
     orders: Orders, vehicles: Vehicles, drivers: Drivers, considered: npt.NDArray[np.bool_]
 ) -> float:
     # BR-107 keeps a late stop within its shift, and a stop's service starts before its route
     # returns, so s1 - w1 bounds its lateness (ADR-105). Taken from the extremes, as for doors.
     hard = ~orders.leave_at_door & considered
-    rostered = _rostered(vehicles)
+    rostered = _rostered_drivers(vehicles)
     if not hard.any() or rostered.size == 0:
         return 0.0
     late = drivers.shift_end[rostered].max() - orders.window_end[hard].min()
     return float(max(late, 0.0))
 
 
-def _floats(name: str, values: Sequence[float]) -> npt.NDArray[np.float64]:
+def _to_float_array(name: str, values: Sequence[float]) -> npt.NDArray[np.float64]:
     for index, value in enumerate(values):
         require_float(f"{name}[{index}]", value)
-    return converted(name, values, np.float64)
+    return to_exact_array(name, values, np.float64)
 
 
-def _ints(name: str, values: Sequence[int]) -> npt.NDArray[np.int64]:
+def _to_int_array(name: str, values: Sequence[int]) -> npt.NDArray[np.int64]:
     for index, value in enumerate(values):
         require_int(f"{name}[{index}]", value)
-    return converted(name, values, np.int64)
+    return to_exact_array(name, values, np.int64)
 
 
 def _order_location(order: OrderSpec) -> int:
@@ -1070,7 +1085,7 @@ def _pinned_vehicle(order: OrderSpec) -> int:
     return order.pin.vehicle
 
 
-def _pin_target_not_sent(order: OrderSpec) -> bool:
+def _has_unsent_pin_target(order: OrderSpec) -> bool:
     return order.pin is not None and not order.pin.target_sent
 
 

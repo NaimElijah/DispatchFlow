@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
-from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
+from dispatchflow_optimizer.adapters.inbound.http.mapping import to_daily_request
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel
 from dispatchflow_optimizer.adapters.inbound.worker.messages import (
     Defect,
@@ -70,7 +70,7 @@ def answer(
     body: dict[str, object],
     trace_id: str = TRACE_ID,
 ) -> object:
-    connection.send(Job(daily_request(api.DailyRequest.model_validate(body)), trace_id))
+    connection.send(Job(to_daily_request(api.DailyRequest.model_validate(body)), trace_id))
     return received(connection)
 
 

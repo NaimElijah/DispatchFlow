@@ -71,7 +71,7 @@ class NotFiniteError(ValueError):
     """A number the answer must send is NaN or infinite, which JSON can't hold: a defect here."""
 
 
-def solve_outcome(outcome: SolveOutcome) -> api.SolveOutcome:
+def to_contract_outcome(outcome: SolveOutcome) -> api.SolveOutcome:
     """Maps a solve's outcome to the contract's answer.
 
     Args:
@@ -88,27 +88,27 @@ def solve_outcome(outcome: SolveOutcome) -> api.SolveOutcome:
     """
     match outcome:
         case Solved():
-            answer = _solved(outcome)
+            answer = _to_solved_json(outcome)
         case Rejected(report=report, stats=stats):
             # The route's index is the solution's own, which the core can't read (item 15).
             answer = {
                 "kind": "REJECTED",
-                "violations": [_violation(violation) for violation in report.violations],
-                "stats": _stats(stats),
+                "violations": [_to_violation_json(violation) for violation in report.violations],
+                "stats": _to_stats_json(stats),
             }
         case Failed(kind=kind, error=error, stats=stats):
             answer = {
                 "kind": "FAILED",
                 "failureReason": kind.value,
                 "message": error,
-                "stats": _stats(stats),
+                "stats": _to_stats_json(stats),
             }
         case _:
             assert_never(outcome)
     return api.SolveOutcome.model_validate(answer)
 
 
-def exclusion_cause(exclusion: VehicleExclusion) -> str:
+def to_core_cause(exclusion: VehicleExclusion) -> str:
     """Names a vehicle's exclusion as the core names its cause (#156's review, item 7).
 
     Args:
@@ -120,28 +120,28 @@ def exclusion_cause(exclusion: VehicleExclusion) -> str:
     return CORE_CAUSES[exclusion]
 
 
-def _solved(outcome: Solved) -> Json:
+def _to_solved_json(outcome: Solved) -> Json:
     timings = outcome.report.timings
     return {
         "kind": "SOLVED",
         "routes": [
-            _route(route, timing)
+            _to_route_json(route, timing)
             for route, timing in zip(outcome.solution.routes, timings, strict=True)
         ],
         "drops": [
-            {"orderIndex": order, "reason": _drop_reason(outcome.drop_reasons[order])}
+            {"orderIndex": order, "reason": _to_drop_reason_json(outcome.drop_reasons[order])}
             for order in sorted(outcome.drop_reasons)
         ],
         "excludedVehicles": [
-            {"vehicleIndex": vehicle, "cause": exclusion_cause(outcome.excluded[vehicle])}
+            {"vehicleIndex": vehicle, "cause": to_core_cause(outcome.excluded[vehicle])}
             for vehicle in sorted(outcome.excluded)
         ],
-        "cost": _cost(outcome.cost),
-        "stats": _stats(outcome.stats),
+        "cost": _to_cost_json(outcome.cost),
+        "stats": _to_stats_json(outcome.stats),
     }
 
 
-def _route(route: Route, timing: RouteTiming) -> Json:
+def _to_route_json(route: Route, timing: RouteTiming) -> Json:
     answer: Json = {"vehicleIndex": route.vehicle, "driverIndex": route.driver}
     if not route.stops:
         # ADR-112 point 6: a route with no stops is not driven, so it has no times.
@@ -150,27 +150,27 @@ def _route(route: Route, timing: RouteTiming) -> Json:
         "stops": [
             {
                 "orderIndex": order,
-                "arrival": _whole("arrival", timing.arrival[position]),
-                "start": _whole("start", timing.start[position]),
-                "departure": _whole("departure", timing.departure[position]),
-                "legIn": _leg(timing, position),
+                "arrival": _require_whole_number("arrival", timing.arrival[position]),
+                "start": _require_whole_number("start", timing.start[position]),
+                "departure": _require_whole_number("departure", timing.departure[position]),
+                "legIn": _to_leg_json(timing, position),
             }
             for position, order in enumerate(route.stops)
         ],
-        "leavesAt": _whole("leavesAt", timing.leaves_at),
-        "returnsAt": _whole("returnsAt", timing.returns_at),
-        "legToEnd": _leg(timing, len(route.stops)),
+        "leavesAt": _require_whole_number("leavesAt", timing.leaves_at),
+        "returnsAt": _require_whole_number("returnsAt", timing.returns_at),
+        "legToEnd": _to_leg_json(timing, len(route.stops)),
     }
 
 
-def _leg(timing: RouteTiming, position: int) -> Json:
+def _to_leg_json(timing: RouteTiming, position: int) -> Json:
     return {
-        "seconds": _whole("leg seconds", timing.leg_seconds[position]),
-        "metres": _whole("leg metres", timing.leg_metres[position]),
+        "seconds": _require_whole_number("leg seconds", timing.leg_seconds[position]),
+        "metres": _require_whole_number("leg metres", timing.leg_metres[position]),
     }
 
 
-def _drop_reason(reason: DropReason) -> Json:
+def _to_drop_reason_json(reason: DropReason) -> Json:
     # The client API's kind names (#156's review, item 5).
     match reason:
         case MissingLocation():
@@ -182,36 +182,36 @@ def _drop_reason(reason: DropReason) -> Json:
         case RemovedByDispatcher():
             return {"kind": "REMOVED_BY_DISPATCHER"}
         case PinNotHonoured(pin=pin, target_out=target_out):
-            return {"kind": "PIN_NOT_HONOURED", "pin": _dropped_pin(pin), "targetOut": target_out}
+            return {"kind": "PIN_NOT_HONOURED", "pin": _to_pin_json(pin), "targetOut": target_out}
         case Capacity():
             return {
                 "kind": "CAPACITY",
-                "weightKilograms": _finite("weightKilograms", reason.weight_kg),
-                "volumeLitres": _finite("volumeLitres", reason.volume_l),
-                "largestWeightCapacityKilograms": _finite(
+                "weightKilograms": _require_finite("weightKilograms", reason.weight_kg),
+                "volumeLitres": _require_finite("volumeLitres", reason.volume_l),
+                "largestWeightCapacityKilograms": _require_finite(
                     "largestWeightCapacityKilograms", reason.largest_weight_capacity_kg
                 ),
-                "largestVolumeCapacityLitres": _finite(
+                "largestVolumeCapacityLitres": _require_finite(
                     "largestVolumeCapacityLitres", reason.largest_volume_capacity_l
                 ),
             }
         case TimeWindow(window_end=window_end, earliest_arrival=earliest_arrival):
             return {
                 "kind": "TIME_WINDOW",
-                "windowEnd": _whole("windowEnd", window_end),
-                "earliestArrival": _whole("earliestArrival", earliest_arrival),
+                "windowEnd": _require_whole_number("windowEnd", window_end),
+                "earliestArrival": _require_whole_number("earliestArrival", earliest_arrival),
             }
         case Shift(latest_return=latest_return, earliest_return=earliest_return):
             return {
                 "kind": "SHIFT",
-                "latestReturn": _whole("latestReturn", latest_return),
-                "earliestReturn": _whole("earliestReturn", earliest_return),
+                "latestReturn": _require_whole_number("latestReturn", latest_return),
+                "earliestReturn": _require_whole_number("earliestReturn", earliest_return),
             }
         case DepotHours(depot_closes=depot_closes, earliest_return=earliest_return):
             return {
                 "kind": "DEPOT_HOURS",
-                "depotCloses": _whole("depotCloses", depot_closes),
-                "earliestReturn": _whole("earliestReturn", earliest_return),
+                "depotCloses": _require_whole_number("depotCloses", depot_closes),
+                "earliestReturn": _require_whole_number("earliestReturn", earliest_return),
             }
         case Displaced():
             return {"kind": "DISPLACED"}
@@ -219,7 +219,7 @@ def _drop_reason(reason: DropReason) -> Json:
             assert_never(reason)
 
 
-def _dropped_pin(pin: Pin) -> Json:
+def _to_pin_json(pin: Pin) -> Json:
     if not pin.target_sent:
         return {"kind": "TARGET_NOT_SENT"}
     if pin.vehicle is not None:
@@ -227,7 +227,7 @@ def _dropped_pin(pin: Pin) -> Json:
     return {"kind": "TO_DRIVER", "driverIndex": pin.driver}
 
 
-def _violation(violation: Violation) -> Json:
+def _to_violation_json(violation: Violation) -> Json:
     concerns = {
         "orderIndex": violation.order,
         "vehicleIndex": violation.vehicle,
@@ -236,43 +236,45 @@ def _violation(violation: Violation) -> Json:
         "litres": violation.litres,
     }
     answer: Json = {"rule": violation.rule.value}
-    answer |= {key: _finite(key, value) for key, value in concerns.items() if value is not None}
+    answer |= {
+        key: _require_finite(key, value) for key, value in concerns.items() if value is not None
+    }
     if violation.seconds is not None:
-        answer["seconds"] = _whole("violation seconds", violation.seconds)
+        answer["seconds"] = _require_whole_number("violation seconds", violation.seconds)
     return answer
 
 
-def _cost(cost: Cost) -> Json:
+def _to_cost_json(cost: Cost) -> Json:
     return {
-        "travel": _finite("travel", cost.travel),
-        "drops": _finite("drops", cost.drops),
-        "doorWindow": _finite("doorWindow", cost.door_window),
-        "fixedVehicles": _finite("fixedVehicles", cost.fixed_vehicles),
-        "lateness": _finite("lateness", cost.lateness),
-        "orphanedStops": _finite("orphanedStops", cost.orphaned_stops),
-        "movedStops": _finite("movedStops", cost.moved_stops),
-        "total": _finite("total", cost.total),
+        "travel": _require_finite("travel", cost.travel),
+        "drops": _require_finite("drops", cost.drops),
+        "doorWindow": _require_finite("doorWindow", cost.door_window),
+        "fixedVehicles": _require_finite("fixedVehicles", cost.fixed_vehicles),
+        "lateness": _require_finite("lateness", cost.lateness),
+        "orphanedStops": _require_finite("orphanedStops", cost.orphaned_stops),
+        "movedStops": _require_finite("movedStops", cost.moved_stops),
+        "total": _require_finite("total", cost.total),
     }
 
 
-def _stats(stats: SolveStats) -> Json:
+def _to_stats_json(stats: SolveStats) -> Json:
     answer: Json = {
         "solver": stats.solver,
         "version": stats.version,
         "seed": stats.seed,
-        "budget": _budget(stats.budget),
-        "searchSeconds": _finite("searchSeconds", stats.search_seconds),
+        "budget": _to_budget_json(stats.budget),
+        "searchSeconds": _require_finite("searchSeconds", stats.search_seconds),
     }
     # A failed search reached nothing, so the answer leaves `reached` out.
     if stats.reached is not None:
-        answer["reached"] = _budget(stats.reached)
+        answer["reached"] = _to_budget_json(stats.reached)
     return answer
 
 
-def _budget(budget: Budget) -> Json:
+def _to_budget_json(budget: Budget) -> Json:
     match budget:
         case TimeLimit(seconds=seconds):
-            return {"kind": "TIME_LIMIT", "seconds": _whole("time limit", seconds)}
+            return {"kind": "TIME_LIMIT", "seconds": _require_whole_number("time limit", seconds)}
         case IterationLimit(iterations=iterations):
             return {"kind": "ITERATION_LIMIT", "iterations": iterations}
         case SolutionLimit(solutions=solutions):
@@ -281,13 +283,13 @@ def _budget(budget: Budget) -> Json:
             assert_never(budget)
 
 
-def _finite(name: str, value: float) -> float:
+def _require_finite(name: str, value: float) -> float:
     if not math.isfinite(value):
         raise NotFiniteError(f"{name} must be finite to answer: {value}")
     return value
 
 
-def _whole(name: str, value: float) -> int:
+def _require_whole_number(name: str, value: float) -> int:
     number = float(value)
     if not math.isfinite(number) or not number.is_integer():
         raise NotWholeError(f"{name} must be whole and finite to answer: {number}")

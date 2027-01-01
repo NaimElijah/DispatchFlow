@@ -27,53 +27,60 @@ def test_given_a_departure_at_a_bucket_end_when_factor_read_then_off_peak() -> N
 
 def test_given_a_peak_departure_when_buffered_then_factor_and_buffer_rounded_up() -> None:
     # 300 x 1.3 x 1.1 is 429 exactly, though float64 computes 429.00000000000006.
-    assert starting_values().buffered(300.0, 8 * 3600) == 429.0
+    assert starting_values().buffered_time(300.0, 8 * 3600) == 429.0
 
 
 def test_given_an_off_peak_departure_when_buffered_then_buffer_rounded_up() -> None:
-    assert starting_values().buffered(101.0, 12 * 3600) == math.ceil(101 * 1.1)
+    assert starting_values().buffered_time(101.0, 12 * 3600) == math.ceil(101 * 1.1)
 
 
 def test_given_a_peak_departure_when_unbuffered_then_factor_only_rounded_up() -> None:
-    assert starting_values().unbuffered(101.0, 8 * 3600) == math.ceil(101 * 1.3)
+    assert starting_values().unbuffered_time(101.0, 8 * 3600) == math.ceil(101 * 1.3)
 
 
-def test_given_the_starting_values_when_upper_bound_then_highest_factor_and_buffer() -> None:
-    assert starting_values().upper_bound(100.0) == 143.0
+def test_given_the_starting_values_when_longest_buffered_time_then_highest_factor_and_buffer() -> (
+    None
+):
+    assert starting_values().longest_buffered_time(100.0) == 143.0
 
 
 def test_given_the_static_model_when_timed_then_fractional_seconds_stay_unrounded() -> None:
     model = TravelTimeModel.static()
 
-    assert model.buffered(18.681541692269406, 0.0) == 18.681541692269406
-    assert model.unbuffered(18.681541692269406, 0.0) == 18.681541692269406
-    assert model.upper_bound(18.681541692269406) == 18.681541692269406
+    assert model.buffered_time(18.681541692269406, 0.0) == 18.681541692269406
+    assert model.unbuffered_time(18.681541692269406, 0.0) == 18.681541692269406
+    assert model.longest_buffered_time(18.681541692269406) == 18.681541692269406
 
 
 def test_given_an_off_peak_factor_of_one_when_unbuffered_then_unrounded() -> None:
-    assert starting_values().unbuffered(10.5, 12 * 3600) == 10.5
+    assert starting_values().unbuffered_time(10.5, 12 * 3600) == 10.5
 
 
 def test_given_a_buffer_only_when_buffered_then_rounded_up() -> None:
     model = TravelTimeModel(buckets=(), off_peak_factor=1.0, buffer=0.1)
 
-    assert model.buffered(10.5, 0.0) == math.ceil(10.5 * 1.1)
+    assert model.buffered_time(10.5, 0.0) == math.ceil(10.5 * 1.1)
 
 
-def test_given_the_largest_entry_when_largest_unbuffered_then_highest_factor_rounded_up() -> None:
-    assert starting_values().largest_unbuffered(101.0) == math.ceil(101 * 1.3)
+def test_given_the_largest_entry_when_longest_unbuffered_time_then_highest_factor_rounded_up() -> (
+    None
+):
+    assert starting_values().longest_unbuffered_time(101.0) == math.ceil(101 * 1.3)
 
 
 @pytest.mark.parametrize(
     "model", [TravelTimeModel.static(), starting_values()], ids=["static", "peak"]
 )
 @pytest.mark.parametrize("base", [math.nan, math.inf, -math.inf])
-@pytest.mark.parametrize("kind", ["buffered", "unbuffered", "upper_bound", "largest_unbuffered"])
+@pytest.mark.parametrize(
+    "kind",
+    ["buffered_time", "unbuffered_time", "longest_buffered_time", "longest_unbuffered_time"],
+)
 def test_given_a_base_time_that_is_not_finite_when_timed_then_refused(
     model: TravelTimeModel, base: float, kind: str
 ) -> None:
     timed = getattr(model, kind)
-    arguments = (base, 8 * 3600) if kind in ("buffered", "unbuffered") else (base,)
+    arguments = (base, 8 * 3600) if kind in ("buffered_time", "unbuffered_time") else (base,)
 
     with pytest.raises(InvalidProblemError, match="base time must be finite"):
         timed(*arguments)
@@ -203,8 +210,8 @@ def models(draw: st.DrawFn) -> TravelTimeModel:
 def test_given_any_model_when_retimed_then_never_above_the_upper_bound(
     model: TravelTimeModel, base: float, departure: float
 ) -> None:
-    assert model.buffered(base, departure) <= model.upper_bound(base)
-    assert model.unbuffered(base, departure) <= model.largest_unbuffered(base)
+    assert model.buffered_time(base, departure) <= model.longest_buffered_time(base)
+    assert model.unbuffered_time(base, departure) <= model.longest_unbuffered_time(base)
 
 
 @PROPERTY_SETTINGS
@@ -238,11 +245,14 @@ def test_given_any_buckets_when_factor_read_then_the_containing_buckets_factor(
     assert model.factor_at(departure) == (containing[0] if containing else model.off_peak_factor)
 
 
-@pytest.mark.parametrize("kind", ["buffered", "unbuffered", "upper_bound", "largest_unbuffered"])
+@pytest.mark.parametrize(
+    "kind",
+    ["buffered_time", "unbuffered_time", "longest_buffered_time", "longest_unbuffered_time"],
+)
 def test_given_a_base_whose_product_overflows_when_timed_then_refused(kind: str) -> None:
     model = TravelTimeModel(buckets=(), off_peak_factor=5, buffer=1)
     timed = getattr(model, kind)
-    arguments = (1e308, 0.0) if kind in ("buffered", "unbuffered") else (1e308,)
+    arguments = (1e308, 0.0) if kind in ("buffered_time", "unbuffered_time") else (1e308,)
 
     with pytest.raises(
         InvalidProblemError,
@@ -254,7 +264,7 @@ def test_given_a_base_whose_product_overflows_when_timed_then_refused(kind: str)
 def test_given_the_largest_factors_and_buffer_when_built_then_accepted() -> None:
     model = TravelTimeModel(buckets=(TravelBucket(0, 10, 5),), off_peak_factor=5, buffer=1)
 
-    assert model.upper_bound(100.0) == 1_000.0
+    assert model.longest_buffered_time(100.0) == 1_000.0
 
 
 def test_given_number_types_when_built_then_held_as_floats() -> None:

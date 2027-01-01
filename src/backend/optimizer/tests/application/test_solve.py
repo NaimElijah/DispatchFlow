@@ -109,7 +109,7 @@ def test_given_a_solver_whose_solution_is_feasible_when_run_then_solved_scored_a
     solution = answer(problem)
     expected = problem.validate(solution)
     assert outcome.solution == solution
-    assert outcome.report.accepted
+    assert outcome.report.is_accepted
     assert [timing.returns_at for timing in outcome.report.timings] == [
         timing.returns_at for timing in expected.timings
     ]
@@ -164,7 +164,7 @@ def test_given_a_fake_infeasible_solver_when_run_then_rejected_with_every_violat
     outcome = run(day, FakeSolver(serving(0)))
 
     assert isinstance(outcome, Rejected)
-    assert not outcome.report.accepted
+    assert not outcome.report.is_accepted
     assert {violation.rule for violation in outcome.report.violations} == {
         RuleId.BR_03,
         RuleId.BR_07,
@@ -313,7 +313,7 @@ def test_given_the_ortools_solver_and_a_solution_budget_when_run_then_solved() -
     outcome = run(day, OrToolsSolver(), solver="ortools", budget=SolutionLimit(1))
 
     assert isinstance(outcome, Solved)
-    assert outcome.report.accepted
+    assert outcome.report.is_accepted
     assert {stop for route in outcome.solution.routes for stop in route.stops} == {0, 1, 2}
     assert outcome.drop_reasons == {}
     assert outcome.stats.solver == "ortools"

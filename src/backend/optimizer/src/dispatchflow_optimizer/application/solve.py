@@ -111,7 +111,7 @@ class Solve:
         solver = self._solvers.get(request.solver)
         budget = _search_budget(request.budget, solver.name)
 
-        def stats(
+        def build_stats(
             search_seconds: float, reached: IterationLimit | SolutionLimit | None
         ) -> SolveStats:
             return SolveStats(
@@ -123,15 +123,15 @@ class Solve:
                 reached=reached,
             )
 
-        # The lap is read before `stats` runs, so the solver's version lookup isn't timed.
+        # The lap is read before `build_stats` runs, so the solver's version lookup isn't timed.
         lap = self._stopwatch.start()
         try:
             result = solver.solve(problem, None, budget, request.seed)
         except SearchFailedError as error:
-            return Failed(kind=error.kind, error=str(error), stats=stats(lap.elapsed(), None))
-        searched = stats(lap.elapsed(), result.reached)
+            return Failed(kind=error.kind, error=str(error), stats=build_stats(lap.elapsed(), None))
+        searched = build_stats(lap.elapsed(), result.reached)
         report = problem.validate(result.solution)
-        if not report.accepted:
+        if not report.is_accepted:
             return Rejected(report=report, stats=searched)
         return Solved(
             solution=result.solution,

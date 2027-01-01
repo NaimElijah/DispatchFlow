@@ -599,7 +599,7 @@ def test_given_the_baseline_day_when_validated_then_accepted() -> None:
     report = problem.validate(solution)
 
     assert report.violations == ()
-    assert report.accepted
+    assert report.is_accepted
 
 
 def test_given_the_live_baseline_day_when_validated_then_accepted() -> None:
@@ -621,8 +621,8 @@ def test_given_a_crafted_violation_when_validated_then_exactly_its_rules_reporte
 
     report = problem.validate(solution)
 
-    assert report.rules() == expected
-    assert not report.accepted
+    assert report.broken_rules() == expected
+    assert not report.is_accepted
 
 
 def test_given_the_catalogue_when_listed_then_every_daily_rule_has_a_case() -> None:
@@ -683,7 +683,7 @@ def test_given_a_leg_departing_a_second_before_the_peaks_end_when_validated_then
 
     report = problem.validate(solution)
 
-    assert report.rules() == frozenset({RuleId.BR_03})
+    assert report.broken_rules() == frozenset({RuleId.BR_03})
     assert report.timings[0].arrival[0] == MORNING_PEAK.end - 1 + 1_430
 
 
@@ -692,7 +692,7 @@ def test_given_two_broken_rules_when_validated_then_both_reported() -> None:
 
     report = problem.validate(served_in_order(0, 1))
 
-    assert report.rules() == {RuleId.BR_03, RuleId.BR_05}
+    assert report.broken_rules() == {RuleId.BR_03, RuleId.BR_05}
 
 
 def test_given_a_missed_window_when_validated_then_order_route_and_seconds_named() -> None:
@@ -719,7 +719,7 @@ def test_given_a_driver_not_rostered_when_validated_then_timed_on_the_rostered_s
 
     report = day.build().validate(solution_of(route_of(0, 1, 0, 1)))
 
-    assert report.rules() == {RuleId.BR_20}
+    assert report.broken_rules() == {RuleId.BR_20}
 
 
 @pytest.mark.parametrize(
@@ -739,7 +739,7 @@ def test_given_a_driver_pin_on_a_mismatched_route_when_validated_then_judged_by_
 
     report = day.build().validate(solution_of(route_of(0, 1, 0, 1)))
 
-    assert report.rules() == expected
+    assert report.broken_rules() == expected
 
 
 # --- NFR-168: a solution exactly on a limit is accepted, and ADR-098's tolerance ---
@@ -757,14 +757,14 @@ def test_given_a_driver_pin_on_a_mismatched_route_when_validated_then_judged_by_
 def test_given_a_route_exactly_on_a_limit_when_validated_then_accepted(
     case: Callable[[], DayBuilder],
 ) -> None:
-    assert case().build().validate(served_in_order(0, 1)).accepted
+    assert case().build().validate(served_in_order(0, 1)).is_accepted
 
 
 def test_given_a_tenth_and_a_fifth_of_a_kilo_on_three_tenths_when_validated_then_accepted() -> None:
     # 0.1 + 0.2 is 0.30000000000000004 in float64.
     problem = a_day(first={"weight": 0.1}, second={"weight": 0.2}, weight=0.3).build()
 
-    assert problem.validate(served_in_order(0, 1)).accepted
+    assert problem.validate(served_in_order(0, 1)).is_accepted
 
 
 def door_at_shift_end(excess: float) -> tuple[Problem, Solution]:
@@ -847,7 +847,7 @@ def test_given_a_limit_passed_beyond_the_tolerance_when_validated_then_exactly_i
     case, expected = TOLERANCE_SITES[site]
     problem, solution = case(PAST_TOLERANCE)
 
-    assert problem.validate(solution).rules() == expected
+    assert problem.validate(solution).broken_rules() == expected
 
 
 @pytest.mark.parametrize("site", sorted(TOLERANCE_SITES))
@@ -863,7 +863,7 @@ def test_given_a_shift_under_six_hours_when_return_in_last_45_minutes_then_accep
     day.vehicle(shift=(0, 21_599))
     day.order(9_451)
 
-    assert day.build().validate(served_in_order(0)).accepted
+    assert day.build().validate(served_in_order(0)).is_accepted
 
 
 def test_given_a_shift_short_of_six_hours_within_the_tolerance_when_validated_then_no_reserve() -> (
@@ -875,7 +875,7 @@ def test_given_a_shift_short_of_six_hours_within_the_tolerance_when_validated_th
     day.vehicle(shift=(0, 21_600 - WITHIN_TOLERANCE))
     day.order(9_451)
 
-    assert day.build().validate(served_in_order(0)).accepted
+    assert day.build().validate(served_in_order(0)).is_accepted
 
 
 @pytest.mark.parametrize(
@@ -888,7 +888,7 @@ def test_given_a_shift_of_six_hours_or_more_when_return_in_last_45_minutes_then_
     day.vehicle(shift=(0, length))
     day.order(9_451)
 
-    assert day.build().validate(served_in_order(0)).rules() == {RuleId.BR_105}
+    assert day.build().validate(served_in_order(0)).broken_rules() == {RuleId.BR_105}
 
 
 def test_given_breaks_not_reserved_when_return_in_last_45_minutes_then_accepted() -> None:
@@ -896,7 +896,7 @@ def test_given_breaks_not_reserved_when_return_in_last_45_minutes_then_accepted(
     day.vehicle(shift=(0, 21_600))
     day.order(9_451)
 
-    assert day.build().validate(served_in_order(0)).accepted
+    assert day.build().validate(served_in_order(0)).is_accepted
 
 
 # --- BR-03, BR-04, BR-122: how the validator times a route ---
@@ -908,7 +908,7 @@ def test_given_an_early_arrival_at_a_hard_window_when_timed_then_the_vehicle_wai
     report = problem.validate(served_in_order(0, 1))
 
     timing = report.timings[0]
-    assert report.accepted
+    assert report.is_accepted
     assert list(timing.arrival) == [100, 260]
     assert list(timing.start) == [150, 260]
     assert list(timing.departure) == [160, 270]
@@ -922,7 +922,7 @@ def test_given_a_route_with_no_stops_when_timed_then_accepted_with_nan_times() -
     report = problem.validate(solution_of(route_of(0, 0), dropped=frozenset({0, 1})))
 
     timing = report.timings[0]
-    assert report.accepted
+    assert report.is_accepted
     assert math.isnan(timing.leaves_at)
     assert math.isnan(timing.returns_at)
     assert timing.start.size == timing.leg_seconds.size == 0
@@ -936,7 +936,7 @@ def test_given_a_stop_the_route_cannot_reach_when_timed_then_its_times_are_nan()
     report = problem.validate(served_in_order(0, stray, 1))
 
     timing = report.timings[0]
-    assert report.rules() == {RuleId.BR_14}
+    assert report.broken_rules() == {RuleId.BR_14}
     for times in (timing.arrival, timing.start, timing.departure, timing.late):
         assert math.isnan(times[1])
     assert math.isnan(timing.leg_seconds[1])
@@ -965,7 +965,7 @@ def test_given_a_route_past_the_dates_end_when_timed_then_its_times_pass_the_day
     report = problem.validate(served_in_order(0, 1))
 
     timing = report.timings[0]
-    assert report.rules() == {RuleId.BR_06}
+    assert report.broken_rules() == {RuleId.BR_06}
     assert timing.departure[1] == DAY - 300 + 200 + 10 + 1_000
     assert timing.returns_at == DAY + 1_110
 
@@ -985,8 +985,8 @@ def test_given_a_route_when_timed_then_legs_carry_buffered_seconds_and_metres() 
 def test_given_claimed_starts_on_or_after_the_validators_when_validated_then_accepted() -> None:
     problem = a_day().build()
 
-    assert problem.validate(served_in_order(0, 1, planned=(100, 210))).accepted
-    assert problem.validate(served_in_order(0, 1, planned=(100, 250))).accepted
+    assert problem.validate(served_in_order(0, 1, planned=(100, 210))).is_accepted
+    assert problem.validate(served_in_order(0, 1, planned=(100, 250))).is_accepted
 
 
 def test_given_a_claim_before_the_window_and_the_validators_start_when_validated_then_br03() -> (
@@ -1009,7 +1009,7 @@ def test_given_a_door_stop_reached_early_when_timed_then_served_on_arrival_witho
 
     report = problem.validate(served_in_order(0))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.timings[0].start[0] == 100
     assert report.timings[0].outside_window[0] == 400
 
@@ -1024,7 +1024,7 @@ def test_given_a_solver_planned_wait_at_a_door_stop_when_validated_then_retimed_
 
     report = day.build().validate(served_in_order(0, planned=(500,)))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.timings[0].start[0] == 100
 
 
@@ -1036,7 +1036,7 @@ def test_given_a_depot_opening_after_shift_start_when_timed_then_route_leaves_at
 
     report = day.build().validate(served_in_order(0))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.timings[0].leaves_at == 50
 
 
@@ -1047,7 +1047,7 @@ def test_given_a_departure_allowance_when_timed_then_the_route_leaves_that_late(
 
     report = day.build().validate(served_in_order(0))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.timings[0].leaves_at == 1_600
 
 
@@ -1093,27 +1093,27 @@ def door_day(*, door_window: tuple[float, float], shift: tuple[float, float] = S
 def test_given_a_door_stop_late_within_shift_and_date_when_validated_then_accepted() -> None:
     report = door_day(door_window=(0, 50)).validate(served_in_order(0, 1))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.timings[0].outside_window[1] == 210 - 50
 
 
 def test_given_a_door_stop_early_within_shift_and_date_when_validated_then_accepted() -> None:
     report = door_day(door_window=(800, 900)).validate(served_in_order(0, 1))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.timings[0].outside_window[1] == 800 - 210
 
 
 def test_given_a_door_stop_outside_its_shift_when_validated_then_rejected() -> None:
     report = door_day(door_window=(0, 50), shift=(0, 200)).validate(served_in_order(0, 1))
 
-    assert report.rules() == {RuleId.BR_119, RuleId.BR_06}
+    assert report.broken_rules() == {RuleId.BR_119, RuleId.BR_06}
 
 
 def test_given_a_hard_window_beside_door_stops_when_missed_then_still_rejected() -> None:
     report = door_day(door_window=(0, 50)).validate(served_in_order(1, 0))
 
-    assert report.rules() == {RuleId.BR_03}
+    assert report.broken_rules() == {RuleId.BR_03}
 
 
 # --- what the validator accepts besides routes ---
@@ -1124,7 +1124,7 @@ def test_given_a_pinned_order_dropped_when_validated_then_accepted() -> None:
 
     solution = Solution(routes=served_in_order(1).routes, dropped=frozenset({0}))
 
-    assert problem.validate(solution).accepted
+    assert problem.validate(solution).is_accepted
 
 
 def test_given_an_order_removed_by_a_dispatcher_served_again_when_validated_then_accepted() -> None:
@@ -1132,7 +1132,7 @@ def test_given_an_order_removed_by_a_dispatcher_served_again_when_validated_then
     day = a_day()
     day.removed_by_dispatcher.add(0)
 
-    assert day.build().validate(served_in_order(0, 1)).accepted
+    assert day.build().validate(served_in_order(0, 1)).is_accepted
 
 
 def test_given_excluded_orders_left_off_the_dropped_list_when_validated_then_accepted() -> None:
@@ -1140,7 +1140,7 @@ def test_given_excluded_orders_left_off_the_dropped_list_when_validated_then_acc
     day.order(None)
     day.order(150, reachable=False)
 
-    assert day.build().validate(served_in_order(0, 1)).accepted
+    assert day.build().validate(served_in_order(0, 1)).is_accepted
 
 
 def test_given_a_route_with_no_stops_when_validated_then_accepted_and_untimed() -> None:
@@ -1149,7 +1149,7 @@ def test_given_a_route_with_no_stops_when_validated_then_accepted_and_untimed() 
 
     report = problem.validate(solution)
 
-    assert report.accepted
+    assert report.is_accepted
     assert len(report.timings[0].leg_seconds) == 0
 
 
@@ -1159,7 +1159,7 @@ def test_given_an_unroutable_stop_when_timed_then_skipped_and_later_stops_still_
 
     report = day.build().validate(served_in_order(0, hidden, 1))
 
-    assert report.rules() == {RuleId.BR_14, RuleId.BR_03}
+    assert report.broken_rules() == {RuleId.BR_14, RuleId.BR_03}
     assert [v.order for v in report.violations if v.rule is RuleId.BR_14] == [hidden]
 
 

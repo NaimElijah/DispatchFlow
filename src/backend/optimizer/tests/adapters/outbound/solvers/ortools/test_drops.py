@@ -38,7 +38,7 @@ def served(result: SearchResult) -> set[int]:
 def solved_and_accepted(problem: Problem) -> SearchResult:
     result = solve(problem)
     report = problem.validate(result.solution)
-    assert report.accepted, report.violations
+    assert report.is_accepted, report.violations
     return result
 
 

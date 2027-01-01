@@ -77,7 +77,8 @@ class TravelTimeModel:
 
     - *Buffered* times, for the validator and the ETAs (FR-401).
     - *Unbuffered* per-bucket times, for the objective's travel cost (FR-402).
-    - The *upper bound*, the highest factor times (1 + buffer), for the search (FR-322).
+    - The *upper bound* (`longest_buffered_time`), the highest factor times (1 + buffer), for the
+      search (FR-322).
 
     An arc takes the factor of the bucket it departs in, for its whole length (FR-400). Every
     method takes a finite base time: a pair with no road (NaN in the matrices) is never timed, and
@@ -160,7 +161,7 @@ class TravelTimeModel:
             return self.buckets[candidate].factor
         return self.off_peak_factor
 
-    def buffered(self, base: float, departure: float) -> float:
+    def buffered_time(self, base: float, departure: float) -> float:
         """The validator's and the ETAs' travel time for a leg (FR-401).
 
         Args:
@@ -170,9 +171,9 @@ class TravelTimeModel:
         Returns:
             ceil(base x factor x (1 + buffer)), or base itself at factor 1 with no buffer.
         """
-        return _scaled(base, self.factor_at(departure), self.buffer)
+        return _apply_factor_and_buffer(base, self.factor_at(departure), self.buffer)
 
-    def unbuffered(self, base: float, departure: float) -> float:
+    def unbuffered_time(self, base: float, departure: float) -> float:
         """The objective's travel cost for a leg: its bucket's factor, no buffer (FR-402).
 
         Args:
@@ -182,9 +183,9 @@ class TravelTimeModel:
         Returns:
             ceil(base x factor), or base itself at factor 1.
         """
-        return _scaled(base, self.factor_at(departure), _NO_BUFFER)
+        return _apply_factor_and_buffer(base, self.factor_at(departure), _NO_BUFFER)
 
-    def upper_bound(self, base: float) -> float:
+    def longest_buffered_time(self, base: float) -> float:
         """The search's travel time for a leg, whatever its departure (FR-322).
 
         Args:
@@ -193,9 +194,9 @@ class TravelTimeModel:
         Returns:
             ceil(base x highest factor x (1 + buffer)), never below a re-timed buffered time.
         """
-        return _scaled(base, self.highest_factor, self.buffer)
+        return _apply_factor_and_buffer(base, self.highest_factor, self.buffer)
 
-    def largest_unbuffered(self, base: float) -> float:
+    def longest_unbuffered_time(self, base: float) -> float:
         """A leg's unbuffered time at the highest factor, which bounds its travel cost.
 
         The drop unit's T is this, for the largest entry of the matrix (BR-126).
@@ -206,10 +207,10 @@ class TravelTimeModel:
         Returns:
             ceil(base x highest factor), or base itself when the highest factor is 1.
         """
-        return _scaled(base, self.highest_factor, _NO_BUFFER)
+        return _apply_factor_and_buffer(base, self.highest_factor, _NO_BUFFER)
 
 
-def _scaled(base: float, factor: float, buffer: float) -> float:
+def _apply_factor_and_buffer(base: float, factor: float, buffer: float) -> float:
     # Checked in every model, the static one included, which would otherwise hand a NaN back
     # unchanged and let it reach a comparison that silently passes.
     if not math.isfinite(base):

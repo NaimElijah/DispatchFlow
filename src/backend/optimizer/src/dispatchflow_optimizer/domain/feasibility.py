@@ -25,7 +25,7 @@ from typing import Final
 import numpy as np
 import numpy.typing as npt
 
-from dispatchflow_optimizer.domain._arrays import frozen_floats
+from dispatchflow_optimizer.domain._arrays import to_read_only_floats
 from dispatchflow_optimizer.domain.exclusions import (
     FINISHED_ROUTES,
     LOCATION_EXCLUSIONS,
@@ -130,7 +130,7 @@ class RouteTiming:
             "leg_seconds",
             "leg_metres",
         ):
-            object.__setattr__(self, name, frozen_floats(getattr(self, name)))
+            object.__setattr__(self, name, to_read_only_floats(getattr(self, name)))
 
 
 type Timings = tuple[RouteTiming, ...]
@@ -172,11 +172,11 @@ class ValidationReport:
     late_stops: tuple[LateStop, ...] = ()
 
     @property
-    def accepted(self) -> bool:
+    def is_accepted(self) -> bool:
         """Whether the solution breaks no rule (BR-15)."""
         return not self.violations
 
-    def rules(self) -> frozenset[RuleId]:
+    def broken_rules(self) -> frozenset[RuleId]:
         """The set of rules broken."""
         return frozenset(violation.rule for violation in self.violations)
 
@@ -195,10 +195,10 @@ def validate(problem: ProblemView, solution: Solution) -> ValidationReport:
     Raises:
         InvalidSolutionError: If an index in the solution points past the problem.
     """
-    require_inside(problem, solution)
+    require_solution_fits_problem(problem, solution)
     violations: list[Violation] = []
-    _check_single_assignment(problem, solution, violations)
-    _check_one_route_each(problem, solution, violations)
+    _check_each_order_once(problem, solution, violations)
+    _check_vehicles_and_drivers_once(problem, solution, violations)
     timings: list[RouteTiming] = []
     for index, route in enumerate(solution.routes):
         found, timing = check_route(problem, route, index=index)
@@ -287,7 +287,7 @@ def shift_return_limit(problem: ProblemView, driver: int) -> tuple[float, RuleId
     return shift_end, RuleId.BR_06
 
 
-def road(problem: ProblemView, origin: int, destination: int) -> float | None:
+def find_road_duration(problem: ProblemView, origin: int, destination: int) -> float | None:
     """A leg's base duration, or None when there is no road route or no location.
 
     Args:
@@ -304,7 +304,7 @@ def road(problem: ProblemView, origin: int, destination: int) -> float | None:
     return None if math.isnan(base) else base
 
 
-def require_inside(problem: ProblemView, solution: Solution) -> None:
+def require_solution_fits_problem(problem: ProblemView, solution: Solution) -> None:
     """Refuses a solution with an index that points past the problem.
 
     Args:
@@ -336,7 +336,7 @@ def require_inside(problem: ProblemView, solution: Solution) -> None:
             raise InvalidSolutionError(f"dropped order {order} is not one of {orders}")
 
 
-def _check_single_assignment(
+def _check_each_order_once(
     problem: ProblemView, solution: Solution, violations: list[Violation]
 ) -> None:
     # BR-07. An order the problem excluded counts as dropped even when the solution does not list
@@ -355,7 +355,7 @@ def _check_single_assignment(
             violations.append(Violation(RuleId.BR_07, order=order))
 
 
-def _check_one_route_each(
+def _check_vehicles_and_drivers_once(
     problem: ProblemView, solution: Solution, violations: list[Violation]
 ) -> None:
     # BR-39: every route after a vehicle's or a driver's first is a violation of its own. A route
@@ -383,19 +383,21 @@ class _RouteCheck:
     violations: list[Violation]
 
     @property
-    def rostered(self) -> int:
+    def rostered_driver(self) -> int:
         return int(self.problem.vehicles.driver[self.route.vehicle])
 
     def run(self) -> RouteTiming:
         self._check_depots()
-        if self.route.driver != self.rostered:
-            self._report(RuleId.BR_20, driver=self.route.driver)
+        if self.route.driver != self.rostered_driver:
+            self._add_violation(RuleId.BR_20, driver=self.route.driver)
         self._check_loads()
         self._check_pins()
         self._check_vehicle_may_take_its_stops()
-        return self._time(self.route.start, earliest_departure(self.problem, self.route.vehicle))
+        return self._time_route(
+            self.route.start, earliest_departure(self.problem, self.route.vehicle)
+        )
 
-    def _report(
+    def _add_violation(
         self,
         rule: RuleId,
         *,
@@ -426,13 +428,13 @@ class _RouteCheck:
         if wrong_start:
             # In a re-optimization every route starts where its vehicle is placed (BR-51).
             reoptimizing = self.problem.reoptimization is not None
-            self._report(RuleId.BR_51 if reoptimizing else RuleId.BR_40)
+            self._add_violation(RuleId.BR_51 if reoptimizing else RuleId.BR_40)
         if wrong_end:
             withdrawn = exclusion is VehicleExclusion.WITHDRAWN
-            self._report(RuleId.BR_52 if withdrawn else RuleId.BR_40)
+            self._add_violation(RuleId.BR_52 if withdrawn else RuleId.BR_40)
         if not (wrong_start or wrong_end) and exclusion in ROAD_EXCLUSIONS:
             # The right depots, but no road between them (FR-197): no route can be driven.
-            self._report(RuleId.BR_40)
+            self._add_violation(RuleId.BR_40)
 
     def _check_loads(self) -> None:
         orders, vehicles, vehicle = self.problem.orders, self.problem.vehicles, self.route.vehicle
@@ -441,9 +443,9 @@ class _RouteCheck:
         weight_excess = float(orders.weight_kg[stops].sum() - vehicles.weight_capacity_kg[vehicle])
         volume_excess = float(orders.volume_l[stops].sum() - vehicles.volume_capacity_l[vehicle])
         if weight_excess > LIMIT_TOLERANCE:
-            self._report(RuleId.BR_05, kilograms=weight_excess)
+            self._add_violation(RuleId.BR_05, kilograms=weight_excess)
         if volume_excess > LIMIT_TOLERANCE:
-            self._report(RuleId.BR_05, litres=volume_excess)
+            self._add_violation(RuleId.BR_05, litres=volume_excess)
 
     def _check_pins(self) -> None:
         orders = self.problem.orders
@@ -456,9 +458,9 @@ class _RouteCheck:
             if (
                 orders.pin_target_not_sent[order]
                 or pinned_vehicle not in (NO_INDEX, self.route.vehicle)
-                or pinned_driver not in (NO_INDEX, self.rostered)
+                or pinned_driver not in (NO_INDEX, self.rostered_driver)
             ):
-                self._report(RuleId.FR_91, order=order)
+                self._add_violation(RuleId.FR_91, order=order)
 
     def _check_vehicle_may_take_its_stops(self) -> None:
         context = self.problem.reoptimization
@@ -470,44 +472,46 @@ class _RouteCheck:
             if context.locked[order]:
                 continue
             if exclusion in FINISHED_ROUTES:
-                self._report(RuleId.BR_108, order=order)
+                self._add_violation(RuleId.BR_108, order=order)
             stays_on = int(context.stays_on[order])
             if exclusion in OUT_BEFORE_A_STOP or stays_on not in (NO_INDEX, vehicle):
-                self._report(RuleId.BR_106, order=order)
+                self._add_violation(RuleId.BR_106, order=order)
 
-    def _time(self, start: int, leaves_at: float) -> RouteTiming:
+    def _time_route(self, start: int, leaves_at: float) -> RouteTiming:
         stops = self.route.stops
         if not stops:
-            return _TimingDraft.of(0, legs=0).freeze(math.nan, math.nan)
+            return _TimingDraft.of(0, legs=0).to_route_timing(math.nan, math.nan)
         problem, route = self.problem, self.route
         draft = _TimingDraft.of(len(stops), legs=len(stops) + 1)
         clock, here, last = leaves_at, start, None
         for position, order in enumerate(stops):
             if problem.is_locked(order):
-                self._report(RuleId.BR_10, order=order)
+                self._add_violation(RuleId.BR_10, order=order)
                 continue
             there = int(problem.orders.location[order])
             # An order excluded for its pin alone is timed: serving it breaks FR-91, not BR-14.
             located = problem.orders.exclusion[order] not in LOCATION_EXCLUSIONS
-            base = road(problem, here, there) if located else None
+            base = find_road_duration(problem, here, there) if located else None
             if base is None:
-                self._report(RuleId.BR_14, order=order)
+                self._add_violation(RuleId.BR_14, order=order)
                 continue
-            leg = problem.travel.buffered(base, clock)
+            leg = problem.travel.buffered_time(base, clock)
             draft.legs[position] = (leg, float(problem.distances[here, there]))
-            clock = self._serve(draft, position, order, arrival=clock + leg)
+            clock = self._time_stop(draft, position, order, arrival=clock + leg)
             here, last = there, order
-        base = road(problem, here, route.end)
+        base = find_road_duration(problem, here, route.end)
         if base is None:
             if last is not None:
-                self._report(RuleId.BR_14, order=last)
-            return draft.freeze(leaves_at, math.nan)
-        leg = problem.travel.buffered(base, clock)
+                self._add_violation(RuleId.BR_14, order=last)
+            return draft.to_route_timing(leaves_at, math.nan)
+        leg = problem.travel.buffered_time(base, clock)
         draft.legs[len(stops)] = (leg, float(problem.distances[here, route.end]))
         self._check_return(clock + leg)
-        return draft.freeze(leaves_at, clock + leg)
+        return draft.to_route_timing(leaves_at, clock + leg)
 
-    def _serve(self, draft: _TimingDraft, position: int, order: int, *, arrival: float) -> float:
+    def _time_stop(
+        self, draft: _TimingDraft, position: int, order: int, *, arrival: float
+    ) -> float:
         orders = self.problem.orders
         window_start = float(orders.window_start[order])
         window_end = float(orders.window_end[order])
@@ -528,38 +532,38 @@ class _RouteCheck:
                 # the shift start cannot bind. A re-optimization's route may leave before the
                 # shift starts, when its vehicle is already on the road (BR-23, ADR-105), and a
                 # door stop it serves then is accepted.
-                outside = start - float(self.problem.drivers.shift_end[self.rostered])
+                outside = start - float(self.problem.drivers.shift_end[self.rostered_driver])
                 if outside > LIMIT_TOLERANCE:
-                    self._report(RuleId.BR_119, order=order, seconds=outside)
+                    self._add_violation(RuleId.BR_119, order=order, seconds=outside)
         elif late > LIMIT_TOLERANCE and self.problem.reoptimization is None:
             # A re-optimization keeps a late stop within its shift, flagged (BR-107).
-            self._report(RuleId.BR_03, order=order, seconds=late)
+            self._add_violation(RuleId.BR_03, order=order, seconds=late)
         if self.route.planned_starts is not None:
-            self._check_claim(order, self.route.planned_starts[position], start, door=door)
+            self._check_planned_start(order, self.route.planned_starts[position], start, door=door)
         return departure
 
-    def _check_claim(self, order: int, claimed: float, start: float, *, door: bool) -> None:
+    def _check_planned_start(self, order: int, claimed: float, start: float, *, door: bool) -> None:
         window_start = float(self.problem.orders.window_start[order])
         if not door and window_start - claimed > LIMIT_TOLERANCE:
-            self._report(RuleId.BR_03, order=order, seconds=window_start - claimed)
+            self._add_violation(RuleId.BR_03, order=order, seconds=window_start - claimed)
         elif start - claimed > LIMIT_TOLERANCE:
             # Earlier than the validator's own start for some other reason: service or travel
             # left out, or unbuffered or off-peak travel assumed. A later claim is a planned
             # wait, which the validator's own times replace (FR-403).
-            self._report(RuleId.BR_04, order=order, seconds=start - claimed)
+            self._add_violation(RuleId.BR_04, order=order, seconds=start - claimed)
 
     def _check_return(self, returns_at: float) -> None:
-        problem, driver = self.problem, self.rostered
+        problem, driver = self.problem, self.rostered_driver
         if problem.vehicles.has_driver(self.route.vehicle):
             shift_end = float(problem.drivers.shift_end[driver])
             if returns_at - shift_end > LIMIT_TOLERANCE:
-                self._report(RuleId.BR_06, driver=driver, seconds=returns_at - shift_end)
+                self._add_violation(RuleId.BR_06, driver=driver, seconds=returns_at - shift_end)
             limit, rule = shift_return_limit(problem, driver)
             if rule is RuleId.BR_105 and returns_at - limit > LIMIT_TOLERANCE:
-                self._report(RuleId.BR_105, driver=driver, seconds=returns_at - limit)
+                self._add_violation(RuleId.BR_105, driver=driver, seconds=returns_at - limit)
         closes = float(problem.vehicles.end_depot_closes[self.route.vehicle])
         if returns_at - closes > LIMIT_TOLERANCE:
-            self._report(RuleId.BR_46, seconds=returns_at - closes)
+            self._add_violation(RuleId.BR_46, seconds=returns_at - closes)
 
 
 def _late_stops(
@@ -602,7 +606,7 @@ class _TimingDraft:
             legs=[(math.nan, math.nan)] * legs,
         )
 
-    def freeze(self, leaves_at: float, returns_at: float) -> RouteTiming:
+    def to_route_timing(self, leaves_at: float, returns_at: float) -> RouteTiming:
         return RouteTiming(
             leaves_at=leaves_at,
             arrival=np.array(self.arrival),

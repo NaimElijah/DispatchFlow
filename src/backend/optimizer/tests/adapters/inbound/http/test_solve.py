@@ -12,11 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
-from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
+from dispatchflow_optimizer.adapters.inbound.http.mapping import to_daily_request
 from dispatchflow_optimizer.adapters.inbound.http.responses import (
     NotWholeError,
-    exclusion_cause,
-    solve_outcome,
+    to_contract_outcome,
+    to_core_cause,
 )
 from dispatchflow_optimizer.adapters.outbound.clock.stopwatch import MonotonicStopwatch
 from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
@@ -303,13 +303,13 @@ def test_given_each_vehicle_exclusion_when_named_then_the_cores_cause(
 ) -> None:
     # A daily solve gives only the first two, so the rest are named here rather than posted; a
     # re-optimization's answer uses the same names (#156's review, item 7).
-    assert exclusion_cause(exclusion) == cause
+    assert to_core_cause(exclusion) == cause
 
 
 def test_given_a_time_that_is_not_whole_when_answered_then_refused_not_rounded() -> None:
     # The contract allows no such input, so the request is built past it: a research-style
     # service of half a second, which a product solve never has.
-    request = daily_request(api.DailyRequest.model_validate(daily_body(solver=FAKE)))
+    request = to_daily_request(api.DailyRequest.model_validate(daily_body(solver=FAKE)))
     (whole,) = request.inputs.orders
     half_second = dataclasses.replace(whole, service_s=120.5)
     request = dataclasses.replace(
@@ -318,4 +318,4 @@ def test_given_a_time_that_is_not_whole_when_answered_then_refused_not_rounded()
     outcome = Solve(SolverRegistry([FakeSolver(serving(0))]), MonotonicStopwatch()).run(request)
 
     with pytest.raises(NotWholeError, match="departure"):
-        solve_outcome(outcome)
+        to_contract_outcome(outcome)

@@ -34,7 +34,7 @@ def require_int(name: str, value: object) -> int:
     if isinstance(value, bool | np.bool_) or not isinstance(value, numbers.Integral):
         raise InvalidProblemError(f"{name} must be an int: {value!r}")
     whole = int(value)
-    if not in_int64(whole):
+    if not fits_in_int64(whole):
         raise InvalidProblemError(f"{name} is outside the int64 range")
     return whole
 
@@ -68,6 +68,6 @@ def require_float(name: str, value: object, *, personal: bool = False) -> float:
         raise InvalidProblemError(f"{name} must be a number that fits a float") from error
 
 
-def in_int64(value: int) -> bool:
+def fits_in_int64(value: int) -> bool:
     """Says whether a whole number fits in int64, without formatting it."""
     return bool(_INT64.min <= value <= _INT64.max)

@@ -207,7 +207,7 @@ def test_given_a_door_window_wholly_outside_the_shift_when_built_then_k_exceeds_
 
     cost = problem.cost(serve, report.timings)
 
-    assert report.accepted
+    assert report.is_accepted
     assert cost.travel + cost.door_window > 5 * 8 * HOUR + 2 * at + 1
     assert problem.penalties.drop_unit == 5 * outside + 2 * at + 1
     assert cost.travel + cost.door_window < problem.penalties.drop_unit

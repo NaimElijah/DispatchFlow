@@ -73,7 +73,7 @@ def test_given_any_one_order_served_alone_when_costed_then_k_exceeds_the_serving
 ) -> None:
     problem, solution = case
     report = problem.validate(solution)
-    assume(report.accepted)
+    assume(report.is_accepted)
     if report.timings[0].outside_window[0] > problem.drivers.shift_length(0):
         event("door stop outside its window for longer than the shift")
 
@@ -167,7 +167,7 @@ def serves_alone(problem: Problem, order: int) -> bool:
             end=int(vehicles.end_location[vehicle]),
             stops=(order,),
         )
-        if problem.validate(Solution(routes=(route,), dropped=everything_else)).accepted:
+        if problem.validate(Solution(routes=(route,), dropped=everything_else)).is_accepted:
             return True
     return False
 
@@ -341,13 +341,13 @@ def test_given_limits_at_what_routes_reach_when_validated_then_accepted_and_one_
     shift.drivers[vehicle] = replace(
         shift.drivers[vehicle], shift_end=shift.drivers[vehicle].shift_end - 1
     )
-    assert shift.build().validate(solution).rules() == {RuleId.BR_06}
+    assert shift.build().validate(solution).broken_rules() == {RuleId.BR_06}
 
     load = replace(day, vehicles=list(day.vehicles))
     load.vehicles[vehicle] = replace(
         load.vehicles[vehicle], weight_capacity_kg=load.vehicles[vehicle].weight_capacity_kg - 1
     )
-    assert load.build().validate(solution).rules() == {RuleId.BR_05}
+    assert load.build().validate(solution).broken_rules() == {RuleId.BR_05}
 
     if hard:
         order = data.draw(st.sampled_from(hard))
@@ -355,4 +355,4 @@ def test_given_limits_at_what_routes_reach_when_validated_then_accepted_and_one_
         window.orders[order] = replace(
             window.orders[order], window_end=window.orders[order].window_end - 1
         )
-        assert window.build().validate(solution).rules() == {RuleId.BR_03}
+        assert window.build().validate(solution).broken_rules() == {RuleId.BR_03}

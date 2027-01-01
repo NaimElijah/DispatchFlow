@@ -156,16 +156,16 @@ def add_problem_handlers(app: FastAPI) -> None:
     Args:
         app: The application to register the handlers on.
     """
-    app.add_exception_handler(RequestValidationError, _invalid_request)
-    app.add_exception_handler(RefusedRequestError, _refused)
-    app.add_exception_handler(HTTPException, _http)
-    app.add_exception_handler(LaneNotReadyError, _lane_not_ready)
-    app.add_exception_handler(SolveOverranError, _solve_timeout)
-    app.add_exception_handler(UnexpectedError, _unexpected)
-    app.add_exception_handler(Exception, _unexpected)
+    app.add_exception_handler(RequestValidationError, _answer_invalid_request)
+    app.add_exception_handler(RefusedRequestError, _answer_refused_request)
+    app.add_exception_handler(HTTPException, _answer_http_error)
+    app.add_exception_handler(LaneNotReadyError, _answer_lane_not_ready)
+    app.add_exception_handler(SolveOverranError, _answer_solve_timeout)
+    app.add_exception_handler(UnexpectedError, _log_and_answer_unexpected_error)
+    app.add_exception_handler(Exception, _log_and_answer_unexpected_error)
 
 
-async def _invalid_request(request: Request, error: Exception) -> JSONResponse:
+async def _answer_invalid_request(request: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, RequestValidationError):
         raise TypeError(f"the 400 handler got a {type(error).__name__}") from error
     # FastAPI answers 422 with its own shape; the contract's is a 400 naming each failing item
@@ -174,7 +174,7 @@ async def _invalid_request(request: Request, error: Exception) -> JSONResponse:
     found: list[dict[str, Any]] = []
     seen: set[tuple[object, ...]] = set()
     for failure in error.errors():
-        item = _item(failure)
+        item = _to_failing_item(failure)
         key = (item["code"], item["pointer"], *item.get("params", {}).items())
         if key in seen:
             continue
@@ -185,20 +185,20 @@ async def _invalid_request(request: Request, error: Exception) -> JSONResponse:
     return problem_response(HTTPStatus.BAD_REQUEST, INVALID_REQUEST, errors=found)
 
 
-def _item(failure: Mapping[str, Any]) -> dict[str, Any]:
+def _to_failing_item(failure: Mapping[str, Any]) -> dict[str, Any]:
     kind = str(failure["type"])
     code = ITEM_CODES.get(kind) or (
         "WRONG_TYPE" if kind.endswith(("_type", "_parsing")) else "INVALID_VALUE"
     )
     # Invalid JSON is located by a character's position, which is no key of the body.
-    steps = [] if code == "UNREADABLE_BODY" else _steps(failure["loc"])
+    steps = [] if code == "UNREADABLE_BODY" else _to_pointer_steps(failure["loc"])
     if code == "UNKNOWN_PROPERTY":
         # Its last step is the sender's own key, which is no tag however it is written.
-        steps = [*_steps(failure["loc"][:-1]), str(failure["loc"][-1])]
+        steps = [*_to_pointer_steps(failure["loc"][:-1]), str(failure["loc"][-1])]
     if code == "REQUIRED" and not steps:
         # No body at all, which the core can't read either.
         code = "UNREADABLE_BODY"
-    item: dict[str, Any] = {"code": code, "pointer": _pointer(steps)}
+    item: dict[str, Any] = {"code": code, "pointer": _to_json_pointer(steps)}
     context = failure.get("ctx") or {}
     bounds = {name: context[bound] for bound, name in BOUNDS.items() if bound in context}
     if bounds:
@@ -206,12 +206,12 @@ def _item(failure: Mapping[str, Any]) -> dict[str, Any]:
     return item
 
 
-def _steps(location: Sequence[str | int]) -> list[str]:
+def _to_pointer_steps(location: Sequence[str | int]) -> list[str]:
     inside = location[1:] if location and location[0] == _BODY else location
     return [str(step) for step in inside if not (isinstance(step, str) and _TAG.fullmatch(step))]
 
 
-def _pointer(steps: Iterable[str]) -> str:
+def _to_json_pointer(steps: Iterable[str]) -> str:
     pointer = ""
     for step in steps:
         longer = pointer + "/" + step.replace("~", "~0").replace("/", "~1")
@@ -221,21 +221,21 @@ def _pointer(steps: Iterable[str]) -> str:
     return pointer
 
 
-async def _refused(request: Request, error: Exception) -> JSONResponse:
+async def _answer_refused_request(request: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, RefusedRequestError):
         raise TypeError(f"the refusal handler got a {type(error).__name__}") from error
     return problem_response(HTTPStatus.UNPROCESSABLE_CONTENT, error.code, error.params)
 
 
-async def _lane_not_ready(request: Request, error: Exception) -> JSONResponse:
+async def _answer_lane_not_ready(request: Request, error: Exception) -> JSONResponse:
     return problem_response(HTTPStatus.SERVICE_UNAVAILABLE, LANE_NOT_READY)
 
 
-async def _solve_timeout(request: Request, error: Exception) -> JSONResponse:
+async def _answer_solve_timeout(request: Request, error: Exception) -> JSONResponse:
     return problem_response(HTTPStatus.GATEWAY_TIMEOUT, SOLVE_TIMEOUT)
 
 
-async def _http(request: Request, error: Exception) -> JSONResponse:
+async def _answer_http_error(request: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, HTTPException):
         raise TypeError(f"the HTTP handler got a {type(error).__name__}") from error
     status = HTTPStatus(error.status_code)
@@ -248,7 +248,7 @@ async def _http(request: Request, error: Exception) -> JSONResponse:
     return problem_response(status, code, headers=error.headers)
 
 
-async def _unexpected(request: Request, error: Exception) -> JSONResponse:
+async def _log_and_answer_unexpected_error(request: Request, error: Exception) -> JSONResponse:
     # The type alone, with no exc_info: its message and stack trace may quote the problem or the
     # solution (NFR-19, ADR-165), and the type and the trace ID find the request.
     cause = error.cause if isinstance(error, UnexpectedError) else type(error).__qualname__

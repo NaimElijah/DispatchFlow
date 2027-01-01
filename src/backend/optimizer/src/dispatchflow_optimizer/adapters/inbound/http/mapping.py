@@ -34,7 +34,7 @@ NO_ROAD: Final = -1
 """The contract's matrix entry for a pair with no road (ADR-052); the domain holds NaN."""
 
 
-def daily_request(body: api.DailyRequest) -> DailyRequest:
+def to_daily_request(body: api.DailyRequest) -> DailyRequest:
     """Maps a daily solve's request to the use case's.
 
     Args:
@@ -51,42 +51,42 @@ def daily_request(body: api.DailyRequest) -> DailyRequest:
             order is listed twice as removed by the dispatcher.
     """
     try:
-        inputs = _daily_inputs(body.inputs)
+        inputs = _to_daily_inputs(body.inputs)
     except OverflowError as error:
         raise InvalidProblemError("a number is too large for a float") from error
     return DailyRequest(
         inputs=inputs,
         solver=body.solver,
-        budget=_budget(body.budget),
+        budget=_to_budget(body.budget),
         seed=body.seed,
     )
 
 
-def _daily_inputs(inputs: api.DailyInputs) -> DailyInputs:
+def _to_daily_inputs(inputs: api.DailyInputs) -> DailyInputs:
     size = inputs.matrix.location_count
     return DailyInputs(
-        orders=tuple(_order(order) for order in inputs.orders),
-        depots=tuple(_depot(depot) for depot in inputs.depots),
-        vehicles=tuple(_vehicle(vehicle) for vehicle in inputs.vehicles),
+        orders=tuple(_to_order_spec(order) for order in inputs.orders),
+        depots=tuple(_to_depot_spec(depot) for depot in inputs.depots),
+        vehicles=tuple(_to_vehicle_spec(vehicle) for vehicle in inputs.vehicles),
         drivers=tuple(
             DriverSpec(
                 shift_start=float(driver.shift_start.root), shift_end=float(driver.shift_end.root)
             )
             for driver in inputs.drivers
         ),
-        durations=_matrix("durations", inputs.matrix.durations, size),
-        distances=_matrix("distances", inputs.matrix.distances, size),
-        travel=_travel(inputs.travel),
+        durations=_parse_matrix("durations", inputs.matrix.durations, size),
+        distances=_parse_matrix("distances", inputs.matrix.distances, size),
+        travel=_to_travel_time_model(inputs.travel),
         day_length=float(inputs.day_length_seconds),
         fixed_vehicle_cost=float(inputs.fixed_vehicle_cost_seconds),
         door_window_rate=inputs.door_window_rate,
         breaks_reserved=inputs.breaks_reserved,
         departure_allowance=float(inputs.departure_allowance_seconds),
-        removed_by_dispatcher=_removed(inputs),
+        removed_by_dispatcher=_to_removed_orders(inputs),
     )
 
 
-def _removed(inputs: api.DailyInputs) -> frozenset[int]:
+def _to_removed_orders(inputs: api.DailyInputs) -> frozenset[int]:
     listed = [item.root for item in inputs.order_indexes_removed_by_dispatcher]
     removed = frozenset(listed)
     # The contract's uniqueItems, which the generator leaves out of the model.
@@ -95,7 +95,7 @@ def _removed(inputs: api.DailyInputs) -> frozenset[int]:
     return removed
 
 
-def _matrix(name: str, encoded: str, size: int) -> npt.NDArray[np.float64]:
+def _parse_matrix(name: str, encoded: str, size: int) -> npt.NDArray[np.float64]:
     try:
         raw = base64.b64decode(encoded, validate=True)
     except ValueError as error:
@@ -112,7 +112,7 @@ def _matrix(name: str, encoded: str, size: int) -> npt.NDArray[np.float64]:
     return entries
 
 
-def _order(order: api.OrderSpec) -> OrderSpec:
+def _to_order_spec(order: api.OrderSpec) -> OrderSpec:
     return OrderSpec(
         location=order.location_index,
         weight_kg=order.weight_kilograms,
@@ -122,12 +122,12 @@ def _order(order: api.OrderSpec) -> OrderSpec:
         window_end=float(order.window_end.root),
         priority=order.priority,
         leave_at_door=order.leave_at_door,
-        pin=None if order.pin is MISSING else _pin(order.pin),
+        pin=None if order.pin is MISSING else _to_pin(order.pin),
         outside_service_area=order.outside_service_area,
     )
 
 
-def _pin(pin: api.Pin) -> Pin:
+def _to_pin(pin: api.Pin) -> Pin:
     match pin.root:
         case api.PinToVehicle(vehicle_index=vehicle):
             return Pin(vehicle=vehicle)
@@ -139,7 +139,7 @@ def _pin(pin: api.Pin) -> Pin:
             assert_never(pin.root)
 
 
-def _depot(depot: api.DepotSpec) -> DepotSpec:
+def _to_depot_spec(depot: api.DepotSpec) -> DepotSpec:
     if depot.hours is MISSING:
         return DepotSpec(location=depot.location_index)
     return DepotSpec(
@@ -149,7 +149,7 @@ def _depot(depot: api.DepotSpec) -> DepotSpec:
     )
 
 
-def _vehicle(vehicle: api.VehicleSpec) -> VehicleSpec:
+def _to_vehicle_spec(vehicle: api.VehicleSpec) -> VehicleSpec:
     return VehicleSpec(
         start_depot=vehicle.start_depot_index,
         end_depot=vehicle.end_depot_index,
@@ -159,7 +159,7 @@ def _vehicle(vehicle: api.VehicleSpec) -> VehicleSpec:
     )
 
 
-def _travel(travel: api.TravelTimeModel) -> TravelTimeModel:
+def _to_travel_time_model(travel: api.TravelTimeModel) -> TravelTimeModel:
     # bufferFraction and the domain's buffer are both fractions, 0.1 for 10% (FR-227).
     return TravelTimeModel(
         buckets=tuple(
@@ -173,7 +173,7 @@ def _travel(travel: api.TravelTimeModel) -> TravelTimeModel:
     )
 
 
-def _budget(budget: api.Budget) -> Budget:
+def _to_budget(budget: api.Budget) -> Budget:
     match budget.root:
         case api.TimeLimit(seconds=seconds):
             return TimeLimit(float(seconds))
