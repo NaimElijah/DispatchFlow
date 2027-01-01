@@ -19,11 +19,11 @@ from dispatchflow_research.generator.day import (
     SyntheticDay,
     generate_day,
 )
-from tests.generator.extracts import addresses_on_a_grid
+from tests.generator.extracts import addresses_on_one_street
 
 DATE = date(2026, 11, 10)
 PARAMETERS = DayParameters(date=DATE, order_count=40, vehicle_count=4)
-ADDRESSES = addresses_on_a_grid(60)
+ADDRESSES = addresses_on_one_street(60)
 MOST_KILOGRAM_DIGITS = 6
 MOST_LITRE_DIGITS = 7
 MOST_DECIMALS = 2
@@ -40,7 +40,7 @@ def phones(generated: SyntheticDay) -> list[str]:
     ]
 
 
-def valid_quantity(value: Decimal, most_integer_digits: int) -> bool:
+def is_valid_quantity(value: Decimal, most_integer_digits: int) -> bool:
     """Mirrors the core's `Quantities.normalized`: positive, two decimals, bounded digits."""
     exponent = value.normalize().as_tuple().exponent
     assert isinstance(exponent, int)
@@ -151,31 +151,31 @@ def test_given_a_day_when_generated_then_every_weight_window_and_priority_is_val
 
     assert generated.date == DATE
     for order in generated.orders:
-        assert valid_quantity(order.weight_kg, MOST_KILOGRAM_DIGITS), order.weight_kg
-        assert valid_quantity(order.volume_l, MOST_LITRE_DIGITS), order.volume_l
+        assert is_valid_quantity(order.weight_kg, MOST_KILOGRAM_DIGITS), order.weight_kg
+        assert is_valid_quantity(order.volume_l, MOST_LITRE_DIGITS), order.volume_l
         assert order.window_start < order.window_end
         assert 1 <= order.priority <= 5
         assert order.service_minutes > 0
         assert order.customer_name.strip()
     for vehicle in generated.vehicles:
-        assert valid_quantity(vehicle.capacity_kg, MOST_KILOGRAM_DIGITS), vehicle.capacity_kg
-        assert valid_quantity(vehicle.capacity_l, MOST_LITRE_DIGITS), vehicle.capacity_l
+        assert is_valid_quantity(vehicle.capacity_kg, MOST_KILOGRAM_DIGITS), vehicle.capacity_kg
+        assert is_valid_quantity(vehicle.capacity_l, MOST_LITRE_DIGITS), vehicle.capacity_l
 
 
 def test_given_the_cores_digit_limit_when_a_round_number_passes_it_then_it_is_refused() -> None:
-    assert valid_quantity(Decimal("999999.99"), MOST_KILOGRAM_DIGITS)
-    assert not valid_quantity(Decimal("1000000"), MOST_KILOGRAM_DIGITS)
+    assert is_valid_quantity(Decimal("999999.99"), MOST_KILOGRAM_DIGITS)
+    assert not is_valid_quantity(Decimal("1000000"), MOST_KILOGRAM_DIGITS)
 
 
 def test_given_the_stated_ranges_when_their_ends_are_checked_then_each_passes_the_cores_rules() -> (
     None
 ):
     for hundredths in WEIGHT_HUNDREDTHS_KG:
-        assert valid_quantity(Decimal(hundredths) / 100, MOST_KILOGRAM_DIGITS), hundredths
+        assert is_valid_quantity(Decimal(hundredths) / 100, MOST_KILOGRAM_DIGITS), hundredths
     for hundredths in VOLUME_HUNDREDTHS_L:
-        assert valid_quantity(Decimal(hundredths) / 100, MOST_LITRE_DIGITS), hundredths
-    assert valid_quantity(VEHICLE_CAPACITY_KG, MOST_KILOGRAM_DIGITS)
-    assert valid_quantity(VEHICLE_CAPACITY_L, MOST_LITRE_DIGITS)
+        assert is_valid_quantity(Decimal(hundredths) / 100, MOST_LITRE_DIGITS), hundredths
+    assert is_valid_quantity(VEHICLE_CAPACITY_KG, MOST_KILOGRAM_DIGITS)
+    assert is_valid_quantity(VEHICLE_CAPACITY_L, MOST_LITRE_DIGITS)
     assert 0 < SERVICE_MINUTES[0] <= SERVICE_MINUTES[1]
 
 
@@ -189,7 +189,7 @@ def test_given_a_day_when_generated_then_no_customer_or_driver_shares_a_phone() 
     orders, vehicles = 2_000, 15
 
     generated = generate_day(
-        addresses_on_a_grid(orders + 1), DayParameters(DATE, orders, vehicles), seed=7
+        addresses_on_one_street(orders + 1), DayParameters(DATE, orders, vehicles), seed=7
     )
 
     assert len(set(phones(generated))) == orders + vehicles

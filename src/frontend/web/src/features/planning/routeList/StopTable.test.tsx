@@ -10,7 +10,7 @@ import {
   PLAN_PATH,
   routeServing,
   startPlanningCore,
-  stopOf,
+  stopIdOf,
   vehicleNamed,
   type PlanningCore,
 } from '../../../test/planningCore.ts'
@@ -163,7 +163,7 @@ describe('the stop table', () => {
 
     await user.click(await screen.findByText('Dana Peretz'))
 
-    expect(usePlanSelection.getState().stopId).toBe(stopOf('a'))
+    expect(usePlanSelection.getState().stopId).toBe(stopIdOf('a'))
     const row = screen.getByRole('button', { name: 'Stop 1' })
     expect(row.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Stop 2' }).getAttribute('aria-pressed')).toBe(
@@ -177,7 +177,7 @@ describe('the stop table', () => {
     screen.getByRole('button', { name: 'Stop 2' }).focus()
     await user.keyboard('{Enter}')
 
-    expect(usePlanSelection.getState().stopId).toBe(stopOf('b'))
+    expect(usePlanSelection.getState().stopId).toBe(stopIdOf('b'))
     // The route stays chosen, and the button keeps the focus, for the next arrow or tab.
     expect(
       screen.getByRole('button', { name: 'Route 1 Truck 1' }).getAttribute('aria-pressed'),
@@ -192,7 +192,7 @@ describe('the stop table', () => {
     scrolled.mockClear()
 
     // As the map does, for a stop of another route.
-    act(() => usePlanSelection.getState().selectStop(stopOf('c')))
+    act(() => usePlanSelection.getState().selectStop(stopIdOf('c')))
 
     const table = await screen.findByRole('table', { name: 'Stops of route 1' })
     const highlighted = within(table)
@@ -211,12 +211,12 @@ describe('the stop table', () => {
     const scrolled = watchScrolling()
 
     await user.click(customer)
-    expect(usePlanSelection.getState().stopId).toBe(stopOf('a'))
+    expect(usePlanSelection.getState().stopId).toBe(stopIdOf('a'))
     await user.click(screen.getByRole('button', { name: 'Stop 2' }))
-    expect(usePlanSelection.getState().stopId).toBe(stopOf('b'))
+    expect(usePlanSelection.getState().stopId).toBe(stopIdOf('b'))
     screen.getByRole('button', { name: 'Stop 3' }).focus()
     await user.keyboard('{Enter}')
-    expect(usePlanSelection.getState().stopId).toBe(stopOf('c'))
+    expect(usePlanSelection.getState().stopId).toBe(stopIdOf('c'))
 
     expect(scrolled).not.toHaveBeenCalled()
   })
@@ -236,8 +236,8 @@ describe('the stop table', () => {
       }
 
       // As the map does.
-      act(() => usePlanSelection.getState().selectStop(stopOf('c')))
-      act(() => usePlanSelection.getState().selectStop(stopOf('a')))
+      act(() => usePlanSelection.getState().selectStop(stopIdOf('c')))
+      act(() => usePlanSelection.getState().selectStop(stopIdOf('a')))
 
       expect(scrolled.mock.contexts).toEqual([
         screen.getByRole('button', { name: 'Stop 3' }).closest('tr'),

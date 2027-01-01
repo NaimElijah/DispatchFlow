@@ -16,7 +16,7 @@ from dispatchflow_optimizer.adapters.inbound.http.problems import (
 )
 from dispatchflow_optimizer.adapters.inbound.http.responses import to_contract_outcome
 from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings, SolverSettings
-from dispatchflow_optimizer.adapters.inbound.http.trace import TraceMiddleware, fresh_trace_id
+from dispatchflow_optimizer.adapters.inbound.http.trace import TraceMiddleware, generate_trace_id
 from dispatchflow_optimizer.adapters.inbound.logs import bound_trace_id, configure_logging
 from dispatchflow_optimizer.adapters.inbound.worker.lanes import (
     Lane,
@@ -105,7 +105,7 @@ def create_app(worker: WorkerTarget = solver_worker) -> FastAPI:
     @app.post("/v1/solve")
     async def solve_day(body: api.DailyRequest) -> api.SolveOutcome:
         try:
-            job = Job(to_daily_request(body), bound_trace_id() or fresh_trace_id())
+            job = Job(to_daily_request(body), bound_trace_id() or generate_trace_id())
             return _require_outcome(await lane.solve(job), body)
         except InvalidProblemError as error:
             raise _to_refused_request_error(error, body) from error

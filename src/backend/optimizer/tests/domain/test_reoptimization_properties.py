@@ -23,13 +23,13 @@ def published_plans(draw: st.DrawFn) -> tuple[DayBuilder, Solution, float]:
     # route leaves, so nothing has happened yet.
     day = DayBuilder(travel=draw(travel_models()), breaks_reserved=draw(st.booleans()))
     if draw(st.booleans()):
-        day.depot_hours(opens=draw(st.floats(min_value=0, max_value=20_000, allow_nan=False)))
+        day.set_depot_hours(opens=draw(st.floats(min_value=0, max_value=20_000, allow_nan=False)))
     vehicle_count = draw(st.integers(min_value=1, max_value=3))
     for _ in range(vehicle_count):
         shift_start = draw(st.floats(min_value=0, max_value=20_000, allow_nan=False))
-        day.vehicle(weight=1_000, volume=1_000, shift=(shift_start, DAY))
+        day.add_vehicle(weight=1_000, volume=1_000, shift=(shift_start, DAY))
     for _ in range(draw(st.integers(min_value=0, max_value=6))):
-        day.order(
+        day.add_order(
             draw(points),
             weight=draw(st.floats(min_value=1, max_value=10, allow_nan=False)),
             volume=draw(st.floats(min_value=1, max_value=10, allow_nan=False)),
@@ -82,7 +82,7 @@ def test_given_a_published_plan_and_no_new_facts_when_reoptimized_then_it_is_the
     assume(daily_report.is_accepted)
     live = LiveDay(day, now=now)
     for route in plan.routes:
-        live.route(route.vehicle, *route.stops)
+        live.set_route(route.vehicle, *route.stops)
 
     problem = live.build()
     assert problem.reoptimization is not None
@@ -118,8 +118,8 @@ def one_order_served_alone_mid_day(draw: st.DrawFn) -> tuple[Problem, Solution]:
         travel=draw(travel_models()),
         fixed_vehicle_cost=draw(st.floats(min_value=0, max_value=50_000, allow_nan=False)),
     )
-    day.vehicle(shift=(shift_start, shift_end))
-    day.order(
+    day.add_vehicle(shift=(shift_start, shift_end))
+    day.add_order(
         draw(points),
         service=draw(st.floats(min_value=0, max_value=600, allow_nan=False)),
         window=(window_start, window_end),
@@ -131,10 +131,10 @@ def one_order_served_alone_mid_day(draw: st.DrawFn) -> tuple[Problem, Solution]:
         now=draw(st.floats(min_value=0, max_value=shift_end, allow_nan=False)),
         lateness_rate=draw(st.floats(min_value=0, max_value=10, allow_nan=False)),
     )
-    live.route(0, 0)
+    live.set_route(0, 0)
     on_the_road = draw(st.booleans())
     if on_the_road:
-        live.position_at(0, draw(points), position(live.now))
+        live.move_vehicle_to(0, draw(points), position(live.now))
     event(f"{placement}, {'on the road' if on_the_road else 'at the depot'}")
     problem = live.build()
     route = Route(
@@ -182,13 +182,13 @@ def any_live_day(draw: st.DrawFn) -> LiveDay:
     for _ in range(vehicle_count):
         shift_start = draw(st.floats(min_value=0, max_value=30_000, allow_nan=False))
         shift_length = draw(st.floats(min_value=1, max_value=40_000, allow_nan=False))
-        day.vehicle(
+        day.add_vehicle(
             weight=draw(st.floats(min_value=1, max_value=50, allow_nan=False)),
             shift=(shift_start, shift_start + shift_length),
         )
     for _ in range(draw(st.integers(min_value=1, max_value=7))):
         window_start = draw(st.floats(min_value=0, max_value=DAY, allow_nan=False))
-        day.order(
+        day.add_order(
             None if draw(st.integers(min_value=0, max_value=9)) == 0 else draw(points),
             weight=draw(st.floats(min_value=0, max_value=40, allow_nan=False)),
             service=draw(st.floats(min_value=0, max_value=600, allow_nan=False)),
@@ -217,7 +217,7 @@ def any_live_day(draw: st.DrawFn) -> LiveDay:
         live.states[vehicle] = state
         if state is VehicleState.NO_DRIVER:
             live.without_driver.add(vehicle)
-        live.route(vehicle, *stops)
+        live.set_route(vehicle, *stops)
         if draw(st.booleans()):
             # BR-80: an age around its 5 minutes, sometimes outside the area, and sometimes a
             # position before it, whose distance may imply more than 200 km/h.
@@ -232,11 +232,11 @@ def any_live_day(draw: st.DrawFn) -> LiveDay:
                 previous = position(
                     received_at - draw(st.floats(min_value=0, max_value=120, allow_nan=False))
                 )
-            live.position_at(vehicle, draw(points), latest, previous)
+            live.move_vehicle_to(vehicle, draw(points), latest, previous)
     return live
 
 
-def note(problem: Problem) -> None:
+def record_day_features(problem: Problem) -> None:
     context = problem.reoptimization
     assert context is not None
     vehicles = problem.vehicles
@@ -258,7 +258,7 @@ def test_given_any_live_day_when_the_warm_start_is_validated_then_no_br10_br51_b
     live: LiveDay,
 ) -> None:
     problem = live.build()
-    note(problem)
+    record_day_features(problem)
     assert problem.reoptimization is not None
 
     report = problem.validate(problem.reoptimization.warm_start)
@@ -275,7 +275,7 @@ def test_given_any_live_day_when_drops_explained_then_every_dropped_order_has_a_
     live: LiveDay, from_the_warm_start: bool
 ) -> None:
     problem = live.build()
-    note(problem)
+    record_day_features(problem)
     assert problem.reoptimization is not None
     solution = problem.reoptimization.warm_start
     if not from_the_warm_start:

@@ -81,7 +81,7 @@ def write_extract(
     return path
 
 
-def tagged(street: str, number: str, city: str | None = None) -> dict[str, str]:
+def address_tags(street: str, number: str, city: str | None = None) -> dict[str, str]:
     """The address tags of a house: its street and number, and its city when given."""
     tags = {"addr:street": street, "addr:housenumber": number}
     if city is not None:
@@ -89,7 +89,7 @@ def tagged(street: str, number: str, city: str | None = None) -> dict[str, str]:
     return tags
 
 
-def addresses_on_a_grid(how_many: int) -> list[Address]:
+def addresses_on_one_street(how_many: int) -> list[Address]:
     """As many distinct addresses inside BOX as asked for, without reading an extract."""
     return [
         Address(text=f"ביאליק {number}, באר שבע", longitude=34.75 + number * 1e-5, latitude=31.25)

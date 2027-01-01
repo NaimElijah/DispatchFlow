@@ -75,11 +75,11 @@ class FakeCore:
         self.calls.append(call)
         if call.operation in self.refusals:
             return self.refusals[call.operation]
-        handler: Callable[[Call], Answer] = getattr(self, f"_{_snake_case(call.operation)}")
+        handler: Callable[[Call], Answer] = getattr(self, f"_{_to_snake_case(call.operation)}")
         return handler(call)
 
     def _get_fleet_register(self, _call: Call) -> Answer:
-        etag = self._register_etag() if self.depots else None
+        etag = self._fleet_register_etag() if self.depots else None
         return Answer(200, etag, {"depots": self.depots, "vehicles": self.vehicles})
 
     def _list_drivers(self, _call: Call) -> Answer:
@@ -102,19 +102,19 @@ class FakeCore:
     def _add_depot(self, call: Call) -> Answer:
         if self.depots or call.headers != {"If-None-Match": "*"}:
             return problem(412, "STALE_VERSION", kind="FleetRegister")
-        self.depots.append({"depotId": "depot-1", "active": True, **_body(call)})
-        return Answer(201, self._register_etag(), {"depotId": "depot-1"})
+        self.depots.append({"depotId": "depot-1", "active": True, **_require_body(call)})
+        return Answer(201, self._fleet_register_etag(), {"depotId": "depot-1"})
 
     def _add_vehicle(self, call: Call) -> Answer:
-        if call.headers != {"If-Match": self._register_etag()}:
+        if call.headers != {"If-Match": self._fleet_register_etag()}:
             return problem(412, "STALE_VERSION", kind="FleetRegister")
         vehicle_id = f"vehicle-{len(self.vehicles) + 1}"
-        self.vehicles.append({"vehicleId": vehicle_id, "active": True, **_body(call)})
-        return Answer(201, self._register_etag(), {"vehicleId": vehicle_id})
+        self.vehicles.append({"vehicleId": vehicle_id, "active": True, **_require_body(call)})
+        return Answer(201, self._fleet_register_etag(), {"vehicleId": vehicle_id})
 
     def _register_driver(self, call: Call) -> Answer:
-        self.drivers.append(_body(call))
-        return Answer(201, '"0"', {"accountId": _body(call)["accountId"]})
+        self.drivers.append(_require_body(call))
+        return Answer(201, '"0"', {"accountId": _require_body(call)["accountId"]})
 
     def _fill_day_roster(self, call: Call) -> Answer:
         date = call.path.removeprefix("/fleet/rosters/").removesuffix("/fill")
@@ -125,8 +125,8 @@ class FakeCore:
 
     def _register_customer(self, call: Call) -> Answer:
         customer_id = f"customer-{len(self.customers) + 1}"
-        answered_first = _body(call)["name"] in self.geocoded_first
-        self.customers[customer_id] = {**_body(call), "version": 1 if answered_first else 0}
+        answered_first = _require_body(call)["name"] in self.geocoded_first
+        self.customers[customer_id] = {**_require_body(call), "version": 1 if answered_first else 0}
         return Answer(201, '"0"', {"customerId": customer_id})
 
     def _list_flagged_customers(self, _call: Call) -> Answer:
@@ -152,22 +152,22 @@ class FakeCore:
         if call.headers != {"If-Match": f'"{customer["version"]}"'}:
             return problem(412, "STALE_VERSION", kind="Customer", id=customer_id)
         customer["version"] += 1
-        customer["location"] = _body(call)
+        customer["location"] = _require_body(call)
         return Answer(204, f'"{customer["version"]}"', {})
 
     def _place_order(self, call: Call) -> Answer:
-        self.orders.append(_body(call))
+        self.orders.append(_require_body(call))
         return Answer(201, '"0"', {"orderId": f"order-{len(self.orders)}"})
 
-    def _register_etag(self) -> str:
+    def _fleet_register_etag(self) -> str:
         """The register's version: 0 once its first depot stores it, one more at each change."""
         return f'"{len(self.depots) + len(self.vehicles) - 1}"'
 
 
-def _body(call: Call) -> Stored:
+def _require_body(call: Call) -> Stored:
     assert call.body is not None, f"{call.operation} sent no body"
     return dict(call.body)
 
 
-def _snake_case(operation: str) -> str:
+def _to_snake_case(operation: str) -> str:
     return re.sub(r"(?=[A-Z])", "_", operation).lower()

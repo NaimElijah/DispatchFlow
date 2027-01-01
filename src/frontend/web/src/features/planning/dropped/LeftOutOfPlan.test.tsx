@@ -12,7 +12,7 @@ import {
   PLAN_DATE,
   PLAN_PATH,
   planStatus,
-  refusal,
+  problem,
   startPlanningCore,
   succeeded,
   vehicleNamed,
@@ -169,8 +169,8 @@ describe('what a plan leaves out', () => {
     expect(within(part).getByText('0')).toBeDefined()
     expect(screen.queryByRole('region', { name: 'Vehicles left out' })).toBeNull()
     // Orders are personal data: the screen doesn't read what it has no use for.
-    expect(core.count('GET', paths.orders)).toBe(0)
-    expect(core.count('GET', paths.register)).toBe(0)
+    expect(core.countRequests('GET', paths.orders)).toBe(0)
+    expect(core.countRequests('GET', paths.register)).toBe(0)
   })
 
   // Drivers are personal data too, and only a route has one to name.
@@ -181,7 +181,7 @@ describe('what a plan leaves out', () => {
     await screen.findByText('BS-1047')
     await screen.findByText('V2')
 
-    expect(core.count('GET', paths.drivers)).toBe(0)
+    expect(core.countRequests('GET', paths.drivers)).toBe(0)
   })
 
   test('GivenAnExcludedVehicle_WhenShown_ThenItsNameAndItsCauseShow', async () => {
@@ -269,7 +269,7 @@ describe('what a plan leaves out', () => {
     const user = userEvent.setup()
     core.excluded = [{ vehicleId: VEHICLE_ID, cause: 'NO_DRIVER' }]
     core.vehicles = [vehicleNamed(VEHICLE_ID, 'V2')]
-    server.use(http.get(paths.register, () => refusal(500, 'INTERNAL'), { once: true }))
+    server.use(http.get(paths.register, () => problem(500, 'INTERNAL'), { once: true }))
     renderApp({ path: PLAN_PATH })
 
     expect(await cardsIn('Vehicles left out')).toEqual([
@@ -317,7 +317,7 @@ describe('what a plan leaves out', () => {
 
   test('GivenTheOrdersCannotBeRead_WhenShown_ThenTheReasonsStillShowAndTheReadCanBeTriedAgain', async () => {
     const user = userEvent.setup()
-    server.use(http.get(paths.orders, () => refusal(500, 'INTERNAL'), { once: true }))
+    server.use(http.get(paths.orders, () => problem(500, 'INTERNAL'), { once: true }))
     renderApp({ path: PLAN_PATH })
 
     expect((await cardsIn('Dropped orders'))[0]).toContain('Capacity: 450 kg')
@@ -339,7 +339,7 @@ describe('what a plan leaves out', () => {
     core.excluded = [{ vehicleId: VEHICLE_ID, cause: 'NO_DRIVER' }]
     core.vehicles = [vehicleNamed(VEHICLE_ID, 'V2')]
     for (const path of [paths.orders, paths.register]) {
-      server.use(http.get(path, () => refusal(500, 'INTERNAL'), { once: true }))
+      server.use(http.get(path, () => problem(500, 'INTERNAL'), { once: true }))
     }
     renderApp({ path: PLAN_PATH })
     await waitFor(() =>

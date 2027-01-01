@@ -108,7 +108,7 @@ class RequestSolveTest {
         return draft;
     }
 
-    private JobId requestSolve(Plan plan, Optional<SolverName> solver, Optional<SolveLimit> limit) {
+    private JobId requestSolveFor(Plan plan, Optional<SolverName> solver, Optional<SolveLimit> limit) {
         return requestSolve().request(dispatcher, plan.id(), solver, limit, plan.version());
     }
 
@@ -117,7 +117,7 @@ class RequestSolveTest {
         Plan plan = aDraftPlan();
         Version loaded = plan.version();
 
-        JobId job = requestSolve(plan, Optional.empty(), Optional.of(THIRTY_SECONDS));
+        JobId job = requestSolveFor(plan, Optional.empty(), Optional.of(THIRTY_SECONDS));
 
         assertThat(job).isEqualTo(FIRST_NEW_JOB);
         assertThat(plan.status()).isEqualTo(new Plan.Status.Solving(new SolveBasis(job, NOW)));
@@ -135,7 +135,7 @@ class RequestSolveTest {
 
     @Test
     void GivenALimit_WhenRequestSolve_ThenTheJobHasIt() {
-        requestSolve(aDraftPlan(), Optional.empty(), Optional.of(THIRTY_SECONDS));
+        requestSolveFor(aDraftPlan(), Optional.empty(), Optional.of(THIRTY_SECONDS));
 
         assertThat(jobs.all())
                 .singleElement()
@@ -144,7 +144,7 @@ class RequestSolveTest {
 
     @Test
     void GivenNoLimit_WhenRequestSolve_ThenTheJobHas60Seconds() {
-        requestSolve(aDraftPlan(), Optional.empty(), Optional.empty());
+        requestSolveFor(aDraftPlan(), Optional.empty(), Optional.empty());
 
         assertThat(jobs.all())
                 .singleElement()
@@ -157,7 +157,7 @@ class RequestSolveTest {
         changed.changeDefaultSolveLimit(THIRTY_SECONDS);
         settings = new InMemoryPlanningSettingsRepository(changed);
 
-        requestSolve(aDraftPlan(), Optional.empty(), Optional.empty());
+        requestSolveFor(aDraftPlan(), Optional.empty(), Optional.empty());
 
         assertThat(jobs.all())
                 .singleElement()
@@ -166,7 +166,7 @@ class RequestSolveTest {
 
     @Test
     void GivenOrToolsNamed_WhenRequestSolve_ThenTheJobRunsOrTools() {
-        requestSolve(aDraftPlan(), Optional.of(SolverName.OR_TOOLS), Optional.empty());
+        requestSolveFor(aDraftPlan(), Optional.of(SolverName.OR_TOOLS), Optional.empty());
 
         assertThat(jobs.all())
                 .singleElement()
@@ -178,7 +178,7 @@ class RequestSolveTest {
         Plan ready = aPlan().ready();
         plans.addSaved(ready);
 
-        JobId job = requestSolve(ready, Optional.empty(), Optional.empty());
+        JobId job = requestSolveFor(ready, Optional.empty(), Optional.empty());
 
         assertThat(ready.status()).isEqualTo(new Plan.Status.Solving(new SolveBasis(job, NOW)));
     }
@@ -187,7 +187,7 @@ class RequestSolveTest {
     void GivenADraftPlan_WhenRequestSolve_ThenOneSucceededRecordNamesThePlanAndTheJob() {
         Plan plan = aDraftPlan();
 
-        JobId job = requestSolve(plan, Optional.empty(), Optional.empty());
+        JobId job = requestSolveFor(plan, Optional.empty(), Optional.empty());
 
         assertRecorded(AuditOutcome.succeeded(), List.of(NamedRecord.of(plan.id()), NamedRecord.of(job)));
     }
@@ -196,7 +196,7 @@ class RequestSolveTest {
     void GivenADraftPlan_WhenRequestSolve_ThenLiveUpdatesGetsJobChangedAndPlanChanged() {
         Plan plan = aDraftPlan();
 
-        JobId job = requestSolve(plan, Optional.empty(), Optional.empty());
+        JobId job = requestSolveFor(plan, Optional.empty(), Optional.empty());
 
         assertThat(liveUpdates.sent())
                 .containsExactlyInAnyOrder(new JobChanged(job, plan.id()), new PlanChanged(plan.id()));
@@ -233,7 +233,7 @@ class RequestSolveTest {
                         NOW)));
         SolveQueueFull refusal = new SolveQueueFull(Lane.DAILY, LaneCapacity.QUEUE_LIMIT);
 
-        assertRefused(() -> requestSolve(plan, Optional.empty(), Optional.empty()), refusal);
+        assertRefused(() -> requestSolveFor(plan, Optional.empty(), Optional.empty()), refusal);
 
         assertThat(jobs.all()).hasSize(LaneCapacity.QUEUE_LIMIT);
         assertRefusalRecordedAndNothingSent(AuditOutcome.refused(refusal), plan.id());
@@ -297,7 +297,7 @@ class RequestSolveTest {
         plans.addSaved(solving);
         PlanNotDraftOrReady refusal = new PlanNotDraftOrReady(solving.id());
 
-        assertRefused(() -> requestSolve(solving, Optional.empty(), Optional.empty()), refusal);
+        assertRefused(() -> requestSolveFor(solving, Optional.empty(), Optional.empty()), refusal);
 
         assertThat(jobs.all()).isEmpty();
         assertRefusalRecordedAndNothingSent(AuditOutcome.refused(refusal), solving.id());
@@ -309,7 +309,7 @@ class RequestSolveTest {
         today = PLANS_DATE.plusDays(1);
         DateInPast refusal = new DateInPast(plan.date());
 
-        assertRefused(() -> requestSolve(plan, Optional.empty(), Optional.empty()), refusal);
+        assertRefused(() -> requestSolveFor(plan, Optional.empty(), Optional.empty()), refusal);
 
         assertThat(plan.status()).isEqualTo(new Plan.Status.Draft());
         assertThat(jobs.all()).isEmpty();
@@ -321,7 +321,7 @@ class RequestSolveTest {
         Plan plan = aDraftPlan();
         SolverName pyvrp = SolverName.of("pyvrp");
 
-        assertThatThrownBy(() -> requestSolve(plan, Optional.of(pyvrp), Optional.empty()))
+        assertThatThrownBy(() -> requestSolveFor(plan, Optional.of(pyvrp), Optional.empty()))
                 .isInstanceOfSatisfying(
                         SolverNotOffered.class,
                         refusal -> assertThat(refusal.solver()).isEqualTo(pyvrp));

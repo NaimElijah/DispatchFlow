@@ -276,7 +276,7 @@ class VersionedSaveIT {
         transactions.inTransaction(() -> {
             Ledger ledger = Ledger.open(id, "Ledger", DATE, MORNING, DEPOT, NOW);
             ledger.addEntry(entry, TEN, NOW);
-            ledger.setKernelValues(Priority.of(Priority.HIGHEST), plan, phone, cause);
+            ledger.storeKernelValues(Priority.of(Priority.HIGHEST), plan, phone, cause);
             ledger.addDetailedEntry(detailed, TWELVE_AND_A_HALF, Attempt.of(2), volume, due, afternoon, NOW);
             return save(ledger);
         });

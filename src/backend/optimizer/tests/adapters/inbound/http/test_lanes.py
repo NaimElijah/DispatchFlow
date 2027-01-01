@@ -15,13 +15,13 @@ from pydantic import ValidationError
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget
 from tests.adapters.inbound.http.clients import PATIENCE_SECONDS, loaded_client, wait_until_ready
-from tests.adapters.inbound.http.lines import json_lines
+from tests.adapters.inbound.http.lines import parse_json_lines
 from tests.adapters.inbound.http.solve_bodies import daily_body
 from tests.adapters.inbound.worker.targets import (
     CRASHING,
     HANGING,
-    fake_worker,
-    loading_worker,
+    fake_solvers_worker,
+    never_loaded_worker,
     unloadable_worker,
 )
 from tests.application.fakes import FAKE
@@ -57,9 +57,9 @@ def assert_not_ready(response: Response) -> None:
 
 
 @pytest.fixture(scope="module")
-def busy() -> Iterator[TestClient]:
+def busy_client() -> Iterator[TestClient]:
     """A client whose lane is running a solve that never ends."""
-    with ThreadPoolExecutor(1) as elsewhere, loaded_client(fake_worker) as client:
+    with ThreadPoolExecutor(1) as elsewhere, loaded_client(fake_solvers_worker) as client:
         hanging = elsewhere.submit(solve, client, HANGING)
         # A solve is taken until the hanging one is, and the lane refuses it from then on. One taken
         # first has the hanging one refused, so that is sent again.
@@ -74,27 +74,27 @@ def busy() -> Iterator[TestClient]:
 
 
 def test_given_a_solve_in_progress_when_liveness_probed_then_answered_at_once(
-    busy: TestClient,
+    busy_client: TestClient,
 ) -> None:
-    assert busy.get("/health/liveness").json() == {"status": "UP"}
+    assert busy_client.get("/health/liveness").json() == {"status": "UP"}
 
 
-def test_given_a_solve_in_progress_when_readiness_probed_then_200(busy: TestClient) -> None:
-    response = busy.get("/health/readiness")
+def test_given_a_solve_in_progress_when_readiness_probed_then_200(busy_client: TestClient) -> None:
+    response = busy_client.get("/health/readiness")
 
     assert (response.status_code, response.json()) == (200, {"status": "UP"})
 
 
 def test_given_a_busy_lane_when_a_second_solve_is_posted_then_503_lane_not_ready(
-    busy: TestClient,
+    busy_client: TestClient,
 ) -> None:
-    response = solve(busy, FAKE)
+    response = solve(busy_client, FAKE)
 
     assert_not_ready(response)
     assert response.json()["traceId"] == TRACE_ID
 
 
-@pytest.mark.parametrize("target", [loading_worker, unloadable_worker])
+@pytest.mark.parametrize("target", [never_loaded_worker, unloadable_worker])
 def test_given_a_worker_that_has_not_loaded_when_probed_or_posted_then_503_lane_not_ready(
     target: WorkerTarget,
 ) -> None:
@@ -118,7 +118,7 @@ def test_given_a_worker_that_never_answers_when_its_deadline_passes_then_504_and
     if budget["kind"] != "TIME_LIMIT":
         monkeypatch.setenv("DISPATCHFLOW_SOLVER_LONGEST_LIMIT_SECONDS", SOON)
 
-    with loaded_client(fake_worker) as client:
+    with loaded_client(fake_solvers_worker) as client:
         assert_problem(solve(client, HANGING, budget), 504, "Gateway Timeout", "SOLVE_TIMEOUT")
 
         assert_not_ready(solve(client, FAKE))
@@ -129,7 +129,7 @@ def test_given_a_worker_that_never_answers_when_its_deadline_passes_then_504_and
 def test_given_a_worker_that_crashes_in_a_solve_when_posted_then_500_and_a_new_worker_answers(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    with loaded_client(fake_worker) as client:
+    with loaded_client(fake_solvers_worker) as client:
         assert_problem(solve(client, CRASHING), 500, "Internal Server Error", "UNEXPECTED_ERROR")
 
         wait_until_ready(client)
@@ -138,7 +138,7 @@ def test_given_a_worker_that_crashes_in_a_solve_when_posted_then_500_and_a_new_w
     # The second worker's start came from the crashed solve, and is no part of that request.
     ready = [
         line
-        for line in json_lines(capsys.readouterr().out)
+        for line in parse_json_lines(capsys.readouterr().out)
         if line["message"] == "Solver worker ready"
     ]
     assert len(ready) == 2
@@ -159,4 +159,4 @@ def test_given_a_limit_that_is_no_time_when_the_service_starts_then_it_fails(
     monkeypatch.setenv(name, "0")
 
     with pytest.raises(ValidationError):
-        create_app(fake_worker)
+        create_app(fake_solvers_worker)

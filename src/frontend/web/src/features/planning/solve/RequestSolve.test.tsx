@@ -12,7 +12,7 @@ import {
   PLAN_ID,
   PLAN_PATH,
   planStatus,
-  refusal,
+  problem,
   startPlanningCore,
 } from '../../../test/planningCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
@@ -25,14 +25,14 @@ function solveButton(name: 'Plan routes' | 'Plan routes again') {
 
 /** Holds a requested solve back from the fake core until the returned function is called. */
 function holdTheSolve() {
-  let release = () => {}
+  let releaseSolve = () => {}
   const released = new Promise<undefined>((resolve) => {
-    release = () => resolve(undefined)
+    releaseSolve = () => resolve(undefined)
   })
   // Lets the held answer go however the test ends, so a failure reads as itself.
-  onTestFinished(() => release())
+  onTestFinished(() => releaseSolve())
   server.use(http.post(paths.solves, () => released))
-  return () => release()
+  return () => releaseSolve()
 }
 
 test('GivenADraftPlan_WhenPlanRoutesIsPressed_ThenItSendsIfMatchAndNoLimit', async () => {
@@ -44,13 +44,13 @@ test('GivenADraftPlan_WhenPlanRoutesIsPressed_ThenItSendsIfMatchAndNoLimit', asy
   await user.click(await solveButton('Plan routes'))
 
   expect(await screen.findByText(planStatus('Planning routes'))).toBeDefined()
-  expect(core.count('POST', paths.solves)).toBe(1)
+  expect(core.countRequests('POST', paths.solves)).toBe(1)
   const sent = core.requests.find((request) => request.method === 'POST')
   expect(sent?.headers.get('If-Match')).toBe('"3"')
   // The core then takes the planning settings' default (FR-19).
   expect(await sent?.json()).toEqual({})
   // Its version moved, so the plan is read again.
-  await waitFor(() => expect(core.count('GET', paths.plan)).toBe(2))
+  await waitFor(() => expect(core.countRequests('GET', paths.plan)).toBe(2))
   // The button is gone, so a keyboard user's focus moves to the bar's Plan routes region, not to
   // the page.
   expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan routes' }))
@@ -86,7 +86,7 @@ test('GivenTwoPressesWithNoPause_WhenSolving_ThenOneSolveIsSentAndTheButtonSaysI
   expect(solve).toHaveProperty('disabled', false)
   release()
   expect(await screen.findByText('Waiting in the queue')).toBeDefined()
-  expect(core.count('POST', paths.solves)).toBe(1)
+  expect(core.countRequests('POST', paths.solves)).toBe(1)
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -95,7 +95,7 @@ test('GivenA412_WhenSolving_ThenThePlanIsRefetchedAndTheDispatcherIsTold', async
   const core = startPlanningCore({ kind: 'DRAFT' })
   renderApp({ path: PLAN_PATH })
   const solve = await solveButton('Plan routes')
-  const readsBefore = core.count('GET', paths.plan)
+  const readsBefore = core.countRequests('GET', paths.plan)
   // Another dispatcher's change, which this screen hasn't read.
   core.version = 7
 
@@ -103,7 +103,7 @@ test('GivenA412_WhenSolving_ThenThePlanIsRefetchedAndTheDispatcherIsTold', async
 
   const message = await screen.findByRole('alert')
   expect(within(message).getByText(/^The plan changed after it was opened here/)).toBeDefined()
-  expect(core.count('GET', paths.plan)).toBeGreaterThan(readsBefore)
+  expect(core.countRequests('GET', paths.plan)).toBeGreaterThan(readsBefore)
   // The reload the dispatcher would otherwise be asked for has already happened.
   expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull()
 
@@ -173,7 +173,7 @@ test('GivenTheQueueIsFull_WhenSolving_ThenTheRefusalTakesTheFocusAndTheButtonSta
   const user = userEvent.setup()
   startPlanningCore({ kind: 'DRAFT' })
   server.use(
-    http.post(paths.solves, () => refusal(422, 'SOLVE_QUEUE_FULL', { lane: 'DAILY', limit: 5 })),
+    http.post(paths.solves, () => problem(422, 'SOLVE_QUEUE_FULL', { lane: 'DAILY', limit: 5 })),
   )
   renderApp({ path: PLAN_PATH })
 
@@ -195,7 +195,7 @@ test('GivenARequestTheCoreCannotRead_WhenSolving_ThenTheMessageSaysToReloadTheAp
   startPlanningCore({ kind: 'DRAFT' })
   server.use(
     http.post(paths.solves, () =>
-      refusal(400, 'INVALID_REQUEST', {}, [{ code: 'REQUIRED', pointer: '/limitSeconds' }]),
+      problem(400, 'INVALID_REQUEST', {}, [{ code: 'REQUIRED', pointer: '/limitSeconds' }]),
     ),
   )
   renderApp({ path: PLAN_PATH })
@@ -217,7 +217,7 @@ test('GivenARuleRefusesTheSolve_WhenSolvingInHebrew_ThenTheRefusalShowsInHebrew'
     ['DATE_IN_PAST', { date: PLAN_DATE }, 'התאריך 26/11/2026 כבר עבר.'],
     ['PLAN_NOT_DRAFT_OR_READY', { plan: PLAN_ID }, 'אי אפשר לחשב מסלולים לתוכנית במצבה הנוכחי.'],
   ] as const) {
-    server.use(http.post(paths.solves, () => refusal(422, code, params)))
+    server.use(http.post(paths.solves, () => problem(422, code, params)))
 
     await user.click(await screen.findByRole('button', { name: 'חישוב מסלולים' }))
 
@@ -258,7 +258,7 @@ test('GivenNoConnectionOrABusyCore_WhenTheSolveIsTriedAgain_ThenItRuns', async (
   for (const [answer, words] of [
     [() => HttpResponse.error(), 'The server could not be reached.'],
     [
-      () => refusal(503, 'TRY_AGAIN_LATER'),
+      () => problem(503, 'TRY_AGAIN_LATER'),
       'The server is busy and could not finish this just now.',
     ],
   ] as const) {
@@ -271,7 +271,7 @@ test('GivenNoConnectionOrABusyCore_WhenTheSolveIsTriedAgain_ThenItRuns', async (
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     expect(await screen.findByText('Waiting in the queue'), words).toBeDefined()
-    expect(core.count('POST', paths.solves), words).toBe(1)
+    expect(core.countRequests('POST', paths.solves), words).toBe(1)
     unmount()
   }
 })
@@ -292,16 +292,16 @@ test('GivenAPlanPublishedMeanwhile_WhenTheSolveIsRefused_ThenThePlanShowsAsItIs'
 test('GivenAFailureOfTheCore_WhenReloadIsPressed_ThenTheMessageGoesAndThePlanIsReadAgain', async () => {
   const user = userEvent.setup()
   const core = startPlanningCore({ kind: 'DRAFT' })
-  server.use(http.post(paths.solves, () => refusal(500, 'UNEXPECTED_ERROR')))
+  server.use(http.post(paths.solves, () => problem(500, 'UNEXPECTED_ERROR')))
   renderApp({ path: PLAN_PATH })
   await user.click(await solveButton('Plan routes'))
   const reload = await screen.findByRole('button', { name: 'Reload' })
   // The failure itself has the plan read, since the solve may be stored.
-  await waitFor(() => expect(core.count('GET', paths.plan)).toBe(2))
+  await waitFor(() => expect(core.countRequests('GET', paths.plan)).toBe(2))
 
   await user.click(reload)
 
-  await waitFor(() => expect(core.count('GET', paths.plan)).toBe(3))
+  await waitFor(() => expect(core.countRequests('GET', paths.plan)).toBe(3))
   expect(screen.queryByRole('alert')).toBeNull()
   expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan routes' }))
 })

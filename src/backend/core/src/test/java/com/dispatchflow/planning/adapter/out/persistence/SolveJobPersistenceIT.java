@@ -182,7 +182,7 @@ class SolveJobPersistenceIT {
     @EnumSource(Scenario.class)
     void GivenAJob_WhenAddedAndLoadedInAnotherTransaction_ThenItsWholeStateComesBackAsAdded(Scenario scenario) {
         JobId id = jobId(1 + scenario.ordinal());
-        PlanId plan = storeDraftPlan(1 + scenario.ordinal());
+        PlanId plan = saveDraftPlan(1 + scenario.ordinal());
         SolveJobDescription added = transactions.inTransaction(() -> {
             SolveJob job = scenario.build(id, plan);
             SolveJobDescription before = SolveJobDescription.of(job);
@@ -210,7 +210,7 @@ class SolveJobPersistenceIT {
     @Test
     void GivenAnAddedJob_WhenEachPhaseIsSavedInItsOwnTransaction_ThenTheVersionMovesByOneAndTheEventCarriesIt() {
         JobId id = jobId(20);
-        PlanId plan = storeDraftPlan(20);
+        PlanId plan = saveDraftPlan(20);
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(id, plan, Lane.DAILY, REQUESTED)));
         long queued = storedVersion(id);
 
@@ -312,7 +312,7 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenAPlansUnfinishedDailyJob_WhenAnotherIsAddedPastItsStatus_ThenTheConstraintViolationPassesThrough() {
-        PlanId plan = storeDraftPlan(80);
+        PlanId plan = saveDraftPlan(80);
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(jobId(80), plan, Lane.DAILY, REQUESTED)));
 
         try {
@@ -334,7 +334,7 @@ class SolveJobPersistenceIT {
 
     @Test
     void GivenAPlansEndedDailyJob_WhenAnotherDailyJobIsAdded_ThenItIsStored() {
-        PlanId plan = storeDraftPlan(82);
+        PlanId plan = saveDraftPlan(82);
         transactions.inTransaction(() -> repository.add(Scenario.DAILY_REJECTED.build(jobId(82), plan)));
 
         transactions.inTransaction(() -> repository.add(QueuedJobs.queue(jobId(83), plan, Lane.DAILY, REQUESTED)));
@@ -732,7 +732,7 @@ class SolveJobPersistenceIT {
     void GivenAStoredJobBreakingAnInvariantAtRest_WhenLoaded_ThenStoredStateInvalid(
             String broken, int n, Scenario scenario, Damage damage, String subject, String detail) {
         JobId id = jobId(n);
-        PlanId plan = storeDraftPlan(n);
+        PlanId plan = saveDraftPlan(n);
         transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
 
         damage.apply(new Rows(owner, id));
@@ -771,7 +771,7 @@ class SolveJobPersistenceIT {
     void GivenAStoredColumnItsValueRefuses_WhenTheJobIsLoaded_ThenItsConverterRaisesStoredStateInvalid(
             String broken, int n, Scenario scenario, Damage damage, String subject) {
         JobId id = jobId(n);
-        PlanId plan = storeDraftPlan(n);
+        PlanId plan = saveDraftPlan(n);
         transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
 
         damage.apply(new Rows(owner, id));
@@ -874,7 +874,7 @@ class SolveJobPersistenceIT {
     void GivenAStoredJob_WhenARowIsDamagedAsTheSchemaForbids_ThenTheDatabaseRefusesTheWrite(
             String broken, int n, Scenario scenario, Damage damage) {
         JobId id = jobId(n);
-        PlanId plan = storeDraftPlan(n);
+        PlanId plan = saveDraftPlan(n);
         transactions.inTransaction(() -> repository.add(scenario.build(id, plan)));
         Rows rows = new Rows(owner, id);
 
@@ -997,7 +997,7 @@ class SolveJobPersistenceIT {
      * Planning's listener hears that end, and fails on a plan that doesn't exist. A draft waits for
      * no job, so the listener leaves it alone and never loads the job, which the test may damage.
      */
-    private PlanId storeDraftPlan(int n) {
+    private PlanId saveDraftPlan(int n) {
         PlanId plan = planId(n);
         DeliveryDate date = DeliveryDate.of(STORED_PLANS_FROM.plusDays(n));
         transactions.inTransaction(() -> plans.add(opened(plan, date)));

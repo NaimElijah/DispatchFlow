@@ -55,8 +55,8 @@ const SHIFT = 'Default shift'
 const VEHICLE = 'Default vehicle'
 
 const field = (name: string) => screen.getByRole('textbox', { name })
-const select = (name: string) => screen.getByRole('combobox', { name })
-const box = (name: string) => screen.getByRole('spinbutton', { name })
+const selectBox = (name: string) => screen.getByRole('combobox', { name })
+const hoursBox = (name: string) => screen.getByRole('spinbutton', { name })
 
 /** Matches an accessible description that holds this text, beside the field's hint. */
 const containing = (text: string) => (description: string) => description.includes(text)
@@ -76,18 +76,18 @@ async function retype(user: User, name: string, value: string) {
 }
 
 async function choose(user: User, name: string, option: string) {
-  await user.click(select(name))
+  await user.click(selectBox(name))
   await user.keyboard(option)
   await user.keyboard('{ArrowDown}{Enter}')
 }
 
 /** Fills in every field of the add form. */
-async function fillIn(user: User, { phone = '0500000002', from = '0700', to = '1600' } = {}) {
+async function fillInForm(user: User, { phone = '0500000002', from = '0700', to = '1600' } = {}) {
   await choose(user, ACCOUNT, 'driver-2')
   await user.type(field(NAME), 'Omer Katz')
   await user.type(field(PHONE), phone)
-  await user.type(box('From, hours'), from)
-  await user.type(box('To, hours'), to)
+  await user.type(hoursBox('From, hours'), from)
+  await user.type(hoursBox('To, hours'), to)
   await choose(user, VEHICLE, 'V02')
 }
 
@@ -97,10 +97,10 @@ const showTheTabAgain = () =>
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
   })
 
-const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save driver' }))
+const pressSave = (user: User) => user.click(screen.getByRole('button', { name: 'Save driver' }))
 
 /** Waits until the form has closed. */
-const formCloses = () =>
+const waitUntilFormCloses = () =>
   waitFor(() => expect(screen.queryByRole('button', { name: 'Save driver' })).toBeNull())
 
 describe('registering a driver', () => {
@@ -108,9 +108,9 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     startFleetCore({ ...FLEET, drivers: [DANA], accounts: [account(2), account(3)] })
     await openForm(user, 'Add driver')
-    await waitFor(() => expect(document.activeElement).toBe(select(ACCOUNT)))
+    await waitFor(() => expect(document.activeElement).toBe(selectBox(ACCOUNT)))
 
-    await user.click(select(ACCOUNT))
+    await user.click(selectBox(ACCOUNT))
 
     expect(screen.getByText('driver-2@dispatchflow.test')).toBeDefined()
     expect(screen.getByText('driver-3@dispatchflow.test')).toBeDefined()
@@ -165,9 +165,9 @@ describe('registering a driver', () => {
     core.changeAccountsElsewhere([account(2)])
     showTheTabAgain()
     expect(await screen.findByRole('button', { name: 'Save driver' })).toBeDefined()
-    await fillIn(user)
+    await fillInForm(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The driver is saved.')).toBeDefined()
     expect(screen.queryByText(/No driver account is free/)).toBeNull()
@@ -181,9 +181,9 @@ describe('registering a driver', () => {
     core.changeVehiclesElsewhere(() => [vehicle(2)])
     showTheTabAgain()
     expect(await screen.findByRole('button', { name: 'Save driver' })).toBeDefined()
-    await fillIn(user)
+    await fillInForm(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The driver is saved.')).toBeDefined()
   })
@@ -192,12 +192,12 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
     await user.clear(field(PHONE))
     await user.paste('\u200f050-000-0002')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ body }) => body)).toMatchObject([{ phone: '050-000-0002' }])
   })
@@ -206,13 +206,13 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
     await user.clear(field(NAME))
     // Unlike a phone, a name may need its mark to read in the right order.
     await user.paste('\u200fDana')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ body }) => body)).toMatchObject([{ name: '\u200fDana' }])
   })
@@ -221,13 +221,13 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
     core.changeVehiclesElsewhere(() => [vehicle(1), vehicle(2, false)])
     showTheTabAgain()
-    await waitFor(() => expect(core.reads()).toBe(2))
+    await waitFor(() => expect(core.countReads()).toBe(2))
     await screen.findByRole('table')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('combobox', {
@@ -237,10 +237,10 @@ describe('registering a driver', () => {
     ).toBe(document.activeElement)
     expect(core.writes).toEqual([])
 
-    await user.clear(select(VEHICLE))
+    await user.clear(selectBox(VEHICLE))
     await choose(user, VEHICLE, 'V01')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ body }) => body)).toMatchObject([
       { defaultVehicleId: vehicleIdOf(1) },
@@ -252,10 +252,10 @@ describe('registering a driver', () => {
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     core.answerNext('registerDriver', () => HttpResponse.error())
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
     onlineManager.setOnline(false)
     try {
-      await save(user)
+      await pressSave(user)
 
       expect(await screen.findByText(/No answer came from the server/)).toBeDefined()
     } finally {
@@ -267,10 +267,10 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     startFleetCore({ ...FLEET, accounts: [account(2)] })
     const { queryClient } = await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
   })
@@ -280,9 +280,9 @@ describe('registering a driver', () => {
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     core.answerNext('registerDriver', () => problem(404, 'NOT_FOUND'))
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('combobox', {
@@ -296,9 +296,9 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2), account(3)] })
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The driver is saved.')).toBeDefined()
     expect(await screen.findByRole('row', { name: /Omer Katz/ })).toBeDefined()
@@ -320,7 +320,7 @@ describe('registering a driver', () => {
 
     // Their account is not free any more.
     await user.click(screen.getByRole('button', { name: 'Add driver' }))
-    await user.click(select(ACCOUNT))
+    await user.click(selectBox(ACCOUNT))
     expect(screen.getByText('driver-3@dispatchflow.test')).toBeDefined()
     expect(screen.queryByText('driver-2@dispatchflow.test')).toBeNull()
   })
@@ -329,13 +329,13 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, drivers: [DANA], accounts: [account(2)] })
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
     core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(4)])
     core.changeDriversElsewhere(() => [{ ...DANA, defaultVehicleId: vehicleIdOf(4) }])
 
-    await save(user)
+    await pressSave(user)
 
-    await formCloses()
+    await waitUntilFormCloses()
     expect(await screen.findByRole('row', { name: /Dana Levi.*V04/ })).toBeDefined()
   })
 
@@ -344,13 +344,13 @@ describe('registering a driver', () => {
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
 
-    await save(user)
+    await pressSave(user)
 
     const required = { description: containing('This is required.') }
     expect(await screen.findAllByRole('textbox', required)).toHaveLength(2)
     expect(screen.getAllByRole('combobox', required)).toHaveLength(2)
     expect(screen.getAllByRole('spinbutton', required)).toHaveLength(4)
-    expect(document.activeElement).toBe(select(ACCOUNT))
+    expect(document.activeElement).toBe(selectBox(ACCOUNT))
     expect(core.writes).toEqual([])
   })
 
@@ -358,9 +358,9 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
-    await fillIn(user, { from: '1600', to: '0700' })
+    await fillInForm(user, { from: '1600', to: '0700' })
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -368,7 +368,7 @@ describe('registering a driver', () => {
         description: containing('The shift does not end after it starts.'),
       }),
     ).toBeDefined()
-    expect(document.activeElement).toBe(box('From, hours'))
+    expect(document.activeElement).toBe(hoursBox('From, hours'))
     expect(core.writes).toEqual([])
   })
 
@@ -376,9 +376,9 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
-    await fillIn(user, { phone: '123' })
+    await fillInForm(user, { phone: '123' })
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('textbox', {
@@ -394,7 +394,7 @@ describe('registering a driver', () => {
     startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
 
-    await user.click(select(VEHICLE))
+    await user.click(selectBox(VEHICLE))
 
     expect(screen.getByText('V01')).toBeDefined()
     expect(screen.getByText('V02')).toBeDefined()
@@ -405,10 +405,10 @@ describe('registering a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2), account(3)] })
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
     core.changeAccountsElsewhere([account(3)])
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('combobox', {
@@ -428,17 +428,17 @@ describe('registering a driver', () => {
       return HttpResponse.error()
     })
     await openForm(user, 'Add driver')
-    await fillIn(user)
+    await fillInForm(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText(/this may already be saved/)).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     // The lists are read again, so they show the driver was stored, and the form keeps its input.
     expect(await screen.findByRole('row', { name: /Omer Katz/ })).toBeDefined()
-    expect(select(ACCOUNT)).toHaveProperty('value', 'driver-2@dispatchflow.test')
+    expect(selectBox(ACCOUNT)).toHaveProperty('value', 'driver-2@dispatchflow.test')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('combobox', {
@@ -458,12 +458,12 @@ describe('changing a driver', () => {
     expect(screen.queryByRole('combobox', { name: ACCOUNT })).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(field(NAME)))
     expect(field(PHONE)).toHaveProperty('value', '050-000-0001')
-    expect(box('To, hours')).toHaveProperty('value', '16')
-    expect(select(VEHICLE)).toHaveProperty('value', 'V01')
-    await user.type(box('To, hours'), '1730')
+    expect(hoursBox('To, hours')).toHaveProperty('value', '16')
+    expect(selectBox(VEHICLE)).toHaveProperty('value', 'V01')
+    await user.type(hoursBox('To, hours'), '1730')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes).toEqual([
       {
@@ -481,12 +481,12 @@ describe('changing a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
     await openForm(user, 'Change Dana Levi')
-    await user.clear(select(VEHICLE))
+    await user.clear(selectBox(VEHICLE))
 
     await user.keyboard('V02{Enter}')
-    expect(select(VEHICLE)).toHaveProperty('value', 'V02')
+    expect(selectBox(VEHICLE)).toHaveProperty('value', 'V02')
     await user.keyboard('{Enter}')
-    await formCloses()
+    await waitUntilFormCloses()
 
     // An Enter that had sent the old vehicle would have closed the form, or be the first write here.
     expect(core.writes.map(({ body }) => body)).toEqual([
@@ -503,8 +503,8 @@ describe('changing a driver', () => {
     // Tab selects all a field holds, so what is typed next takes its place.
     await user.keyboard('{Tab}0500000009')
     expect(field(PHONE)).toHaveProperty('value', '0500000009')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes[0].body).toEqual({ ...DETAILS, phone: '0500000009' })
   })
@@ -513,10 +513,10 @@ describe('changing a driver', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
     await openForm(user, 'Change Dana Levi')
-    await user.type(box('From, hours'), '0830')
+    await user.type(hoursBox('From, hours'), '0830')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ body }) => body)).toEqual([
       { ...DETAILS, defaultShift: { start: '08:30', end: '16:00' } },
@@ -538,8 +538,8 @@ describe('changing a driver', () => {
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
     await openForm(user, 'Change Dana Levi')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes).toEqual([])
   })
@@ -553,7 +553,7 @@ describe('changing a driver', () => {
     showTheTabAgain()
     await screen.findByRole('row', { name: /Theirs/ })
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"3"'])
@@ -575,7 +575,7 @@ describe('changing a driver', () => {
       },
     ])
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByText(/Someone else changed this after it was opened here/),
@@ -588,12 +588,12 @@ describe('changing a driver', () => {
     await waitFor(() => expect(field(NAME)).toHaveProperty('value', 'Theirs'))
     expect(screen.getByRole('heading', { level: 2, name: 'Change Theirs' })).toBeDefined()
     expect(field(PHONE)).toHaveProperty('value', '050-000-0009')
-    expect(box('From, hours')).toHaveProperty('value', '08')
-    expect(select(VEHICLE)).toHaveProperty('value', 'V02')
+    expect(hoursBox('From, hours')).toHaveProperty('value', '08')
+    expect(selectBox(VEHICLE)).toHaveProperty('value', 'V02')
     await waitFor(() => expect(document.activeElement).toBe(field(NAME)))
     await retype(user, NAME, 'Mine')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"3"', '"4"'])
   })
 
@@ -607,7 +607,7 @@ describe('changing a driver', () => {
       { ...DANA, name: 'Theirs', defaultVehicleId: vehicleIdOf(4), etag: '"4"' },
     ])
 
-    await save(user)
+    await pressSave(user)
     // The refused save has the lists read again, the vehicles too.
     expect(await screen.findByRole('row', { name: /Theirs.*V04/ })).toBeDefined()
     core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(5)])
@@ -617,7 +617,7 @@ describe('changing a driver', () => {
     await user.click(screen.getByRole('button', { name: 'Reload' }))
 
     await waitFor(() => expect(field(NAME)).toHaveProperty('value', 'Theirs again'))
-    expect(select(VEHICLE)).toHaveProperty('value', 'V05')
+    expect(selectBox(VEHICLE)).toHaveProperty('value', 'V05')
     expect(screen.queryByText(/default vehicle is no longer in use/)).toBeNull()
   })
 
@@ -627,7 +627,7 @@ describe('changing a driver', () => {
     await openForm(user, 'Change Dana Levi')
     await retype(user, NAME, 'Mine')
     core.changeDriversElsewhere(() => [{ ...DANA, name: 'Theirs', etag: '"4"' }])
-    await save(user)
+    await pressSave(user)
     await screen.findByRole('row', { name: /Theirs/ })
     const answerReads = core.holdReads()
 
@@ -648,7 +648,7 @@ describe('changing a driver', () => {
     await openForm(user, 'Change Dana Levi')
     await retype(user, NAME, 'Mine')
     core.changeDriversElsewhere(() => [{ ...DANA, name: 'Theirs', etag: '"4"' }])
-    await save(user)
+    await pressSave(user)
     await screen.findByRole('row', { name: /Theirs/ })
     server.use(
       http.get('/api/v1/fleet/drivers', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
@@ -667,7 +667,7 @@ describe('changing a driver', () => {
     await openForm(user, 'Change Dana Levi')
     await retype(user, NAME, 'Mine')
     core.answerNext('changeDriverDetails', () => problem(412, 'STALE_VERSION'))
-    await save(user)
+    await pressSave(user)
     const reload = await screen.findByRole('button', { name: 'Reload' })
     server.use(
       http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
@@ -685,10 +685,10 @@ describe('changing a driver', () => {
     await openForm(user, 'Change Dana Levi')
     await retype(user, NAME, 'Mine')
     core.changeDriversElsewhere(() => [{ ...DANA, active: false, etag: '"4"' }])
-    await save(user)
+    await pressSave(user)
 
     await user.click(await screen.findByRole('button', { name: 'Reload' }))
-    await formCloses()
+    await waitUntilFormCloses()
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add driver' }))
   })
@@ -702,11 +702,11 @@ describe('changing a driver', () => {
     })
     await openForm(user, 'Change Dana Levi')
     await retype(user, NAME, 'Dana Katz')
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByRole('row', { name: /Dana Katz/ })).toBeDefined()
 
     await retype(user, NAME, 'Dana Levi')
-    await save(user)
+    await pressSave(user)
 
     // Closing with nothing sent would leave the new name stored, and say nothing of it.
     expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
@@ -723,7 +723,7 @@ describe('changing a driver', () => {
     const notInUse = { name: VEHICLE, description: containing('is no longer in use') }
     expect(screen.getByRole('combobox', notInUse)).toHaveProperty('value', '')
 
-    await save(user)
+    await pressSave(user)
     expect(
       await screen.findByRole('combobox', {
         name: VEHICLE,
@@ -734,8 +734,8 @@ describe('changing a driver', () => {
     await choose(user, VEHICLE, 'V02')
     // The hint speaks of the vehicle that was, so it goes once another is chosen.
     expect(screen.queryByText(/default vehicle is no longer in use/)).toBeNull()
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes[0].body).toEqual({ ...DETAILS, defaultVehicleId: vehicleIdOf(2) })
   })
@@ -749,7 +749,7 @@ describe('changing a driver', () => {
     showTheTabAgain()
     expect(await screen.findByText(/default vehicle is no longer in use/)).toBeDefined()
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('combobox', {
@@ -770,11 +770,11 @@ describe('changing a driver', () => {
     expect(screen.getByText(/default vehicle is no longer in use/)).toBeDefined()
     await choose(user, VEHICLE, 'V01')
     core.changeDriversElsewhere(() => [{ ...DANA, defaultVehicleId: vehicleIdOf(2), etag: '"4"' }])
-    await save(user)
+    await pressSave(user)
 
     await user.click(await screen.findByRole('button', { name: 'Reload' }))
 
-    await waitFor(() => expect(select(VEHICLE)).toHaveProperty('value', 'V02'))
+    await waitFor(() => expect(selectBox(VEHICLE)).toHaveProperty('value', 'V02'))
     expect(screen.queryByText(/default vehicle is no longer in use/)).toBeNull()
   })
 
@@ -797,8 +797,8 @@ describe('changing a driver', () => {
 
     expect(await screen.findByRole('button', { name: 'Save driver' })).toBeDefined()
     await choose(user, VEHICLE, 'V02')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
     expect(core.writes[0].body).toEqual({ ...DETAILS, defaultVehicleId: vehicleIdOf(2) })
   })
 })
@@ -818,7 +818,7 @@ describe('a refused driver', () => {
       await openForm(user, 'Change Dana Levi')
       await user.type(field(NAME), ' 2')
 
-      await save(user)
+      await pressSave(user)
 
       const { text } = resources.en.problems.codes[code]
       expect(await screen.findByRole(role, { name, description: containing(text) })).toBeDefined()
@@ -834,7 +834,7 @@ describe('a refused driver', () => {
     await openForm(user, 'Change Dana Levi')
     await user.type(field(NAME), ' 2')
 
-    await save(user)
+    await pressSave(user)
 
     // This form has no account field to mark.
     expect(

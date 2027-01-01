@@ -62,18 +62,18 @@ test('GivenAPriorityWrongInEachWay_WhenParsedWithAnErrorMap_ThenItsMessageComesF
 })
 
 test('GivenZodsOwnChecksInAFeaturesSchema_WhenRefused_ThenTheyMapOntoTheSameCodes', () => {
-  const codes = (schema: z.ZodType, value: unknown) =>
+  const refusalsOf = (schema: z.ZodType, value: unknown) =>
     schema
       .safeParse(value, { error: (issue) => JSON.stringify(refusalOf(issue)) })
       .error?.issues.map((issue) => JSON.parse(issue.message) as unknown)
 
-  expect(codes(z.string().max(3), 'abcd')).toEqual([
+  expect(refusalsOf(z.string().max(3), 'abcd')).toEqual([
     { code: 'TEXT_TOO_LONG', params: { maxLength: 3 } },
   ])
-  expect(codes(z.string().min(1), '')).toEqual([{ code: 'REQUIRED', params: {} }])
-  expect(codes(z.number().min(2), 1)).toEqual([{ code: 'TOO_SMALL', params: { min: 2 } }])
-  expect(codes(z.number(), 'seven')).toEqual([{ code: 'WRONG_FORMAT', params: {} }])
-  expect(codes(z.enum(['a', 'b']), 'c')).toEqual([{ code: 'INVALID_VALUE', params: {} }])
+  expect(refusalsOf(z.string().min(1), '')).toEqual([{ code: 'REQUIRED', params: {} }])
+  expect(refusalsOf(z.number().min(2), 1)).toEqual([{ code: 'TOO_SMALL', params: { min: 2 } }])
+  expect(refusalsOf(z.number(), 'seven')).toEqual([{ code: 'WRONG_FORMAT', params: {} }])
+  expect(refusalsOf(z.enum(['a', 'b']), 'c')).toEqual([{ code: 'INVALID_VALUE', params: {} }])
 })
 
 test('GivenACustomCheckThatNamesNoKnownCode_WhenRefused_ThenTheMapFailsLoudly', () => {

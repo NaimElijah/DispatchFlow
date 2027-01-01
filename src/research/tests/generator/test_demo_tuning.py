@@ -25,7 +25,7 @@ from dispatchflow_research.generator.demo_day import (
 )
 from dispatchflow_research.generator.demo_solve import build_daily_request
 from dispatchflow_research.generator.fake_esri import normalize_address
-from tests.generator.test_demo_day import COMMITTED, COMMITTED_MAPPINGS, stub_kinds
+from tests.generator.test_demo_day import COMMITTED, COMMITTED_MAPPINGS, read_match_types
 
 SOLUTIONS = 10
 """A small budget with no clock in it, stricter than the demo's 60 seconds: a fleet too tight for
@@ -34,14 +34,14 @@ VALID_PRIORITIES = {"", "1", "2", "3", "4", "5"}
 """BR-53's priorities, and the blank cell that means 3."""
 
 
-def rows_and_header(path: Path) -> tuple[list[str], list[dict[str, str]]]:
+def read_header_and_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
     with path.open(encoding=ENCODING, newline="") as file:
         reader = csv.DictReader(file)
         rows = list(reader)
         return list(reader.fieldnames or []), rows
 
 
-def fleet() -> dict[str, Any]:
+def committed_fleet() -> dict[str, Any]:
     value: dict[str, Any] = json.loads((COMMITTED / FLEET_FILE).read_text(encoding="utf-8"))
     return value
 
@@ -64,8 +64,8 @@ def test_given_the_demo_day_under_a_solution_budget_when_solved_then_5_routes_an
 def test_given_the_bad_csv_and_the_fix_file_when_compared_then_the_fix_file_holds_only_the_bad_row_fixed() -> (  # noqa: E501 (#222's name)
     None
 ):
-    bad_header, bad_rows = rows_and_header(COMMITTED / ORDERS_FILE)
-    fix_header, fix_rows = rows_and_header(COMMITTED / FIX_FILE)
+    bad_header, bad_rows = read_header_and_rows(COMMITTED / ORDERS_FILE)
+    fix_header, fix_rows = read_header_and_rows(COMMITTED / FIX_FILE)
 
     assert fix_header == bad_header
     assert len(bad_rows) == DEMO_ORDERS
@@ -83,8 +83,8 @@ def test_given_the_bad_csv_and_the_fix_file_when_compared_then_the_fix_file_hold
 def test_given_the_demo_day_when_its_heaviest_order_is_read_then_it_exceeds_every_vehicles_capacity() -> (  # noqa: E501 (#222's name)
     None
 ):
-    _, rows = rows_and_header(COMMITTED / ORDERS_FILE)
-    largest = max(Decimal(vehicle["capacityKg"]) for vehicle in fleet()["vehicles"])
+    _, rows = read_header_and_rows(COMMITTED / ORDERS_FILE)
+    largest = max(Decimal(vehicle["capacityKg"]) for vehicle in committed_fleet()["vehicles"])
 
     weights = sorted((Decimal(row["kg"]) for row in rows), reverse=True)
 
@@ -95,9 +95,9 @@ def test_given_the_demo_day_when_its_heaviest_order_is_read_then_it_exceeds_ever
 def test_given_the_doubtful_address_when_the_mappings_are_written_then_it_alone_is_a_partial_match() -> (  # noqa: E501 (#222's name)
     None
 ):
-    doubtful = fleet()["typedIn"]["customer"]["address"]
+    doubtful = committed_fleet()["typedIn"]["customer"]["address"]
 
-    kinds = stub_kinds(COMMITTED_MAPPINGS)
+    kinds = read_match_types(COMMITTED_MAPPINGS)
 
     assert kinds.pop(normalize_address(doubtful)) != "PointAddress"
     assert set(kinds.values()) == {"PointAddress"}

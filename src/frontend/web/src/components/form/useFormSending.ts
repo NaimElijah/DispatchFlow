@@ -13,7 +13,7 @@ import { toRefusalJson } from '../../lib/problemText.ts'
 import {
   decideWhereProblemShows,
   type FieldFor,
-  type ProblemPlan,
+  type WhereProblemShows,
 } from './decideWhereProblemShows.ts'
 
 /**
@@ -63,7 +63,7 @@ export interface FormSending<TValues extends FieldValues> {
   /** How the last save failed, or nothing. */
   readonly failure: RequestFailure | undefined
   /** Which parts of a refusal sit on fields, and which are left for the message. */
-  readonly plan: ProblemPlan<TValues> | undefined
+  readonly whereProblemShows: WhereProblemShows<TValues> | undefined
   /** Whether the save is on its way, from the press until it ends. */
   readonly pending: boolean
   /** Checks the values and sends them: the `<form>`'s `onSubmit`, and Try again. */
@@ -90,7 +90,7 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
   // A bug is no failure the user can act on: it shows nothing here, and fails loudly elsewhere.
   const failure: RequestFailure | undefined =
     save.error instanceof RequestError ? save.error.failure : undefined
-  const plan = useMemo(
+  const whereProblemShows = useMemo(
     () =>
       failure?.kind === 'refused'
         ? decideWhereProblemShows(failure.problem, schema, fieldFor)
@@ -115,18 +115,18 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
   }, [])
 
   useEffect(() => {
-    // Once per failure: a plan rebuilt for a new `fieldFor` must not set the errors again.
+    // Once per failure: an answer worked out again for a new `fieldFor` must not set the errors again.
     if (failure === undefined || applied.current === failure) {
       return
     }
     applied.current = failure
-    for (const { path, code, params } of plan?.onFields ?? []) {
+    for (const { path, code, params } of whereProblemShows?.onFields ?? []) {
       form.setError(path, { type: 'server', message: toRefusalJson(code, params) })
     }
     if (!isFocusElsewhere()) {
       summary.current?.focus()
     }
-  }, [failure, plan, form, isFocusElsewhere])
+  }, [failure, whereProblemShows, form, isFocusElsewhere])
 
   const { submitCount, isSubmitSuccessful, isSubmitting } = useFormState({ control: form.control })
   // React Hook Form says so within the press itself. TanStack Query reports the save a moment later,
@@ -177,5 +177,5 @@ export function useFormSending<TValues extends FieldValues, TParsed>({
     })(event)
   }
 
-  return { formElement, summary, failure, plan, pending, submit, isFocusElsewhere }
+  return { formElement, summary, failure, whereProblemShows, pending, submit, isFocusElsewhere }
 }

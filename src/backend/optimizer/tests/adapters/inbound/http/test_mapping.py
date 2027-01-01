@@ -16,7 +16,7 @@ from dispatchflow_optimizer.domain.errors import InvalidProblemError
 from dispatchflow_optimizer.domain.factory import DepotSpec, DriverSpec, OrderSpec, VehicleSpec
 from dispatchflow_optimizer.domain.problem import Pin
 from dispatchflow_optimizer.domain.travel_time import TravelBucket, TravelTimeModel
-from tests.adapters.inbound.http.solve_bodies import NO_ROAD, matrix
+from tests.adapters.inbound.http.solve_bodies import NO_ROAD, encode_matrix
 
 DURATIONS = [[0, 600], [700, 0]]
 DISTANCES = [[0, 5_000], [6_000, 0]]
@@ -52,8 +52,8 @@ def body(
         "inputs": {
             "matrix": {
                 "locationCount": 2,
-                "durations": durations or matrix(DURATIONS),
-                "distances": distances or matrix(DISTANCES),
+                "durations": durations or encode_matrix(DURATIONS),
+                "distances": distances or encode_matrix(DISTANCES),
             },
             "orders": [order()] if orders is None else orders,
             "depots": [
@@ -139,7 +139,9 @@ def test_given_minus_one_in_a_matrix_when_mapped_then_no_road_is_nan() -> None:
     durations = [[0, NO_ROAD], [700, 0]]
     distances = [[0, NO_ROAD], [6_000, 0]]
 
-    inputs = to_daily_request(body(durations=matrix(durations), distances=matrix(distances))).inputs
+    inputs = to_daily_request(
+        body(durations=encode_matrix(durations), distances=encode_matrix(distances))
+    ).inputs
 
     # ADR-052: the contract's -1 is the domain's NaN, which every rule reads as no road.
     for decoded in (np.asarray(inputs.durations), np.asarray(inputs.distances)):
@@ -157,9 +159,9 @@ def test_given_a_matrix_of_the_wrong_length_when_mapped_then_invalid_problem_nam
 ) -> None:
     with pytest.raises(InvalidProblemError, match=f"matrix.{name}") as raised:
         if name == "durations":
-            to_daily_request(body(durations=matrix(rows)))
+            to_daily_request(body(durations=encode_matrix(rows)))
         else:
-            to_daily_request(body(distances=matrix(rows)))
+            to_daily_request(body(distances=encode_matrix(rows)))
 
     # NFR-19: the matrices describe customers' places, so the message quotes none of them.
     assert "600" not in str(raised.value)

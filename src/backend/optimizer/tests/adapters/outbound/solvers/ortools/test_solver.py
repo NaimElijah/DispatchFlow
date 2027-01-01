@@ -61,13 +61,13 @@ def assert_accepted(problem: Problem, solution: Solution) -> None:
     assert report.is_accepted, report.violations
 
 
-def solved_and_accepted(problem: Problem) -> Solution:
+def solve_and_assert_accepted(problem: Problem) -> Solution:
     solution = solve(problem).solution
     assert_accepted(problem, solution)
     return solution
 
 
-def reasons(problem: Problem, solution: Solution) -> dict[int, DropReason]:
+def drop_reasons(problem: Problem, solution: Solution) -> dict[int, DropReason]:
     return {order: problem.explain_drop(order, solution) for order in solution.dropped}
 
 
@@ -84,8 +84,8 @@ def test_given_orders_that_fit_one_vehicle_when_solved_then_one_route_the_valida
     None
 ):
     day = DayBuilder()
-    day.vehicle(weight=100, volume=100)
-    orders = {day.order(at, weight=10, volume=10) for at in (100, 200, 300)}
+    day.add_vehicle(weight=100, volume=100)
+    orders = {day.add_order(at, weight=10, volume=10) for at in (100, 200, 300)}
     problem = day.build()
 
     result = solve(problem)
@@ -97,9 +97,9 @@ def test_given_orders_that_fit_one_vehicle_when_solved_then_one_route_the_valida
 
 def test_given_more_weight_than_one_vehicle_carries_when_solved_then_two_routes_accepted() -> None:
     day = DayBuilder()
-    day.vehicle(weight=100, volume=1_000)
-    day.vehicle(weight=100, volume=1_000)
-    orders = {day.order(at, weight=60, volume=1) for at in (100, 200)}
+    day.add_vehicle(weight=100, volume=1_000)
+    day.add_vehicle(weight=100, volume=1_000)
+    orders = {day.add_order(at, weight=60, volume=1) for at in (100, 200)}
     problem = day.build()
 
     result = solve(problem)
@@ -111,9 +111,9 @@ def test_given_more_weight_than_one_vehicle_carries_when_solved_then_two_routes_
 
 def test_given_more_volume_than_one_vehicle_holds_when_solved_then_two_routes_accepted() -> None:
     day = DayBuilder()
-    day.vehicle(weight=1_000, volume=100)
-    day.vehicle(weight=1_000, volume=100)
-    orders = {day.order(at, weight=1, volume=60) for at in (100, 200)}
+    day.add_vehicle(weight=1_000, volume=100)
+    day.add_vehicle(weight=1_000, volume=100)
+    orders = {day.add_order(at, weight=1, volume=60) for at in (100, 200)}
     problem = day.build()
 
     result = solve(problem)
@@ -128,8 +128,8 @@ def test_given_a_load_exactly_on_capacity_when_solved_then_served() -> None:
     # within its tolerance (NFR-168, ADR-098); a plain ceiling in grams, 300.00000000000006, would
     # make it 301 and refuse it.
     day = DayBuilder()
-    day.vehicle(weight=0.3, volume=0.3)
-    order = day.order(100, weight=0.1 + 0.2, volume=0.1 + 0.2)
+    day.add_vehicle(weight=0.3, volume=0.3)
+    order = day.add_order(100, weight=0.1 + 0.2, volume=0.1 + 0.2)
     problem = day.build()
 
     result = solve(problem)
@@ -140,8 +140,8 @@ def test_given_a_load_exactly_on_capacity_when_solved_then_served() -> None:
 
 def test_given_no_volume_limit_when_solved_then_volume_never_splits_a_route() -> None:
     day = DayBuilder()
-    day.vehicle(weight=100, volume=None)
-    orders = {day.order(at, weight=1, volume=1_000_000) for at in (100, 200)}
+    day.add_vehicle(weight=100, volume=None)
+    orders = {day.add_order(at, weight=1, volume=1_000_000) for at in (100, 200)}
     problem = day.build()
 
     result = solve(problem)
@@ -153,8 +153,8 @@ def test_given_no_volume_limit_when_solved_then_volume_never_splits_a_route() ->
 
 def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     problem = day.build()
 
     with pytest.raises(UnsupportedBudgetError, match="ortools"):
@@ -184,8 +184,8 @@ def test_given_a_budget_not_finite_and_positive_in_int64_when_solved_then_unsupp
 ) -> None:
     # Only research inputs reach these (FR-390): the contract bounds what the core sends.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
 
     with pytest.raises(UnsupportedBudgetError, match="ortools"):
         OrToolsSolver().solve(day.build(), None, budget, SEED)
@@ -194,8 +194,8 @@ def test_given_a_budget_not_finite_and_positive_in_int64_when_solved_then_unsupp
 def test_given_a_capacity_too_large_for_int64_when_solved_then_solver_failed() -> None:
     # A travel time can't get this far: the domain refuses one above int32 when it is built.
     day = DayBuilder()
-    day.vehicle(weight=1e300)
-    day.order(100)
+    day.add_vehicle(weight=1e300)
+    day.add_order(100)
 
     with pytest.raises(SearchFailedError) as failure:
         solve(day.build())
@@ -209,8 +209,8 @@ def test_given_a_drop_penalty_too_large_for_int64_when_solved_then_solver_failed
 ) -> None:
     # The penalty grows from the fixed cost (BR-126), so it passes int64 first.
     day = DayBuilder(fixed_vehicle_cost=fixed_vehicle_cost)
-    day.vehicle()
-    day.order(100, priority=1)
+    day.add_vehicle()
+    day.add_order(100, priority=1)
 
     with pytest.raises(SearchFailedError) as failure:
         solve(day.build())
@@ -230,8 +230,8 @@ def test_given_the_overflow_day_at_the_largest_factors_and_buffer_when_solved_th
             buffer=MAX_BUFFER,
         )
     )
-    day.vehicle()
-    orders = {day.order(100), day.order(200)}
+    day.add_vehicle()
+    orders = {day.add_order(100), day.add_order(200)}
     problem = day.build()
 
     solution = OrToolsSolver().solve(problem, None, EVERY_ORDER_SERVED, SEED).solution
@@ -242,8 +242,8 @@ def test_given_the_overflow_day_at_the_largest_factors_and_buffer_when_solved_th
 
 def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
     day = DayBuilder()
-    vehicle = day.vehicle()
-    order = day.order(100)
+    vehicle = day.add_vehicle()
+    order = day.add_order(100)
     problem = day.build()
     start = Solution(
         routes=(Route(vehicle=vehicle, driver=0, start=0, end=0, stops=(order,)),),
@@ -258,8 +258,8 @@ def test_given_a_reoptimization_problem_when_solved_then_refused_as_not_built() 
     # Solved as a daily problem, its locked stops and start times would be ignored, and the
     # validator would report BR-10.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     problem = LiveDay(day, now=50).build()
 
     with pytest.raises(NotImplementedError, match=r"^To Be Implemented\.$"):
@@ -270,14 +270,14 @@ def test_given_a_load_a_milligram_over_capacity_when_solved_then_one_order_displ
     # 0.299999 kg is 299.999 g. Adding the validator's 1 mg tolerance before flooring made it
     # 300 g, so OR-Tools packed 0.1 + 0.2 kg, which the validator then refused as BR-05.
     day = DayBuilder()
-    day.vehicle(weight=0.299_999, volume=10)
-    day.order(100, weight=0.1)
-    day.order(200, weight=0.2)
+    day.add_vehicle(weight=0.299_999, volume=10)
+    day.add_order(100, weight=0.1)
+    day.add_order(200, weight=0.2)
     problem = day.build()
 
-    solution = solved_and_accepted(problem)
+    solution = solve_and_assert_accepted(problem)
 
-    assert list(reasons(problem, solution).values()) == [Displaced()]
+    assert list(drop_reasons(problem, solution).values()) == [Displaced()]
 
 
 def test_given_a_load_a_thousandth_of_a_millilitre_over_capacity_when_solved_then_one_order_displaced() -> (  # noqa: E501 -- a Given/When/Then name past the line
@@ -286,40 +286,40 @@ def test_given_a_load_a_thousandth_of_a_millilitre_over_capacity_when_solved_the
     # The volume twin of the milligram test: 0.299999 l is 299.999 ml, so adding the
     # validator's tolerance before flooring would make it 300 ml and pack 0.1 + 0.2 l.
     day = DayBuilder()
-    day.vehicle(weight=10, volume=0.299_999)
-    day.order(100, volume=0.1)
-    day.order(200, volume=0.2)
+    day.add_vehicle(weight=10, volume=0.299_999)
+    day.add_order(100, volume=0.1)
+    day.add_order(200, volume=0.2)
     problem = day.build()
 
-    solution = solved_and_accepted(problem)
+    solution = solve_and_assert_accepted(problem)
 
-    assert list(reasons(problem, solution).values()) == [Displaced()]
+    assert list(drop_reasons(problem, solution).values()) == [Displaced()]
 
 
 def test_given_a_load_a_gram_over_capacity_when_solved_then_dropped_for_capacity() -> None:
     # Catches a capacity rounded up, or off by 1 or 10 g.
     day = DayBuilder()
-    day.vehicle(weight=1.0, volume=10)
-    order = day.order(100, weight=1.001)
+    day.add_vehicle(weight=1.0, volume=10)
+    order = day.add_order(100, weight=1.001)
     problem = day.build()
 
-    solution = solved_and_accepted(problem)
+    solution = solve_and_assert_accepted(problem)
 
-    assert reasons(problem, solution) == {order: Capacity(1.001, 1.0, 1.0, 10.0)}
+    assert drop_reasons(problem, solution) == {order: Capacity(1.001, 1.0, 1.0, 10.0)}
 
 
 def test_given_fractional_grams_over_capacity_when_solved_then_two_orders_displaced() -> None:
     # 3 x 0.4 g is 1.2 g on a 1 g vehicle. Each demand rounds up to 1 g; rounded down or to the
     # nearest gram, each would be 0 g, all three would be packed, and the validator would refuse.
     day = DayBuilder()
-    day.vehicle(weight=0.001, volume=10)
+    day.add_vehicle(weight=0.001, volume=10)
     for at in (100, 200, 300):
-        day.order(at, weight=0.000_4, volume=0.1)
+        day.add_order(at, weight=0.000_4, volume=0.1)
     problem = day.build()
 
-    solution = solved_and_accepted(problem)
+    solution = solve_and_assert_accepted(problem)
 
-    assert list(reasons(problem, solution).values()) == [Displaced(), Displaced()]
+    assert list(drop_reasons(problem, solution).values()) == [Displaced(), Displaced()]
 
 
 def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equal_load_served() -> (
@@ -328,8 +328,8 @@ def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equa
     # 1.001 x 1,000 is 1000.9999999999999 in float64: floored without the slack, the capacity
     # would be 1,000 g and the 1,001 g order would not fit.
     day = DayBuilder()
-    day.vehicle(weight=1.001, volume=10)
-    order = day.order(100, weight=1.001)
+    day.add_vehicle(weight=1.001, volume=10)
+    order = day.add_order(100, weight=1.001)
     problem = day.build()
 
     result = solve(problem)
@@ -341,26 +341,26 @@ def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equa
 def test_given_more_load_than_the_fleet_carries_when_solved_then_one_order_displaced() -> None:
     # Until drops (#176) this day failed whole; now the order that doesn't fit is dropped.
     day = DayBuilder()
-    day.vehicle(weight=100, volume=1_000)
-    day.order(100, weight=60)
-    day.order(200, weight=60)
+    day.add_vehicle(weight=100, volume=1_000)
+    day.add_order(100, weight=60)
+    day.add_order(200, weight=60)
     problem = day.build()
 
-    solution = solved_and_accepted(problem)
+    solution = solve_and_assert_accepted(problem)
 
-    assert list(reasons(problem, solution).values()) == [Displaced()]
+    assert list(drop_reasons(problem, solution).values()) == [Displaced()]
 
 
 def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_dropped_for_capacity() -> None:
     # Catches a volume capacity rounded up, or off by a millilitre, which weight alone can't show.
     day = DayBuilder()
-    day.vehicle(weight=100, volume=1.0)
-    order = day.order(100, weight=1, volume=1.001)
+    day.add_vehicle(weight=100, volume=1.0)
+    order = day.add_order(100, weight=1, volume=1.001)
     problem = day.build()
 
-    solution = solved_and_accepted(problem)
+    solution = solve_and_assert_accepted(problem)
 
-    assert reasons(problem, solution) == {order: Capacity(1.0, 1.001, 100.0, 1.0)}
+    assert drop_reasons(problem, solution) == {order: Capacity(1.0, 1.001, 100.0, 1.0)}
 
 
 def test_given_a_day_cheapest_insertion_cannot_pack_when_solved_then_every_order_served() -> None:
@@ -368,10 +368,10 @@ def test_given_a_day_cheapest_insertion_cannot_pack_when_solved_then_every_order
     # stranded the 3 and 4 kg; a small day gets no CP-SAT rescue (ADR-184). Path cheapest arc packs
     # it (#373's review, T1).
     day = DayBuilder()
-    day.vehicle(weight=5, volume=None)
-    day.vehicle(weight=5, volume=None)
+    day.add_vehicle(weight=5, volume=None)
+    day.add_vehicle(weight=5, volume=None)
     for at, weight in ((100, 1), (200, 2), (300, 3), (400, 4)):
-        day.order(at, weight=weight, volume=0)
+        day.add_order(at, weight=weight, volume=0)
     problem = day.build()
 
     result = solve(problem)
@@ -388,12 +388,12 @@ def test_given_each_dimension_tight_on_another_vehicle_when_solved_then_every_or
     # not in two: cheapest insertion left one vehicle short on weight and the other short on volume,
     # so an order fit neither (#357's review, item 19). Path cheapest arc packs it (#373's review).
     day = DayBuilder()
-    day.vehicle(weight=0.071, volume=0.007)
-    day.vehicle(weight=0.033, volume=0.003)
+    day.add_vehicle(weight=0.071, volume=0.007)
+    day.add_vehicle(weight=0.033, volume=0.003)
     grams = (10, 10, 10, 10, 11, 10, 10, 11)
     millilitres = (2, 0, 0, 2, 0, 0, 0, 0)
     for at, weight, volume in zip((2, 1, 1, 2, 1, 1, 1, 1), grams, millilitres, strict=True):
-        day.order(at, weight=weight / GRAMS_PER_KILOGRAM, volume=volume / MILLILITRES_PER_LITRE)
+        day.add_order(at, weight=weight / GRAMS_PER_KILOGRAM, volume=volume / MILLILITRES_PER_LITRE)
     problem = day.build()
 
     result = solve(problem)
@@ -405,8 +405,8 @@ def test_given_each_dimension_tight_on_another_vehicle_when_solved_then_every_or
 def a_line_to_an_end_depot() -> DayBuilder:
     """A vehicle from the depot at 0 to an end depot at 1,000, which makes one direction best."""
     day = DayBuilder()
-    end = day.depot(1_000)
-    day.vehicle(end_depot=end)
+    end = day.add_depot(1_000)
+    day.add_vehicle(end_depot=end)
     return day
 
 
@@ -416,9 +416,9 @@ def test_given_orders_on_a_line_to_the_end_depot_when_solved_then_the_stops_foll
     # Catches a zero arc cost and swapped start and end nodes: added out of order, the orders are
     # served 100, 200, 300 on the way to 1,000.
     day = a_line_to_an_end_depot()
-    third = day.order(300)
-    first = day.order(100)
-    second = day.order(200)
+    third = day.add_order(300)
+    first = day.add_order(100)
+    second = day.add_order(200)
     problem = day.build()
 
     result = solve(problem)
@@ -431,9 +431,9 @@ def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that
     # With no road from 100 to 200, the best route goes 0, 200, 100, 1,000. Catches a no-road pair
     # priced at 0 and a transposed matrix, either of which would go 100 then 200.
     day = a_line_to_an_end_depot()
-    near = day.order(100)
-    far = day.order(200)
-    day.no_road(day.location_of(near), day.location_of(far))
+    near = day.add_order(100)
+    far = day.add_order(200)
+    day.remove_road(day.location_of(near), day.location_of(far))
     problem = day.build()
 
     # Past the first solution, which with drops may leave `near` out rather than reorder (#176).
@@ -445,10 +445,10 @@ def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that
 
 def test_given_the_reached_budget_when_solved_again_then_the_same_solution_and_reached() -> None:
     day = DayBuilder()
-    day.vehicle(weight=3, volume=10)
-    day.vehicle(weight=3, volume=10)
+    day.add_vehicle(weight=3, volume=10)
+    day.add_vehicle(weight=3, volume=10)
     for at in (100, 200, 300, 400):
-        day.order(at)
+        day.add_order(at)
     problem = day.build()
 
     first = solve(problem)
@@ -464,8 +464,8 @@ def test_given_a_one_order_day_when_solved_past_its_first_solution_then_the_stal
     # stall limit ends this search; without it the test hangs. It also catches the budget handed
     # back as `reached`: one order has fewer than 100 solutions.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     problem = day.build()
 
     first = OrToolsSolver().solve(problem, None, SolutionLimit(100), SEED)
@@ -484,8 +484,8 @@ def test_given_a_one_order_day_and_an_hour_long_time_limit_when_solved_then_it_r
     # ADR-194 decision 2: the stall ends a timed search too. This test is on a clock, as the next
     # one is: it asserts nothing the clock decides, and without the stall it hangs.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     problem = day.build()
 
     timed = OrToolsSolver().solve(problem, None, TimeLimit(3_600), SEED)
@@ -501,10 +501,10 @@ def test_given_a_time_limit_when_solved_then_reached_replays_the_same_solution()
     # first solution, such as seconds read as milliseconds. A limit read too long only slows it, and
     # an ignored one hangs until CI's job timeout.
     day = DayBuilder()
-    day.vehicle(weight=3, volume=10)
-    day.vehicle(weight=3, volume=10)
+    day.add_vehicle(weight=3, volume=10)
+    day.add_vehicle(weight=3, volume=10)
     for at in (100, 200, 300, 400):
-        day.order(at)
+        day.add_order(at)
     problem = day.build()
 
     timed = OrToolsSolver().solve(problem, None, TimeLimit(0.1), SEED)
@@ -518,12 +518,12 @@ def test_given_two_depots_and_another_drivers_roster_when_solved_then_the_route_
     None
 ):
     day = DayBuilder()
-    day.driver()
-    rostered = day.driver()
-    start = day.depot(-100)
-    end = day.depot(300)
-    vehicle = day.vehicle(start_depot=start, end_depot=end, driver=rostered)
-    day.order(100)
+    day.add_driver()
+    rostered = day.add_driver()
+    start = day.add_depot(-100)
+    end = day.add_depot(300)
+    vehicle = day.add_vehicle(start_depot=start, end_depot=end, driver=rostered)
+    day.add_order(100)
     problem = day.build()
 
     result = solve(problem)
@@ -536,10 +536,10 @@ def test_given_two_depots_and_another_drivers_roster_when_solved_then_the_route_
 
 def test_given_a_vehicle_whose_depot_has_no_location_when_solved_then_it_drives_no_route() -> None:
     day = DayBuilder()
-    nowhere = day.depot(None)
-    excluded = day.vehicle(start_depot=nowhere, end_depot=nowhere)
-    day.vehicle()
-    orders = {day.order(at) for at in (100, 200)}
+    nowhere = day.add_depot(None)
+    excluded = day.add_vehicle(start_depot=nowhere, end_depot=nowhere)
+    day.add_vehicle()
+    orders = {day.add_order(at) for at in (100, 200)}
     problem = day.build()
 
     result = solve(problem)
@@ -552,9 +552,9 @@ def test_given_a_vehicle_whose_depot_has_no_location_when_solved_then_it_drives_
 def test_given_no_usable_vehicle_when_solved_then_every_order_dropped_and_no_crash() -> None:
     # OR-Tools aborts the whole process on a model with no vehicle, so the solver never builds one.
     day = DayBuilder()
-    nowhere = day.depot(None)
-    day.vehicle(start_depot=nowhere, end_depot=nowhere)
-    order = day.order(100)
+    nowhere = day.add_depot(None)
+    day.add_vehicle(start_depot=nowhere, end_depot=nowhere)
+    order = day.add_order(100)
     problem = day.build()
 
     result = solve(problem)
@@ -571,12 +571,12 @@ def test_given_an_unusable_vehicle_first_when_solved_then_the_usable_one_routes_
     # Catches capacities or depots read by the model's vehicle index instead of the problem's: the
     # unusable vehicle 0 is too small for the load and has no depot.
     day = DayBuilder()
-    nowhere = day.depot(None)
-    day.vehicle(weight=1, start_depot=nowhere, end_depot=nowhere)
-    end = day.depot(1_000)
-    usable = day.vehicle(weight=100, end_depot=end)
-    near = day.order(100, weight=10)
-    far = day.order(200, weight=10)
+    nowhere = day.add_depot(None)
+    day.add_vehicle(weight=1, start_depot=nowhere, end_depot=nowhere)
+    end = day.add_depot(1_000)
+    usable = day.add_vehicle(weight=100, end_depot=end)
+    near = day.add_order(100, weight=10)
+    far = day.add_order(200, weight=10)
     problem = day.build()
 
     result = solve(problem)
@@ -590,9 +590,9 @@ def test_given_an_unusable_vehicle_first_when_solved_then_the_usable_one_routes_
 def test_given_an_unreachable_order_when_solved_then_it_is_dropped_and_the_rest_served() -> None:
     # It has a location but no road: only the exclusion keeps it out of the model.
     day = DayBuilder()
-    day.vehicle()
-    unreachable = day.order(100, reachable=False)
-    reachable = day.order(200)
+    day.add_vehicle()
+    unreachable = day.add_order(100, reachable=False)
+    reachable = day.add_order(200)
     problem = day.build()
 
     result = solve(problem)
@@ -604,9 +604,9 @@ def test_given_an_unreachable_order_when_solved_then_it_is_dropped_and_the_rest_
 
 def test_given_two_vehicles_and_one_order_when_solved_then_one_route() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.vehicle()
-    order = day.order(100)
+    day.add_vehicle()
+    day.add_vehicle()
+    order = day.add_order(100)
     problem = day.build()
 
     result = solve(problem)
@@ -616,7 +616,7 @@ def test_given_two_vehicles_and_one_order_when_solved_then_one_route() -> None:
 
 def test_given_no_order_when_solved_then_no_route() -> None:
     day = DayBuilder()
-    day.vehicle()
+    day.add_vehicle()
     problem = day.build()
 
     result = solve(problem)
@@ -627,9 +627,9 @@ def test_given_no_order_when_solved_then_no_route() -> None:
 
 def test_given_an_order_without_a_location_when_solved_then_the_rest_are_served() -> None:
     day = DayBuilder()
-    day.vehicle()
-    unlocated = day.order(None)
-    routable = day.order(100)
+    day.add_vehicle()
+    unlocated = day.add_order(None)
+    routable = day.add_order(100)
     problem = day.build()
 
     result = solve(problem)
@@ -667,7 +667,7 @@ def days_that_fit(draw: st.DrawFn) -> Problem:
         packed[0] += weight
         packed[1] += volume
         largest = [max(largest[0], weight), max(largest[1], volume)]
-        day.order(draw(points), weight=weight, volume=volume)
+        day.add_order(draw(points), weight=weight, volume=volume)
     weight_binds = draw(st.booleans())
     no_volume_limit = draw(st.booleans())
     whole_day = [sum(load[0] for load in loads), sum(load[1] for load in loads)]
@@ -680,7 +680,7 @@ def days_that_fit(draw: st.DrawFn) -> Problem:
         else:
             weight_capacity = whole_day[0] + ROOM_PER_ORDER
             volume_capacity = volume_load + largest[1] + slack + ROOM_PER_ORDER
-        day.vehicle(weight=weight_capacity, volume=volume_capacity)
+        day.add_vehicle(weight=weight_capacity, volume=volume_capacity)
     return day.build()
 
 
@@ -737,7 +737,7 @@ def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
         loads[vehicle][0] += weight
         loads[vehicle][1] += volume
         planted[vehicle] += 1
-        day.order(draw(points), weight=weight, volume=volume)
+        day.add_order(draw(points), weight=weight, volume=volume)
     largest_weight = max(day.orders, key=lambda order: order.weight_kg).weight_kg
     largest_volume = max(day.orders, key=lambda order: order.volume_l).volume_l
     whole_weight = sum(load[0] for load in loads) + ROOM_PER_ORDER * len(day.orders)
@@ -748,7 +748,7 @@ def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
         weight_margin = draw(MARGINS) if binding != VOLUME else ROOMY
         volume_margin = draw(MARGINS) if binding != WEIGHT else ROOMY
         every_vehicle_roomy &= weight_margin == volume_margin == ROOMY
-        day.vehicle(
+        day.add_vehicle(
             weight=(
                 capacity_at(weight_load, orders, largest_weight, weight_margin)
                 if binding != VOLUME

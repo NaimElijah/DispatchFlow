@@ -44,10 +44,10 @@ async function retype(user: User, name: string, value: string) {
   await user.type(field(name), value)
 }
 
-const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save depot' }))
+const pressSave = (user: User) => user.click(screen.getByRole('button', { name: 'Save depot' }))
 
 /** Waits until the form has closed. */
-const formCloses = () =>
+const waitUntilFormCloses = () =>
   waitFor(() => expect(screen.queryByRole('button', { name: 'Save depot' })).toBeNull())
 
 describe('adding a depot', () => {
@@ -60,7 +60,7 @@ describe('adding a depot', () => {
     await user.type(field('Longitude'), '34.8')
     expect(screen.queryByText(NO_ROUTE)).toBeNull()
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The depot is saved.')).toBeDefined()
     expect(await screen.findByRole('row', { name: /South depot/ })).toBeDefined()
@@ -82,8 +82,8 @@ describe('adding a depot', () => {
     await user.type(hoursBox('From, hours'), '0600')
     await user.type(hoursBox('To, hours'), '2000')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes).toEqual([
       {
@@ -97,8 +97,8 @@ describe('adding a depot', () => {
     // The register now has a version, which the next change sends.
     await user.click(screen.getByRole('button', { name: 'Change North depot' }))
     await retype(user, 'Depot name', 'Main depot')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
     expect(core.writes[1]).toMatchObject({ ifMatch: '"0"', ifNoneMatch: null })
   })
 
@@ -108,7 +108,7 @@ describe('adding a depot', () => {
     await openForm(user, 'Add depot')
     await user.type(field('Depot name'), '   ')
 
-    await save(user)
+    await pressSave(user)
 
     const name = await screen.findByRole('textbox', {
       name: 'Depot name',
@@ -126,7 +126,7 @@ describe('adding a depot', () => {
     await user.type(hoursBox('From, hours'), '2000')
     await user.type(hoursBox('To, hours'), '0600')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -144,7 +144,7 @@ describe('adding a depot', () => {
     expect(screen.getByText(NO_ROUTE)).toBeDefined()
     await user.type(field('Depot name'), 'North depot')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByText(
@@ -162,7 +162,7 @@ describe('adding a depot', () => {
     await user.type(field('Depot name'), 'North depot')
     await user.type(field('Latitude'), '31.2')
 
-    await save(user)
+    await pressSave(user)
 
     const refused = {
       name: 'Longitude',
@@ -181,7 +181,7 @@ describe('adding a depot', () => {
     await openForm(user, 'Add depot')
     await user.type(field('Depot name'), 'North depot')
     await user.type(field('Longitude'), '34.8')
-    await save(user)
+    await pressSave(user)
     const refused = {
       name: 'Latitude',
       description: containing('Fill in both coordinates, or leave both empty.'),
@@ -201,7 +201,7 @@ describe('adding a depot', () => {
     await user.type(field('Latitude'), '91')
     await user.type(field('Longitude'), '181')
 
-    await save(user)
+    await pressSave(user)
 
     for (const [name, limit] of [
       ['Latitude', 90],
@@ -220,13 +220,13 @@ describe('adding a depot', () => {
     await openForm(user, 'Add depot')
     await user.type(field('Depot name'), 'South depot')
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText(/this may already be saved/)).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     expect(field('Depot name')).toHaveProperty('value', 'South depot')
     // The list is read again, so it shows whether the depot was stored.
-    await waitFor(() => expect(core.reads()).toBe(2))
+    await waitFor(() => expect(core.countReads()).toBe(2))
   })
 
   test('GivenTheRegisterChangedSinceTheFormOpened_WhenSaving_ThenReloadKeepsTheInputAndTakesTheNewVersion', async () => {
@@ -234,15 +234,15 @@ describe('adding a depot', () => {
     const core = startFleetCore({ depots: [NORTH] })
     await openForm(user, 'Add depot')
     await user.type(field('Depot name'), 'South depot')
-    core.changeElsewhere((depots) => [...depots])
+    core.changeDepotsElsewhere((depots) => [...depots])
 
-    await save(user)
+    await pressSave(user)
     await user.click(await screen.findByRole('button', { name: 'Reload' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull())
     expect(field('Depot name')).toHaveProperty('value', 'South depot')
-    await waitFor(() => expect(core.reads()).toBeGreaterThan(1))
-    await save(user)
-    await formCloses()
+    await waitFor(() => expect(core.countReads()).toBeGreaterThan(1))
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"6"'])
   })
@@ -256,7 +256,7 @@ describe('changing a depot', () => {
     expect(field('Latitude')).toHaveProperty('value', '31.2586832')
     await retype(user, 'Depot name', 'Main depot')
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByRole('row', { name: /Main depot/ })).toBeDefined()
     // The hours didn't change, so nothing is sent for them.
@@ -276,8 +276,8 @@ describe('changing a depot', () => {
     await openForm(user, 'Change North depot')
     await retype(user, 'Longitude', '34.81')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ body }) => body)).toEqual([
       { name: 'North depot', location: { latitude: 31.2586832, longitude: 34.81 } },
@@ -291,8 +291,8 @@ describe('changing a depot', () => {
     await retype(user, 'Depot name', 'Main depot')
     await user.type(hoursBox('To, hours'), '2130')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes).toEqual([
       {
@@ -321,8 +321,8 @@ describe('changing a depot', () => {
       await user.keyboard('{Backspace}')
     }
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ operation, body }) => ({ operation, body }))).toEqual([
       { operation: 'changeDepot', body: { name: 'North depot' } },
@@ -335,8 +335,8 @@ describe('changing a depot', () => {
     const core = startFleetCore({ depots: [NORTH] })
     await openForm(user, 'Change North depot')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes).toEqual([])
   })
@@ -349,7 +349,7 @@ describe('changing a depot', () => {
     await retype(user, 'Depot name', 'Main depot')
     await user.type(hoursBox('To, hours'), '2130')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByText('The name and location are saved. The opening hours may not be.'),
@@ -357,7 +357,7 @@ describe('changing a depot', () => {
     expect(await screen.findByRole('row', { name: /Main depot/ })).toBeDefined()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    await formCloses()
+    await waitUntilFormCloses()
 
     expect(core.writes.map(({ operation, ifMatch }) => [operation, ifMatch])).toEqual([
       ['changeDepot', '"5"'],
@@ -372,9 +372,9 @@ describe('changing a depot', () => {
     const core = startFleetCore({ depots: [NORTH] })
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Mine')
-    core.changeElsewhere(([north]) => [{ ...north, name: 'Theirs' }])
+    core.changeDepotsElsewhere(([north]) => [{ ...north, name: 'Theirs' }])
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByText(/Someone else changed this after it was opened here/),
@@ -386,8 +386,8 @@ describe('changing a depot', () => {
     // The depot as it is now, for the dispatcher to change again.
     await waitFor(() => expect(field('Depot name')).toHaveProperty('value', 'Theirs'))
     await retype(user, 'Depot name', 'Mine')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"', '"6"'])
   })
 
@@ -396,7 +396,7 @@ describe('changing a depot', () => {
     const core = startFleetCore({ depots: [NORTH] })
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Mine')
-    core.changeElsewhere(([north]) => [{ ...north, name: 'Theirs' }])
+    core.changeDepotsElsewhere(([north]) => [{ ...north, name: 'Theirs' }])
     // TanStack Query reads again when the browser's tab is shown.
     act(() => {
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
@@ -404,7 +404,7 @@ describe('changing a depot', () => {
     expect(await screen.findByRole('row', { name: /Theirs/ })).toBeDefined()
     expect(field('Depot name')).toHaveProperty('value', 'Mine')
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByRole('button', { name: 'Reload' })).toBeDefined()
     expect(core.writes.map(({ ifMatch }) => ifMatch)).toEqual(['"5"'])
@@ -415,11 +415,11 @@ describe('changing a depot', () => {
     const core = startFleetCore({ depots: [NORTH] })
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Mine')
-    core.changeElsewhere(([north]) => [{ ...north, active: false }])
-    await save(user)
+    core.changeDepotsElsewhere(([north]) => [{ ...north, active: false }])
+    await pressSave(user)
 
     await user.click(await screen.findByRole('button', { name: 'Reload' }))
-    await formCloses()
+    await waitUntilFormCloses()
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add depot' }))
   })
@@ -459,8 +459,8 @@ describe('typing a location', () => {
       expect(field('Latitude')).toHaveProperty('value', '31.2586832')
       expect(field('Longitude')).toHaveProperty('value', '34.7976453')
 
-      await save(user)
-      await formCloses()
+      await pressSave(user)
+      await waitUntilFormCloses()
       expect(core.writes[0].body).toEqual({ name: 'North depot', location: LOCATION })
     },
   )
@@ -503,8 +503,8 @@ describe('typing a location', () => {
 
     expect(field('Latitude')).toHaveProperty('value', '31.2586832')
     expect(field('Longitude')).toHaveProperty('value', '34.797')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
     expect(core.writes[0].body).toEqual({
       name: 'North depot',
       location: { latitude: 31.2586832, longitude: 34.797 },
@@ -517,7 +517,7 @@ describe('typing a location', () => {
     await openForm(user, 'Add depot')
     await user.type(field('Depot name'), 'North depot')
     await user.type(field('Latitude'), '31.2')
-    await save(user)
+    await pressSave(user)
     const refused = {
       name: 'Longitude',
       description: containing('Fill in both coordinates, or leave both empty.'),
@@ -528,8 +528,8 @@ describe('typing a location', () => {
     await user.paste('31.2586832, 34.7976453')
 
     await waitFor(() => expect(screen.queryByRole('textbox', refused)).toBeNull())
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
     expect(core.writes[0].body).toEqual({ name: 'North depot', location: LOCATION })
   })
 })
@@ -552,8 +552,8 @@ describe('what a save changes', () => {
     await openForm(user, 'Change North depot')
     await retype(user, box, value)
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map((write) => write.body)).toEqual([body])
   })
@@ -564,8 +564,8 @@ describe('what a save changes', () => {
     await openForm(user, 'Change North depot')
     await user.type(hoursBox('From, hours'), '0730')
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(core.writes.map((write) => write.body)).toEqual([
       { hours: { opens: '07:30', closes: '20:00' } },
@@ -583,12 +583,12 @@ describe('after a save that failed', () => {
   }
 
   /** Opens the change form and has its save refused, because someone else changed the depot. */
-  async function refuseAsStale(user: User) {
+  async function saveStaleChange(user: User) {
     const core = startFleetCore({ depots: [NORTH] })
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Mine')
-    core.changeElsewhere(() => [THEIRS])
-    await save(user)
+    core.changeDepotsElsewhere(() => [THEIRS])
+    await pressSave(user)
     await screen.findByRole('button', { name: 'Reload' })
     await screen.findByRole('row', { name: /Theirs/ })
     return core
@@ -596,7 +596,7 @@ describe('after a save that failed', () => {
 
   test('GivenAStaleDepot_WhenReloaded_ThenEveryFieldIsTheirsAndFocusIsOnTheName', async () => {
     const user = userEvent.setup()
-    const core = await refuseAsStale(user)
+    const core = await saveStaleChange(user)
 
     await user.click(screen.getByRole('button', { name: 'Reload' }))
 
@@ -609,8 +609,8 @@ describe('after a save that failed', () => {
 
     // Compared with the depot as it is now: the name it had before is a change again.
     await retype(user, 'Depot name', 'North depot')
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
     expect(core.writes.at(-1)).toMatchObject({
       ifMatch: '"6"',
       body: { name: 'North depot', location: THEIRS.location },
@@ -619,7 +619,7 @@ describe('after a save that failed', () => {
 
   test('GivenASlowRead_WhenReloading_ThenTheRefusalStaysAndNothingTypedIsLost', async () => {
     const user = userEvent.setup()
-    const core = await refuseAsStale(user)
+    const core = await saveStaleChange(user)
     const answerReads = core.holdReads()
 
     await user.click(screen.getByRole('button', { name: 'Reload' }))
@@ -637,7 +637,7 @@ describe('after a save that failed', () => {
 
   test('GivenAReadThatFails_WhenReloading_ThenTheFormKeepsItsInputAndOffersReloadAgain', async () => {
     const user = userEvent.setup()
-    await refuseAsStale(user)
+    await saveStaleChange(user)
     server.use(http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR')))
 
     await user.click(screen.getByRole('button', { name: 'Reload' }))
@@ -653,8 +653,8 @@ describe('after a save that failed', () => {
     const core = startFleetCore({ depots: [NORTH] })
     await openForm(user, 'Add depot')
     await user.type(field('Depot name'), 'South depot')
-    core.changeElsewhere((depots) => [...depots])
-    await save(user)
+    core.changeDepotsElsewhere((depots) => [...depots])
+    await pressSave(user)
     await screen.findByRole('button', { name: 'Reload' })
     server.use(http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR')))
 
@@ -671,14 +671,14 @@ describe('after a save that failed', () => {
 
   test('GivenAReloadThatFailed_WhenALaterSaveIsRefused_ThenTheFormNoLongerSaysTheReadFailed', async () => {
     const user = userEvent.setup()
-    const core = await refuseAsStale(user)
+    const core = await saveStaleChange(user)
     server.use(
       http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
     )
     await user.click(screen.getByRole('button', { name: 'Reload' }))
     expect(await screen.findByText(/The depots could not be read again/)).toBeDefined()
 
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(core.writes).toHaveLength(2))
     expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
@@ -689,7 +689,7 @@ describe('after a save that failed', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ depots: [NORTH] })
     core.answerNext('addDepot', () => {
-      core.changeElsewhere((depots) => [
+      core.changeDepotsElsewhere((depots) => [
         ...depots,
         { depotId: depotIdOf(2), name: 'South depot', active: true },
       ])
@@ -697,11 +697,11 @@ describe('after a save that failed', () => {
     })
     await openForm(user, 'Add depot')
     await user.type(field('Depot name'), 'South depot')
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByText(/this may already be saved/)).toBeDefined()
     expect(await screen.findByRole('row', { name: /South depot/ })).toBeDefined()
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText(/an earlier save of yours may have stored it/)).toBeDefined()
     expect(screen.queryByText(/Someone else changed this/)).toBeNull()
@@ -713,16 +713,16 @@ describe('after a save that failed', () => {
     const user = userEvent.setup()
     const core = startFleetCore({ depots: [NORTH] })
     core.answerNext('changeDepot', () => {
-      core.changeElsewhere(([north]) => [{ ...north, name: 'Main depot' }])
+      core.changeDepotsElsewhere(([north]) => [{ ...north, name: 'Main depot' }])
       return HttpResponse.error()
     })
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Main depot')
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByRole('row', { name: /Main depot/ })).toBeDefined()
 
     await retype(user, 'Depot name', 'North depot')
-    await save(user)
+    await pressSave(user)
 
     // Closing with nothing sent would leave the new name stored, and say nothing of it.
     expect(await screen.findByText(/Someone else changed this/)).toBeDefined()
@@ -739,12 +739,12 @@ describe('after a save that failed', () => {
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Second name')
     await user.type(hoursBox('To, hours'), '2130')
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByText(/The name and location are saved/)).toBeDefined()
 
     core.answerNext('changeDepot', () => HttpResponse.error())
     await retype(user, 'Depot name', 'Third name')
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(core.writes).toHaveLength(3))
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
@@ -758,7 +758,7 @@ describe('after a save that failed', () => {
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Second name')
     await user.type(hoursBox('To, hours'), '2130')
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByText(/The name and location are saved/)).toBeDefined()
     let answerRetry: (answer: Response) => void = () => undefined
     core.answerNext(
@@ -784,7 +784,7 @@ describe('after a save that failed', () => {
     await openForm(user, 'Change North depot')
     await retype(user, 'Depot name', 'Second name')
     await user.type(hoursBox('To, hours'), '2130')
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByText(/The name and location are saved/)).toBeDefined()
 
     await user.click(screen.getByRole('button', { name: 'Reload' }))
@@ -793,7 +793,7 @@ describe('after a save that failed', () => {
 
     core.answerNext('changeDepotHours', () => HttpResponse.error())
     await user.type(hoursBox('To, hours'), '2130')
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
     expect(screen.queryByText(/The name and location are saved/)).toBeNull()
@@ -808,12 +808,12 @@ describe('while a save is on its way', () => {
     await retype(user, 'Depot name', 'Main depot')
     const answerReads = core.holdReads()
 
-    await save(user)
-    await waitFor(() => expect(core.reads()).toBe(2))
+    await pressSave(user)
+    await waitFor(() => expect(core.countReads()).toBe(2))
 
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
     answerReads()
-    await formCloses()
+    await waitUntilFormCloses()
   })
 
   test('GivenADepotStored_WhenTheListCannotBeRead_ThenTheFormStillCloses', async () => {
@@ -823,8 +823,8 @@ describe('while a save is on its way', () => {
     await user.type(field('Depot name'), 'South depot')
     server.use(http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR')))
 
-    await save(user)
-    await formCloses()
+    await pressSave(user)
+    await waitUntilFormCloses()
 
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined()
   })
@@ -852,7 +852,7 @@ describe('a refused depot', () => {
     await user.type(field('Depot name'), 'North depot')
     core.answerNext('addDepot', () => problem(422, 'BLANK_DEPOT_NAME', { field: 'name' }))
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('textbox', {
@@ -865,7 +865,7 @@ describe('a refused depot', () => {
     core.answerNext('addDepot', () =>
       problem(422, 'INVALID_DEPOT_HOURS', { opens: '20:00:00', closes: '06:00:00' }),
     )
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {

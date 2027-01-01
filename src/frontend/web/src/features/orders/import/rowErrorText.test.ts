@@ -11,7 +11,7 @@ function refusalsInContract(): string[] {
   return [...listed.matchAll(/`([A-Z][A-Z0-9_]*)`/g)].map((match) => match[1])
 }
 
-const en = () => createI18n('en').getFixedT('en', 'orders')
+const englishTranslator = () => createI18n('en').getFixedT('en', 'orders')
 
 describe('a row error in words', () => {
   test('GivenEachRowErrorCodeTheContractLists_WhenLookedUp_ThenBothLanguagesHaveItsTextAndNextStep', () => {
@@ -69,7 +69,7 @@ describe('a row error in words', () => {
 
   test('GivenAFieldRefusal_WhenWorded_ThenItNamesItsColumnByLabelThenItsRefusalAndNextStep', () => {
     expect(
-      rowErrorText(en(), {
+      rowErrorText(englishTranslator(), {
         code: 'FIELD_REFUSED',
         params: { column: 'PRIORITY', refusal: 'PRIORITY_OUT_OF_RANGE' },
       }),
@@ -81,7 +81,10 @@ describe('a row error in words', () => {
 
   test('GivenADateInTheParams_WhenWorded_ThenItIsWrittenAsEveryScreenWritesADate', () => {
     expect(
-      rowErrorText(en(), { code: 'DATE_FULL', params: { date: '2026-11-26', limit: 1000 } }).text,
+      rowErrorText(englishTranslator(), {
+        code: 'DATE_FULL',
+        params: { date: '2026-11-26', limit: 1000 },
+      }).text,
     ).toBe(
       'The date 26/11/2026 already holds the most orders a day can take, 1000, counting the rows above this one.',
     )
@@ -117,7 +120,7 @@ describe('a row error in words', () => {
   ])(
     'GivenA%sWithTheContractsParams_WhenWorded_ThenTheWholeSentenceReads',
     (code, params, text, nextStep) => {
-      expect(rowErrorText(en(), { code, params })).toEqual({ text, nextStep })
+      expect(rowErrorText(englishTranslator(), { code, params })).toEqual({ text, nextStep })
     },
   )
 
@@ -133,9 +136,10 @@ describe('a row error in words', () => {
   ])(
     'GivenAnUnreadable%sCell_WhenWorded_ThenTheNextStepSaysTheFormatItsValueTakes',
     (column, nextStep) => {
-      expect(rowErrorText(en(), { code: 'FIELD_UNREADABLE', params: { column } }).nextStep).toBe(
-        nextStep,
-      )
+      expect(
+        rowErrorText(englishTranslator(), { code: 'FIELD_UNREADABLE', params: { column } })
+          .nextStep,
+      ).toBe(nextStep)
     },
   )
 
@@ -174,7 +178,7 @@ describe('a row error in words', () => {
       { code: 'FIELD_REFUSED', params: { column: 'PHONE', refusal: 'A_LATER_REFUSAL' } },
     ],
   ])('GivenARowErrorWith%s_WhenWorded_ThenAGeneralTextShowsAndNeverTheCode', (_, error) => {
-    const { text, nextStep } = rowErrorText(en(), error)
+    const { text, nextStep } = rowErrorText(englishTranslator(), error)
 
     expect(text).toBe('This row has an error the app cannot describe.')
     expect(nextStep).toBe('Check the row. If it keeps happening, tell your administrator.')

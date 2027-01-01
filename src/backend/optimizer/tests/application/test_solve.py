@@ -43,7 +43,7 @@ from tests.application.fakes import (
 from tests.domain.builders import DEPOT_LOCATION, METRES_PER_SECOND, DayBuilder
 
 
-def inputs(day: DayBuilder) -> DailyInputs:
+def to_daily_inputs(day: DayBuilder) -> DailyInputs:
     durations = day.durations()
     return DailyInputs(
         orders=tuple(day.orders),
@@ -68,7 +68,9 @@ def run(
     """Runs the request on the given solvers; the stopwatch reads the first fake solver's clock."""
     clock = next((each.clock for each in solvers if isinstance(each, FakeSolver)), FakeClock())
     use_case = Solve(SolverRegistry(solvers), FakeStopwatch(clock))
-    return use_case.run(DailyRequest(inputs=inputs(day), solver=solver, budget=budget, seed=SEED))
+    return use_case.run(
+        DailyRequest(inputs=to_daily_inputs(day), solver=solver, budget=budget, seed=SEED)
+    )
 
 
 def fake_stats(budget: Budget, reached: IterationLimit | SolutionLimit | None) -> SolveStats:
@@ -84,9 +86,9 @@ def fake_stats(budget: Budget, reached: IterationLimit | SolutionLimit | None) -
 
 def two_orders_one_without_a_location() -> DayBuilder:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
-    day.order(None)
+    day.add_vehicle()
+    day.add_order(100)
+    day.add_order(None)
     return day
 
 
@@ -96,10 +98,10 @@ def test_given_a_solver_whose_solution_is_feasible_when_run_then_solved_scored_a
     # The order with no location is one the solver doesn't list, which the validator accepts
     # (BR-07), and the order at 200 is one it lists as dropped. Both need a reason (FR-144).
     day = DayBuilder()
-    day.vehicle()
-    served = day.order(100)
-    unlisted = day.order(None)
-    listed = day.order(200)
+    day.add_vehicle()
+    served = day.add_order(100)
+    unlisted = day.add_order(None)
+    listed = day.add_order(200)
     answer = serving(served, dropped=frozenset({listed}))
 
     outcome = run(day, FakeSolver(answer))
@@ -134,9 +136,9 @@ def test_given_every_input_away_from_its_default_when_run_then_each_reaches_the_
         removed_by_dispatcher={1},
         departure_allowance=900,
     )
-    day.vehicle()
-    day.order(100)
-    day.order(200)
+    day.add_vehicle()
+    day.add_order(100)
+    day.add_order(200)
     solver = FakeSolver(serving(0, 1))
 
     run(day, solver)
@@ -157,9 +159,9 @@ def test_given_a_fake_infeasible_solver_when_run_then_rejected_with_every_violat
     # NFR-170: the first order closes at 50 and is 100 s away, and the second is neither served nor
     # dropped, so two rules break.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, window=(0, 50))
-    day.order(200)
+    day.add_vehicle()
+    day.add_order(100, window=(0, 50))
+    day.add_order(200)
 
     outcome = run(day, FakeSolver(serving(0)))
 
@@ -210,8 +212,8 @@ def test_given_a_solution_with_an_index_past_the_problem_when_run_then_invalid_s
 
 def test_given_a_malformed_input_when_run_then_invalid_problem_error_before_any_search() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, weight=-1)
+    day.add_vehicle()
+    day.add_order(100, weight=-1)
     solver = FakeSolver(serving(0))
 
     with pytest.raises(InvalidProblemError):
@@ -235,13 +237,13 @@ def test_given_a_vehicle_whose_depot_has_no_location_when_run_then_excluded_name
     # FR-197, both of a daily solve's exclusions: the second vehicle's depot has no coordinates,
     # and the third has no road from its start depot to its end depot.
     day = two_orders_one_without_a_location()
-    nowhere = day.depot(None)
-    stranded = day.vehicle(start_depot=nowhere, end_depot=nowhere)
-    far = day.depot(500)
-    cut_off = day.vehicle(end_depot=far)
+    nowhere = day.add_depot(None)
+    stranded = day.add_vehicle(start_depot=nowhere, end_depot=nowhere)
+    far = day.add_depot(500)
+    cut_off = day.add_vehicle(end_depot=far)
     far_location = day.depots[far].location
     assert far_location is not None
-    day.no_road(DEPOT_LOCATION, far_location)
+    day.remove_road(DEPOT_LOCATION, far_location)
 
     outcome = run(day, FakeSolver(serving(0, dropped=frozenset({1}))))
 
@@ -305,10 +307,10 @@ def test_given_a_controlled_stopwatch_when_run_then_the_stats_carry_its_seconds_
 
 def test_given_the_ortools_solver_and_a_solution_budget_when_run_then_solved() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.vehicle()
+    day.add_vehicle()
+    day.add_vehicle()
     for at in (100, 200, -150):
-        day.order(at)
+        day.add_order(at)
 
     outcome = run(day, OrToolsSolver(), solver="ortools", budget=SolutionLimit(1))
 

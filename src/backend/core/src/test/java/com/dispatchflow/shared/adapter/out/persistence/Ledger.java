@@ -153,8 +153,10 @@ class Ledger extends AggregateRoot {
         return Optional.ofNullable(cause);
     }
 
-    /** Sets the kernel values no other method sets, before the first save; it raises nothing. */
-    void setKernelValues(Priority newPriority, PlanId newPlan, PhoneNumber newPhone, EventId newCause) {
+    /**
+     * Stores the kernel values no other method stores, before the first save; it raises nothing.
+     */
+    void storeKernelValues(Priority newPriority, PlanId newPlan, PhoneNumber newPhone, EventId newCause) {
         priority = newPriority;
         plan = newPlan;
         phone = newPhone;

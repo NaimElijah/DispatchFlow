@@ -87,7 +87,7 @@ def solomon_problem(instance: dict[str, Any]) -> Problem:
     )
 
 
-def best_known(name: str) -> Solution:
+def read_best_known_solution(name: str) -> Solution:
     # Customers are numbered from 1 in the files and are orders 0 onwards in the problem.
     routes = vrplib.read_solution(DATA / "solutions" / f"{name}.txt")["routes"]
     return Solution(
@@ -105,7 +105,7 @@ def best_known(name: str) -> Solution:
     )
 
 
-def instance(name: str) -> dict[str, Any]:
+def read_instance(name: str) -> dict[str, Any]:
     data: dict[str, Any] = vrplib.read_instance(
         DATA / "instances" / f"{name}.txt", instance_format="solomon"
     )
@@ -114,8 +114,8 @@ def instance(name: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize("name", sorted(PUBLISHED_DISTANCE))
 def test_given_a_best_known_solomon_solution_when_validated_then_accepted(name: str) -> None:
-    problem = solomon_problem(instance(name))
-    solution = best_known(name)
+    problem = solomon_problem(read_instance(name))
+    solution = read_best_known_solution(name)
 
     report = problem.validate(solution)
 
@@ -127,8 +127,8 @@ def test_given_a_best_known_solomon_solution_when_validated_then_accepted(name: 
 def test_given_a_best_known_solomon_solution_when_costed_then_travel_matches_the_published_value(
     name: str,
 ) -> None:
-    problem = solomon_problem(instance(name))
-    solution = best_known(name)
+    problem = solomon_problem(read_instance(name))
+    solution = read_best_known_solution(name)
 
     cost = problem.cost(solution, problem.validate(solution).timings)
 
@@ -137,8 +137,8 @@ def test_given_a_best_known_solomon_solution_when_costed_then_travel_matches_the
 
 
 def test_given_a_solomon_window_closed_a_second_early_when_validated_then_rejected() -> None:
-    data = instance("c101")
-    solution = best_known("c101")
+    data = read_instance("c101")
+    solution = read_best_known_solution("c101")
     timing = solomon_problem(data).validate(solution).timings[0]
     windows = data["time_window"].astype(float)
     # The first stop whose service starts a second or more after its window opens, so closing
@@ -160,7 +160,7 @@ def test_given_a_solomon_window_closed_a_second_early_when_validated_then_reject
 
 def test_given_a_solomon_solution_with_one_customer_moved_when_validated_then_rejected() -> None:
     # Route 2's first customer, moved to the end of route 1, reaches it after its window closes.
-    solution = best_known("c101")
+    solution = read_best_known_solution("c101")
     first, second = solution.routes[0], solution.routes[1]
     customer = second.stops[0]
     moved = (
@@ -169,7 +169,7 @@ def test_given_a_solomon_solution_with_one_customer_moved_when_validated_then_re
         *solution.routes[2:],
     )
 
-    report = solomon_problem(instance("c101")).validate(replace(solution, routes=moved))
+    report = solomon_problem(read_instance("c101")).validate(replace(solution, routes=moved))
 
     assert report.broken_rules() == {RuleId.BR_03}
     assert [(v.route, v.order) for v in report.violations] == [(0, customer)]

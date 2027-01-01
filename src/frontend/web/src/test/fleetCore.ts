@@ -110,7 +110,7 @@ export function startFleetCore({
   const moveVersion = () => {
     version = version === undefined ? 0 : version + 1
   }
-  const store = (next: Depot[]) => {
+  const storeDepots = (next: Depot[]) => {
     depots = next
     moveVersion()
   }
@@ -126,7 +126,7 @@ export function startFleetCore({
    * @param isCurrent whether the version sent is the record's own: the register's when left out
    * @param driver the driver a change of a roster is about
    */
-  async function take(
+  async function recordAndAnswerWrite(
     operation: FleetWrite,
     request: Request,
     apply: (body: never) => Response,
@@ -142,7 +142,7 @@ export function startFleetCore({
     const ifMatch = request.headers.get('If-Match')
     const ifNoneMatch = request.headers.get('If-None-Match')
     writes.push({ operation, ...(driver && { driver }), ifMatch, ifNoneMatch, body })
-    const broken = brokenVersionHeader(operation, ifMatch, ifNoneMatch)
+    const broken = findVersionHeaderProblem(operation, ifMatch, ifNoneMatch)
     if (broken !== undefined) {
       return problem(400, 'INVALID_REQUEST', {}, [broken])
     }
@@ -154,16 +154,16 @@ export function startFleetCore({
   }
 
   const changed204 = () => new HttpResponse(null, { status: 204, headers: { ETag: etag() } })
-  const change = (depotId: unknown, changed: (depot: Depot) => Depot) => {
+  const changeDepotAndAnswer = (depotId: unknown, changed: (depot: Depot) => Depot) => {
     if (!depots.some((depot) => depot.depotId === depotId && depot.active)) {
       return problem(422, 'UNKNOWN_DEPOT', { depot: depotId })
     }
-    store(depots.map((depot) => (depot.depotId === depotId ? changed(depot) : depot)))
+    storeDepots(depots.map((depot) => (depot.depotId === depotId ? changed(depot) : depot)))
     return changed204()
   }
 
   /** The refusal of a vehicle whose start or end depot is not in use: the start one is checked first. */
-  const refusedDepot = ({ startDepotId, endDepotId }: Schemas['AddVehicleRequest']) => {
+  const findDepotRefusal = ({ startDepotId, endDepotId }: Schemas['AddVehicleRequest']) => {
     const unknown = [startDepotId, endDepotId].find(
       (id) => !depots.some(({ depotId, active }) => depotId === id && active),
     )
@@ -173,17 +173,17 @@ export function startFleetCore({
    * The refusal of a vehicle with the name or the plate of another active one (BR-48): the name is
    * checked first. `self` is the vehicle changed, which may keep its own.
    */
-  const refusedDuplicate = ({ name, plate }: Schemas['AddVehicleRequest'], self?: unknown) => {
+  const findDuplicateRefusal = ({ name, plate }: Schemas['AddVehicleRequest'], self?: unknown) => {
     const others = vehicles.filter(({ active, vehicleId }) => active && vehicleId !== self)
     const named = others.find((other) => other.name === name)
     if (named !== undefined) {
       return problem(422, 'DUPLICATE_VEHICLE_NAME', { usedBy: named.vehicleId })
     }
-    const plated = others.find((other) => other.plate === storedPlate(plate))
+    const plated = others.find((other) => other.plate === toStoredPlate(plate))
     return plated && problem(422, 'DUPLICATE_PLATE', { usedBy: plated.vehicleId })
   }
   /** The refusal of a change of a vehicle the register does not have, or has retired. */
-  const refusedVehicle = (vehicleId: unknown) => {
+  const findVehicleRefusal = (vehicleId: unknown) => {
     const vehicle = vehicles.find((each) => each.vehicleId === vehicleId)
     if (vehicle === undefined) {
       return problem(422, 'UNKNOWN_VEHICLE', { vehicle: vehicleId })
@@ -191,7 +191,7 @@ export function startFleetCore({
     return vehicle.active ? undefined : problem(422, 'VEHICLE_NOT_ACTIVE', { vehicle: vehicleId })
   }
 
-  const driverOf = (accountId: unknown) => drivers.find((each) => each.accountId === accountId)
+  const findDriver = (accountId: unknown) => drivers.find((each) => each.accountId === accountId)
   /** A driver's record with these details, at the version after `etag`, or at the first one. */
   const storedDriver = (
     accountId: string,
@@ -200,7 +200,7 @@ export function startFleetCore({
   ): Driver => ({
     accountId,
     name,
-    phone: storedPhone(phone),
+    phone: toStoredPhone(phone),
     defaultShift,
     defaultVehicleId,
     active: true,
@@ -208,7 +208,7 @@ export function startFleetCore({
   })
 
   /** Why a driver's default vehicle can't be theirs on a date, if it can't. */
-  const refusedDefault = (
+  const findDefaultVehicleRefusal = (
     { defaultVehicleId }: Driver,
     entries: readonly RosterEntry[],
   ): Omit<Schemas['SkippedDriver'], 'accountId'> | undefined => {
@@ -224,7 +224,7 @@ export function startFleetCore({
     )
   }
   /** Fills a date from the active drivers' defaults, in the order they were registered. */
-  const fill = (date: string): Response => {
+  const fillRoster = (date: string): Response => {
     const stored = rosters.get(date)
     let entries = stored?.entries ?? []
     const filled: string[] = []
@@ -239,7 +239,7 @@ export function startFleetCore({
         skipped.push({ accountId, code: 'NOT_AN_ACTIVE_DRIVER', params: { driver: accountId } })
         continue
       }
-      const refused = refusedDefault(driver, entries)
+      const refused = findDefaultVehicleRefusal(driver, entries)
       if (refused !== undefined) {
         skipped.push({ accountId, ...refused })
         continue
@@ -265,14 +265,14 @@ export function startFleetCore({
     return stored === undefined ? {} : { ETag: `"${stored.version}"` }
   }
 
-  /** Takes a change of one driver on a date's roster, at the roster's own version. */
-  const takeRosterChange = (
+  /** Answers a change of one driver on a date's roster, at the roster's own version. */
+  const answerRosterChange = (
     operation: 'changeShift' | 'assignVehicle' | 'unassignVehicle',
     request: Request,
     { date, accountId }: { readonly date: string; readonly accountId: string },
     change: (entry: RosterEntry | undefined, body: never) => Response | RosterEntry,
   ) =>
-    take(
+    recordAndAnswerWrite(
       operation,
       request,
       (body) => {
@@ -281,7 +281,7 @@ export function startFleetCore({
         const current = entries.find((entry) => entry.accountId === accountId)
         // Taking a vehicle off asks nothing of the driver, so one who can't drive can be freed of it.
         const isActive =
-          driverOf(accountId)?.active === true && (current?.status ?? 'ACTIVE') === 'ACTIVE'
+          findDriver(accountId)?.active === true && (current?.status ?? 'ACTIVE') === 'ACTIVE'
         if (!isActive && operation !== 'unassignVehicle') {
           return problem(422, 'NOT_AN_ACTIVE_DRIVER', { driver: accountId })
         }
@@ -311,7 +311,7 @@ export function startFleetCore({
     http.put<{ date: string; accountId: string }>(
       '/api/v1/fleet/rosters/:date/drivers/:accountId/shift',
       ({ request, params }) =>
-        takeRosterChange('changeShift', request, params, (entry, shift: Schemas['ShiftHours']) =>
+        answerRosterChange('changeShift', request, params, (entry, shift: Schemas['ShiftHours']) =>
           entry === undefined
             ? {
                 accountId: params.accountId,
@@ -326,7 +326,7 @@ export function startFleetCore({
     http.put<{ date: string; accountId: string }>(
       '/api/v1/fleet/rosters/:date/drivers/:accountId/vehicle',
       ({ request, params }) =>
-        takeRosterChange(
+        answerRosterChange(
           'assignVehicle',
           request,
           params,
@@ -359,7 +359,7 @@ export function startFleetCore({
     http.delete<{ date: string; accountId: string }>(
       '/api/v1/fleet/rosters/:date/drivers/:accountId/vehicle',
       ({ request, params }) =>
-        takeRosterChange('unassignVehicle', request, params, (entry) =>
+        answerRosterChange('unassignVehicle', request, params, (entry) =>
           entry === undefined
             ? problem(422, 'DRIVER_NOT_ROSTERED', { driver: params.accountId })
             : { ...entry, vehicle: { kind: 'NO_VEHICLE' } },
@@ -374,10 +374,10 @@ export function startFleetCore({
       return answer
     }),
     http.post<{ date: string }>('/api/v1/fleet/rosters/:date/fill', ({ request, params }) =>
-      take(
+      recordAndAnswerWrite(
         'fillDayRoster',
         request,
-        () => fill(params.date),
+        () => fillRoster(params.date),
         () => true,
       ),
     ),
@@ -392,11 +392,11 @@ export function startFleetCore({
       return answer
     }),
     http.post('/api/v1/fleet/drivers', ({ request }) =>
-      take(
+      recordAndAnswerWrite(
         'registerDriver',
         request,
         ({ accountId, ...details }: Schemas['RegisterDriverRequest']) => {
-          if (driverOf(accountId) !== undefined) {
+          if (findDriver(accountId) !== undefined) {
             return problem(422, 'DRIVER_ALREADY_REGISTERED', { driver: accountId })
           }
           if (!accounts.some((each) => each.accountId === accountId)) {
@@ -417,8 +417,8 @@ export function startFleetCore({
       ),
     ),
     http.put('/api/v1/fleet/drivers/:accountId', ({ request, params }) => {
-      const driver = driverOf(params.accountId)
-      return take(
+      const driver = findDriver(params.accountId)
+      return recordAndAnswerWrite(
         'changeDriverDetails',
         request,
         (body: Schemas['ChangeDriverDetailsRequest']) => {
@@ -446,9 +446,9 @@ export function startFleetCore({
       return answer
     }),
     http.post('/api/v1/fleet/depots', ({ request }) =>
-      take('addDepot', request, (body: Schemas['AddDepotRequest']) => {
+      recordAndAnswerWrite('addDepot', request, (body: Schemas['AddDepotRequest']) => {
         const depotId = depotIdOf(depots.length + 1)
-        store([...depots, { depotId, active: true, ...body }])
+        storeDepots([...depots, { depotId, active: true, ...body }])
         return HttpResponse.json(
           { depotId },
           { status: 201, headers: { Location: `/api/v1/fleet/depots/${depotId}`, ETag: etag() } },
@@ -456,28 +456,34 @@ export function startFleetCore({
       }),
     ),
     http.put('/api/v1/fleet/depots/:depotId', ({ request, params }) =>
-      take('changeDepot', request, ({ name, location }: Schemas['ChangeDepotRequest']) =>
-        change(params.depotId, (depot) => ({ ...depot, name, location })),
+      recordAndAnswerWrite(
+        'changeDepot',
+        request,
+        ({ name, location }: Schemas['ChangeDepotRequest']) =>
+          changeDepotAndAnswer(params.depotId, (depot) => ({ ...depot, name, location })),
       ),
     ),
     http.put('/api/v1/fleet/depots/:depotId/hours', ({ request, params }) =>
-      take('changeDepotHours', request, ({ hours }: Schemas['ChangeDepotHoursRequest']) =>
-        change(params.depotId, (depot) => ({ ...depot, hours })),
+      recordAndAnswerWrite(
+        'changeDepotHours',
+        request,
+        ({ hours }: Schemas['ChangeDepotHoursRequest']) =>
+          changeDepotAndAnswer(params.depotId, (depot) => ({ ...depot, hours })),
       ),
     ),
     http.post('/api/v1/fleet/vehicles', ({ request }) =>
-      take('addVehicle', request, (body: Schemas['AddVehicleRequest']) => {
+      recordAndAnswerWrite('addVehicle', request, (body: Schemas['AddVehicleRequest']) => {
         if (vehicles.filter(({ active }) => active).length >= MOST_ACTIVE_VEHICLES) {
           return problem(422, 'FLEET_FULL', { limit: MOST_ACTIVE_VEHICLES })
         }
-        const refused = refusedDepot(body) ?? refusedDuplicate(body)
+        const refused = findDepotRefusal(body) ?? findDuplicateRefusal(body)
         if (refused !== undefined) {
           return refused
         }
         const vehicleId = vehicleIdOf(vehicles.length + 1)
         storeVehicles([
           ...vehicles,
-          { vehicleId, active: true, ...body, plate: storedPlate(body.plate) },
+          { vehicleId, active: true, ...body, plate: toStoredPlate(body.plate) },
         ])
         return HttpResponse.json(
           { vehicleId },
@@ -489,18 +495,18 @@ export function startFleetCore({
       }),
     ),
     http.put('/api/v1/fleet/vehicles/:vehicleId', ({ request, params }) =>
-      take('changeVehicle', request, (body: Schemas['ChangeVehicleRequest']) => {
+      recordAndAnswerWrite('changeVehicle', request, (body: Schemas['ChangeVehicleRequest']) => {
         const refused =
-          refusedVehicle(params.vehicleId) ??
-          refusedDepot(body) ??
-          refusedDuplicate(body, params.vehicleId)
+          findVehicleRefusal(params.vehicleId) ??
+          findDepotRefusal(body) ??
+          findDuplicateRefusal(body, params.vehicleId)
         if (refused !== undefined) {
           return refused
         }
         storeVehicles(
           vehicles.map((vehicle) =>
             vehicle.vehicleId === params.vehicleId
-              ? { ...vehicle, ...body, plate: storedPlate(body.plate) }
+              ? { ...vehicle, ...body, plate: toStoredPlate(body.plate) }
               : vehicle,
           ),
         )
@@ -513,24 +519,25 @@ export function startFleetCore({
     /** Every write received, in order. */
     writes: writes as readonly ReceivedWrite[],
     /** How often the register was read. */
-    reads: () => reads,
+    countReads: () => reads,
     /**
      * Keeps every read from now on waiting, until the function it gives is called. Each then answers
      * what was stored as it came, not what is stored by then.
      */
     holdReads: () => {
-      let answer: () => void = () => undefined
+      let releaseAnswers: () => void = () => undefined
       readsMayAnswer = new Promise((resolve) => {
-        answer = resolve
+        releaseAnswers = resolve
       })
-      return answer
+      return releaseAnswers
     },
     /** Answers the next write of this kind so, storing nothing. */
     answerNext: (operation: FleetWrite, answer: () => Response | Promise<Response>) => {
       answers.push({ operation, answer })
     },
     /** Someone else changes the register: its depots become these, at the next version. */
-    changeElsewhere: (changed: (depots: readonly Depot[]) => Depot[]) => store(changed(depots)),
+    changeDepotsElsewhere: (changed: (depots: readonly Depot[]) => Depot[]) =>
+      storeDepots(changed(depots)),
     /** Someone else changes the register: its vehicles become these, at the next version. */
     changeVehiclesElsewhere: (changed: (vehicles: readonly Vehicle[]) => Vehicle[]) =>
       storeVehicles(changed(vehicles)),
@@ -561,13 +568,13 @@ const isAssigned = ({ vehicle }: RosterEntry, vehicleId: string) =>
   vehicle.kind === 'ASSIGNED' && vehicle.vehicleId === vehicleId
 
 /** A phone as the core keeps it, in international form (FR-377). */
-const storedPhone = (typed: string) => parsePhoneNumberFromString(typed, 'IL')?.number ?? typed
+const toStoredPhone = (typed: string) => parsePhoneNumberFromString(typed, 'IL')?.number ?? typed
 
 /** The version after this one, both as an `ETag`. */
 const nextTag = (tag: string) => `"${Number(tag.replaceAll('"', '')) + 1}"`
 
 /** A plate as the core keeps it (ADR-103). */
-const storedPlate = (typed: string) => typed.replaceAll(/[ -]/g, '').toUpperCase()
+const toStoredPlate = (typed: string) => typed.replaceAll(/[ -]/g, '').toUpperCase()
 
 /**
  * What a write's version headers break of the contract, if anything (ADR-157): an add sends
@@ -575,7 +582,7 @@ const storedPlate = (typed: string) => typed.replaceAll(/[ -]/g, '').toUpperCase
  * change of a roster, which a date with none yet takes with `If-None-Match`. A
  * driver's registration takes neither, and nor does a roster's fill.
  */
-function brokenVersionHeader(
+function findVersionHeaderProblem(
   operation: FleetWrite,
   ifMatch: string | null,
   ifNoneMatch: string | null,

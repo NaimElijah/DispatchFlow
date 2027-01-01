@@ -22,7 +22,7 @@ SEED: Final = 7
 """The fake solver's seed (`tests/application/fakes.py`), so either solver takes these bodies."""
 
 
-def matrix(rows: Sequence[Sequence[int]]) -> str:
+def encode_matrix(rows: Sequence[Sequence[int]]) -> str:
     """The contract's encoding: little-endian int32, row by row, in base64 (ADR-052)."""
     return base64.b64encode(np.array(rows, dtype="<i4").tobytes()).decode("ascii")
 
@@ -53,7 +53,7 @@ def vehicle(**overrides: object) -> dict[str, object]:
     }
 
 
-def replacing(body: dict[str, Any], path: Sequence[str | int], value: object) -> dict[str, Any]:
+def with_value_at(body: dict[str, Any], path: Sequence[str | int], value: object) -> dict[str, Any]:
     """A copy of the body with the value at `path` replaced, or added under its last key."""
     changed = copy.deepcopy(body)
     parent: Any = changed
@@ -82,8 +82,8 @@ def daily_body(
         "inputs": {
             "matrix": {
                 "locationCount": len(durations),
-                "durations": matrix(durations),
-                "distances": matrix(distances),
+                "durations": encode_matrix(durations),
+                "distances": encode_matrix(distances),
             },
             "orders": [order()] if orders is None else orders,
             "depots": depots

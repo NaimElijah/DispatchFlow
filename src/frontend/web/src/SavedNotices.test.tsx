@@ -36,13 +36,13 @@ function placeOfNotice(record: string): string | null | undefined {
 }
 
 /**
- * The queries about the width that `openWindowOfWidth` could not answer. They are kept for
+ * The queries about the width that `fakeWindowWidth` could not answer. They are kept for
  * `afterEach` to fail on, because Mantine's `useMediaQuery` swallows an error thrown to it.
  */
 const unansweredWidthQueries: string[] = []
 
 /** Answers media queries about the width as a window this wide would, and no to every other. */
-function openWindowOfWidth(widthPx: number) {
+function fakeWindowWidth(widthPx: number) {
   const answerNothing = window.matchMedia
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
     const limitEm = /^\(width < ([\d.]+)em\)$/.exec(query)?.[1]
@@ -61,7 +61,7 @@ describe('SavedNotices', () => {
     vi.restoreAllMocks()
     const unanswered = unansweredWidthQueries.splice(0)
     // Soft: a throw here would keep setup.ts from unmounting the page before the next test.
-    expect.soft(unanswered, "width queries openWindowOfWidth can't answer").toEqual([])
+    expect.soft(unanswered, "width queries fakeWindowWidth can't answer").toEqual([])
   })
 
   test('GivenHebrew_WhenARecordIsSaved_ThenTheNoticeIsAtTheEndSide', () => {
@@ -106,7 +106,7 @@ describe('SavedNotices', () => {
   ] as const)(
     'GivenANarrowWindow_WhenARecordIsSaved_ThenTheNoticeIsAwayFromSave ($widthPx px, $language)',
     ({ widthPx, language }) => {
-      openWindowOfWidth(widthPx)
+      fakeWindowWidth(widthPx)
       renderComponent(<SaveProbe record="Depot" />, { language })
 
       saveRecord('Depot')
@@ -116,7 +116,7 @@ describe('SavedNotices', () => {
   )
 
   test('GivenANarrowWindow_WhenARecordIsSaved_ThenThePageKeepsRoomForTheNotice', () => {
-    openWindowOfWidth(320)
+    fakeWindowWidth(320)
     renderComponent(<SaveProbe record="Depot" />)
 
     saveRecord('Depot')
@@ -131,7 +131,7 @@ describe('SavedNotices', () => {
   })
 
   test('GivenTheNarrowestWideWindow_WhenARecordIsSaved_ThenTheNoticeIsAtTheEndSide', () => {
-    openWindowOfWidth(768)
+    fakeWindowWidth(768)
     renderComponent(<SaveProbe record="Depot" />, { language: 'he' })
 
     saveRecord('Depot')

@@ -39,7 +39,7 @@ def solve(problem: Problem) -> SearchResult:
     return solver.solve(problem, None, FIRST_SOLUTION, SEED)
 
 
-def search(problem: Problem) -> SearchResult:
+def search_past_first_solution(problem: Problem) -> SearchResult:
     """Searches past the first solution, which may drop an order a short search serves.
 
     With every order droppable, path cheapest arc's first solution leaves out an order whose
@@ -54,26 +54,26 @@ def a_day_to_an_end_depot(
 ) -> DayBuilder:
     """One vehicle from the depot at 0 to an end depot at 1,000, so one direction is cheapest."""
     day = DayBuilder(**day_settings)
-    end = day.depot(1_000)
-    day.vehicle(shift=shift, end_depot=end)
+    end = day.add_depot(1_000)
+    day.add_vehicle(shift=shift, end_depot=end)
     return day
 
 
-def a_fallback_vehicle(day: DayBuilder, at: float = -50) -> int:
+def add_fallback_vehicle(day: DayBuilder, at: float = -50) -> int:
     """A vehicle with no bound, from a depot at `at` and back, added before the one a test bounds.
 
     The first solution gives a single order to the vehicle added last, unless its bounds forbid it
     (checked by removing them). So when a test bounds that one, its answer shows the bound held.
     """
-    depot = day.depot(at)
-    return day.vehicle(start_depot=depot, end_depot=depot)
+    depot = day.add_depot(at)
+    return day.add_vehicle(start_depot=depot, end_depot=depot)
 
 
 def routes_of(result: SearchResult) -> dict[int, tuple[int, ...]]:
     return {route.vehicle: route.stops for route in result.solution.routes}
 
 
-def dropped_and_accepted(problem: Problem) -> dict[int, DropReason]:
+def solve_and_get_drop_reasons(problem: Problem) -> dict[int, DropReason]:
     """Solves, asserts the validator accepts, and gives each dropped order its reason."""
     solution = solve(problem).solution
     assert_accepted(problem, solution)
@@ -83,11 +83,11 @@ def dropped_and_accepted(problem: Problem) -> dict[int, DropReason]:
 def test_given_a_window_that_forces_the_stop_order_when_solved_then_served_inside_it() -> None:
     # Toward the end depot, 100 then 200 is strictly cheapest; the windows make 200 come first.
     day = a_day_to_an_end_depot()
-    later = day.order(100, window=(400, 1_000))
-    first = day.order(200, window=(150, 250))
+    later = day.add_order(100, window=(400, 1_000))
+    first = day.add_order(200, window=(150, 250))
     problem = day.build()
 
-    result = search(problem)
+    result = search_past_first_solution(problem)
 
     assert routes_of(result) == {0: (first, later)}
     assert_accepted(problem, result.solution)
@@ -99,9 +99,9 @@ def test_given_a_shift_too_short_for_both_orders_when_solved_then_two_routes_acc
     # vehicle's 1,500 s shift, so each order gets a route of its own.
     day = a_day_to_an_end_depot(shift=(0, 1_500))
     end = day.vehicles[0].end_depot
-    day.vehicle(shift=(0, 1_500), end_depot=end)
-    day.order(300, service=400)
-    day.order(600, service=400)
+    day.add_vehicle(shift=(0, 1_500), end_depot=end)
+    day.add_order(300, service=400)
+    day.add_order(600, service=400)
     problem = day.build()
 
     result = solve(problem)
@@ -119,11 +119,11 @@ def test_given_breaks_reserved_and_a_seven_hour_shift_when_solved_then_back_45_m
     # 45 minutes, which BR-105 reserves. So each order gets a vehicle of its own.
     seven_hours = 7 * HOUR
     day = DayBuilder(breaks_reserved=True)
-    end = day.depot(10_000)
-    day.vehicle(shift=(0, seven_hours), end_depot=end)
-    day.vehicle(shift=(0, seven_hours), end_depot=end)
-    day.order(4_000, service=7_000)
-    day.order(6_000, service=7_000)
+    end = day.add_depot(10_000)
+    day.add_vehicle(shift=(0, seven_hours), end_depot=end)
+    day.add_vehicle(shift=(0, seven_hours), end_depot=end)
+    day.add_order(4_000, service=7_000)
+    day.add_order(6_000, service=7_000)
     problem = day.build()
 
     result = solve(problem)
@@ -139,12 +139,12 @@ def test_given_a_depot_opening_after_an_early_window_when_solved_then_the_open_d
     # due by 300, so only the second, whose depot keeps no hours, can serve it. The second's shift
     # ends at 400, before the other order's window opens, so the first must serve that one.
     day = DayBuilder()
-    day.depot_hours(opens=500)
-    open_all_day = day.depot(0)
-    late = day.vehicle()
-    early = day.vehicle(shift=(0, 400), start_depot=open_all_day, end_depot=open_all_day)
-    due_early = day.order(100, window=(0, 300))
-    due_late = day.order(100, window=(600, 900))
+    day.set_depot_hours(opens=500)
+    open_all_day = day.add_depot(0)
+    late = day.add_vehicle()
+    early = day.add_vehicle(shift=(0, 400), start_depot=open_all_day, end_depot=open_all_day)
+    due_early = day.add_order(100, window=(0, 300))
+    due_late = day.add_order(100, window=(600, 900))
     problem = day.build()
 
     result = solve(problem)
@@ -168,10 +168,10 @@ def test_given_the_starting_buckets_and_buffer_when_solved_then_the_retimed_rout
         buffer=0.1,
     )
     day = DayBuilder(travel=travel)
-    farther = day.depot(-300)
-    all_day = day.vehicle(shift=(7 * HOUR, DAY), start_depot=farther, end_depot=farther)
-    day.vehicle(shift=(7 * HOUR, 7 * HOUR + 2_200))
-    day.order(1_000)
+    farther = day.add_depot(-300)
+    all_day = day.add_vehicle(shift=(7 * HOUR, DAY), start_depot=farther, end_depot=farther)
+    day.add_vehicle(shift=(7 * HOUR, 7 * HOUR + 2_200))
+    day.add_order(1_000)
     problem = day.build()
 
     result = solve(problem)
@@ -184,10 +184,10 @@ def test_given_a_vehicle_too_late_for_its_own_depot_drive_when_solved_then_anoth
     # The first vehicle's end depot is 2,000 s away and its shift lasts 1,000 s, so even an empty
     # route breaks it. It stays out of the model rather than making every day infeasible.
     day = DayBuilder()
-    far = day.depot(2_000)
-    day.vehicle(shift=(0, 1_000), end_depot=far)
-    other = day.vehicle()
-    day.order(100)
+    far = day.add_depot(2_000)
+    day.add_vehicle(shift=(0, 1_000), end_depot=far)
+    other = day.add_vehicle()
+    day.add_order(100)
     problem = day.build()
 
     result = solve(problem)
@@ -200,10 +200,10 @@ def test_given_an_end_depot_closing_before_the_round_trip_ends_when_solved_then_
     None
 ):
     day = DayBuilder()
-    closes_early = day.depot(0, closes=150)
-    other = a_fallback_vehicle(day)
-    day.vehicle(end_depot=closes_early)
-    order = day.order(100)
+    closes_early = day.add_depot(0, closes=150)
+    other = add_fallback_vehicle(day)
+    day.add_vehicle(end_depot=closes_early)
+    order = day.add_order(100)
     problem = day.build()
 
     result = solve(problem)
@@ -216,11 +216,11 @@ def test_given_a_service_that_makes_the_cheaper_order_miss_a_window_when_solved_
     None
 ):
     day = a_day_to_an_end_depot()
-    slow = day.order(100, service=300)
-    due = day.order(200, window=(0, 250))
+    slow = day.add_order(100, service=300)
+    due = day.add_order(200, window=(0, 250))
     problem = day.build()
 
-    result = search(problem)
+    result = search_past_first_solution(problem)
 
     assert routes_of(result) == {0: (due, slow)}
     assert_accepted(problem, result.solution)
@@ -232,9 +232,9 @@ def test_given_a_departure_allowance_that_makes_a_vehicle_late_when_solved_then_
     # The bound vehicle leaves at 250 and reaches the order at 350, past its window; at 150, with no
     # allowance, it would be in time.
     day = DayBuilder(departure_allowance=100)
-    other = a_fallback_vehicle(day)
-    day.vehicle(shift=(150, DAY))
-    order = day.order(100, window=(0, 320))
+    other = add_fallback_vehicle(day)
+    day.add_vehicle(shift=(150, DAY))
+    order = day.add_order(100, window=(0, 320))
     problem = day.build()
 
     result = solve(problem)
@@ -247,11 +247,11 @@ def test_given_a_window_of_only_the_second_of_the_arrival_when_solved_then_serve
     # The planted days below leave each window open for at least `LATE_SLACK`, so they can't see one
     # that the model opens a second late or closes a second early.
     day = DayBuilder()
-    day.vehicle()
-    order = day.order(100, window=(100, 100))
+    day.add_vehicle()
+    order = day.add_order(100, window=(100, 100))
     problem = day.build()
 
-    result = search(problem)
+    result = search_past_first_solution(problem)
 
     assert routes_of(result) == {0: (order,)}
     assert_accepted(problem, result.solution)
@@ -262,9 +262,9 @@ def test_given_a_window_closing_half_a_second_before_the_arrival_when_solved_the
 ):
     # The bound vehicle arrives at 101; the fallback, from 50, at 51.
     day = DayBuilder()
-    other = a_fallback_vehicle(day, at=50)
-    day.vehicle()
-    order = day.order(101, window=(0, 100.5))
+    other = add_fallback_vehicle(day, at=50)
+    day.add_vehicle()
+    order = day.add_order(101, window=(0, 100.5))
     problem = day.build()
 
     result = solve(problem)
@@ -277,11 +277,11 @@ def test_given_a_window_opening_half_a_second_past_a_whole_second_when_solved_th
     None
 ):
     day = a_day_to_an_end_depot()
-    early = day.order(100, window=(200.5, 1_000))
-    due = day.order(200, window=(0, 300))
+    early = day.add_order(100, window=(200.5, 1_000))
+    due = day.add_order(200, window=(0, 300))
     problem = day.build()
 
-    result = search(problem)
+    result = search_past_first_solution(problem)
 
     assert routes_of(result) == {0: (due, early)}
     assert_accepted(problem, result.solution)
@@ -291,9 +291,9 @@ def test_given_a_shift_starting_half_a_second_late_when_solved_then_another_vehi
     None
 ):
     day = DayBuilder()
-    other = a_fallback_vehicle(day, at=50)
-    day.vehicle(shift=(0.5, DAY))
-    order = day.order(100, window=(0, 100))
+    other = add_fallback_vehicle(day, at=50)
+    day.add_vehicle(shift=(0.5, DAY))
+    order = day.add_order(100, window=(0, 100))
     problem = day.build()
 
     result = solve(problem)
@@ -306,9 +306,9 @@ def test_given_a_shift_ending_half_a_second_before_the_round_trip_returns_when_s
     None
 ):
     day = DayBuilder()
-    other = a_fallback_vehicle(day)
-    day.vehicle(shift=(0, 199.5))
-    order = day.order(100)
+    other = add_fallback_vehicle(day)
+    day.add_vehicle(shift=(0, 199.5))
+    order = day.add_order(100)
     problem = day.build()
 
     result = solve(problem)
@@ -321,7 +321,7 @@ def test_given_a_route_through_an_order_that_fills_the_shift_exactly_when_solved
     None
 ):
     day = a_day_to_an_end_depot(shift=(0, 1_000))
-    order = day.order(500)
+    order = day.add_order(500)
     problem = day.build()
 
     result = solve(problem)
@@ -334,8 +334,8 @@ def test_given_a_25_hour_date_and_a_window_in_its_last_hour_when_solved_then_ser
     # ADR-088: the date the clocks go back is 25 hours long.
     long_date = 90_000.0
     day = DayBuilder(day_length=long_date)
-    day.vehicle(shift=(0, long_date))
-    order = day.order(100, window=(88_000, long_date))
+    day.add_vehicle(shift=(0, long_date))
+    order = day.add_order(100, window=(88_000, long_date))
     problem = day.build()
 
     result = solve(problem)
@@ -350,9 +350,9 @@ def test_given_a_door_order_a_vehicle_reaches_after_its_window_when_solved_then_
     # ADR-188: a door window is hard in the model, though the validator would only charge it.
     day = DayBuilder()
     # The bound vehicle arrives at 200; the fallback, from 100, at 100.
-    other = a_fallback_vehicle(day, at=100)
-    day.vehicle()
-    order = day.order(200, window=(0, 150), door=True)
+    other = add_fallback_vehicle(day, at=100)
+    day.add_vehicle()
+    order = day.add_order(200, window=(0, 150), door=True)
     problem = day.build()
 
     result = solve(problem)
@@ -364,11 +364,11 @@ def test_given_a_door_order_a_vehicle_reaches_after_its_window_when_solved_then_
 def test_given_no_vehicle_with_time_for_a_route_when_solved_then_dropped_for_shift() -> None:
     # Until drops (#176) this day failed whole. Depot to the order to the far depot is 2,000 s.
     day = DayBuilder()
-    far = day.depot(2_000)
-    day.vehicle(shift=(0, 1_000), end_depot=far)
-    order = day.order(100)
+    far = day.add_depot(2_000)
+    day.add_vehicle(shift=(0, 1_000), end_depot=far)
+    order = day.add_order(100)
 
-    assert dropped_and_accepted(day.build()) == {
+    assert solve_and_get_drop_reasons(day.build()) == {
         order: Shift(latest_return=1_000, earliest_return=2_000)
     }
 
@@ -377,9 +377,9 @@ def test_given_no_vehicle_with_time_for_a_route_and_no_routable_order_when_solve
     None
 ):
     day = DayBuilder()
-    far = day.depot(2_000)
-    day.vehicle(shift=(0, 1_000), end_depot=far)
-    order = day.order(None)
+    far = day.add_depot(2_000)
+    day.add_vehicle(shift=(0, 1_000), end_depot=far)
+    order = day.add_order(None)
 
     result = solve(day.build())
 
@@ -408,11 +408,11 @@ def test_given_a_window_with_no_whole_second_on_the_date_when_solved_then_droppe
     # The domain accepts a window off the date (ADR-100), and the model can't hold an empty range;
     # ADR-188 decision 2 makes such a door order unservable. The order beside it is still served.
     day = DayBuilder()
-    day.vehicle()
-    order = day.order(100, window=window, door=door)
-    day.order(200)
+    day.add_vehicle()
+    order = day.add_order(100, window=window, door=door)
+    day.add_order(200)
 
-    assert dropped_and_accepted(day.build()) == {order: reason}
+    assert solve_and_get_drop_reasons(day.build()) == {order: reason}
 
 
 def test_given_two_times_each_a_microsecond_past_a_second_when_solved_then_no_route_the_validator_refuses() -> (  # noqa: E501 -- a Given/When/Then name past the line
@@ -421,11 +421,11 @@ def test_given_two_times_each_a_microsecond_past_a_second_when_solved_then_no_ro
     # Each rounding gives up less than the validator's 1e-6 tolerance, but two on one route pass it:
     # B is reached at 250.0000018 after A. Rounding with no slack leaves no route.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, window=(0, 100), service=50.0000009)
-    day.order(200.0000009, window=(0, 250))
+    day.add_vehicle()
+    day.add_order(100, window=(0, 100), service=50.0000009)
+    day.add_order(200.0000009, window=(0, 250))
 
-    assert list(dropped_and_accepted(day.build()).values()) == [Displaced()]
+    assert list(solve_and_get_drop_reasons(day.build()).values()) == [Displaced()]
 
 
 def test_given_a_date_longer_than_the_no_road_cost_when_solved_then_the_pair_stays_forbidden() -> (
@@ -434,12 +434,12 @@ def test_given_a_date_longer_than_the_no_road_cost_when_solved_then_the_pair_sta
     # On a 150,000 s date a pair costing 100,000 s fits, so the model must forbid it another way.
     long_date = 150_000.0
     day = DayBuilder(day_length=long_date)
-    day.vehicle(shift=(0, long_date))
-    first = day.order(100, window=(0, 100))
-    second = day.order(200, window=(0, long_date))
-    day.no_road(day.location_of(first), day.location_of(second))
+    day.add_vehicle(shift=(0, long_date))
+    first = day.add_order(100, window=(0, 100))
+    second = day.add_order(200, window=(0, long_date))
+    day.remove_road(day.location_of(first), day.location_of(second))
 
-    assert list(dropped_and_accepted(day.build()).values()) == [Displaced()]
+    assert list(solve_and_get_drop_reasons(day.build()).values()) == [Displaced()]
 
 
 @st.composite
@@ -456,16 +456,16 @@ def timed_days(draw: st.DrawFn) -> Problem:
     if draw(st.booleans()):
         opens = draw(st.floats(min_value=0, max_value=20_000, allow_nan=False))
         closes = draw(st.floats(min_value=opens + 1, max_value=DAY, allow_nan=False))
-        day.depot_hours(opens=opens, closes=closes)
+        day.set_depot_hours(opens=opens, closes=closes)
     for _ in range(draw(st.integers(min_value=1, max_value=3))):
         shift_start = draw(st.floats(min_value=0, max_value=40_000, allow_nan=False))
         length = draw(st.floats(min_value=600, max_value=12 * HOUR, allow_nan=False))
-        day.vehicle(shift=(shift_start, min(shift_start + length, DAY)))
+        day.add_vehicle(shift=(shift_start, min(shift_start + length, DAY)))
     for _ in range(draw(st.integers(min_value=1, max_value=6))):
         window_start = draw(st.floats(min_value=0, max_value=60_000, allow_nan=False))
         width = draw(st.floats(min_value=1, max_value=20_000, allow_nan=False))
         door = draw(st.booleans())
-        day.order(
+        day.add_order(
             draw(points),
             service=draw(st.floats(min_value=0, max_value=900, allow_nan=False)),
             window=(window_start, min(window_start + width, DAY)),
@@ -496,7 +496,7 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
             there = draw(points)
             clock += math.ceil(travel.longest_buffered_time(abs(there - here)))
             service = draw(st.floats(min_value=0, max_value=600, allow_nan=False))
-            day.order(
+            day.add_order(
                 there,
                 service=service,
                 window=(max(clock - draw(early), 0.0), clock + draw(late)),
@@ -504,7 +504,7 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
             clock += math.ceil(service)
             here = there
         clock += math.ceil(travel.longest_buffered_time(abs(here)))
-        day.vehicle(shift=(start, clock + draw(late)))
+        day.add_vehicle(shift=(start, clock + draw(late)))
     return day.build()
 
 
@@ -514,7 +514,7 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
 def test_given_any_day_with_a_timed_plan_when_solved_then_every_order_served_and_accepted(
     problem: Problem,
 ) -> None:
-    result = search(problem)
+    result = search_past_first_solution(problem)
 
     assert served(result.solution) == set(range(len(problem.orders.exclusion)))
     assert_accepted(problem, result.solution)

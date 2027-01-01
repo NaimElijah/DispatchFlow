@@ -249,7 +249,7 @@ const listedVehicles = () =>
   [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent)
 
 /** The option a screen reader is told is highlighted, or nothing when it is told of none. */
-const announcedIn = (box: HTMLElement) => {
+const highlightedOption = (box: HTMLElement) => {
   const optionId = box.getAttribute('aria-activedescendant')
   return optionId === null ? undefined : document.getElementById(optionId)?.textContent
 }
@@ -899,22 +899,22 @@ describe('fields', () => {
   })
 
   test.each([
-    { way: 'a click on Save', leave: (user: User) => press(user, 'Save') },
-    { way: 'Tab, then Enter on Save', leave: (user: User) => user.keyboard('{Tab}{Enter}') },
+    { way: 'a click on Save', leaveAndSave: (user: User) => press(user, 'Save') },
+    { way: 'Tab, then Enter on Save', leaveAndSave: (user: User) => user.keyboard('{Tab}{Enter}') },
     {
       way: 'Escape, then a click on Save',
-      leave: async (user: User) => {
+      leaveAndSave: async (user: User) => {
         await user.keyboard('{Escape}')
         await press(user, 'Save')
       },
     },
   ])(
     'GivenANameTypedInFull_WhenSavedWithoutEnter_ThenItIsTheOneSaved ($way)',
-    async ({ leave }) => {
+    async ({ leaveAndSave }) => {
       const { user, vehicle, onSave } = await openVehicleChoice('v2')
       await user.keyboard('v03')
 
-      await leave(user)
+      await leaveAndSave(user)
 
       await waitFor(() => expect(onSave.mock.calls).toEqual([['v3']]))
       expect(vehicle.value).toBe('V03')
@@ -979,28 +979,28 @@ describe('fields', () => {
 
   test('GivenAnOpenList_WhenTypingAndTheArrowsMoveTheHighlight_ThenAScreenReaderIsToldOfTheOneEnterTakes', async () => {
     const { user, vehicle } = await openVehicleChoice('v1')
-    expect(announcedIn(vehicle)).toBeUndefined()
+    expect(highlightedOption(vehicle)).toBeUndefined()
 
     await user.keyboard('V')
-    expect(announcedIn(vehicle)).toBe('V01')
+    expect(highlightedOption(vehicle)).toBe('V01')
     await user.keyboard('{ArrowDown}')
-    expect(announcedIn(vehicle)).toBe('V02')
+    expect(highlightedOption(vehicle)).toBe('V02')
     await user.keyboard('0')
-    expect(announcedIn(vehicle)).toBe('V01')
+    expect(highlightedOption(vehicle)).toBe('V01')
     // The same option as the last arrow's: Mantine sees no change in it, and writes nothing.
     await user.keyboard('{ArrowDown}')
-    expect(announcedIn(vehicle)).toBe('V02')
+    expect(highlightedOption(vehicle)).toBe('V02')
     await user.keyboard('{Enter}')
 
     expect(vehicle.value).toBe('V02')
-    expect(announcedIn(vehicle)).toBeUndefined()
+    expect(highlightedOption(vehicle)).toBeUndefined()
   })
 
   test('GivenATypedListWithAHighlight_WhenItIsClosedOrMatchesNothing_ThenAScreenReaderIsToldOfNoOption', async () => {
     const { user, vehicle } = await openVehicleChoice('v1')
     const status = screen.getByRole('status')
     await user.keyboard('V0')
-    expect(announcedIn(vehicle)).toBe('V01')
+    expect(highlightedOption(vehicle)).toBe('V01')
     expect(status.textContent).toBe('')
 
     await user.keyboard('{Escape}')

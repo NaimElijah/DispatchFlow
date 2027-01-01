@@ -64,7 +64,7 @@ function orders(count: number): ListedOrder[] {
  * The search answers `all` a page at a time, as the core does, whatever the filters, and records
  * each body it is sent.
  */
-function listing(all: readonly ListedOrder[]): SentSearch[] {
+function answerSearches(all: readonly ListedOrder[]): SentSearch[] {
   const sent: SentSearch[] = []
   server.use(
     http.post(SEARCH_PATH, async ({ request }) => {
@@ -80,7 +80,7 @@ function listing(all: readonly ListedOrder[]): SentSearch[] {
 }
 
 /** Answers a search that holds a text with `found`, and any other with `all`, recording each body. */
-function findingWhenTyped(
+function answerSearchesByText(
   all: readonly ListedOrder[],
   found: readonly ListedOrder[],
 ): SentSearch[] {
@@ -125,7 +125,7 @@ const isAfter = (later: HTMLElement, earlier: HTMLElement) =>
 
 const searchBox = () => screen.getByRole('textbox', { name: /Find an order/ })
 
-const showMore = () => screen.getByRole('button', { name: 'Show more' })
+const showMoreButton = () => screen.getByRole('button', { name: 'Show more' })
 
 /** The table's body rows, each as its cells' text; the table is named by its caption. */
 async function shownRows(caption = 'Orders'): Promise<string[][]> {
@@ -158,7 +158,7 @@ async function rowOf(name: string): Promise<HTMLElement> {
 describe('all orders', () => {
   test('GivenTheMenu_WhenOrdersIsFollowed_ThenAllOrdersOpens', async () => {
     const user = userEvent.setup()
-    listing([DANA])
+    answerSearches([DANA])
     renderApp({ path: '/plans' })
     const menu = await screen.findByRole('navigation', { name: 'Main' })
 
@@ -177,7 +177,7 @@ describe('all orders', () => {
   })
 
   test('GivenOrdersOnTwoDates_WhenThePageOpens_ThenBothDatesAreListed', async () => {
-    const sent = listing([DANA, MOSHE])
+    const sent = answerSearches([DANA, MOSHE])
 
     renderApp({ path: '/orders/all' })
 
@@ -216,8 +216,8 @@ describe('all orders', () => {
   })
 
   test('GivenTheFirstRead_WhenItIsAwaited_ThenItSaysLoadingAndShowsNoTable', async () => {
-    let release = () => {}
-    const released = new Promise<void>((resolve) => (release = resolve))
+    let releaseAnswer = () => {}
+    const released = new Promise<void>((resolve) => (releaseAnswer = resolve))
     server.use(
       http.post(SEARCH_PATH, async () => {
         await released
@@ -229,12 +229,12 @@ describe('all orders', () => {
 
     expect(await screen.findByText('Loading the orders…')).toBeDefined()
     expect(screen.queryByRole('table')).toBeNull()
-    release()
+    releaseAnswer()
     expect(await shownNames()).toEqual(['Dana Levi'])
   })
 
   test('GivenExactlyOneFullPage_WhenListed_ThenAllAreListedAndShowMoreIsNotOffered', async () => {
-    listing(orders(ORDER_PAGE_SIZE))
+    answerSearches(orders(ORDER_PAGE_SIZE))
 
     renderApp({ path: '/orders/all' })
 
@@ -245,16 +245,16 @@ describe('all orders', () => {
   test('GivenThreePages_WhenShowMoreIsPressedTwice_ThenEveryOrderIsListedOnce', async () => {
     const user = userEvent.setup()
     const all = orders(2 * ORDER_PAGE_SIZE + 1)
-    listing(all)
+    answerSearches(all)
     renderApp({ path: '/orders/all' })
     expect(await screen.findByText('Orders listed so far: 50')).toBeDefined()
     // A new order heads the list, so the last order of the first page opens the second one too.
-    const sent = listing([order(900, '2026-11-27'), ...all])
+    const sent = answerSearches([order(900, '2026-11-27'), ...all])
 
-    await user.click(showMore())
+    await user.click(showMoreButton())
     // The repeated order is dropped, so the second page adds 49.
     expect(await screen.findByText('Orders listed so far: 99')).toBeDefined()
-    await user.click(showMore())
+    await user.click(showMoreButton())
 
     expect(await screen.findByText('All orders are listed: 101')).toBeDefined()
     expect(await shownNames()).toEqual(all.map(({ customerName }) => customerName))
@@ -265,7 +265,7 @@ describe('all orders', () => {
 
   test('GivenAText_WhenTyped_ThenOneSearchIsSentAndTheUrlDoesNotHoldIt', async () => {
     const user = userEvent.setup()
-    const sent = findingWhenTyped([DANA, MOSHE], [MOSHE])
+    const sent = answerSearchesByText([DANA, MOSHE], [MOSHE])
     const { router } = renderApp({ path: '/orders/all' })
     await shownRows()
 
@@ -283,7 +283,7 @@ describe('all orders', () => {
 
   test('GivenALongTextWithATab_WhenPasted_ThenTheSearchSendsWhatTheContractTakes', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
 
@@ -296,7 +296,7 @@ describe('all orders', () => {
 
   test('GivenTomorrowIsPressed_WhenTheListIsRead_ThenBothDatesAreTomorrowInIsrael', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     // Still the 25th by UTC, but already the 26th in Israel.
     renderApp({ path: '/orders/all', now: new Date('2026-11-25T22:30:00Z') })
     await shownRows()
@@ -322,7 +322,7 @@ describe('all orders', () => {
 
   test('GivenAToDate_WhenALaterFromIsChosen_ThenToMovesToTheSameDay', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
     await user.click(screen.getByRole('button', { name: 'Today' }))
@@ -340,7 +340,7 @@ describe('all orders', () => {
 
   test('GivenAFromDate_WhenAnEarlierToIsChosen_ThenFromMovesToTheSameDay', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
     await user.click(screen.getByRole('button', { name: 'Today' }))
@@ -358,7 +358,7 @@ describe('all orders', () => {
 
   test('GivenThePageStaysOpenPastMidnightInIsrael_WhenTodayIsPressed_ThenTheNewDayIsListed', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     // 23:50 on the 25th in Israel, then 00:30 on the 26th there, still the 25th by UTC.
     const now = new Date('2026-11-25T21:50:00Z')
     renderApp({ path: '/orders/all', now })
@@ -383,7 +383,7 @@ describe('all orders', () => {
 
   test('GivenAFromDate_WhenItsClearButtonIsPressed_ThenTheDateGoesAndItsButtonHasTheFocus', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
     await user.click(screen.getByRole('button', { name: 'Today' }))
@@ -404,7 +404,7 @@ describe('all orders', () => {
 
   test('GivenAToDate_WhenItsClearButtonIsPressed_ThenOnlyItGoesAndItsButtonHasTheFocus', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
     await user.click(screen.getByRole('button', { name: 'Today' }))
@@ -425,7 +425,7 @@ describe('all orders', () => {
 
   test('GivenNoDate_WhenEachCalendarOpens_ThenItShowsIsraelsMonth', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
 
@@ -456,7 +456,7 @@ describe('all orders', () => {
 
   test('GivenTheAddressFilter_WhenTicked_ThenTheSearchAsksForOnlyThoseOrders', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
 
@@ -470,7 +470,7 @@ describe('all orders', () => {
 
   test('GivenFilters_WhenCleared_ThenEveryOrderIsListedAndTheSearchBoxHasTheFocus', async () => {
     const user = userEvent.setup()
-    const sent = findingWhenTyped([DANA, MOSHE], [])
+    const sent = answerSearchesByText([DANA, MOSHE], [])
     renderApp({ path: '/orders/all' })
     await shownRows()
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
@@ -499,7 +499,7 @@ describe('all orders', () => {
 
   test('GivenATextAndADate_WhenCleared_ThenOneReadIsSentWithNeither', async () => {
     const user = userEvent.setup()
-    const sent = findingWhenTyped([DANA, MOSHE], [DANA])
+    const sent = answerSearchesByText([DANA, MOSHE], [DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
     await user.click(screen.getByRole('button', { name: 'Today' }))
@@ -515,13 +515,13 @@ describe('all orders', () => {
 
   test('GivenNothingFound_WhenTheFiltersAreClearedAndTheAnswerIsAwaited_ThenItDoesNotSayThereAreNoOrders', async () => {
     const user = userEvent.setup()
-    findingWhenTyped([DANA], [])
+    answerSearchesByText([DANA], [])
     renderApp({ path: '/orders/all' })
     await shownRows()
     await user.type(searchBox(), 'Zzz')
     await screen.findByText(/No order matches/)
-    let release = () => {}
-    const released = new Promise<void>((resolve) => (release = resolve))
+    let releaseAnswer = () => {}
+    const released = new Promise<void>((resolve) => (releaseAnswer = resolve))
     server.use(
       http.post(SEARCH_PATH, async () => {
         await released
@@ -534,17 +534,17 @@ describe('all orders', () => {
     expect(await screen.findByText('Updating the list…')).toBeDefined()
     expect(screen.queryByText(/There are no orders yet/)).toBeNull()
     expect(screen.getByText(/No order matches/)).toBeDefined()
-    release()
+    releaseAnswer()
     expect(await screen.findByText('Dana Levi')).toBeDefined()
   })
 
   test('GivenAFilterChanges_WhenTheAnswerIsAwaited_ThenTheOldRowsStay', async () => {
     const user = userEvent.setup()
-    listing(orders(ORDER_PAGE_SIZE + 1))
+    answerSearches(orders(ORDER_PAGE_SIZE + 1))
     renderApp({ path: '/orders/all' })
     expect(await screen.findByText('Orders listed so far: 50')).toBeDefined()
-    let release = () => {}
-    const released = new Promise<void>((resolve) => (release = resolve))
+    let releaseAnswer = () => {}
+    const released = new Promise<void>((resolve) => (releaseAnswer = resolve))
     server.use(
       http.post(SEARCH_PATH, async () => {
         await released
@@ -557,14 +557,14 @@ describe('all orders', () => {
     expect(await screen.findByText('Updating the list…')).toBeDefined()
     expect(await shownRows()).toHaveLength(ORDER_PAGE_SIZE)
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
-    release()
+    releaseAnswer()
     expect(await screen.findByText('Orders found: 1')).toBeDefined()
     expect(await shownNames()).toEqual(['משה כהן'])
   })
 
   test('GivenMoreMatchesThanAPage_WhenFiltered_ThenItSaysMoreThanFiftyMatch', async () => {
     const user = userEvent.setup()
-    listing(orders(ORDER_PAGE_SIZE + 1))
+    answerSearches(orders(ORDER_PAGE_SIZE + 1))
     renderApp({ path: '/orders/all' })
     await shownRows()
 
@@ -580,7 +580,7 @@ describe('all orders', () => {
       hasLocation: false,
       flags: ['NO_MATCH', 'OUTSIDE_SERVICE_AREA'],
     })
-    listing([flagged])
+    answerSearches([flagged])
 
     renderApp({ path: '/orders/all' })
 
@@ -597,7 +597,9 @@ describe('all orders', () => {
   })
 
   test('GivenAFlaggedCustomerWithALocation_WhenShown_ThenTheLinkShowsAndNoLocationDoesNot', async () => {
-    listing([order(7, '2026-11-26', { customerName: 'Rina Azulay', flags: ['PARTIAL_MATCH'] })])
+    answerSearches([
+      order(7, '2026-11-26', { customerName: 'Rina Azulay', flags: ['PARTIAL_MATCH'] }),
+    ])
 
     renderApp({ path: '/orders/all' })
 
@@ -614,7 +616,7 @@ describe('all orders', () => {
       hasLocation: false,
       flags: [],
     })
-    listing([waiting, anonymized])
+    answerSearches([waiting, anonymized])
 
     renderApp({ path: '/orders/all' })
 
@@ -627,7 +629,9 @@ describe('all orders', () => {
   })
 
   test('GivenACancelledOrder_WhenShown_ThenItSaysCancelledInWords', async () => {
-    listing([order(6, '2026-11-26', { customerName: 'Cancelled customer', cancelled: true })])
+    answerSearches([
+      order(6, '2026-11-26', { customerName: 'Cancelled customer', cancelled: true }),
+    ])
 
     renderApp({ path: '/orders/all' })
 
@@ -636,12 +640,12 @@ describe('all orders', () => {
 
   test('GivenALaterPageFails_WhenTryAgainIsPressed_ThenThatPageIsAdded', async () => {
     const user = userEvent.setup()
-    const sent = listing(orders(2 * ORDER_PAGE_SIZE + 1))
+    const sent = answerSearches(orders(2 * ORDER_PAGE_SIZE + 1))
     renderApp({ path: '/orders/all' })
     await shownRows()
     server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
 
-    await user.click(showMore())
+    await user.click(showMoreButton())
 
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
     // It shows where the page was asked for, after the rows, which stay.
@@ -654,12 +658,12 @@ describe('all orders', () => {
     expect(await screen.findByText('Orders listed so far: 100')).toBeDefined()
     expect(sent.map(({ offset }) => offset)).toEqual([0, 50])
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(document.activeElement).toBe(showMore())
+    expect(document.activeElement).toBe(showMoreButton())
   })
 
   test('GivenTheListFails_WhenThePageOpens_ThenTryAgainReadsItAndKeepsTheFocus', async () => {
     const user = userEvent.setup()
-    const sent = listing([DANA])
+    const sent = answerSearches([DANA])
     server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
 
     renderApp({ path: '/orders/all' })
@@ -678,10 +682,10 @@ describe('all orders', () => {
 
   test('GivenAReadOnReturnToTheTabFailed_WhenMoreFollow_ThenTryAgainIsTheOnlyWayOnAndTheMessageHasTheFocus', async () => {
     const user = userEvent.setup()
-    const sent = listing(orders(ORDER_PAGE_SIZE + 1))
+    const sent = answerSearches(orders(ORDER_PAGE_SIZE + 1))
     renderApp({ path: '/orders/all' })
     await shownRows()
-    act(() => showMore().focus())
+    act(() => showMoreButton().focus())
     server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
 
     returnToTheTab()
@@ -703,10 +707,10 @@ describe('all orders', () => {
 
   test('GivenAChangedFiltersReadFails_WhenTryAgainIsPressed_ThenItsOrdersAreListed', async () => {
     const user = userEvent.setup()
-    listing([DANA])
+    answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
-    const sent = listing([MOSHE])
+    const sent = answerSearches([MOSHE])
     server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
 
     await user.click(screen.getByRole('button', { name: 'Today' }))
@@ -724,7 +728,7 @@ describe('all orders', () => {
 
   test('GivenAListOnScreen_WhenItsReadOnReturnToTheTabFails_ThenItSaysSoAndTheRowsStay', async () => {
     const user = userEvent.setup()
-    listing([DANA])
+    answerSearches([DANA])
     renderApp({ path: '/orders/all' })
     await shownRows()
     server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
@@ -735,7 +739,7 @@ describe('all orders', () => {
     expect(isAfter(screen.getByRole('table', { name: 'Orders' }), tryAgain)).toBe(true)
     expect(await shownNames()).toEqual(['Dana Levi'])
 
-    listing([DANA, MOSHE])
+    answerSearches([DANA, MOSHE])
     await user.click(tryAgain)
 
     expect(await screen.findByText('All orders are listed: 2')).toBeDefined()
@@ -746,14 +750,14 @@ describe('all orders', () => {
   test('GivenALaterPageFailed_WhenTheListIsReadAgain_ThenNoFailureShowsAboveTheTable', async () => {
     const user = userEvent.setup()
     const all = orders(ORDER_PAGE_SIZE + 1)
-    listing(all)
+    answerSearches(all)
     renderApp({ path: '/orders/all' })
     await shownRows()
     server.use(http.post(SEARCH_PATH, unexpectedError, { once: true }))
-    await user.click(showMore())
+    await user.click(showMoreButton())
     await screen.findByRole('alert')
-    let release = () => {}
-    const released = new Promise<void>((resolve) => (release = resolve))
+    let releaseAnswer = () => {}
+    const released = new Promise<void>((resolve) => (releaseAnswer = resolve))
     server.use(
       http.post(SEARCH_PATH, async () => {
         await released
@@ -768,18 +772,18 @@ describe('all orders', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     // Show more goes meanwhile, and leaves its focus to the line that says so.
     expect(document.activeElement).toBe(screen.getByText('Updating the list…'))
-    release()
+    releaseAnswer()
     await waitFor(() => expect(screen.queryByText('Updating the list…')).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('GivenALaterPageHadFailed_WhenTheReadOnReturnToTheTabFailsToo_ThenOneMessageSaysSoAboveTheRows', async () => {
     const user = userEvent.setup()
-    listing(orders(ORDER_PAGE_SIZE + 1))
+    answerSearches(orders(ORDER_PAGE_SIZE + 1))
     renderApp({ path: '/orders/all' })
     await shownRows()
     server.use(http.post(SEARCH_PATH, unexpectedError))
-    await user.click(showMore())
+    await user.click(showMoreButton())
     const table = screen.getByRole('table', { name: 'Orders' })
     expect(isAfter(await screen.findByRole('alert'), table)).toBe(true)
 
@@ -793,7 +797,7 @@ describe('all orders', () => {
   })
 
   test('GivenNoOrder_WhenThePageOpens_ThenItSaysThereAreNoneYet', async () => {
-    listing([])
+    answerSearches([])
 
     renderApp({ path: '/orders/all' })
 
@@ -805,7 +809,7 @@ describe('all orders', () => {
   })
 
   test('GivenAnOrderWasJustSaved_WhenAllOrdersOpens_ThenItIsInTheList', async () => {
-    listing([MOSHE])
+    answerSearches([MOSHE])
     const { queryClient, router } = renderApp({ path: '/orders/all' })
     expect(await shownNames()).toEqual(['משה כהן'])
     await act(() => router.navigate({ to: '/orders/new' }))
@@ -814,7 +818,7 @@ describe('all orders', () => {
     await waitFor(() =>
       expect(queryClient.getQueryCache().findAll({ queryKey: ['orders', 'list'] })).toEqual([]),
     )
-    listing([DANA, MOSHE])
+    answerSearches([DANA, MOSHE])
 
     await act(() => router.navigate({ to: '/orders/all' }))
 
@@ -828,31 +832,31 @@ describe('all orders', () => {
     onTestFinished(() => void vi.useRealTimers())
     vi.setSystemTime(TEST_NOW)
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
-    listing([MOSHE])
+    answerSearches([MOSHE])
     startImportCore({ preview: previewOf([cleanRow(2)]) })
     startDecisionCore({
       confirm: () => {
         // The core lists the file's order from its confirmation on.
-        listing([DANA, MOSHE])
+        answerSearches([DANA, MOSHE])
         return HttpResponse.json(outcomeOf({ orders: 1 }))
       },
     })
     renderApp({ path: '/orders/all' })
     expect(await shownNames()).toEqual(['משה כהן'])
-    const follow = (name: string) =>
+    const followLink = (name: string) =>
       user.click(
         within(screen.getByRole('navigation', { name: 'Pages of Orders' })).getByRole('link', {
           name,
         }),
       )
-    await follow('Import')
+    await followLink('Import')
     await screen.findByRole('heading', { level: 1, name: 'Import orders' })
     await chooseFile(user, await csvFile())
     await user.click(screen.getByRole('button', { name: 'Upload and check' }))
     await user.click(await screen.findByRole('button', { name: 'Confirm import' }))
     await screen.findByRole('heading', { level: 2, name: /imported/ })
 
-    await follow('All orders')
+    await followLink('All orders')
 
     expect(await screen.findByText('All orders are listed: 2')).toBeDefined()
     expect(await shownNames()).toEqual(['Dana Levi', 'משה כהן'])
@@ -860,7 +864,7 @@ describe('all orders', () => {
 
   test('GivenHebrew_WhenAWindowIsShown_ThenItReadsLeftToRight', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-    listing([DANA])
+    answerSearches([DANA])
 
     renderApp({ path: '/orders/all' })
 
@@ -869,7 +873,7 @@ describe('all orders', () => {
 
   test('GivenHebrew_WhenThePageRenders_ThenItIsRightToLeft', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-    listing([DANA])
+    answerSearches([DANA])
 
     renderApp({ path: '/orders/all' })
 

@@ -11,7 +11,7 @@ from httpx2 import ASGITransport, AsyncClient, Response
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from tests.adapters.inbound.http.clients import loaded_client
-from tests.adapters.inbound.http.lines import request_lines
+from tests.adapters.inbound.http.lines import parse_request_lines
 from tests.adapters.inbound.http.solve_bodies import daily_body, order, vehicle
 from tests.application.fakes import FAKE
 
@@ -24,7 +24,7 @@ HEADERS = {
 }
 
 
-def padded(length: int) -> bytes:
+def body_padded_to(length: int) -> bytes:
     """A valid day's body, filled to `length` bytes with the spaces JSON allows after it."""
     return json.dumps(daily_body(solver=FAKE)).encode().ljust(length)
 
@@ -53,16 +53,16 @@ def assert_too_large(response: Response) -> None:
 
 
 def test_given_a_body_at_the_cap_when_posted_then_it_is_solved(client: TestClient) -> None:
-    assert post(client, padded(CAP)).status_code == 200
+    assert post(client, body_padded_to(CAP)).status_code == 200
 
 
 def test_given_a_body_past_the_cap_that_declares_its_length_when_posted_then_413_as_a_problem(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with loaded_client() as client:
-        assert_too_large(post(client, padded(CAP + 1)))
+        assert_too_large(post(client, body_padded_to(CAP + 1)))
 
-    (line,) = request_lines(capsys.readouterr().out)
+    (line,) = parse_request_lines(capsys.readouterr().out)
     assert line["http"]["response"]["status_code"] == 413
 
 
@@ -71,28 +71,28 @@ def test_given_a_chunked_body_past_the_cap_when_posted_then_413_and_the_rest_is_
     # the app the whole body at once; this transport hands it over a chunk at a time.
     sent = 0
 
-    async def arriving() -> AsyncIterator[bytes]:
+    async def body_chunks() -> AsyncIterator[bytes]:
         nonlocal sent
         for start in range(0, 2 * CAP, CHUNK):
             sent += CHUNK
             yield body[start : start + CHUNK]
 
-    async def posted() -> Response:
+    async def post_chunked_body() -> Response:
         # Refused while the body is read, so no worker is needed, and none is started.
         transport = ASGITransport(app=create_app())
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            return await client.post("/v1/solve", content=arriving(), headers=HEADERS)
+            return await client.post("/v1/solve", content=body_chunks(), headers=HEADERS)
 
-    body = padded(2 * CAP)
+    body = body_padded_to(2 * CAP)
 
-    assert_too_large(asyncio.run(posted()))
+    assert_too_large(asyncio.run(post_chunked_body()))
     assert sent == CAP + CHUNK
 
 
 def test_given_a_body_past_the_cap_on_a_path_no_route_serves_when_posted_then_404(
     client: TestClient,
 ) -> None:
-    response = post(client, padded(CAP + 1), "/v1/nowhere")
+    response = post(client, body_padded_to(CAP + 1), "/v1/nowhere")
 
     assert (response.status_code, response.json()["code"]) == (404, "NOT_FOUND")
 

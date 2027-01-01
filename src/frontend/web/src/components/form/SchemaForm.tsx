@@ -60,7 +60,7 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
   onReload,
   children,
 }: SchemaFormProps<TValues, TParsed>) {
-  const { formElement, summary, failure, plan, pending, submit } = useFormSending({
+  const { formElement, summary, failure, whereProblemShows, pending, submit } = useFormSending({
     form,
     schema,
     onSubmit,
@@ -84,8 +84,8 @@ export function SchemaForm<TValues extends FieldValues, TParsed>({
               ref={summary}
               operation={operation}
               failure={failure}
-              items={plan?.items}
-              onField={plan?.onField}
+              items={whereProblemShows?.items}
+              onField={whereProblemShows?.onField}
               onReload={
                 onReload === undefined
                   ? undefined

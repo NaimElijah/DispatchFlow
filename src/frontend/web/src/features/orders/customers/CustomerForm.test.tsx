@@ -30,12 +30,12 @@ type User = ReturnType<typeof userEvent.setup>
 const containing = (text: string) => (description: string) => description.includes(text)
 
 /** Records each registration the core receives, and answers each with these answers in turn. */
-function answeringRegistrations(...answers: (() => Response)[]): Request[] {
+function answerRegistrations(...answers: (() => Response)[]): Request[] {
   const requests: Request[] = []
   server.use(
     http.post(CUSTOMERS_PATH, ({ request }) => {
       requests.push(request.clone())
-      const answer = answers[Math.min(requests.length, answers.length) - 1] ?? registered
+      const answer = answers[Math.min(requests.length, answers.length) - 1] ?? customerRegistered
       return answer()
     }),
   )
@@ -43,7 +43,7 @@ function answeringRegistrations(...answers: (() => Response)[]): Request[] {
 }
 
 /** The core's answer to a registration it stored. */
-function registered(): Response {
+function customerRegistered(): Response {
   return HttpResponse.json(
     { customerId: CUSTOMER_ID },
     {
@@ -89,17 +89,17 @@ async function typeWindow(user: User, start: string, end: string) {
   await user.type(screen.getByRole('spinbutton', { name: 'To, hours' }), end)
 }
 
-const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save customer' }))
+const pressSave = (user: User) => user.click(screen.getByRole('button', { name: 'Save customer' }))
 
 describe('the customer form', () => {
   test('GivenAnEmptyName_WhenSaved_ThenTheNameFieldSaysItIsRequired', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await user.type(screen.getByRole('textbox', { name: 'Phone' }), '0500012345')
     await user.type(screen.getByRole('textbox', { name: 'Address' }), 'Herzl 5')
 
-    await save(user)
+    await pressSave(user)
 
     const name = await screen.findByRole('textbox', {
       name: 'Customer name',
@@ -111,12 +111,12 @@ describe('the customer form', () => {
 
   test('GivenAWindowThatClosesBeforeItOpens_WhenSaved_ThenNothingIsSent', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await typeWindow(user, '1200', '0800')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -131,14 +131,14 @@ describe('the customer form', () => {
 
   test('GivenAValidForm_WhenSaved_ThenTheApiReceivesTheBodyAndASuccessIsShown', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await user.type(screen.getByRole('textbox', { name: 'Notes for drivers' }), 'Ring twice')
     await typeWindow(user, '0800', '1230')
     await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '15')
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(requests).toHaveLength(1)
@@ -156,11 +156,11 @@ describe('the customer form', () => {
 
   test('GivenACustomerSaved_WhenTheFormComesBack_ThenItIsEmptyWithFocusOnTheName', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     const name = screen.getByRole('textbox', { name: 'Customer name' })
@@ -169,7 +169,7 @@ describe('the customer form', () => {
     expect(screen.getByRole('textbox', { name: 'Phone' })).toHaveProperty('value', '')
     expect(screen.getByRole('textbox', { name: 'Address' })).toHaveProperty('value', '')
     // Saving the emptied form sends nothing: the same customer can't be registered twice.
-    await save(user)
+    await pressSave(user)
     expect(
       await screen.findByRole('textbox', { name: 'Customer name', description: REQUIRED }),
     ).toBeDefined()
@@ -178,11 +178,11 @@ describe('the customer form', () => {
 
   test('GivenOnlyWhatIsRequired_WhenSaved_ThenTheBodyLeavesOutTheNoteAndTheDefaults', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(await requests[0].json()).toEqual({
@@ -194,11 +194,11 @@ describe('the customer form', () => {
 
   test('GivenTheServerAnswersInvalidPhoneNumber_WhenSaved_ThenThePhoneFieldShowsItsText', async () => {
     const user = userEvent.setup()
-    answeringRegistrations(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
+    answerRegistrations(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('textbox', {
@@ -242,11 +242,11 @@ describe('the customer form', () => {
     async ({ label, code, params, text }) => {
       const user = userEvent.setup()
       // Each as the core sends it: the field, and the kind and limit only where the code names them.
-      answeringRegistrations(problem(422, code, params))
+      answerRegistrations(problem(422, code, params))
       renderComponent(<CustomerForm />)
       await fillInWhatIsRequired(user)
 
-      await save(user)
+      await pressSave(user)
 
       expect(
         await screen.findByRole('textbox', {
@@ -259,12 +259,12 @@ describe('the customer form', () => {
 
   test('GivenTheServerRefusesTheWindow_WhenSaved_ThenTheWindowShowsItsText', async () => {
     const user = userEvent.setup()
-    answeringRegistrations(problem(422, 'INVALID_DAILY_WINDOW', { start: '08:00', end: '12:00' }))
+    answerRegistrations(problem(422, 'INVALID_DAILY_WINDOW', { start: '08:00', end: '12:00' }))
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await typeWindow(user, '0800', '1200')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -278,7 +278,7 @@ describe('the customer form', () => {
 
   test('GivenTheServerRefusesTheServiceTimeByPointer_WhenSaved_ThenItsFieldShowsTheText', async () => {
     const user = userEvent.setup()
-    answeringRegistrations(
+    answerRegistrations(
       problem(400, 'INVALID_REQUEST', {}, [
         { code: 'TOO_LARGE', pointer: '/defaults/serviceTimeMinutes', params: { max: 1440 } },
       ]),
@@ -288,7 +288,7 @@ describe('the customer form', () => {
     await typeWindow(user, '0800', '1200')
     await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '30')
 
-    await save(user)
+    await pressSave(user)
 
     const serviceTime = await screen.findByRole('textbox', {
       name: 'Default service time (min)',
@@ -299,11 +299,11 @@ describe('the customer form', () => {
 
   test('GivenTheServerIsBusy_WhenSaved_ThenTheSummarySaysSoAndTheValuesStay', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(problem(503, 'TRY_AGAIN_LATER'), registered)
+    const requests = answerRegistrations(problem(503, 'TRY_AGAIN_LATER'), customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     const summary = await screen.findByRole('alert')
     expect(
@@ -322,12 +322,12 @@ describe('the customer form', () => {
 
   test('GivenAServiceTimeWithNoWindow_WhenSaved_ThenNothingIsSentAndTheFormAsksForTheWindow', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '10')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -343,12 +343,12 @@ describe('the customer form', () => {
 
   test('GivenOnlyTheHoursOfAWindow_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await typeWindow(user, '08', '12')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -369,14 +369,14 @@ describe('the customer form', () => {
     'GivenHoursStillHeldDownAt($next)_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused',
     async ({ keys, pressesSave }) => {
       const user = userEvent.setup()
-      const requests = answeringRegistrations(registered)
+      const requests = answerRegistrations(customerRegistered)
       renderComponent(<CustomerForm />)
       await fillInWhatIsRequired(user)
       await user.click(screen.getByRole('spinbutton', { name: 'From, hours' }))
 
       await user.keyboard(keys)
       if (pressesSave) {
-        await save(user)
+        await pressSave(user)
       }
 
       expect(
@@ -395,7 +395,7 @@ describe('the customer form', () => {
     await fillInWhatIsRequired(user)
     const hours = screen.getByRole('spinbutton', { name: 'From, hours' })
     await user.type(hours, '08')
-    await save(user)
+    await pressSave(user)
     await screen.findByText(/only one of its two times/)
 
     await user.type(hours, '{Backspace}')
@@ -407,14 +407,14 @@ describe('the customer form', () => {
 
   test('GivenAFilledWindowWhoseMinutesAreDeleted_WhenSaved_ThenNothingIsSentAndTheWindowIsRefused', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await typeWindow(user, '0800', '1230')
     await user.type(screen.getByRole('spinbutton', { name: 'From, minutes' }), '{Backspace}')
     await user.type(screen.getByRole('spinbutton', { name: 'To, minutes' }), '{Backspace}')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -427,7 +427,7 @@ describe('the customer form', () => {
 
   test('GivenAPastedWindowEmptiedByHoldingBackspace_WhenSaved_ThenTheCustomerIsSavedWithoutAWindow', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     for (const [end, time] of [
@@ -441,7 +441,7 @@ describe('the customer form', () => {
       await user.keyboard('{Backspace>3/}')
     }
 
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).not.toHaveProperty('defaults')
@@ -449,14 +449,14 @@ describe('the customer form', () => {
 
   test('GivenHoursTypedThenEmptied_WhenSaved_ThenTheCustomerIsSavedWithoutAWindow', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     const hours = screen.getByRole('spinbutton', { name: 'From, hours' })
     await user.type(hours, '08')
     await user.type(hours, '{Backspace}')
 
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).not.toHaveProperty('defaults')
@@ -464,11 +464,11 @@ describe('the customer form', () => {
 
   test('GivenNoAnswerCame_WhenSaved_ThenTheFormSaysItMayBeStoredAndOffersNoTryAgain', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(() => HttpResponse.error())
+    const requests = answerRegistrations(() => HttpResponse.error())
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     const summary = await screen.findByRole('alert')
     expect(summary.textContent).toContain('this may already be saved')
@@ -483,11 +483,11 @@ describe('the customer form', () => {
 
   test('GivenTheServerBroke_WhenSaved_ThenTheFormSaysItMayBeStoredAndNeverToReload', async () => {
     const user = userEvent.setup()
-    answeringRegistrations(problem(500, 'UNEXPECTED_ERROR'))
+    answerRegistrations(problem(500, 'UNEXPECTED_ERROR'))
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     const summary = await screen.findByRole('alert')
     expect(summary.textContent).toContain('Saving again may store it twice.')
@@ -496,12 +496,12 @@ describe('the customer form', () => {
 
   test('GivenTheBrowserOffline_WhenSaved_ThenTheFormSaysNoAnswerCame', async () => {
     const user = userEvent.setup()
-    answeringRegistrations(() => HttpResponse.error())
+    answerRegistrations(() => HttpResponse.error())
     onlineManager.setOnline(false)
     try {
       renderComponent(<CustomerForm />)
       await fillInWhatIsRequired(user)
-      await save(user)
+      await pressSave(user)
 
       const summary = await screen.findByRole('alert')
       expect(summary.textContent).toContain('No answer came from the server')
@@ -516,7 +516,7 @@ describe('the customer form', () => {
     await fillInWhatIsRequired(user)
     const serviceTime = screen.getByRole('textbox', { name: 'Default service time (min)' })
     await user.type(serviceTime, '10')
-    await save(user)
+    await pressSave(user)
     await screen.findByText(/A service time needs a delivery window/)
 
     await user.clear(serviceTime)
@@ -528,18 +528,18 @@ describe('the customer form', () => {
 
   test('GivenACustomerSavedWithEveryField_WhenTheNextIsSavedWithOnlyWhatIsRequired_ThenNothingOfTheFirstIsSent', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await user.type(screen.getByRole('textbox', { name: 'Notes for drivers' }), 'Ring twice')
     await typeWindow(user, '0800', '1230')
     await user.type(screen.getByRole('textbox', { name: 'Default service time (min)' }), '15')
-    await save(user)
+    await pressSave(user)
     const name = screen.getByRole('textbox', { name: 'Customer name' })
     await waitFor(() => expect(name).toHaveProperty('value', ''))
 
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(2))
     await waitFor(() => expect(document.activeElement).toBe(name))
@@ -552,11 +552,11 @@ describe('the customer form', () => {
 
   test('GivenACustomerSaved_WhenTheFormStartsAgain_ThenTheirDetailsAreNoLongerInMemory', async () => {
     const user = userEvent.setup()
-    answeringRegistrations(registered)
+    answerRegistrations(customerRegistered)
     const { queryClient } = renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
@@ -564,12 +564,12 @@ describe('the customer form', () => {
 
   test('GivenAWindowAlone_WhenSaved_ThenTheDefaultsCarryOnlyTheWindow', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
     await typeWindow(user, '0800', '1230')
 
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).toHaveProperty('defaults', {
@@ -605,10 +605,10 @@ describe('the customer form', () => {
 
   test('GivenAnEmptyForm_WhenSaved_ThenTheNamePhoneAndAddressEachSayTheyAreRequired', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(registered)
+    const requests = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
 
-    await save(user)
+    await pressSave(user)
 
     for (const name of ['Customer name', 'Phone', 'Address']) {
       expect(await screen.findByRole('textbox', { name, description: REQUIRED })).toBeDefined()
@@ -618,19 +618,19 @@ describe('the customer form', () => {
 
   test('GivenAPhoneTheServerRefused_WhenCorrectedAndSaved_ThenTheNewPhoneIsSentAndTheRefusalGoes', async () => {
     const user = userEvent.setup()
-    const requests = answeringRegistrations(
+    const requests = answerRegistrations(
       problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }),
-      registered,
+      customerRegistered,
     )
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
     await screen.findByText(/not a valid phone number/)
 
     const phone = screen.getByRole('textbox', { name: 'Phone' })
     await user.clear(phone)
     await user.type(phone, '0500012346')
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(await requests[1].json()).toMatchObject({ name: 'Dana Levi', phone: '0500012346' })
@@ -691,7 +691,7 @@ const SAME_PHONE: LikelyDuplicate = {
 }
 
 /** Records each duplicate check the core receives, and answers each with these answers in turn. */
-function answeringChecks(...answers: (() => Response | Promise<Response>)[]): Request[] {
+function answerChecks(...answers: (() => Response | Promise<Response>)[]): Request[] {
   const requests: Request[] = []
   server.use(
     http.post(CHECK_PATH, ({ request }) => {
@@ -704,30 +704,30 @@ function answeringChecks(...answers: (() => Response | Promise<Response>)[]): Re
 }
 
 /** The core's answer to a check, finding these customers. */
-function finding(...duplicates: LikelyDuplicate[]): () => Response {
+function duplicatesFound(...duplicates: LikelyDuplicate[]): () => Response {
   return () => HttpResponse.json({ duplicates })
 }
 
-const none = finding()
+const none = duplicatesFound()
 
 /** An answer the core gives only once the test releases it. */
-function heldBack(answer: () => Response) {
-  let release = () => undefined as void
+function heldAnswer(answer: () => Response) {
+  let releaseAnswer = () => undefined as void
   const released = new Promise<void>((resolve) => {
-    release = resolve
+    releaseAnswer = resolve
   })
   return {
     answer: async () => {
       await released
       return answer()
     },
-    release: () => release(),
+    release: () => releaseAnswer(),
   }
 }
 
 const WARNING = 'This customer may already exist'
 
-const saveAnyway = async (user: User) =>
+const pressSaveAnyway = async (user: User) =>
   user.click(await screen.findByRole('button', { name: 'Save anyway' }))
 
 /** Types another phone in place of the one the form holds. */
@@ -738,7 +738,7 @@ async function correctThePhone(user: User) {
 }
 
 /** The warning's rows, each as its cells' text. */
-async function warnedRows(caption = 'Customers it may duplicate'): Promise<string[][]> {
+async function warningRows(caption = 'Customers it may duplicate'): Promise<string[][]> {
   const table = await screen.findByRole('table', { name: caption })
   return within(table)
     .getAllByRole('row')
@@ -764,11 +764,11 @@ const SAME_ADDRESS: LikelyDuplicate = {
 }
 
 /** Fills in the form and saves it, so that it warns of these customers; a later check finds none. */
-async function warnedOf(user: User, ...duplicates: LikelyDuplicate[]) {
-  const checks = answeringChecks(finding(...duplicates), none)
+async function showDuplicateWarning(user: User, ...duplicates: LikelyDuplicate[]) {
+  const checks = answerChecks(duplicatesFound(...duplicates), none)
   const { queryClient } = renderComponent(<CustomerForm />)
   await fillInWhatIsRequired(user)
-  await save(user)
+  await pressSave(user)
   await screen.findByRole('region', { name: WARNING })
   return { checks, queryClient }
 }
@@ -776,12 +776,12 @@ async function warnedOf(user: User, ...duplicates: LikelyDuplicate[]) {
 describe('the likely-duplicate warning', () => {
   test('GivenNoLikelyDuplicate_WhenSaved_ThenTheCustomerIsRegisteredAtOnce', async () => {
     const user = userEvent.setup()
-    const checks = answeringChecks(none)
-    const registrations = answeringRegistrations(registered)
+    const checks = answerChecks(none)
+    const registrations = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(checks).toHaveLength(1)
@@ -793,15 +793,15 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenACustomerWithTheSamePhone_WhenSaved_ThenTheWarningListsItAndNothingIsRegistered', async () => {
     const user = userEvent.setup()
-    answeringChecks(finding(SAME_PHONE))
-    const registrations = answeringRegistrations(registered)
+    answerChecks(duplicatesFound(SAME_PHONE))
+    const registrations = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     const warning = await screen.findByRole('region', { name: 'This customer may already exist' })
-    expect(await warnedRows()).toEqual([
+    expect(await warningRows()).toEqual([
       ['משה כהן', '050-001-2345', 'Herzl 7, Be’er Sheva', 'Same phone'],
     ])
     // A keyboard or screen-reader user meets the warning first, and hears what to do about it.
@@ -820,11 +820,11 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTheWarning_WhenSaveAnywayIsPressed_ThenTheCustomerIsRegistered', async () => {
     const user = userEvent.setup()
-    const checks = answeringChecks(finding(SAME_PHONE))
-    const registrations = answeringRegistrations(registered)
+    const checks = answerChecks(duplicatesFound(SAME_PHONE))
+    const registrations = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
 
     await user.click(await screen.findByRole('button', { name: 'Save anyway' }))
 
@@ -838,11 +838,11 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTheWarning_WhenTheSecondClickOfADoubleClickLandsOnSaveAnyway_ThenOnlyASeparatePressSaves', async () => {
     const user = userEvent.setup()
-    const checks = answeringChecks(finding(SAME_PHONE))
-    const registrations = answeringRegistrations(registered)
+    const checks = answerChecks(duplicatesFound(SAME_PHONE))
+    const registrations = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
     const button = await screen.findByRole('button', { name: 'Save anyway' })
 
     // The browser counts the clicks of a double click in `detail`.
@@ -851,7 +851,7 @@ describe('the likely-duplicate warning', () => {
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
     expect(registrations).toHaveLength(0)
     expect(screen.getByRole('region', { name: WARNING })).toBeDefined()
-    await saveAnyway(user)
+    await pressSaveAnyway(user)
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(checks).toHaveLength(1)
     expect(registrations).toHaveLength(1)
@@ -859,11 +859,11 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTheWarning_WhenThePhoneChanges_ThenTheWarningGoesAndSaveChecksAgain', async () => {
     const user = userEvent.setup()
-    const checks = answeringChecks(finding(SAME_PHONE), none)
-    const registrations = answeringRegistrations(registered)
+    const checks = answerChecks(duplicatesFound(SAME_PHONE), none)
+    const registrations = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
     await screen.findByRole('region', { name: 'This customer may already exist' })
 
     const phone = screen.getByRole('textbox', { name: 'Phone' })
@@ -871,7 +871,7 @@ describe('the likely-duplicate warning', () => {
     await user.type(phone, '0500012399')
 
     expect(screen.queryByRole('region', { name: 'This customer may already exist' })).toBeNull()
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(checks).toHaveLength(2)
     expect(await checks[1].json()).toEqual({ phone: '0500012399', address: 'Herzl 5, Be’er Sheva' })
@@ -885,11 +885,11 @@ describe('the likely-duplicate warning', () => {
     'GivenTheWarning_WhenThe($field)ChangesAndSaveAnywayIsPressedAtOnce_ThenItChecksAgain',
     async ({ field, value }) => {
       const user = userEvent.setup()
-      const checks = answeringChecks(finding(SAME_PHONE))
-      const registrations = answeringRegistrations(registered)
+      const checks = answerChecks(duplicatesFound(SAME_PHONE))
+      const registrations = answerRegistrations(customerRegistered)
       renderComponent(<CustomerForm />)
       await fillInWhatIsRequired(user)
-      await save(user)
+      await pressSave(user)
       const button = await screen.findByRole('button', { name: 'Save anyway' })
 
       // With nothing between the two, as when a busy browser catches up with the keys: the warning
@@ -905,12 +905,12 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTheCheckFails_WhenSaved_ThenNothingIsRegisteredAndTheFailureShows', async () => {
     const user = userEvent.setup()
-    const checks = answeringChecks(problem(500, 'UNEXPECTED_ERROR'), none)
-    const registrations = answeringRegistrations(registered)
+    const checks = answerChecks(problem(500, 'UNEXPECTED_ERROR'), none)
+    const registrations = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     const summary = await screen.findByRole('alert')
     expect(registrations).toHaveLength(0)
@@ -925,15 +925,15 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenASaveThatFailed_WhenTheNextSaveFindsADuplicate_ThenOnlyTheWarningShows', async () => {
     const user = userEvent.setup()
-    const held = heldBack(finding(SAME_PHONE))
-    const checks = answeringChecks(none, held.answer)
-    answeringRegistrations(problem(500, 'UNEXPECTED_ERROR'))
+    const held = heldAnswer(duplicatesFound(SAME_PHONE))
+    const checks = answerChecks(none, held.answer)
+    answerRegistrations(problem(500, 'UNEXPECTED_ERROR'))
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
     await screen.findByText(/may already be saved/)
 
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(checks).toHaveLength(2))
     expect(screen.queryByRole('alert')).toBeNull()
@@ -944,15 +944,15 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenARefusedPhoneCorrectedAndACheckThatFailed_WhenTriedAgain_ThenTheOldRefusalStaysAway', async () => {
     const user = userEvent.setup()
-    const held = heldBack(finding(SAME_PHONE))
-    const checks = answeringChecks(none, problem(503, 'TRY_AGAIN_LATER'), held.answer)
-    answeringRegistrations(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
+    const held = heldAnswer(duplicatesFound(SAME_PHONE))
+    const checks = answerChecks(none, problem(503, 'TRY_AGAIN_LATER'), held.answer)
+    answerRegistrations(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
     await screen.findByText(/not a valid phone number/)
     await correctThePhone(user)
-    await save(user)
+    await pressSave(user)
 
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
 
@@ -967,13 +967,13 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenNeitherTheSaveNorTheNextCheckAnswered_WhenThePhoneIsTyped_ThenTheFocusStaysInIt', async () => {
     const user = userEvent.setup()
-    answeringChecks(none, () => HttpResponse.error())
-    answeringRegistrations(() => HttpResponse.error())
+    answerChecks(none, () => HttpResponse.error())
+    answerRegistrations(() => HttpResponse.error())
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
-    await save(user)
+    await pressSave(user)
     await screen.findByText(/may already be saved/)
-    await save(user)
+    await pressSave(user)
     await screen.findByRole('button', { name: 'Try again' })
 
     await correctThePhone(user)
@@ -991,15 +991,15 @@ describe('the likely-duplicate warning', () => {
     'GivenASaveAnywayThatMayHaveStoredTheCustomer($failure)_WhenSavedAgain_ThenItChecksAgain',
     async ({ answer }) => {
       const user = userEvent.setup()
-      const checks = answeringChecks(finding(SAME_PHONE))
-      const registrations = answeringRegistrations(answer)
+      const checks = answerChecks(duplicatesFound(SAME_PHONE))
+      const registrations = answerRegistrations(answer)
       renderComponent(<CustomerForm />)
       await fillInWhatIsRequired(user)
-      await save(user)
-      await saveAnyway(user)
+      await pressSave(user)
+      await pressSaveAnyway(user)
       await screen.findByText(/may already be saved/)
 
-      await save(user)
+      await pressSave(user)
 
       expect(await screen.findByRole('region', { name: WARNING })).toBeDefined()
       expect(checks).toHaveLength(2)
@@ -1014,15 +1014,15 @@ describe('the likely-duplicate warning', () => {
     'GivenASaveAnywayThatStoredNothing($refusal)_WhenSavedAnywayAgain_ThenItRegistersWithoutAnotherCheck',
     async ({ answer }) => {
       const user = userEvent.setup()
-      const checks = answeringChecks(finding(SAME_PHONE))
-      const registrations = answeringRegistrations(answer, registered)
+      const checks = answerChecks(duplicatesFound(SAME_PHONE))
+      const registrations = answerRegistrations(answer, customerRegistered)
       renderComponent(<CustomerForm />)
       await fillInWhatIsRequired(user)
-      await save(user)
-      await saveAnyway(user)
+      await pressSave(user)
+      await pressSaveAnyway(user)
       await screen.findByRole('alert')
 
-      await saveAnyway(user)
+      await pressSaveAnyway(user)
 
       expect(await screen.findByText('The customer is saved.')).toBeDefined()
       expect(checks).toHaveLength(1)
@@ -1032,19 +1032,19 @@ describe('the likely-duplicate warning', () => {
 
   test.each([
     { outcome: 'finds no one', answer: none },
-    { outcome: 'finds a duplicate', answer: finding(SAME_PHONE) },
+    { outcome: 'finds a duplicate', answer: duplicatesFound(SAME_PHONE) },
     { outcome: 'fails', answer: problem(500, 'UNEXPECTED_ERROR') },
   ])(
     'GivenTheFormLeftDuringTheCheck_WhenTheCheck($outcome)_ThenNothingIsRegisteredAndANoticeSaysSo',
     async ({ answer }) => {
       const user = userEvent.setup()
-      const held = heldBack(answer)
-      const checks = answeringChecks(held.answer)
-      const registrations = answeringRegistrations(problem(500, 'UNEXPECTED_ERROR'))
+      const held = heldAnswer(answer)
+      const checks = answerChecks(held.answer)
+      const registrations = answerRegistrations(problem(500, 'UNEXPECTED_ERROR'))
       const { queryClient } = renderApp({ path: '/customers/new' })
       await screen.findByRole('textbox', { name: 'Customer name' })
       await fillInWhatIsRequired(user)
-      await save(user)
+      await pressSave(user)
       await waitFor(() => expect(checks).toHaveLength(1))
       await user.click(screen.getByRole('link', { name: 'All customers' }))
       await screen.findByRole('heading', { level: 1, name: 'All customers' })
@@ -1076,13 +1076,13 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTheWarning_WhenTheAddressChanges_ThenTheWarningGoesAndSaveChecksAgain', async () => {
     const user = userEvent.setup()
-    const registrations = answeringRegistrations(registered)
-    const { checks } = await warnedOf(user, SAME_PHONE)
+    const registrations = answerRegistrations(customerRegistered)
+    const { checks } = await showDuplicateWarning(user, SAME_PHONE)
 
     await user.type(screen.getByRole('textbox', { name: 'Address' }), ' 2')
 
     expect(screen.queryByRole('region', { name: WARNING })).toBeNull()
-    await save(user)
+    await pressSave(user)
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(await checks[1].json()).toEqual({
       phone: '0500012345',
@@ -1093,9 +1093,9 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTwoLikelyDuplicates_WhenSaved_ThenTheWarningListsBothAndWhatEachShares', async () => {
     const user = userEvent.setup()
-    await warnedOf(user, SAME_PHONE, SAME_ADDRESS)
+    await showDuplicateWarning(user, SAME_PHONE, SAME_ADDRESS)
 
-    expect(await warnedRows()).toEqual([
+    expect(await warningRows()).toEqual([
       ['משה כהן', '050-001-2345', 'Herzl 7, Be’er Sheva', 'Same phone'],
       ['רות לוי', '050-005-4321', 'Herzl 5, Be’er Sheva', 'Same address'],
     ])
@@ -1108,11 +1108,11 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenSaveAnywayWasRefused_WhenTheNameIsCorrected_ThenTheWarningStaysAndNothingIsCheckedAgain', async () => {
     const user = userEvent.setup()
-    const registrations = answeringRegistrations(
+    const registrations = answerRegistrations(
       problem(422, 'BLANK_CONTACT_NAME', { field: 'name' }),
-      registered,
+      customerRegistered,
     )
-    const { checks } = await warnedOf(user, SAME_PHONE)
+    const { checks } = await showDuplicateWarning(user, SAME_PHONE)
     await user.click(screen.getByRole('button', { name: 'Save anyway' }))
     const name = await screen.findByRole('textbox', {
       name: 'Customer name',
@@ -1130,7 +1130,7 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTheWarning_WhenThePhoneChanges_ThenTheCustomersFoundAreNoLongerInMemory', async () => {
     const user = userEvent.setup()
-    const { queryClient } = await warnedOf(user, SAME_PHONE)
+    const { queryClient } = await showDuplicateWarning(user, SAME_PHONE)
 
     await user.type(screen.getByRole('textbox', { name: 'Phone' }), '9')
 
@@ -1139,12 +1139,12 @@ describe('the likely-duplicate warning', () => {
 
   test('GivenTheCheckRefusesThePhone_WhenSaved_ThenThePhoneFieldShowsItsText', async () => {
     const user = userEvent.setup()
-    answeringChecks(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
-    const registrations = answeringRegistrations(registered)
+    answerChecks(problem(422, 'INVALID_PHONE_NUMBER', { field: 'phone' }))
+    const registrations = answerRegistrations(customerRegistered)
     renderComponent(<CustomerForm />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('textbox', {
@@ -1159,8 +1159,8 @@ describe('the likely-duplicate warning', () => {
   test('GivenTheWarningInHebrew_WhenItShows_ThenItIsInHebrewAndRightToLeft', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
     const user = userEvent.setup()
-    answeringChecks(finding({ ...SAME_PHONE, sameAddress: true }))
-    answeringRegistrations(registered)
+    answerChecks(duplicatesFound({ ...SAME_PHONE, sameAddress: true }))
+    answerRegistrations(customerRegistered)
     renderApp({ path: '/customers/new' })
     await user.type(await screen.findByRole('textbox', { name: 'שם הלקוח' }), 'דנה לוי')
     await user.type(screen.getByRole('textbox', { name: 'טלפון' }), '0500012345')
@@ -1169,7 +1169,7 @@ describe('the likely-duplicate warning', () => {
     await user.click(screen.getByRole('button', { name: 'שמירת הלקוח' }))
 
     expect(await screen.findByRole('region', { name: 'ייתכן שהלקוח כבר קיים' })).toBeDefined()
-    expect((await warnedRows('לקוחות קיימים דומים'))[0][3]).toBe('אותו טלפון ואותה כתובת')
+    expect((await warningRows('לקוחות קיימים דומים'))[0][3]).toBe('אותו טלפון ואותה כתובת')
     expect(screen.getByRole('button', { name: 'שמירה בכל זאת' })).toBeDefined()
     expect(document.documentElement.dir).toBe('rtl')
   })

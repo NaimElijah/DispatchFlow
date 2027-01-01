@@ -631,7 +631,7 @@ class RunSolveJobTest {
         }
 
         @Override
-        public List<StopId> stopsReportedSince(List<StopId> stops, Instant since) {
+        public List<StopId> listStopsReportedSince(List<StopId> stops, Instant since) {
             throw new AssertionError("a daily solve asks Live Operations nothing");
         }
 

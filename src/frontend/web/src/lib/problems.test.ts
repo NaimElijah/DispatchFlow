@@ -27,7 +27,7 @@ function problem(status: number, code: string, extra: Partial<Problem> = {}): Pr
   }
 }
 
-function answer(status: number, headers: Record<string, string> = {}): Response {
+function responseWithStatus(status: number, headers: Record<string, string> = {}): Response {
   return new Response(null, { status, headers })
 }
 
@@ -121,13 +121,16 @@ describe('toRequestFailure', () => {
   test('GivenStaleVersionAs412OrAs409_WhenRead_ThenBothAreStale', () => {
     for (const status of [412, 409]) {
       const body = problem(status, 'STALE_VERSION', { params: { kind: 'Depot', id: 'd1' } })
-      expect(toRequestFailure(answer(status), body)).toEqual({ kind: 'stale', problem: body })
+      expect(toRequestFailure(responseWithStatus(status), body)).toEqual({
+        kind: 'stale',
+        problem: body,
+      })
     }
   })
 
   test('GivenTryAgainLaterWithRetryAfter_WhenRead_ThenItIsBusy', () => {
     const body = problem(503, 'TRY_AGAIN_LATER')
-    expect(toRequestFailure(answer(503, { 'Retry-After': '2' }), body)).toEqual({
+    expect(toRequestFailure(responseWithStatus(503, { 'Retry-After': '2' }), body)).toEqual({
       kind: 'busy',
       problem: body,
     })
@@ -135,18 +138,21 @@ describe('toRequestFailure', () => {
 
   test('GivenTheUnexpectedError_WhenRead_ThenItIsUnexpected', () => {
     const body = problem(500, 'UNEXPECTED_ERROR')
-    expect(toRequestFailure(answer(500), body)).toEqual({ kind: 'unexpected', problem: body })
+    expect(toRequestFailure(responseWithStatus(500), body)).toEqual({
+      kind: 'unexpected',
+      problem: body,
+    })
   })
 
   test('GivenAProxysPageInsteadOfAProblem_WhenRead_ThenItIsUnexpectedWithNoProblem', () => {
-    expect(toRequestFailure(answer(502), '<html>Bad Gateway</html>')).toEqual({
+    expect(toRequestFailure(responseWithStatus(502), '<html>Bad Gateway</html>')).toEqual({
       kind: 'unexpected',
       problem: undefined,
     })
   })
 
   test('GivenA503ThatIsNoProblem_WhenRead_ThenItIsBusy', () => {
-    expect(toRequestFailure(answer(503, { 'Retry-After': '5' }), '')).toEqual({
+    expect(toRequestFailure(responseWithStatus(503, { 'Retry-After': '5' }), '')).toEqual({
       kind: 'busy',
       problem: undefined,
     })
@@ -154,7 +160,7 @@ describe('toRequestFailure', () => {
 
   test('GivenARefusedRuleOrAMalformedRequest_WhenRead_ThenItIsRefused', () => {
     for (const body of [problem(422, 'DATE_FULL'), problem(400, 'INVALID_REQUEST')]) {
-      expect(toRequestFailure(answer(body.status), body)).toEqual({
+      expect(toRequestFailure(responseWithStatus(body.status), body)).toEqual({
         kind: 'refused',
         problem: body,
       })

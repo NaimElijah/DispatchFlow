@@ -50,18 +50,18 @@ OUT_STATES = [VehicleState.UNAVAILABLE, VehicleState.NO_DRIVER, VehicleState.OUT
 
 def a_live_day(*, now: float = NOW, orders: int = 2) -> LiveDay:
     day = DayBuilder()
-    day.vehicle(shift=SHIFT)
+    day.add_vehicle(shift=SHIFT)
     for order in range(orders):
-        day.order(100.0 * (order + 1), service=SERVICE)
+        day.add_order(100.0 * (order + 1), service=SERVICE)
     return LiveDay(day, now=now)
 
 
-def second_vehicle(live: LiveDay, state: VehicleState, *stops: StopFact | int) -> int:
-    vehicle = live.day.vehicle(shift=SHIFT)
+def add_second_vehicle(live: LiveDay, state: VehicleState, *stops: StopFact | int) -> int:
+    vehicle = live.day.add_vehicle(shift=SHIFT)
     live.states[vehicle] = state
     if state is VehicleState.NO_DRIVER:
         live.without_driver.add(vehicle)
-    live.route(vehicle, *stops)
+    live.set_route(vehicle, *stops)
     return vehicle
 
 
@@ -82,7 +82,7 @@ def test_given_delivered_failed_and_pending_stops_when_built_then_reported_ones_
     None
 ):
     live = a_live_day(orders=3)
-    live.route(0, delivered(0, 100), failed(1, 120), 2)
+    live.set_route(0, delivered(0, 100), failed(1, 120), 2)
 
     context = context_of(live.build())
 
@@ -101,8 +101,8 @@ def test_given_an_arrived_stop_when_built_then_locked_and_the_vehicle_starts_the
     now: float, arrival: float, expected: float
 ) -> None:
     live = a_live_day(now=now)
-    live.route(0, arrived(0, arrival), 1)
-    live.position_at(0, 500, position(now))
+    live.set_route(0, arrived(0, arrival), 1)
+    live.move_vehicle_to(0, 500, position(now))
 
     problem = live.build()
 
@@ -114,7 +114,7 @@ def test_given_an_arrived_stop_when_built_then_locked_and_the_vehicle_starts_the
 def test_given_two_reports_at_the_same_time_when_built_then_the_later_planned_places_it() -> None:
     # BR-91 orders reports by time; a tie keeps the planned order, so order 1 is the last stop.
     live = a_live_day(orders=3)
-    live.route(0, delivered(0, 100), delivered(1, 100), 2)
+    live.set_route(0, delivered(0, 100), delivered(1, 100), 2)
 
     problem = live.build()
 
@@ -130,7 +130,7 @@ def test_given_now_at_either_end_of_the_date_when_built_then_accepted(now: float
 
 def test_given_a_report_timed_exactly_at_now_when_built_then_accepted() -> None:
     live = a_live_day()
-    live.route(0, delivered(0, NOW), 1)
+    live.set_route(0, delivered(0, NOW), 1)
 
     problem = live.build()
 
@@ -141,7 +141,7 @@ def test_given_a_report_timed_exactly_at_now_when_built_then_accepted() -> None:
 def test_given_stops_reported_out_of_order_when_built_then_the_last_reported_places_it() -> None:
     # BR-91: order 1 was reported before order 0, so order 0 is the last stop the vehicle made.
     live = a_live_day(orders=3)
-    live.route(0, delivered(0, 120), delivered(1, 100), 2)
+    live.set_route(0, delivered(0, 120), delivered(1, 100), 2)
 
     problem = live.build()
 
@@ -152,7 +152,7 @@ def test_given_stops_reported_out_of_order_when_built_then_the_last_reported_pla
 def test_given_an_arrival_reported_before_a_later_outcome_when_built_then_not_in_progress() -> None:
     # The vehicle moved on: the arrival stays locked, and the later delivery places it at now.
     live = a_live_day(orders=3)
-    live.route(0, arrived(0, 100), delivered(1, 130), 2)
+    live.set_route(0, arrived(0, 100), delivered(1, 130), 2)
 
     problem = live.build()
 
@@ -166,7 +166,7 @@ def test_given_a_failed_stop_put_back_when_built_then_it_stays_on_its_vehicle_dr
 ):
     # BR-117: a failed stop put back stays with its vehicle; it has no place in the sequence yet.
     live = a_live_day()
-    live.route(0, failed(0, 100), 1)
+    live.set_route(0, failed(0, 100), 1)
     live.put_back.add(0)
 
     problem = live.build()
@@ -180,7 +180,7 @@ def test_given_a_failed_stop_put_back_when_built_then_it_stays_on_its_vehicle_dr
 
 def test_given_a_locked_order_when_explained_then_refused_as_served_by_its_report() -> None:
     live = a_live_day()
-    live.route(0, delivered(0, 100), 1)
+    live.set_route(0, delivered(0, 100), 1)
     problem = live.build()
 
     with pytest.raises(ValueError, match="order 0 is locked by its report"):
@@ -189,7 +189,7 @@ def test_given_a_locked_order_when_explained_then_refused_as_served_by_its_repor
 
 def test_given_a_locked_order_when_costed_then_it_pays_no_drop() -> None:
     live = a_live_day()
-    live.route(0, delivered(0, 100), 1)
+    live.set_route(0, delivered(0, 100), 1)
     problem = live.build()
     solution = nothing_served(problem)
 
@@ -204,8 +204,8 @@ def test_given_a_locked_order_when_costed_then_it_pays_no_drop() -> None:
 
 def test_given_a_usable_position_when_built_then_the_route_starts_there_now() -> None:
     live = a_live_day()
-    live.route(0, delivered(0, 100), 1)
-    where = live.position_at(0, 150, position(NOW - 10))
+    live.set_route(0, delivered(0, 100), 1)
+    where = live.move_vehicle_to(0, 150, position(NOW - 10))
 
     problem = live.build()
 
@@ -227,8 +227,8 @@ def test_given_a_position_of_some_age_when_built_then_usable_up_to_five_minutes(
     age: float, usable: bool
 ) -> None:
     live = a_live_day(now=400)
-    live.route(0, delivered(0, 100), 1)
-    where = live.position_at(0, 150, position(400 - age))
+    live.set_route(0, delivered(0, 100), 1)
+    where = live.move_vehicle_to(0, 150, position(400 - age))
 
     problem = live.build()
 
@@ -241,8 +241,8 @@ def test_given_a_position_outside_the_service_area_when_built_then_the_last_stop
     None
 ):
     live = a_live_day()
-    live.route(0, delivered(0, 100), 1)
-    live.position_at(0, 150, position(NOW, in_area=False))
+    live.set_route(0, delivered(0, 100), 1)
+    live.move_vehicle_to(0, 150, position(NOW, in_area=False))
 
     problem = live.build()
 
@@ -274,9 +274,11 @@ def test_given_a_kilometre_between_two_positions_when_built_then_usable_up_to_20
     seconds: float, usable: bool
 ) -> None:
     live = a_live_day()
-    live.route(0, delivered(0, 100), 1)
+    live.set_route(0, delivered(0, 100), 1)
     before = position(NOW - seconds, latitude=0.0, longitude=0.0)
-    where = live.position_at(0, 150, position(NOW, latitude=KILOMETRE_NORTH, longitude=0.0), before)
+    where = live.move_vehicle_to(
+        0, 150, position(NOW, latitude=KILOMETRE_NORTH, longitude=0.0), before
+    )
 
     problem = live.build()
 
@@ -293,7 +295,7 @@ def test_given_two_positions_received_together_when_built_then_usable_only_at_on
 ) -> None:
     live = a_live_day()
     before = position(NOW, latitude=0.0, longitude=0.0)
-    where = live.position_at(
+    where = live.move_vehicle_to(
         0, 150, position(NOW, latitude=distance_degrees, longitude=0.0), before
     )
 
@@ -315,8 +317,8 @@ def test_given_no_position_and_no_report_when_built_then_the_start_depot_at_its_
 ) -> None:
     live = a_live_day(now=now)
     live.day.drivers[0] = replace(live.day.drivers[0], shift_start=shift_start)
-    live.day.depot_hours(opens=opens)
-    live.route(0, 0, 1)
+    live.day.set_depot_hours(opens=opens)
+    live.set_route(0, 0, 1)
 
     problem = live.build()
 
@@ -329,10 +331,10 @@ def test_given_vehicles_with_and_without_usable_positions_when_built_then_br81_n
     None
 ):
     live = a_live_day()
-    live.day.vehicle(shift=SHIFT)
-    live.day.vehicle(shift=SHIFT)
-    live.position_at(0, 150, position(NOW))
-    live.position_at(1, 150, position(NOW - 400))
+    live.day.add_vehicle(shift=SHIFT)
+    live.day.add_vehicle(shift=SHIFT)
+    live.move_vehicle_to(0, 150, position(NOW))
+    live.move_vehicle_to(1, 150, position(NOW - 400))
 
     assert context_of(live.build()).no_usable_position == frozenset({1, 2})
 
@@ -340,10 +342,10 @@ def test_given_vehicles_with_and_without_usable_positions_when_built_then_br81_n
 def test_given_a_position_with_a_source_row_only_when_built_then_the_route_leaves_from_it() -> None:
     # The core adds a source row for a position (ADR-050): roads leave it, and none arrive.
     live = a_live_day()
-    where = live.position_at(0, 150, position(NOW))
+    where = live.move_vehicle_to(0, 150, position(NOW))
     for other in range(len(live.day.points)):
         if other != where:
-            live.day.no_road(other, where)
+            live.day.remove_road(other, where)
     problem = live.build()
     route = Route(vehicle=0, driver=0, start=where, end=DEPOT_LOCATION, stops=(0, 1))
 
@@ -361,8 +363,8 @@ def test_given_a_vehicle_out_after_a_stop_when_built_then_withdrawn_ending_at_th
     state: VehicleState,
 ) -> None:
     live = a_live_day(orders=4)
-    live.route(0, 0)
-    vehicle = second_vehicle(live, state, delivered(1, 120), 2, 3)
+    live.set_route(0, 0)
+    vehicle = add_second_vehicle(live, state, delivered(1, 120), 2, 3)
 
     problem = live.build()
     context = context_of(problem)
@@ -379,7 +381,7 @@ def test_given_a_vehicle_out_before_a_stop_when_built_then_excluded_for_its_stat
     state: VehicleState,
 ) -> None:
     live = a_live_day()
-    vehicle = second_vehicle(live, state, 0, 1)
+    vehicle = add_second_vehicle(live, state, 0, 1)
 
     problem = live.build()
 
@@ -390,7 +392,7 @@ def test_given_a_vehicle_out_before_a_stop_when_built_then_excluded_for_its_stat
 def test_given_a_failed_stop_put_back_on_a_vehicle_that_is_out_when_built_then_an_orphan() -> None:
     # BR-117 keeps a put-back stop with its vehicle, and BR-106 lets it leave one that is out.
     live = a_live_day()
-    vehicle = second_vehicle(live, VehicleState.UNAVAILABLE, failed(0, 100), 1)
+    vehicle = add_second_vehicle(live, VehicleState.UNAVAILABLE, failed(0, 100), 1)
     live.put_back.add(0)
 
     problem = live.build()
@@ -405,7 +407,7 @@ def test_given_a_failed_stop_put_back_on_a_vehicle_that_is_out_when_built_then_a
 def test_given_a_finished_route_with_stops_pending_when_built_then_they_are_orphans() -> None:
     # FR-329: a driver may finish with stops pending; BR-106 lets them leave the vehicle.
     live = a_live_day()
-    vehicle = second_vehicle(live, VehicleState.FINISHED, delivered(0, 100), 1)
+    vehicle = add_second_vehicle(live, VehicleState.FINISHED, delivered(0, 100), 1)
 
     problem = live.build()
 
@@ -415,7 +417,7 @@ def test_given_a_finished_route_with_stops_pending_when_built_then_they_are_orph
 
 def test_given_a_withdrawn_vehicle_without_a_reported_stop_when_built_then_refused() -> None:
     live = a_live_day()
-    second_vehicle(live, VehicleState.WITHDRAWN, 0)
+    add_second_vehicle(live, VehicleState.WITHDRAWN, 0)
 
     with pytest.raises(InvalidProblemError, match=r"withdrawn.*made a stop \(FR-267\)"):
         live.build()
@@ -424,7 +426,7 @@ def test_given_a_withdrawn_vehicle_without_a_reported_stop_when_built_then_refus
 def test_given_orders_on_no_route_when_built_then_they_may_go_to_any_active_vehicle() -> None:
     # New, dropped and moved orders count as new (BR-117).
     live = a_live_day()
-    live.day.vehicle(shift=SHIFT)
+    live.day.add_vehicle(shift=SHIFT)
 
     problem = live.build()
     context = context_of(problem)
@@ -443,8 +445,8 @@ def test_given_orders_on_no_route_when_built_then_they_may_go_to_any_active_vehi
 
 def test_given_an_orphan_on_an_active_vehicle_when_validated_then_accepted() -> None:
     live = a_live_day()
-    live.route(0, 0)
-    second_vehicle(live, VehicleState.UNAVAILABLE, 1)
+    live.set_route(0, 0)
+    add_second_vehicle(live, VehicleState.UNAVAILABLE, 1)
     route = Route(vehicle=0, driver=0, start=DEPOT_LOCATION, end=DEPOT_LOCATION, stops=(0, 1))
 
     assert live.build().validate(Solution(routes=(route,), dropped=frozenset())).is_accepted
@@ -455,9 +457,9 @@ def test_given_an_active_vehicle_with_no_road_to_drive_when_built_then_its_stops
 ):
     # It can drive no route, so it is treated as out: its stops have nowhere to stay (ADR-105).
     live = a_live_day()
-    island = live.day.depot(5_000, reachable=False)
-    live.day.vehicle(shift=SHIFT, start_depot=0, end_depot=island)
-    live.route(1, 0)
+    island = live.day.add_depot(5_000, reachable=False)
+    live.day.add_vehicle(shift=SHIFT, start_depot=0, end_depot=island)
+    live.set_route(1, 0)
 
     problem = live.build()
 
@@ -470,9 +472,9 @@ def test_given_a_withdrawn_route_its_driver_on_another_vehicle_when_validated_th
 ):
     # BR-39: a route withdrawn mid-route does not count, and its driver now drives vehicle 0.
     live = a_live_day(orders=3)
-    vehicle = live.day.vehicle(shift=SHIFT, driver=0)
+    vehicle = live.day.add_vehicle(shift=SHIFT, driver=0)
     live.states[vehicle] = VehicleState.UNAVAILABLE
-    live.route(vehicle, delivered(2, 120))
+    live.set_route(vehicle, delivered(2, 120))
     problem = live.build()
     last = live.day.location_of(2)
     routes = (
@@ -485,7 +487,7 @@ def test_given_a_withdrawn_route_its_driver_on_another_vehicle_when_validated_th
 
 def test_given_a_stop_that_stays_neither_served_nor_dropped_when_validated_then_br07() -> None:
     live = a_live_day()
-    live.route(0, 0, 1)
+    live.set_route(0, 0, 1)
     route = Route(vehicle=0, driver=0, start=DEPOT_LOCATION, end=DEPOT_LOCATION, stops=(0,))
 
     report = live.build().validate(Solution(routes=(route,), dropped=frozenset()))
@@ -499,8 +501,8 @@ def test_given_a_stop_that_stays_neither_served_nor_dropped_when_validated_then_
 def late_day(*, door: bool = False) -> LiveDay:
     # Order 0's window ended at 120; reached at 250 from the depot at now, 130 seconds late.
     live = a_live_day(orders=0)
-    live.day.order(100, service=SERVICE, window=(0, 120), door=door)
-    live.route(0, 0)
+    live.day.add_order(100, service=SERVICE, window=(0, 120), door=door)
+    live.set_route(0, 0)
     return live
 
 
@@ -518,8 +520,8 @@ def test_given_a_stop_past_its_window_end_when_validated_then_accepted_and_flagg
 
 def test_given_the_same_stop_in_a_daily_solve_when_validated_then_br03() -> None:
     day = DayBuilder()
-    day.vehicle(shift=(NOW, 1_000))
-    day.order(100, service=SERVICE, window=(0, 120))
+    day.add_vehicle(shift=(NOW, 1_000))
+    day.add_order(100, service=SERVICE, window=(0, 120))
 
     report = day.build().validate(served_from_the_depot(0))
 
@@ -539,8 +541,8 @@ def test_given_an_early_arrival_in_a_reoptimization_when_timed_then_the_window_s
     None
 ):
     live = a_live_day(orders=0)
-    live.day.order(100, service=SERVICE, window=(400, 500))
-    live.route(0, 0)
+    live.day.add_order(100, service=SERVICE, window=(400, 500))
+    live.set_route(0, 0)
 
     report = live.build().validate(served_from_the_depot(0))
 
@@ -595,8 +597,8 @@ def test_given_a_vehicle_on_the_road_before_its_shift_when_built_then_k_covers_a
     # at 150, 750 s before its window opens at 900: L must be 800, not the shift's 500.
     live = a_live_day(now=100, orders=0)
     live.day.drivers[0] = replace(live.day.drivers[0], shift_start=500)
-    live.day.order(50, window=(900, 950), door=True)
-    live.position_at(0, 100, position(100))
+    live.day.add_order(50, window=(900, 950), door=True)
+    live.move_vehicle_to(0, 100, position(100))
     problem = live.build()
     route = Route(
         vehicle=0, driver=0, start=int(problem.vehicles.start_location[0]), end=0, stops=(0,)
@@ -624,7 +626,7 @@ def test_given_a_lateness_rate_above_the_door_rate_when_built_then_k_follows_the
 def test_given_a_locked_order_with_a_lost_window_when_built_then_it_does_not_widen_l() -> None:
     live = late_day()
     live.day.orders[0] = replace(live.day.orders[0], window_start=-60_000, window_end=-50_000)
-    live.route(0, delivered(0, 100))
+    live.set_route(0, delivered(0, 100))
 
     problem = live.build()
 
@@ -636,8 +638,8 @@ def test_given_a_locked_order_with_a_lost_window_when_built_then_it_does_not_wid
 
 def test_given_stops_on_vehicles_when_built_then_those_that_stay_pay_300_more_to_drop() -> None:
     live = a_live_day(orders=3)
-    live.route(0, 0)
-    second_vehicle(live, VehicleState.UNAVAILABLE, 1)
+    live.set_route(0, 0)
+    add_second_vehicle(live, VehicleState.UNAVAILABLE, 1)
 
     problem = live.build()
     unit = problem.penalties.drop_unit
@@ -653,10 +655,10 @@ def test_given_a_stop_that_stays_but_cannot_be_routed_when_built_then_it_pays_no
     # It is dropped whatever the solver does, so the moved-stop cost would steer nothing (ADR-105).
     live = a_live_day()
     if cause == "no location":
-        live.day.order(None)
+        live.day.add_order(None)
     else:
-        live.day.order(300, reachable=False)
-    live.route(0, 0, 2)
+        live.day.add_order(300, reachable=False)
+    live.set_route(0, 0, 2)
 
     problem = live.build()
     unit = problem.penalties.drop_unit
@@ -668,8 +670,8 @@ def test_given_a_stop_that_stays_but_cannot_be_routed_when_built_then_it_pays_no
 
 def test_given_orphans_when_costed_then_each_pays_300_whatever_the_solution() -> None:
     live = a_live_day(orders=3)
-    live.route(0, 0)
-    second_vehicle(live, VehicleState.UNAVAILABLE, 1, 2)
+    live.set_route(0, 0)
+    add_second_vehicle(live, VehicleState.UNAVAILABLE, 1, 2)
     problem = live.build()
     solutions = [
         served_from_the_depot(0, 1, 2),
@@ -686,7 +688,7 @@ def test_given_a_stop_that_stays_dropped_when_costed_then_moved_stops_pays_300_a
     # FR-256 counts a dropped stop as one that leaves its vehicle, so its stability cost is a term
     # of its own, and `drops` holds only K x (6 - priority).
     live = a_live_day()
-    live.route(0, 0, 1)
+    live.set_route(0, 0, 1)
     problem = live.build()
     solution = Solution(routes=served_from_the_depot(0).routes, dropped=frozenset({1}))
 
@@ -699,7 +701,7 @@ def test_given_a_stop_that_stays_dropped_when_costed_then_moved_stops_pays_300_a
 
 def test_given_every_stop_that_stays_served_when_costed_then_no_moved_stops() -> None:
     live = a_live_day()
-    live.route(0, 0, 1)
+    live.set_route(0, 0, 1)
     problem = live.build()
     solution = served_from_the_depot(0, 1)
 
@@ -715,10 +717,10 @@ def test_given_a_stop_that_stays_but_cannot_be_routed_when_costed_then_no_moved_
     # ADR-105: it is dropped whatever the solver does, so it pays only its drop.
     live = a_live_day()
     if cause == "no location":
-        live.day.order(None)
+        live.day.add_order(None)
     else:
-        live.day.order(300, reachable=False)
-    live.route(0, 0, 2)
+        live.day.add_order(300, reachable=False)
+    live.set_route(0, 0, 2)
     problem = live.build()
     solution = Solution(routes=served_from_the_depot(0).routes, dropped=frozenset({1, 2}))
 
@@ -730,8 +732,8 @@ def test_given_a_stop_that_stays_but_cannot_be_routed_when_costed_then_no_moved_
 
 def test_given_a_daily_problem_with_drops_when_costed_then_no_moved_stops() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     problem = day.build()
     solution = Solution(routes=(), dropped=frozenset({0}))
 
@@ -761,7 +763,7 @@ def test_given_a_pays_to_leave_flag_against_the_roads_when_built_then_refused(
     pays_to_leave: list[bool], match: str
 ) -> None:
     live = a_live_day()
-    live.route(0, 0)
+    live.set_route(0, 0)
     problem = live.build()
 
     with pytest.raises(InvalidProblemError, match=match):
@@ -775,7 +777,7 @@ def test_given_a_stop_that_pays_to_leave_below_the_moved_stop_cost_when_built_th
     None
 ):
     live = a_live_day()
-    live.route(0, 0)
+    live.set_route(0, 0)
     problem = live.build()
 
     with pytest.raises(
@@ -789,10 +791,10 @@ def test_given_a_reoptimization_cost_when_totalled_then_the_sum_of_every_term() 
     # Order 1 is orphaned on the unavailable vehicle, and order 2 stays on vehicle 0 and is
     # dropped, so every one of the seven terms but door_window and fixed_vehicles is non-zero.
     live = late_day()
-    live.day.order(300, service=SERVICE)
-    live.day.order(200, service=SERVICE)
-    live.route(0, 0, 2)
-    second_vehicle(live, VehicleState.UNAVAILABLE, 1)
+    live.day.add_order(300, service=SERVICE)
+    live.day.add_order(200, service=SERVICE)
+    live.set_route(0, 0, 2)
+    add_second_vehicle(live, VehicleState.UNAVAILABLE, 1)
     problem = live.build()
     solution = Solution(routes=served_from_the_depot(0, 1).routes, dropped=frozenset({2}))
 
@@ -809,8 +811,8 @@ def test_given_a_reoptimization_cost_when_totalled_then_the_sum_of_every_term() 
 
 def test_given_a_daily_problem_when_costed_then_lateness_and_orphans_cost_nothing() -> None:
     day = DayBuilder()
-    day.vehicle(shift=(NOW, 1_000))
-    day.order(100, service=SERVICE, window=(0, 120))
+    day.add_vehicle(shift=(NOW, 1_000))
+    day.add_order(100, service=SERVICE, window=(0, 120))
     problem = day.build()
     solution = served_from_the_depot(0)
 
@@ -825,8 +827,8 @@ def test_given_a_daily_problem_when_costed_then_lateness_and_orphans_cost_nothin
 
 def test_given_a_live_day_when_built_then_the_warm_start_is_the_remaining_sequences() -> None:
     live = a_live_day(orders=5)
-    live.route(0, delivered(0, 100), 2, 1)
-    second_vehicle(live, VehicleState.UNAVAILABLE, 3)
+    live.set_route(0, delivered(0, 100), 2, 1)
+    add_second_vehicle(live, VehicleState.UNAVAILABLE, 3)
     problem = live.build()
     start = context_of(problem).warm_start
 
@@ -839,8 +841,8 @@ def test_given_a_live_day_when_built_then_the_warm_start_is_the_remaining_sequen
 
 def test_given_a_stop_that_lost_its_location_when_built_then_left_out_of_the_warm_start() -> None:
     live = a_live_day()
-    live.day.order(None)
-    live.route(0, 0, 2, 1)
+    live.day.add_order(None)
+    live.set_route(0, 0, 2, 1)
 
     problem = live.build()
     start = context_of(problem).warm_start
@@ -858,9 +860,9 @@ def test_given_a_stop_too_heavy_for_its_vehicle_when_explained_then_capacity_of_
     # Vehicle 1 could carry it, but the stop stays on vehicle 0 (BR-106).
     live = a_live_day(orders=0)
     live.day.vehicles[0] = replace(live.day.vehicles[0], weight_capacity_kg=5)
-    live.day.order(100, weight=8)
-    live.day.vehicle(weight=50, shift=SHIFT)
-    live.route(0, 0)
+    live.day.add_order(100, weight=8)
+    live.day.add_vehicle(weight=50, shift=SHIFT)
+    live.set_route(0, 0)
     problem = live.build()
 
     reason = problem.explain_drop(0, nothing_served(problem))
@@ -879,7 +881,7 @@ def test_given_a_lost_window_when_explained_then_never_time_window() -> None:
 def test_given_every_vehicle_out_when_explained_then_no_vehicle_available() -> None:
     live = a_live_day()
     live.states[0] = VehicleState.UNAVAILABLE
-    live.route(0, 0, 1)
+    live.set_route(0, 0, 1)
     problem = live.build()
 
     assert problem.explain_drop(1, nothing_served(problem)) == NoVehicleAvailable()
@@ -889,10 +891,10 @@ def test_given_a_stop_its_vehicle_cannot_reach_when_explained_then_unreachable_l
     # Vehicle 1 reaches order 0 by road, so the order is routable; vehicle 0, which it stays on,
     # has no road back from it.
     live = a_live_day(orders=1)
-    other = live.day.depot(150)
-    live.day.vehicle(shift=SHIFT, start_depot=other, end_depot=other)
-    live.day.no_road(live.day.location_of(0), DEPOT_LOCATION)
-    live.route(0, 0)
+    other = live.day.add_depot(150)
+    live.day.add_vehicle(shift=SHIFT, start_depot=other, end_depot=other)
+    live.day.remove_road(live.day.location_of(0), DEPOT_LOCATION)
+    live.set_route(0, 0)
     problem = live.build()
 
     assert problem.orders.is_routable(0)
@@ -910,7 +912,7 @@ def test_given_a_stop_its_vehicle_cannot_reach_when_explained_then_unreachable_l
 
 def test_given_a_vehicle_without_a_driver_when_built_then_held_as_minus_one_and_out() -> None:
     live = a_live_day()
-    vehicle = second_vehicle(live, VehicleState.NO_DRIVER, 0)
+    vehicle = add_second_vehicle(live, VehicleState.NO_DRIVER, 0)
 
     problem = live.build()
 
@@ -922,7 +924,7 @@ def test_given_a_vehicle_without_a_driver_when_built_then_held_as_minus_one_and_
 def test_given_a_vehicle_out_with_its_driver_now_on_another_when_built_then_accepted() -> None:
     # FR-54 counts only the vehicles that can still take stops.
     live = a_live_day()
-    vehicle = live.day.vehicle(shift=SHIFT, driver=0)
+    vehicle = live.day.add_vehicle(shift=SHIFT, driver=0)
     live.states[vehicle] = VehicleState.UNAVAILABLE
 
     assert live.build().vehicles.driver[vehicle] == 0
@@ -946,7 +948,7 @@ def test_given_a_vehicle_out_for_want_of_a_driver_naming_one_when_built_then_ref
 
 def test_given_a_daily_vehicle_without_a_driver_when_built_then_refused() -> None:
     day = DayBuilder()
-    day.vehicle()
+    day.add_vehicle()
     day.vehicles[0] = replace(day.vehicles[0], driver=None)
 
     with pytest.raises(InvalidProblemError, match=r"vehicles\.driver\[0\] must be an int: None"):
@@ -955,15 +957,15 @@ def test_given_a_daily_vehicle_without_a_driver_when_built_then_refused() -> Non
 
 def daily_problem() -> Problem:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     return day.build()
 
 
 def live_problem() -> Problem:
     live = a_live_day()
-    live.route(0, delivered(0, 100), 1)
-    second_vehicle(live, VehicleState.NO_DRIVER)
+    live.set_route(0, delivered(0, 100), 1)
+    add_second_vehicle(live, VehicleState.NO_DRIVER)
     return live.build()
 
 
@@ -1111,7 +1113,7 @@ def test_given_a_problem_with_one_wrong_reoptimization_part_when_built_then_refu
 
 
 def change_stop(live: LiveDay, stop: StopFact) -> None:
-    live.route(0, stop, 1)
+    live.set_route(0, stop, 1)
 
 
 def change_order(live: LiveDay, order: int, **fields: object) -> None:
@@ -1141,7 +1143,7 @@ REFUSED: list[object] = [
         id="a pinned order",
     ),
     pytest.param(
-        lambda live: live.route(0, delivered(0, 100), 1, 1),
+        lambda live: live.set_route(0, delivered(0, 100), 1, 1),
         r"orders\[1\] has stops on vehicles 0 and 0",
         id="an order with two stops",
     ),
@@ -1166,7 +1168,7 @@ REFUSED: list[object] = [
         id="a report of no kind",
     ),
     pytest.param(
-        lambda live: live.route(0, delivered(0, 100), 7),
+        lambda live: live.set_route(0, delivered(0, 100), 7),
         r"stops\[1\]\.order 7 is not one of 2",
         id="a stop past the orders",
     ),
@@ -1189,22 +1191,22 @@ REFUSED: list[object] = [
         id="a state of no kind",
     ),
     pytest.param(
-        lambda live: live.position_at(0, 150, position(NOW + 1)),
+        lambda live: live.move_vehicle_to(0, 150, position(NOW + 1)),
         r"latest_position\.received_at must be finite and no later than now",
         id="a position received after now",
     ),
     pytest.param(
-        lambda live: live.position_at(0, 150, position(NOW - 10), position(NOW - 5)),
+        lambda live: live.move_vehicle_to(0, 150, position(NOW - 10), position(NOW - 5)),
         r"previous_position was received after the latest one",
         id="positions out of order",
     ),
     pytest.param(
-        lambda live: live.position_at(0, 150, position(NOW, latitude=91)),
+        lambda live: live.move_vehicle_to(0, 150, position(NOW, latitude=91)),
         r"latest_position\.latitude must lie from -90 to 90",
         id="latitude 91",
     ),
     pytest.param(
-        lambda live: live.position_at(0, 150, position(NOW, longitude=-181)),
+        lambda live: live.move_vehicle_to(0, 150, position(NOW, longitude=-181)),
         r"latest_position\.longitude must lie from -180 to 180",
         id="longitude -181",
     ),
@@ -1256,7 +1258,7 @@ def test_given_a_refused_position_when_built_then_the_error_names_the_field_not_
 ) -> None:
     # NFR-19: a driver's position is personal data, so the error never quotes it.
     live = a_live_day()
-    live.position_at(0, 150, latest)
+    live.move_vehicle_to(0, 150, latest)
 
     with pytest.raises(InvalidProblemError, match=match):
         live.build()
@@ -1264,7 +1266,7 @@ def test_given_a_refused_position_when_built_then_the_error_names_the_field_not_
 
 def test_given_stop_orders_as_numpy_ints_when_built_then_held_as_ints() -> None:
     live = a_live_day(orders=3)
-    live.route(0, delivered(np.int64(0), 100), StopFact(np.int64(1)), np.int64(2))  # type: ignore[arg-type]
+    live.set_route(0, delivered(np.int64(0), 100), StopFact(np.int64(1)), np.int64(2))  # type: ignore[arg-type]
 
     problem = live.build()
 
@@ -1277,7 +1279,7 @@ def test_given_facts_no_reoptimization_can_hold_when_built_then_refused(
     change: object, match: str
 ) -> None:
     live = a_live_day()
-    live.route(0, delivered(0, 100), 1)
+    live.set_route(0, delivered(0, 100), 1)
     change(live)  # type: ignore[operator]
 
     with pytest.raises(InvalidProblemError, match=match):

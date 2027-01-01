@@ -6,17 +6,17 @@ import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { clickMapAt, draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
 import { shownMarkers } from '../../../test/drawnMaps.ts'
 import {
-  answering,
-  answeringPlacings,
+  answerFlaggedListReads,
+  answerPlacings,
   ENTRANCE,
   giveThemeColours,
-  heldBack,
+  heldAnswer,
   locationPath,
   NO_MATCH,
   problem,
   ROUGH,
   ROUGH_POINT,
-  stored,
+  locationStored,
 } from '../../../test/flaggedCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { centreMapAt } from '../../../test/useMapStub.ts'
@@ -32,7 +32,7 @@ const NEXT_STREET = { latitude: 31.2452, longitude: 34.7939 }
 const CHOSEN = 'Location chosen. Press Save location to keep it.'
 
 /** Opens a customer's location page, and waits for its marker. */
-async function open(customer: FlaggedCustomer) {
+async function openLocationPage(customer: FlaggedCustomer) {
   const app = renderApp({ path: locationPath(customer) })
   await screen.findByRole('img', { name: `Location of ${customer.name}` })
   return app
@@ -65,8 +65,8 @@ describe('choosing a location on the map', () => {
   beforeEach(giveThemeColours)
 
   test('GivenChooseModeOn_WhenTheMapIsClicked_ThenTheCandidateMovesThere', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
 
     await userEvent.click(button('Choose on the map'))
     clickMapAt(ENTRANCE)
@@ -79,8 +79,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenAMovedLocation_WhenTheOldMarkerShows_ThenAClickPassesThroughItToTheMap', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
 
     dragMarkerTo(ENTRANCE)
 
@@ -89,8 +89,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenChooseModeOff_WhenTheMapIsClicked_ThenTheCandidateStays', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
 
     clickMapAt(ENTRANCE)
 
@@ -100,8 +100,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenChooseModeTurnedOffAgain_WhenTheMapIsClicked_ThenTheChosenCandidateStays', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
     await userEvent.click(button('Choose on the map'))
     clickMapAt(ENTRANCE)
 
@@ -113,8 +113,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenChooseModeOn_WhenUsingTheMapsCentre_ThenTheCandidateIsTheCentre', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
     await userEvent.click(button('Choose on the map'))
 
     centreMapAt(NEXT_STREET)
@@ -124,8 +124,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenTheMode_WhenItTurnsOnAndOff_ThenTheCrosshairAndTheCentreButtonFollow', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
     expect(crosshair()).toBeNull()
     expect(button("Use the map's centre")).toHaveProperty('disabled', true)
 
@@ -145,8 +145,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenTheModeOff_WhenAScreenReaderReachesTheToggle_ThenTheHintDescribesIt', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
 
     expect(
       screen.getByRole('button', {
@@ -158,29 +158,29 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenTheMapStillLoading_WhenTheModeTurnsOn_ThenTheCentreButtonWaitsForTheMap', async () => {
-    let arrive: (mapLibre: MapLibreModule) => void = () => undefined
+    let finishLoadingMapLibre: (mapLibre: MapLibreModule) => void = () => undefined
     vi.mocked(loadMapLibre).mockReturnValueOnce(
       new Promise((resolve) => {
-        arrive = resolve
+        finishLoadingMapLibre = resolve
       }),
     )
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
     renderApp({ path: locationPath(ROUGH) })
 
     await userEvent.click(await screen.findByRole('button', { name: 'Choose on the map' }))
 
     expect(button("Use the map's centre")).toHaveProperty('disabled', true)
     // The stand-in reads nothing of the module, only that it came.
-    arrive({} as MapLibreModule)
+    finishLoadingMapLibre({} as MapLibreModule)
     await waitFor(() => {
       expect(button("Use the map's centre")).toHaveProperty('disabled', false)
     })
   })
 
   test('GivenAChosenCandidate_WhenSaving_ThenTheSameRequestAsDraggingIsSent', async () => {
-    answering([ROUGH])
-    const sent = answeringPlacings(() => problem(503, 'TRY_AGAIN_LATER'), stored('"2"'))
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    const sent = answerPlacings(() => problem(503, 'TRY_AGAIN_LATER'), locationStored('"2"'))
+    await openLocationPage(ROUGH)
     dragMarkerTo(ENTRANCE)
     await userEvent.click(button('Save location'))
     await waitFor(() => {
@@ -199,9 +199,9 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenARefusalOutsideTheArea_WhenAnotherPointIsClicked_ThenTheRefusalGoes', async () => {
-    answering([ROUGH])
-    answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    answerPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
+    await openLocationPage(ROUGH)
     await userEvent.click(button('Choose on the map'))
     clickMapAt({ latitude: 32.0779, longitude: 34.774 })
     await userEvent.click(button('Save location'))
@@ -214,10 +214,10 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenASaveRunning_WhenTheMapIsClicked_ThenThePointBeingSavedStays', async () => {
-    answering([ROUGH], [])
-    const held = heldBack(stored('"2"'))
-    const sent = answeringPlacings(held.answer)
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH], [])
+    const held = heldAnswer(locationStored('"2"'))
+    const sent = answerPlacings(held.answer)
+    await openLocationPage(ROUGH)
     await userEvent.click(button('Choose on the map'))
     clickMapAt(ENTRANCE)
     await userEvent.click(button('Save location'))
@@ -228,16 +228,16 @@ describe('choosing a location on the map', () => {
     clickMapAt(NEXT_STREET)
 
     expect(button("Use the map's centre")).toHaveProperty('disabled', true)
-    held.letGo()
+    held.release()
     expect(await screen.findByText('The location is saved.')).toBeDefined()
     expect(sent.map(({ body }) => body)).toEqual([ENTRANCE])
   })
 
   test('GivenADragUnderWay_WhenASaveStartsBeforeTheDrop_ThenThePointBeingSavedStays', async () => {
-    answering([ROUGH], [])
-    const held = heldBack(stored('"2"'))
-    const sent = answeringPlacings(held.answer)
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH], [])
+    const held = heldAnswer(locationStored('"2"'))
+    const sent = answerPlacings(held.answer)
+    await openLocationPage(ROUGH)
     dragMarkerTo(ENTRANCE)
     await userEvent.click(button('Save location'))
     await waitFor(() => {
@@ -248,14 +248,14 @@ describe('choosing a location on the map', () => {
     dragMarkerTo(NEXT_STREET, customerMarker())
 
     expect(customerMarker()).toMatchObject(ENTRANCE)
-    held.letGo()
+    held.release()
     expect(await screen.findByText('The location is saved.')).toBeDefined()
   })
 
   test('GivenAFinalRefusal_WhenTheMapIsClicked_ThenTheRefusalAndThePointStay', async () => {
-    answering([ROUGH])
-    answeringPlacings(() => problem(422, 'CUSTOMER_RETIRED', { customer: ROUGH.customerId }))
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    answerPlacings(() => problem(422, 'CUSTOMER_RETIRED', { customer: ROUGH.customerId }))
+    await openLocationPage(ROUGH)
     await userEvent.click(button('Choose on the map'))
     clickMapAt(ENTRANCE)
     await userEvent.click(button('Save location'))
@@ -270,8 +270,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenChooseModeOn_WhenAnotherCustomerOpens_ThenItsModeIsOff', async () => {
-    answering([ROUGH, NO_MATCH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH, NO_MATCH])
+    await openLocationPage(ROUGH)
     await userEvent.click(button('Choose on the map'))
 
     const cards = screen.getByRole('list', { name: 'Flagged customers' })
@@ -284,8 +284,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenChooseModeOn_WhenTheCustomerOpensAgainAfterAnother_ThenItsModeIsOff', async () => {
-    answering([ROUGH, NO_MATCH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH, NO_MATCH])
+    await openLocationPage(ROUGH)
     await userEvent.click(button('Choose on the map'))
 
     const cards = screen.getByRole('list', { name: 'Flagged customers' })
@@ -298,8 +298,8 @@ describe('choosing a location on the map', () => {
   })
 
   test('GivenTheCandidateMoves_WhenItMoves_ThenTheLiveRegionAnnouncesIt', async () => {
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
     // The region is there, empty, before anything is said: one added with its text may go unheard.
     const regions = [...document.querySelectorAll('[aria-live="polite"]')]
     expect(screen.queryByText(CHOSEN)).toBeNull()
@@ -324,8 +324,8 @@ describe('choosing a location on the map', () => {
 
   test('GivenOnlyTheKeyboard_WhenTabbing_ThenTheToggleMapCentreSaveAndCancelAreReachedInOrder', async () => {
     const user = userEvent.setup()
-    answering([ROUGH])
-    await open(ROUGH)
+    answerFlaggedListReads([ROUGH])
+    await openLocationPage(ROUGH)
     dragMarkerTo(ENTRANCE)
     button('Choose on the map').focus()
     await user.keyboard('{Enter}')
@@ -351,7 +351,7 @@ describe('choosing a location on the map', () => {
 
   test('GivenHebrew_WhenTheModeIsOn_ThenItsControlsAndAnnouncementAreInHebrew', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
     renderApp({ path: locationPath(ROUGH) })
     await screen.findByRole('img', { name: 'המיקום של Dana Levi' })
 

@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from dispatchflow_optimizer.adapters.inbound.http import trace
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
-from tests.adapters.inbound.http.lines import json_lines, request_lines
+from tests.adapters.inbound.http.lines import parse_json_lines, parse_request_lines
 from tests.adapters.inbound.http.uvicorn_call import CRASH_MESSAGE, call_as_uvicorn
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -27,7 +27,7 @@ class Customer(BaseModel):
     phone: str
 
 
-def _fresh(trace_id: str) -> bool:
+def _is_valid_trace_id(trace_id: str) -> bool:
     return TRACE_ID_SHAPE.fullmatch(trace_id) is not None and trace_id != "0" * 32
 
 
@@ -37,7 +37,7 @@ def test_given_a_traceparent_when_a_request_is_logged_then_its_line_is_json_carr
     TestClient(create_app()).get(UNMATCHED, headers={"traceparent": VALID})
 
     out = capsys.readouterr().out
-    (line,) = request_lines(out)
+    (line,) = parse_request_lines(out)
     assert line["traceId"] == TRACE_ID
     assert line["http"] == {"request": {"method": "GET"}, "response": {"status_code": 404}}
     assert line["event"]["duration"] >= 0
@@ -52,7 +52,7 @@ def test_given_a_measured_request_when_it_is_logged_then_its_duration_is_exact_i
 
     TestClient(create_app()).get(UNMATCHED)
 
-    (line,) = request_lines(capsys.readouterr().out)
+    (line,) = parse_request_lines(capsys.readouterr().out)
     assert line["event"]["duration"] == 1_249_000
 
 
@@ -62,7 +62,7 @@ def test_given_a_later_versions_traceparent_when_a_request_is_logged_then_its_tr
 ) -> None:
     TestClient(create_app()).get(UNMATCHED, headers={"traceparent": header})
 
-    (line,) = request_lines(capsys.readouterr().out)
+    (line,) = parse_request_lines(capsys.readouterr().out)
     assert line["traceId"] == TRACE_ID
 
 
@@ -71,8 +71,8 @@ def test_given_no_traceparent_when_a_request_is_logged_then_its_line_carries_a_f
 ) -> None:
     TestClient(create_app()).get(UNMATCHED)
 
-    (line,) = request_lines(capsys.readouterr().out)
-    assert _fresh(line["traceId"])
+    (line,) = parse_request_lines(capsys.readouterr().out)
+    assert _is_valid_trace_id(line["traceId"])
 
 
 @pytest.mark.parametrize(
@@ -100,9 +100,9 @@ def test_given_an_invalid_traceparent_when_logged_then_a_fresh_id_is_used_and_he
     TestClient(create_app()).get(UNMATCHED, headers=headers)
 
     out = capsys.readouterr().out
-    (line,) = request_lines(out)
+    (line,) = parse_request_lines(out)
     assert line["traceId"] != TRACE_ID
-    assert _fresh(line["traceId"])
+    assert _is_valid_trace_id(line["traceId"])
     for _, value in headers:
         assert value not in out
 
@@ -130,7 +130,7 @@ def test_given_a_request_body_when_the_request_is_handled_then_no_line_holds_it(
 
     assert response.status_code == status
     captured = capsys.readouterr()
-    (line,) = request_lines(captured.out)
+    (line,) = parse_request_lines(captured.out)
     assert line["http"]["response"]["status_code"] == status
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
@@ -145,10 +145,10 @@ def test_given_two_requests_when_the_second_has_no_traceparent_then_it_gets_a_ne
     client.get(UNMATCHED, headers={"traceparent": VALID})
     client.get(UNMATCHED)
 
-    first, second = request_lines(capsys.readouterr().out)
+    first, second = parse_request_lines(capsys.readouterr().out)
     assert first["traceId"] == TRACE_ID
     assert second["traceId"] != TRACE_ID
-    assert _fresh(second["traceId"])
+    assert _is_valid_trace_id(second["traceId"])
 
 
 def test_given_a_matched_route_when_a_request_is_logged_then_its_template_is_logged_not_its_path(
@@ -160,7 +160,7 @@ def test_given_a_matched_route_when_a_request_is_logged_then_its_template_is_log
     TestClient(app).get(f"/v1/things/{PHONE}?phone={PHONE}")
 
     out = capsys.readouterr().out
-    (line,) = request_lines(out)
+    (line,) = parse_request_lines(out)
     assert line["http"]["route"] == "/v1/things/{thing_id}"
     assert line["http"]["response"]["status_code"] == 200
     assert PHONE not in out
@@ -171,7 +171,7 @@ def test_given_a_health_probe_when_it_is_answered_then_no_line_is_written_at_inf
 ) -> None:
     TestClient(create_app()).get("/health/liveness")
 
-    assert json_lines(capsys.readouterr().out) == []
+    assert parse_json_lines(capsys.readouterr().out) == []
 
 
 def test_given_an_endpoint_that_raises_when_it_is_called_then_its_line_carries_500_and_the_trace_id(
@@ -189,7 +189,7 @@ def test_given_an_endpoint_that_raises_when_it_is_called_then_its_line_carries_5
     )
 
     assert response.status_code == 500
-    (line,) = request_lines(capsys.readouterr().out)
+    (line,) = parse_request_lines(capsys.readouterr().out)
     assert line["traceId"] == TRACE_ID
     assert line["http"]["response"]["status_code"] == 500
 
@@ -206,7 +206,9 @@ def test_given_a_thread_pool_endpoint_when_it_logs_then_its_line_carries_the_tra
 
     TestClient(app).get("/v1/solve", headers={"traceparent": VALID})
 
-    (line,) = [line for line in json_lines(capsys.readouterr().out) if line["message"] == "Solving"]
+    (line,) = [
+        line for line in parse_json_lines(capsys.readouterr().out) if line["message"] == "Solving"
+    ]
     assert line["traceId"] == TRACE_ID
 
 
@@ -223,7 +225,9 @@ def test_given_an_endpoint_that_raises_when_uvicorn_logs_the_crash_then_its_line
     call_as_uvicorn(app, "/v1/fails", [(b"traceparent", VALID.encode("ascii"))])
 
     (line,) = [
-        line for line in json_lines(capsys.readouterr().out) if line["message"] == CRASH_MESSAGE
+        line
+        for line in parse_json_lines(capsys.readouterr().out)
+        if line["message"] == CRASH_MESSAGE
     ]
     assert line["traceId"] == TRACE_ID
     assert line["log"] == {"level": "ERROR", "logger": "uvicorn.error"}
@@ -240,9 +244,9 @@ def test_given_a_value_an_earlier_request_left_when_a_request_starts_then_its_li
 
     call_as_uvicorn(app, UNMATCHED, [])
 
-    (line,) = request_lines(capsys.readouterr().out)
+    (line,) = parse_request_lines(capsys.readouterr().out)
     assert "solveId" not in line
-    assert _fresh(line["traceId"])
+    assert _is_valid_trace_id(line["traceId"])
 
 
 def test_given_a_method_http_doesnt_define_when_logged_then_it_is_written_as_other(
@@ -251,6 +255,6 @@ def test_given_a_method_http_doesnt_define_when_logged_then_it_is_written_as_oth
     TestClient(create_app()).request("DANACOHEN", UNMATCHED)
 
     out = capsys.readouterr().out
-    (line,) = request_lines(out)
+    (line,) = parse_request_lines(out)
     assert line["http"]["request"]["method"] == "_OTHER"
     assert "DANACOHEN" not in out

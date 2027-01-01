@@ -39,7 +39,7 @@ class CannedHttp(HTTPHandler):
         return self._answer(req)
 
 
-def answering(status: int, body: str, **headers: str) -> CannedHttp:
+def network_answering(status: int, body: str, **headers: str) -> CannedHttp:
     def answer(request: Request) -> addinfourl:
         message = Message()
         for name, value in headers.items():
@@ -51,7 +51,7 @@ def answering(status: int, body: str, **headers: str) -> CannedHttp:
     return CannedHttp(answer)
 
 
-def failing(error: Exception) -> CannedHttp:
+def network_failing_with(error: Exception) -> CannedHttp:
     def answer(_request: Request) -> addinfourl:
         raise error
 
@@ -63,7 +63,7 @@ def sender(network: CannedHttp) -> Send:
 
 
 def test_given_a_call_when_sent_then_its_method_path_body_and_headers_go_out() -> None:
-    network = answering(201, '{"orderId": "order-1"}', ETag='"0"')
+    network = network_answering(201, '{"orderId": "order-1"}', ETag='"0"')
 
     answer = sender(network)(CALL)
 
@@ -83,7 +83,7 @@ def test_given_a_proxy_on_the_laptop_when_sent_then_the_call_goes_straight_to_th
 ) -> None:
     monkeypatch.setenv("HTTP_PROXY", "http://proxy.test:3128")
     monkeypatch.delenv("NO_PROXY", raising=False)
-    network = answering(200, "{}")
+    network = network_answering(200, "{}")
 
     sender(network)(CALL)
 
@@ -93,7 +93,7 @@ def test_given_a_proxy_on_the_laptop_when_sent_then_the_call_goes_straight_to_th
 
 
 def test_given_a_call_with_no_body_when_sent_then_none_goes_out() -> None:
-    network = answering(200, '{"drivers": []}')
+    network = network_answering(200, '{"drivers": []}')
 
     answer = sender(network)(Call("listDrivers", "GET", "/fleet/drivers"))
 
@@ -104,11 +104,11 @@ def test_given_a_call_with_no_body_when_sent_then_none_goes_out() -> None:
 
 
 def test_given_a_204_when_sent_then_its_body_reads_as_empty() -> None:
-    assert sender(answering(204, "", ETag='"1"'))(CALL) == Answer(204, '"1"', {})
+    assert sender(network_answering(204, "", ETag='"1"'))(CALL) == Answer(204, '"1"', {})
 
 
 def test_given_a_problem_when_sent_then_it_is_answered_not_raised() -> None:
-    answer = sender(answering(422, '{"code": "DATE_IN_PAST"}'))(CALL)
+    answer = sender(network_answering(422, '{"code": "DATE_IN_PAST"}'))(CALL)
 
     assert answer == Answer(422, None, {"code": "DATE_IN_PAST"})
 
@@ -121,7 +121,7 @@ def test_given_an_answer_that_is_no_json_object_when_sent_then_it_asks_whether_t
     with pytest.raises(
         CoreCallError, match=f"placeOrder: .*answered {status}.*other than the core"
     ):
-        sender(answering(status, body))(CALL)
+        sender(network_answering(status, body))(CALL)
 
 
 @pytest.mark.parametrize(
@@ -131,7 +131,7 @@ def test_given_no_core_when_sent_then_it_names_the_operation_the_address_and_the
     error: Exception,
 ) -> None:
     with pytest.raises(CoreCallError, match=f"placeOrder: no core answers at {CORE}.*just dev"):
-        sender(failing(error))(CALL)
+        sender(network_failing_with(error))(CALL)
 
 
 def test_given_an_accepted_answer_when_checked_then_it_comes_back() -> None:

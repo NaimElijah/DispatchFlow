@@ -4,7 +4,7 @@ import { planTotalsOf } from './planTotals.ts'
 
 type Route = components['schemas']['Route']
 
-function routeOf(vehicleId: string, stops: number, travel: Partial<Route> = {}): Route {
+function routeWithStops(vehicleId: string, stops: number, travel: Partial<Route> = {}): Route {
   return {
     routeId: `route of ${vehicleId}`,
     index: 1,
@@ -24,8 +24,8 @@ const DROPPED = [{ orderId: 'dropped', attempt: 1, reason: { kind: 'DISPLACED' }
 
 test('GivenASolvedPlan_WhenItIsSummed_ThenItsOrdersAreThoseItPlansAndThoseItDrops', () => {
   const routes = [
-    routeOf('v1', 3, { distanceMetres: 49_300, drivingSeconds: 6_000 }),
-    routeOf('v2', 2, { distanceMetres: 37_400, drivingSeconds: 4_800 }),
+    routeWithStops('v1', 3, { distanceMetres: 49_300, drivingSeconds: 6_000 }),
+    routeWithStops('v2', 2, { distanceMetres: 37_400, drivingSeconds: 4_800 }),
   ]
 
   expect(planTotalsOf({ routes, dropped: DROPPED })).toEqual({
@@ -41,8 +41,8 @@ test('GivenASolvedPlan_WhenItIsSummed_ThenItsOrdersAreThoseItPlansAndThoseItDrop
 // The validator gives a vehicle that stays at its depot a route with no stops and no distance.
 test('GivenAVehicleThatDrivesNowhere_WhenThePlanIsSummed_ThenItCountsForNothing', () => {
   const routes = [
-    routeOf('v1', 3, { distanceMetres: 49_300, drivingSeconds: 6_000 }),
-    routeOf('v2', 0),
+    routeWithStops('v1', 3, { distanceMetres: 49_300, drivingSeconds: 6_000 }),
+    routeWithStops('v2', 0),
   ]
 
   expect(planTotalsOf({ routes, dropped: [] })).toMatchObject({
@@ -54,8 +54,8 @@ test('GivenAVehicleThatDrivesNowhere_WhenThePlanIsSummed_ThenItCountsForNothing'
 
 test('GivenOneRouteWithNoDistance_WhenThePlanIsSummed_ThenThereIsNoTotalRatherThanTooSmallAOne', () => {
   const routes = [
-    routeOf('v1', 3, { distanceMetres: 49_300, drivingSeconds: 6_000 }),
-    routeOf('v2', 2),
+    routeWithStops('v1', 3, { distanceMetres: 49_300, drivingSeconds: 6_000 }),
+    routeWithStops('v2', 2),
   ]
 
   const totals = planTotalsOf({ routes, dropped: [] })
@@ -68,8 +68,8 @@ test('GivenOneRouteWithNoDistance_WhenThePlanIsSummed_ThenThereIsNoTotalRatherTh
 // A vehicle withdrawn mid-route can drive again on a route of its own (FR-267).
 test('GivenAVehicleOnTwoRoutes_WhenThePlanIsSummed_ThenItIsOneVehicle', () => {
   const routes = [
-    { ...routeOf('v1', 1), withdrawn: true },
-    { ...routeOf('v1', 2), routeId: 'its next route', index: 2 },
+    { ...routeWithStops('v1', 1), withdrawn: true },
+    { ...routeWithStops('v1', 2), routeId: 'its next route', index: 2 },
   ]
 
   expect(planTotalsOf({ routes, dropped: [] }).vehicles).toBe(1)

@@ -13,7 +13,7 @@ const coreFailure: Problem = {
 }
 
 /** Reads through the app's own cache, failing every time as given, and counts the reads. */
-async function readsUntilItGivesUp(failure: RequestError): Promise<number> {
+async function countReadsUntilGivingUp(failure: RequestError): Promise<number> {
   const queryClient = createQueryClient({ retryDelay: 0 })
   let reads = 0
   await expect(
@@ -30,13 +30,13 @@ async function readsUntilItGivesUp(failure: RequestError): Promise<number> {
 
 describe('the app query cache', () => {
   test('GivenAReadThatGotNoAnswer_WhenTheAppsCacheReadsIt_ThenItTriesFourTimesInAll', async () => {
-    expect(await readsUntilItGivesUp(new RequestError({ kind: 'network' }))).toBe(4)
+    expect(await countReadsUntilGivingUp(new RequestError({ kind: 'network' }))).toBe(4)
   })
 
   test('GivenAReadTheCoreRefused_WhenTheAppsCacheReadsIt_ThenItReadsOnceAndShowsWhyAtOnce', async () => {
     const refusal = { ...coreFailure, status: 403, code: 'FORBIDDEN' }
-    expect(await readsUntilItGivesUp(new RequestError({ kind: 'refused', problem: refusal }))).toBe(
-      1,
-    )
+    expect(
+      await countReadsUntilGivingUp(new RequestError({ kind: 'refused', problem: refusal })),
+    ).toBe(1)
   })
 })

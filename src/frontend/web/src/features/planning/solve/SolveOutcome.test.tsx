@@ -7,7 +7,7 @@ import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
   failed,
   JOB_ID,
-  listed,
+  listedPlan,
   paths,
   PLAN_DATE,
   PLAN_PATH,
@@ -15,8 +15,8 @@ import {
   planStatus,
   progressOf,
   queued,
-  queuedAs,
-  refusal,
+  solveQueuedAs,
+  problem,
   startPlanningCore,
   succeeded,
 } from '../../../test/planningCore.ts'
@@ -27,13 +27,13 @@ import { server } from '../../../test/server.ts'
  * A core whose solves end before the screen first asks about them: the plan has already taken the
  * end by the time it is read again, so only the solve's own answer named the job.
  */
-function coreWhoseSolvesEndAtOnce(reason: string) {
+function startCoreFailingSolves(reason: string) {
   const core = startPlanningCore({ kind: 'DRAFT' })
   core.progress = failed(reason)
   server.use(
     http.post(paths.solves, () => {
       core.version += 2
-      return queuedAs(JOB_ID)
+      return solveQueuedAs(JOB_ID)
     }),
   )
   return core
@@ -42,7 +42,7 @@ function coreWhoseSolvesEndAtOnce(reason: string) {
 test('GivenAFailedJob_WhenProgressArrives_ThenItsReasonShowsInHebrew', async () => {
   localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
   const user = userEvent.setup()
-  coreWhoseSolvesEndAtOnce('NO_ORDERS')
+  startCoreFailingSolves('NO_ORDERS')
   renderApp({ path: PLAN_PATH })
 
   await user.click(await screen.findByRole('button', { name: 'חישוב מסלולים' }))
@@ -54,7 +54,7 @@ test('GivenAFailedJob_WhenProgressArrives_ThenItsReasonShowsInHebrew', async () 
 
 test('GivenAJobThatFailedBeforeItWasFirstRead_WhenSolvedAgain_ThenTheNextSolveRuns', async () => {
   const user = userEvent.setup()
-  const core = coreWhoseSolvesEndAtOnce('OPTIMIZER_UNAVAILABLE')
+  const core = startCoreFailingSolves('OPTIMIZER_UNAVAILABLE')
   renderApp({ path: PLAN_PATH })
 
   await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
@@ -72,7 +72,7 @@ test('GivenAJobThatFailedBeforeItWasFirstRead_WhenSolvedAgain_ThenTheNextSolveRu
     http.post(paths.solves, ({ request }) => {
       versions.push(request.headers.get('If-Match'))
       core.status = { kind: 'SOLVING', jobId: secondJob }
-      return queuedAs(secondJob)
+      return solveQueuedAs(secondJob)
     }),
     http.get(`/api/v1/solve-jobs/${secondJob}`, () => progressOf(secondJob, 45, queued())),
   )
@@ -85,7 +85,7 @@ test('GivenAJobThatFailedBeforeItWasFirstRead_WhenSolvedAgain_ThenTheNextSolveRu
 
 test('GivenAReasonTheAppDoesNotKnow_WhenTheJobFails_ThenAGenericTextShowsAndNotTheReason', async () => {
   const user = userEvent.setup()
-  coreWhoseSolvesEndAtOnce('SOMETHING_BRAND_NEW')
+  startCoreFailingSolves('SOMETHING_BRAND_NEW')
   renderApp({ path: PLAN_PATH })
 
   await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
@@ -101,12 +101,12 @@ test('GivenAPlanSolvedEarlier_WhenTheScreenOpens_ThenNoOutcomeIsClaimed', async 
 
   expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(core.count('GET', paths.progress)).toBe(0)
+  expect(core.countRequests('GET', paths.progress)).toBe(0)
 })
 
 test('GivenAFailedSolveOnTheScreen_WhenAnotherDispatcherSolvesThePlan_ThenTheOldReasonGoes', async () => {
   const user = userEvent.setup()
-  const core = coreWhoseSolvesEndAtOnce('OPTIMIZER_UNAVAILABLE')
+  const core = startCoreFailingSolves('OPTIMIZER_UNAVAILABLE')
   renderApp({ path: PLAN_PATH })
   await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
   await screen.findByRole('alert')
@@ -126,7 +126,7 @@ test('GivenAFailedSolveOnTheScreen_WhenAnotherDispatcherSolvesThePlan_ThenTheOld
 // A new plan's versions count from 0 again, so one can match the version the last plan failed at.
 test('GivenAFailedSolveOnAPlanCancelledSince_WhenAnotherPlanIsOpened_ThenTheOldReasonIsNotOnIt', async () => {
   const user = userEvent.setup()
-  const core = coreWhoseSolvesEndAtOnce('SOLVER_FAILED')
+  const core = startCoreFailingSolves('SOLVER_FAILED')
   renderApp({ path: PLAN_PATH })
   await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
   const reason = 'The search for routes failed before it finished.'
@@ -135,15 +135,15 @@ test('GivenAFailedSolveOnAPlanCancelledSince_WhenAnotherPlanIsOpened_ThenTheOldR
   // Another dispatcher cancels the plan, which this screen learns when its next solve is refused.
   core.status = { kind: 'CANCELLED' }
   core.version += 1
-  server.use(http.post(paths.solves, () => refusal(412, 'STALE_VERSION')))
+  server.use(http.post(paths.solves, () => problem(412, 'STALE_VERSION')))
   await user.click(await screen.findByRole('button', { name: 'Plan routes' }))
   const nextPlanId = '0193a5b0-0000-7000-8000-000000000002'
   server.use(
     http.post(paths.plans, () => HttpResponse.json({ planId: nextPlanId }, { status: 201 })),
     http.get(paths.plans, () =>
       plansOnDate(PLAN_DATE, [
-        listed({ kind: 'CANCELLED' }),
-        listed({ kind: 'DRAFT' }, nextPlanId),
+        listedPlan({ kind: 'CANCELLED' }),
+        listedPlan({ kind: 'DRAFT' }, nextPlanId),
       ]),
     ),
     http.get(`/api/v1/plans/${nextPlanId}`, () =>

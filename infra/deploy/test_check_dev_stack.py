@@ -89,7 +89,7 @@ def services(**by_name: dict[str, Any]) -> check.Configuration:
     return {"services": by_name}
 
 
-def core_environment(**variables: str) -> check.Configuration:
+def stack_with_core_environment(**variables: str) -> check.Configuration:
     """A stack whose core takes the given environment, as the file writes it."""
     return services(core={"environment": variables})
 
@@ -107,7 +107,7 @@ def test_given_the_properties_defaults_when_the_core_is_checked_then_none_is_nam
     """A default with no property, the stand-in's account, and a fixed value are left alone."""
     assert (
         check.core_default_problems(
-            core_environment(
+            stack_with_core_environment(
                 DISPATCHFLOW_SOLVE_DOORWINDOWRATE="${DISPATCHFLOW_SOLVE_DOORWINDOWRATE:-5}",
                 DISPATCHFLOW_SOLVE_MOVEDSTOPCOST="${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-5m}",
                 DISPATCHFLOW_OPTIMIZER_GRACE="${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}",
@@ -127,7 +127,7 @@ def test_given_a_default_apart_from_the_properties_when_the_core_is_checked_then
     None
 ):
     assert check.core_default_problems(
-        core_environment(
+        stack_with_core_environment(
             DISPATCHFLOW_SOLVE_MOVEDSTOPCOST="${DISPATCHFLOW_SOLVE_MOVEDSTOPCOST:-8m}"
         ),
         CORE_SOLVE_PROPERTIES,
@@ -142,7 +142,7 @@ def test_given_a_solve_variable_no_property_binds_when_the_core_is_checked_then_
 ):
     """Spelled with the dashes as underscores, it binds door.window.rate, which nothing reads."""
     assert check.core_default_problems(
-        core_environment(
+        stack_with_core_environment(
             DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE="${DISPATCHFLOW_SOLVE_DOOR_WINDOW_RATE:-5}"
         ),
         CORE_SOLVE_PROPERTIES,
@@ -161,7 +161,7 @@ def test_given_a_grace_variable_no_property_binds_when_the_core_is_checked_then_
 ) -> None:
     """A misspelled grace or OSRM timeout binds nothing; the core keeps the file's value unseen."""
     assert check.core_default_problems(
-        core_environment(**{name: f"${{{name}:-{default}}}"}),
+        stack_with_core_environment(**{name: f"${{{name}:-{default}}}"}),
         CORE_SOLVE_PROPERTIES,
     ) == [f"core's {name} binds no property of application.properties"]
 
@@ -170,7 +170,9 @@ def test_given_a_grace_apart_from_the_properties_when_the_core_is_checked_then_i
     None
 ):
     assert check.core_default_problems(
-        core_environment(DISPATCHFLOW_OPTIMIZER_GRACE="${DISPATCHFLOW_OPTIMIZER_GRACE:-45s}"),
+        stack_with_core_environment(
+            DISPATCHFLOW_OPTIMIZER_GRACE="${DISPATCHFLOW_OPTIMIZER_GRACE:-45s}"
+        ),
         CORE_SOLVE_PROPERTIES,
     ) == [
         "core's DISPATCHFLOW_OPTIMIZER_GRACE defaults to 45s but application.properties sets "
@@ -195,7 +197,7 @@ def postgres_stack(**settings: Any) -> check.Configuration:
 def test_given_a_port_off_the_loopback_when_ports_are_checked_then_it_is_named(
     port: dict[str, Any] | str,
 ) -> None:
-    problems = check.loopback_problems(services(web={"ports": [port]}))
+    problems = check.published_port_problems(services(web={"ports": [port]}))
 
     assert problems
     assert all(problem.startswith("web publishes") for problem in problems)
@@ -206,7 +208,7 @@ def test_given_ports_written_on_the_loopback_when_ports_are_checked_then_none_is
         web={"ports": [SAFE_PORT]}, postgres={"ports": ["127.0.0.1:${PORT:-5432}:5432"]}
     )
 
-    assert check.loopback_problems(configuration) == []
+    assert check.published_port_problems(configuration) == []
 
 
 @pytest.mark.parametrize(
@@ -455,7 +457,7 @@ def test_given_keys_passed_through_bare_when_keys_are_read_then_they_count_as_se
         optimizer={"environment": {"DISPATCHFLOW_MAPPED_TOKEN": None, "MODE": "fake"}},
     )
 
-    keys = check.keys_read("  A: ${WITH_DEFAULT:-x}", written)
+    keys = check.environment_keys_read("  A: ${WITH_DEFAULT:-x}", written)
 
     assert keys == {
         "WITH_DEFAULT": True,
@@ -467,11 +469,13 @@ def test_given_keys_passed_through_bare_when_keys_are_read_then_they_count_as_se
 def test_given_a_key_env_example_does_not_list_when_keys_are_checked_then_it_is_named() -> None:
     keys = {"LISTED": True, "UNLISTED": False}
 
-    assert check.unlisted_keys(keys, "LISTED=\n") == [".env.example does not list UNLISTED"]
+    assert check.unlisted_key_problems(keys, "LISTED=\n") == [".env.example does not list UNLISTED"]
 
 
 def test_given_a_new_key_with_no_default_when_secrets_are_checked_then_it_must_be_mapped() -> None:
-    problems = check.unmapped_secrets({"DISPATCHFLOW_NEW_TOKEN": False, "DISPATCHFLOW_MODE": True})
+    problems = check.unmapped_secret_problems(
+        {"DISPATCHFLOW_NEW_TOKEN": False, "DISPATCHFLOW_MODE": True}
+    )
 
     assert len(problems) == 1
     assert problems[0].startswith("DISPATCHFLOW_NEW_TOKEN is read with no default")
@@ -480,12 +484,12 @@ def test_given_a_new_key_with_no_default_when_secrets_are_checked_then_it_must_b
 def test_given_only_mapped_secrets_when_secrets_are_checked_then_none_is_named() -> None:
     keys = {"POSTGRES_PASSWORD": False, "DISPATCHFLOW_APP_PASSWORD": False}
 
-    assert check.unmapped_secrets(keys) == []
+    assert check.unmapped_secret_problems(keys) == []
 
 
 def test_given_matching_tags_when_tags_are_checked_then_none_is_named() -> None:
     """A container declared above POSTGRES_IMAGE, as #165's WireMock may be, isn't taken for it."""
-    assert check.tag_problems(postgres_stack(), TESTS_AT_18_7) == []
+    assert check.postgres_tag_problems(postgres_stack(), TESTS_AT_18_7) == []
 
 
 POM_ON_WIREMOCK_3_13_3 = """
@@ -548,7 +552,7 @@ def test_given_a_wiremock_tag_the_pom_lacks_when_tags_are_checked_then_it_is_nam
 def test_given_a_postgres_tag_the_tests_lack_when_tags_are_checked_then_it_is_named(
     tests: str, found: str
 ) -> None:
-    assert check.tag_problems(postgres_stack(), tests) == [
+    assert check.postgres_tag_problems(postgres_stack(), tests) == [
         f"the stack runs postgres:18.7 but the tests {found}: bump both together"
     ]
 
@@ -771,13 +775,13 @@ OSRM_LOGS_MORE = (
 )
 
 
-def osrm_command(*options: str) -> check.Configuration:
+def osrm_stack(*options: str) -> check.Configuration:
     """A configuration whose osrm service serves the road network with the given options."""
     return services(osrm={"command": ["osrm-routed", *options, "/data/beer-sheva.osrm"]})
 
 
 def test_given_an_osrm_that_logs_only_errors_when_its_log_is_checked_then_none_is_named() -> None:
-    configuration = osrm_command("--algorithm", "ch", "--verbosity", "ERROR")
+    configuration = osrm_stack("--algorithm", "ch", "--verbosity", "ERROR")
 
     assert check.osrm_log_problems(configuration) == []
 
@@ -797,7 +801,7 @@ def test_given_an_osrm_that_logs_more_than_errors_when_its_log_is_checked_then_i
     options: tuple[str, ...],
 ) -> None:
     """OSRM takes a level it doesn't know, such as ERRORS, as INFO, and says nothing."""
-    assert check.osrm_log_problems(osrm_command(*options)) == [OSRM_LOGS_MORE]
+    assert check.osrm_log_problems(osrm_stack(*options)) == [OSRM_LOGS_MORE]
 
 
 @pytest.mark.parametrize(
@@ -858,7 +862,7 @@ def test_given_a_tiles_caddyfile_that_lets_a_file_read_as_a_page_when_checked_th
 
 def test_given_the_cores_build_as_compose_writes_it_when_checked_then_none_is_named() -> None:
     """The real Dockerfile.dockerignore, which alone keeps infra/deploy/.env out of the image."""
-    assert check.build_context_problems(services(core={"build": CORE_BUILD})) == []
+    assert check.env_file_in_build_problems(services(core={"build": CORE_BUILD})) == []
 
 
 def test_given_a_root_context_with_no_dockerfile_ignore_file_when_checked_then_it_is_named() -> (
@@ -867,7 +871,7 @@ def test_given_a_root_context_with_no_dockerfile_ignore_file_when_checked_then_i
     """BuildKit falls back to the root's .dockerignore, which nothing here keeps tight."""
     build = {"context": str(check.REPOSITORY), "dockerfile": "src/frontend/web/Dockerfile.dev"}
 
-    assert check.build_context_problems(services(web={"build": build})) == [
+    assert check.env_file_in_build_problems(services(web={"build": build})) == [
         "web builds from a context that holds infra/deploy/.env, but has no "
         "src/frontend/web/Dockerfile.dev.dockerignore beside its Dockerfile: write one that "
         "starts with *"
@@ -884,7 +888,7 @@ def test_given_a_root_context_with_no_dockerfile_ignore_file_when_checked_then_i
 def test_given_a_context_that_cannot_hold_the_env_file_when_checked_then_it_is_left(
     build: dict[str, str],
 ) -> None:
-    assert check.build_context_problems(services(web={"build": build})) == []
+    assert check.env_file_in_build_problems(services(web={"build": build})) == []
 
 
 @pytest.mark.parametrize(
@@ -897,7 +901,7 @@ def test_given_an_additional_context_that_holds_the_env_file_when_checked_then_i
     """No ignore file filters a named context, so one at infra/deploy/ or above sends .env."""
     build = {"context": str(check.REPOSITORY / "src/frontend"), "additional_contexts": named}
 
-    problems = check.build_context_problems(services(web={"build": build}))
+    problems = check.env_file_in_build_problems(services(web={"build": build}))
 
     assert len(problems) == 1, problems
     assert "holds infra/deploy/.env, which no ignore file filters" in problems[0]
@@ -909,7 +913,7 @@ def test_given_an_additional_context_beside_the_env_file_when_checked_then_none_
         "additional_contexts": {"contract": str(check.REPOSITORY / "contracts/client-api/v1")},
     }
 
-    assert check.build_context_problems(services(web={"build": build})) == []
+    assert check.env_file_in_build_problems(services(web={"build": build})) == []
 
 
 def test_given_the_ignore_file_saved_with_a_byte_order_mark_when_checked_then_none_is_named() -> (
@@ -981,7 +985,7 @@ def test_given_a_context_in_the_env_files_folder_when_checked_then_its_re_includ
 
 
 def test_given_the_tests_command_when_it_is_read_then_their_own_fsync_off_is_left_out() -> None:
-    assert check.tests_server_command(TESTS_AT_18_7) == STACK_COMMAND
+    assert check.tests_postgres_command(TESTS_AT_18_7) == STACK_COMMAND
 
 
 @pytest.mark.parametrize(
@@ -997,24 +1001,24 @@ def test_given_a_stack_command_apart_from_the_tests_when_checked_then_it_is_name
 ) -> None:
     stack = services(postgres={"image": "postgres:18.7", "command": stack_command})
 
-    assert check.server_command_problems(stack, TESTS_AT_18_7) == [
+    assert check.postgres_command_problems(stack, TESTS_AT_18_7) == [
         "the stack's postgres command differs from TestcontainersConfiguration's "
         "POSTGRES_COMMAND: change both together"
     ]
 
 
 def test_given_the_tests_and_the_stack_on_one_command_when_checked_then_none_is_named() -> None:
-    assert check.server_command_problems(postgres_stack(), TESTS_AT_18_7) == []
+    assert check.postgres_command_problems(postgres_stack(), TESTS_AT_18_7) == []
 
 
 def test_given_tests_with_no_written_command_when_the_command_is_checked_then_it_is_named() -> None:
-    assert check.server_command_problems(postgres_stack(), "no command here") != []
+    assert check.postgres_command_problems(postgres_stack(), "no command here") != []
 
 
 def test_given_a_service_under_another_profile_when_profiles_are_checked_then_it_is_named() -> None:
     configuration = services(osrm={"profiles": ["osrm"]}, tiles={"profiles": ["data"]})
 
-    assert check.profile_problems(configuration) == [
+    assert check.never_started_service_problems(configuration) == [
         "osrm is under the osrm profile, which just dev doesn't start"
     ]
 
@@ -1022,7 +1026,7 @@ def test_given_a_service_under_another_profile_when_profiles_are_checked_then_it
 def test_given_a_service_under_two_other_profiles_when_checked_then_both_are_named() -> None:
     configuration = services(tiles={"profiles": ["tiles", "maps"]})
 
-    assert check.profile_problems(configuration) == [
+    assert check.never_started_service_problems(configuration) == [
         "tiles is under the tiles, maps profiles, which just dev doesn't start"
     ]
 
@@ -1030,14 +1034,14 @@ def test_given_a_service_under_two_other_profiles_when_checked_then_both_are_nam
 def test_given_services_under_data_or_none_when_profiles_are_checked_then_none_is_named() -> None:
     configuration = services(osrm={"profiles": ["data"]}, core={})
 
-    assert check.profile_problems(configuration) == []
+    assert check.never_started_service_problems(configuration) == []
 
 
 def test_given_a_service_under_data_and_another_profile_when_checked_then_none_is_named() -> None:
     """`--profile data` starts a service that any of its profiles names."""
     configuration = services(tiles={"profiles": ["tiles", "data"]})
 
-    assert check.profile_problems(configuration) == []
+    assert check.never_started_service_problems(configuration) == []
 
 
 NO_NUMERIC_USER = "osrm is under a profile but sets no numeric non-root user"
@@ -1047,7 +1051,7 @@ NO_NUMERIC_GROUP = (
 IN_THE_ROOT_GROUP = "osrm is under a profile but runs in the root group"
 
 
-def adds_no_number(group: str) -> str:
+def group_not_a_number_problem(group: str) -> str:
     """The problem named for a group a profiled service adds that isn't a number."""
     return (
         f"osrm is under a profile but adds the group {group}, which isn't a number, so it may be"
@@ -1111,9 +1115,9 @@ def test_given_a_profiled_service_whose_group_is_no_ascii_number_when_checked_th
 @pytest.mark.parametrize(
     ("group_add", "expected"),
     [
-        (["osrm"], [adds_no_number("osrm")]),
-        (["١٠"], [adds_no_number("١٠")]),
-        (["10002", "${OSRM_GID:-10002}"], [adds_no_number("${OSRM_GID:-10002}")]),
+        (["osrm"], [group_not_a_number_problem("osrm")]),
+        (["١٠"], [group_not_a_number_problem("١٠")]),
+        (["10002", "${OSRM_GID:-10002}"], [group_not_a_number_problem("${OSRM_GID:-10002}")]),
     ],
 )
 def test_given_a_profiled_service_adding_a_group_that_is_no_number_when_checked_then_it_is_named(
@@ -1157,7 +1161,7 @@ def test_given_a_profiled_service_keeping_capabilities_when_checked_then_it_is_n
         ({"user": "10001", "group_add": ["0"]}, [NO_NUMERIC_GROUP, IN_THE_ROOT_GROUP]),
         (
             {"user": "10001:10001", "group_add": ["root"]},
-            [adds_no_number("root"), IN_THE_ROOT_GROUP],
+            [group_not_a_number_problem("root"), IN_THE_ROOT_GROUP],
         ),
     ],
 )
@@ -1194,7 +1198,7 @@ def test_given_a_top_level_key_no_rule_reads_when_checked_then_it_is_named(key: 
     rule reads services alone: a job could run as root and privileged unchecked."""
     configuration = {**services(core={}), key: {"prepare": {"image": "osrm/osrm-backend"}}}
 
-    assert check.top_level_problems(configuration) == [
+    assert check.top_level_key_problems(configuration) == [
         f"the file declares Compose {key}, which no rule here reads"
     ]
 
@@ -1211,7 +1215,7 @@ def test_given_the_keys_the_rules_read_and_extensions_when_checked_then_none_is_
         "x-hardening": {"cap_drop": ["ALL"]},
     }
 
-    assert check.top_level_problems(configuration) == []
+    assert check.top_level_key_problems(configuration) == []
 
 
 @pytest.mark.parametrize(
@@ -1407,13 +1411,15 @@ def test_given_the_file_when_resolved_for_the_static_checks_then_it_is_under_the
     project not the file's own does the fixed name show as one past it."""
     commands: list[list[str]] = []
 
-    def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    def fake_run(
+        command: list[str], environment: dict[str, str]
+    ) -> subprocess.CompletedProcess[str]:
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, stdout='{"services": {}}', stderr="")
 
-    monkeypatch.setattr(check, "run", answer)
+    monkeypatch.setattr(check, "run", fake_run)
 
-    check.compose_configuration({}, interpolate=False)
+    check.read_compose_configuration({}, interpolate=False)
 
     assert ["-p", check.STATIC_PROJECT] in [commands[0][i : i + 2] for i in range(len(commands[0]))]
     assert check.STATIC_PROJECT != check.DEV_PROJECT
@@ -1448,7 +1454,7 @@ def test_given_the_justfiles_dev_stack_when_checked_then_only_one_naming_the_pro
 ) -> None:
     """Without -p, a COMPOSE_PROJECT_NAME in a developer's .env names the project, and so its
     network."""
-    assert check.dev_stack_problems(justfile_text) == expected
+    assert check.just_dev_project_name_problems(justfile_text) == expected
 
 
 @pytest.mark.parametrize(
@@ -1526,7 +1532,7 @@ def test_given_a_file_that_brings_in_another_when_checked_then_it_is_named(
 ) -> None:
     """Compose resolves include and extends before the check reads the file, and a remote file can
     change after CI read it, in any spelling YAML allows for the key."""
-    assert check.composition_problems(text) == [
+    assert check.included_file_problems(text) == [
         f"the file names Compose's {key} outside a comment, which may bring in a file the check"
         " never reads as written"
     ]
@@ -1545,7 +1551,7 @@ def test_given_a_file_that_may_spell_a_key_through_an_escape_when_checked_then_i
     text: str,
 ) -> None:
     """Inside double quotes, YAML reads each of these as include."""
-    assert check.composition_problems(text) == [
+    assert check.included_file_problems(text) == [
         "the file writes a \\x, \\u or \\U escape, or ends a line with \\, outside a comment,"
         " which could spell include or extends: write the characters themselves"
     ]
@@ -1559,7 +1565,7 @@ def test_given_a_file_that_only_mentions_include_in_a_comment_when_checked_then_
         "  # nor this one's extends: \\u0069\n  web: {}\n"
     )
 
-    assert check.composition_problems(text) == []
+    assert check.included_file_problems(text) == []
 
 
 @pytest.mark.parametrize(
@@ -1580,7 +1586,7 @@ def test_given_a_bind_mount_from_outside_the_repository_when_checked_then_it_is_
     names a path can foresee, and a folder whose name only starts like the repository's."""
     service = {"volumes": [{"type": "bind", "source": source, "target": "/mnt", "read_only": True}]}
 
-    assert check.bind_problems(services(web=service)) == [
+    assert check.bind_mount_problems(services(web=service)) == [
         f"web mounts {source}, outside the repository"
     ]
 
@@ -1606,7 +1612,7 @@ def test_given_a_link_in_the_repository_to_a_folder_outside_when_checked_then_it
         ]
     }
 
-    assert check.bind_problems(services(web=service)) == [
+    assert check.bind_mount_problems(services(web=service)) == [
         f"web mounts {link / 'tiles'}, outside the repository"
     ]
 
@@ -1621,7 +1627,7 @@ def test_given_a_bind_mount_a_container_may_write_when_checked_then_it_is_named(
     if read_only is not None:
         volume["read_only"] = read_only
 
-    assert check.bind_problems(services(web={"volumes": [volume]})) == [
+    assert check.bind_mount_problems(services(web={"volumes": [volume]})) == [
         f"web mounts {source} writable"
     ]
 
@@ -1639,9 +1645,9 @@ def test_given_a_build_context_outside_the_repository_when_checked_then_it_is_na
     context: str,
 ) -> None:
     """A build reads its whole context, and a remote one can change after CI checked it."""
-    assert check.build_location_problems(services(core={"build": {"context": context}})) == [
-        f"core builds from {context}, outside the repository"
-    ]
+    assert check.build_outside_repository_problems(
+        services(core={"build": {"context": context}})
+    ) == [f"core builds from {context}, outside the repository"]
 
 
 def test_given_build_contexts_in_the_repository_when_checked_then_none_is_named() -> None:
@@ -1651,7 +1657,7 @@ def test_given_build_contexts_in_the_repository_when_checked_then_none_is_named(
         postgres={"image": "postgres:18.7"},
     )
 
-    assert check.build_location_problems(configuration) == []
+    assert check.build_outside_repository_problems(configuration) == []
 
 
 @pytest.mark.parametrize("path", [str(check.REPOSITORY.parent / "elsewhere"), "/root/.ssh"])
@@ -1659,7 +1665,7 @@ def test_given_a_watch_rule_outside_the_repository_when_checked_then_it_is_named
     """A rule copies what it watches into the container."""
     service = {"develop": {"watch": [{"path": path, "action": "sync", "target": "/w"}]}}
 
-    assert check.watch_problems(services(web=service)) == [
+    assert check.watch_rule_problems(services(web=service)) == [
         f"web watches {path}, outside the repository"
     ]
 
@@ -1669,7 +1675,7 @@ def test_given_a_watch_rule_with_initial_sync_when_checked_then_it_is_named() ->
     path = str(check.REPOSITORY / "src")
     rule = {"path": path, "action": "sync", "target": "/w", "initial_sync": True}
 
-    assert check.watch_problems(services(web={"develop": {"watch": [rule]}})) == [
+    assert check.watch_rule_problems(services(web={"develop": {"watch": [rule]}})) == [
         f"web syncs {path} with initial_sync"
     ]
 
@@ -1680,7 +1686,7 @@ def test_given_watch_rules_inside_the_repository_when_checked_then_none_is_named
         {"path": str(check.REPOSITORY / "uv.lock"), "action": "rebuild"},
     ]
 
-    assert check.watch_problems(services(web={"develop": {"watch": rules}}, postgres={})) == []
+    assert check.watch_rule_problems(services(web={"develop": {"watch": rules}}, postgres={})) == []
 
 
 CORE_WAITING_TO_FINISH = {
@@ -1695,7 +1701,9 @@ def test_given_a_step_another_waits_to_finish_not_as_a_numeric_pair_then_it_is_n
     """It has exited before the live check reads any process, as migrate has."""
     migrate = {} if user is None else {"user": user}
 
-    assert check.one_shot_problems(services(migrate=migrate, core=CORE_WAITING_TO_FINISH)) == [
+    assert check.run_once_service_problems(
+        services(migrate=migrate, core=CORE_WAITING_TO_FINISH)
+    ) == [
         "migrate runs once, which no live check reads, but not as a numeric non-root `<uid>:<gid>`"
     ]
 
@@ -1708,9 +1716,9 @@ def test_given_a_step_another_waits_to_finish_adding_a_named_group_when_checked_
     service."""
     migrate = {"user": "10001:10001", "group_add": group_add}
 
-    assert check.one_shot_problems(services(migrate=migrate, core=CORE_WAITING_TO_FINISH)) == [
-        f"migrate runs once but adds the group {group_add[0]}, which isn't a number"
-    ]
+    assert check.run_once_service_problems(
+        services(migrate=migrate, core=CORE_WAITING_TO_FINISH)
+    ) == [f"migrate runs once but adds the group {group_add[0]}, which isn't a number"]
 
 
 def test_given_steps_waited_on_healthy_or_as_a_numeric_pair_when_checked_then_none_is_named() -> (
@@ -1726,7 +1734,7 @@ def test_given_steps_waited_on_healthy_or_as_a_numeric_pair_when_checked_then_no
         core=CORE_WAITING_TO_FINISH,
     )
 
-    assert check.one_shot_problems(configuration) == []
+    assert check.run_once_service_problems(configuration) == []
 
 
 def test_given_bind_mounts_inside_the_repository_when_checked_then_none_is_named() -> None:
@@ -1738,7 +1746,7 @@ def test_given_bind_mounts_inside_the_repository_when_checked_then_none_is_named
         {"type": "volume", "source": "postgres-data", "target": "/var/lib/postgresql"},
     ]
 
-    assert check.bind_problems(services(web={"volumes": volumes})) == []
+    assert check.bind_mount_problems(services(web={"volumes": volumes})) == []
 
 
 @pytest.mark.parametrize(
@@ -1799,7 +1807,7 @@ def test_given_a_security_setting_through_a_variable_when_checked_then_it_is_nam
 ) -> None:
     """CI's throwaway values pass, but a developer's own .env could set it to root's or to the
     host's."""
-    assert check.variable_problems(services(core={setting: value})) == [
+    assert check.setting_from_variable_problems(services(core={setting: value})) == [
         f"core sets {setting} through a variable, which a developer's own .env could change"
     ]
 
@@ -1814,10 +1822,10 @@ def test_given_security_settings_written_outright_when_checked_then_none_is_name
         "security_opt": ["no-new-privileges:true"],
     }
 
-    assert check.variable_problems(services(core=service)) == []
+    assert check.setting_from_variable_problems(services(core=service)) == []
 
 
-def hook_of(kind: str, *hooks: dict[str, Any]) -> dict[str, Any]:
+def service_with_hooks(kind: str, *hooks: dict[str, Any]) -> dict[str, Any]:
     """A service running the given hooks: lifecycle hooks, or Compose Watch rules' execs."""
     if kind == check.WATCH_EXEC:
         rules = [{"path": "./src", "action": "sync+exec", "exec": hook} for hook in hooks]
@@ -1830,7 +1838,7 @@ HOOK_KINDS = ["post_start", "pre_stop", "develop.watch exec"]
 PAIR = "10001:10001"
 
 
-def not_as_a_pair(kind: str) -> str:
+def hook_user_problem(kind: str) -> str:
     """The problem named for a hook of the given kind not run as a numeric non-root pair."""
     return f"web runs a {kind} hook not as a numeric non-root `<uid>:<gid>` user"
 
@@ -1848,9 +1856,9 @@ def test_given_a_hook_not_run_as_a_numeric_non_root_pair_when_checked_then_it_is
     hook: dict[str, Any] = {"command": ["id"]}
     if user is not None:
         hook["user"] = user
-    service = {"user": PAIR, **hook_of(kind, hook)}
+    service = {"user": PAIR, **service_with_hooks(kind, hook)}
 
-    assert check.hook_problems(services(web=service)) == [not_as_a_pair(kind)]
+    assert check.hook_problems(services(web=service)) == [hook_user_problem(kind)]
 
 
 @pytest.mark.parametrize("kind", HOOK_KINDS)
@@ -1867,17 +1875,17 @@ def test_given_a_hook_not_run_as_a_numeric_non_root_pair_when_checked_then_it_is
 def test_given_a_hook_that_may_run_privileged_when_checked_then_it_is_named(
     kind: str, privileged: Any, named: str
 ) -> None:
-    service = hook_of(kind, {"command": ["id"], "user": PAIR, "privileged": privileged})
+    service = service_with_hooks(kind, {"command": ["id"], "user": PAIR, "privileged": privileged})
 
     assert check.hook_problems(services(web=service)) == [named.format(kind=kind)]
 
 
 @pytest.mark.parametrize("kind", HOOK_KINDS)
 def test_given_a_hook_as_root_and_privileged_when_checked_then_both_are_named(kind: str) -> None:
-    service = hook_of(kind, {"command": ["id"], "user": "0", "privileged": True})
+    service = service_with_hooks(kind, {"command": ["id"], "user": "0", "privileged": True})
 
     assert check.hook_problems(services(web=service)) == [
-        not_as_a_pair(kind),
+        hook_user_problem(kind),
         f"web runs a {kind} hook privileged",
     ]
 
@@ -1885,9 +1893,11 @@ def test_given_a_hook_as_root_and_privileged_when_checked_then_both_are_named(ki
 @pytest.mark.parametrize("kind", HOOK_KINDS)
 def test_given_a_bad_hook_after_a_harmless_one_when_checked_then_it_is_named(kind: str) -> None:
     """Every hook counts, not the first of its list alone."""
-    service = hook_of(kind, {"command": ["id"], "user": PAIR}, {"command": ["id"], "user": "0"})
+    service = service_with_hooks(
+        kind, {"command": ["id"], "user": PAIR}, {"command": ["id"], "user": "0"}
+    )
 
-    assert check.hook_problems(services(web=service)) == [not_as_a_pair(kind)]
+    assert check.hook_problems(services(web=service)) == [hook_user_problem(kind)]
 
 
 @pytest.mark.parametrize("kind", HOOK_KINDS)
@@ -1900,7 +1910,7 @@ def test_given_a_hook_run_as_a_numeric_non_root_pair_when_checked_then_none_is_n
     if privileged is not None:
         hook["privileged"] = privileged
 
-    assert check.hook_problems(services(web=hook_of(kind, hook))) == []
+    assert check.hook_problems(services(web=service_with_hooks(kind, hook))) == []
 
 
 @pytest.mark.parametrize("develop", [None, {}, {"watch": None}])
@@ -1934,7 +1944,7 @@ def test_given_a_named_volume_beside_the_databases_when_volumes_are_checked_then
         "volumes": {"postgres-data": {}, "osrm-data": {}},
     }
 
-    assert check.volume_problems(configuration) == [
+    assert check.volume_lost_on_reset_problems(configuration) == [
         "the file declares the named volume osrm-data, which just db-reset would delete"
     ]
 
@@ -1945,7 +1955,7 @@ def test_given_only_the_databases_volume_when_volumes_are_checked_then_none_is_n
         "volumes": {"postgres-data": {}},
     }
 
-    assert check.volume_problems(configuration) == []
+    assert check.volume_lost_on_reset_problems(configuration) == []
 
 
 def test_given_an_external_volume_when_volumes_are_checked_then_none_is_named() -> None:
@@ -1955,7 +1965,7 @@ def test_given_an_external_volume_when_volumes_are_checked_then_none_is_named() 
         "volumes": {"postgres-data": {}, "tiles-cache": {"name": "tiles", "external": True}},
     }
 
-    assert check.volume_problems(configuration) == []
+    assert check.volume_lost_on_reset_problems(configuration) == []
 
 
 def test_given_another_service_mounting_the_databases_volume_when_checked_then_it_is_named() -> (
@@ -2018,7 +2028,7 @@ def test_given_only_postgres_mounting_the_databases_volume_when_checked_then_non
 
 
 def test_given_no_volume_at_all_when_volumes_are_checked_then_none_is_named() -> None:
-    assert check.volume_problems({"services": {}}) == []
+    assert check.volume_lost_on_reset_problems({"services": {}}) == []
 
 
 def test_given_a_service_mounting_an_anonymous_volume_when_checked_then_it_is_named() -> None:
@@ -2031,7 +2041,7 @@ def test_given_a_service_mounting_an_anonymous_volume_when_checked_then_it_is_na
         ]
     }
 
-    assert check.volume_problems(services(osrm=service)) == [
+    assert check.volume_lost_on_reset_problems(services(osrm=service)) == [
         "osrm mounts an anonymous volume at /data, which just db-reset would delete"
     ]
 
@@ -2235,7 +2245,7 @@ def test_given_the_configuration_when_the_override_is_written_then_ports_reset_c
 ):
     configuration = services(web={"ports": [SAFE_PORT]}, core={"ports": [SAFE_PORT]}, migrate={})
 
-    override = check.check_override(configuration, "dispatchflow-check-1a2b")
+    override = check.build_compose_override(configuration, "dispatchflow-check-1a2b")
 
     assert override == (
         "services:\n"
@@ -2254,7 +2264,7 @@ def test_given_projects_in_every_state_when_the_sweep_picks_then_only_stopped_ch
         {"Name": "dispatchflow", "Status": "exited(5)"},
     ]
 
-    assert check.finished_projects(listing) == [
+    assert check.finished_check_projects(listing) == [
         "dispatchflow-check-0001",
         "dispatchflow-check-0002",
     ]
@@ -2269,12 +2279,12 @@ def test_given_a_main_process_status_when_its_ids_are_read_then_all_four_are_ret
     """The kernel writes the real, effective, saved and file-system ids, in that order."""
     status = "Name:\tnode\nPid:\t1\nUid:\t1\t2\t3\t4\nGid:\t5\t6\t7\t8\nGroups:\t\n"
 
-    assert check.process_ids(status, kind) == expected
+    assert check.parse_user_or_group_ids(status, kind) == expected
 
 
 def test_given_a_status_that_names_no_user_when_read_then_the_root_check_fails() -> None:
     with pytest.raises(check.CheckFailedError, match="names no Uid"):
-        check.process_ids("Name:\tnode\nPid:\t1\n", "Uid")
+        check.parse_user_or_group_ids("Name:\tnode\nPid:\t1\n", "Uid")
 
 
 @pytest.mark.parametrize(
@@ -2293,7 +2303,7 @@ def test_given_a_main_process_status_when_its_groups_are_read_then_its_ids_and_a
         f"{groups_line}\nNSpid:\t1\n"
     )
 
-    assert check.process_groups(status) == expected
+    assert check.parse_all_group_ids(status) == expected
 
 
 AS_ROOT = "core's main process runs as root"
@@ -2326,24 +2336,26 @@ def test_given_a_main_process_status_when_judged_then_root_and_its_group_are_nam
     back with no privilege. An image whose user has no /etc/passwd line runs in group 0."""
     status = f"Name:\tcore\nUid:\t{uid}\nGid:\t{gid}\nGroups:\t{groups}\n"
 
-    assert check.process_problems("core's main process", status) == expected
+    assert check.root_process_problems("core's main process", status) == expected
 
 
 AS_POSTGRES = "Name:\tcat\nUid:\t999\t999\t999\t999\nGid:\t999\t999\t999\t999\nGroups:\t999\n"
 AS_ROOT_STATUS = "Name:\tcat\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nGroups:\t0\n"
 
 
-def a_live_stack_answering(
+def live_stack_with_statuses(
     monkeypatch: pytest.MonkeyPatch, main_status: str, exec_status: str
 ) -> check.LiveStack:
     """A live stack whose one service is postgres, and whose docker answers with these statuses."""
     statuses = {"/proc/1/status": main_status, "/proc/self/status": exec_status}
 
-    def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    def fake_run(
+        command: list[str], environment: dict[str, str]
+    ) -> subprocess.CompletedProcess[str]:
         output = '{"Service": "postgres"}\n' if "ps" in command else statuses[command[-1]]
         return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
 
-    monkeypatch.setattr(check, "run", answer)
+    monkeypatch.setattr(check, "run", fake_run)
     return check.LiveStack(f"{check.PROJECT_PREFIX}-test", Path("compose.check.yaml"), {})
 
 
@@ -2352,7 +2364,7 @@ def test_given_a_container_whose_exec_runs_as_root_when_read_live_then_the_check
 ) -> None:
     """A health check runs as the container's user, as an exec does: postgres started as root
     dropped only its main process to the postgres user, so the check reads an exec's own ids."""
-    stack = a_live_stack_answering(monkeypatch, AS_POSTGRES, AS_ROOT_STATUS)
+    stack = live_stack_with_statuses(monkeypatch, AS_POSTGRES, AS_ROOT_STATUS)
 
     with pytest.raises(check.CheckFailedError) as failure:
         stack.check_no_process_runs_as_root_or_in_its_group()
@@ -2366,7 +2378,7 @@ def test_given_a_container_whose_exec_runs_as_root_when_read_live_then_the_check
 def test_given_a_container_whose_main_process_runs_as_root_when_read_live_then_it_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stack = a_live_stack_answering(monkeypatch, AS_ROOT_STATUS, AS_POSTGRES)
+    stack = live_stack_with_statuses(monkeypatch, AS_ROOT_STATUS, AS_POSTGRES)
 
     with pytest.raises(check.CheckFailedError, match="^postgres's main process runs as root;"):
         stack.check_no_process_runs_as_root_or_in_its_group()
@@ -2375,12 +2387,12 @@ def test_given_a_container_whose_main_process_runs_as_root_when_read_live_then_i
 def test_given_a_container_running_as_its_own_user_when_read_live_then_the_check_passes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stack = a_live_stack_answering(monkeypatch, AS_POSTGRES, AS_POSTGRES)
+    stack = live_stack_with_statuses(monkeypatch, AS_POSTGRES, AS_POSTGRES)
 
     stack.check_no_process_runs_as_root_or_in_its_group()
 
 
-def limits_of(soft: str, hard: str = "1", process: str = "postgres") -> str:
+def process_limits_text(soft: str, hard: str = "1", process: str = "postgres") -> str:
     """A process's name, then its /proc/<pid>/limits up to the line after the core-file limit's."""
     return (
         f"{process}\n"
@@ -2397,9 +2409,9 @@ def limits_of(soft: str, hard: str = "1", process: str = "postgres") -> str:
 @pytest.mark.parametrize("soft", ["0", "unlimited", "1024"])
 def test_given_a_process_whose_limit_is_not_1_when_read_live_then_it_is_named(soft: str) -> None:
     """A process may lower its own limit to 0, which the file never shows."""
-    under_docker_init = limits_of("1") + limits_of(soft)
+    under_docker_init = process_limits_text("1") + process_limits_text(soft)
 
-    assert check.crash_problems("optimizer", under_docker_init, "/sbin/docker-init\0\n") == [
+    assert check.crash_dump_problems("optimizer", under_docker_init, "/sbin/docker-init\0\n") == [
         f"a process of optimizer has a core-file limit of {soft} and not 1, so a crash may leave a "
         "dump of its memory"
     ]
@@ -2411,18 +2423,22 @@ def test_given_a_process_docker_is_still_starting_when_read_live_then_it_is_not_
 ) -> None:
     """Docker's own step shows in the container before it takes the service's limits, each time a
     health check or an exec starts, so the check failed now and then on a stack that was right."""
-    limits = limits_of("1") + limits_of("unlimited", "unlimited", starting) + limits_of("1")
+    limits = (
+        process_limits_text("1")
+        + process_limits_text("unlimited", "unlimited", starting)
+        + process_limits_text("1")
+    )
 
-    assert check.crash_problems("postgres", limits, "postgres\0\n") == []
+    assert check.crash_dump_problems("postgres", limits, "postgres\0\n") == []
 
 
 @pytest.mark.parametrize("process", ["runc-exporter", "my-runc:[1]"])
 def test_given_a_process_only_named_like_dockers_when_read_live_then_it_is_named(
     process: str,
 ) -> None:
-    limits = limits_of("1") + limits_of("0", process=process)
+    limits = process_limits_text("1") + process_limits_text("0", process=process)
 
-    assert check.crash_problems("postgres", limits, "postgres\0\n") == [
+    assert check.crash_dump_problems("postgres", limits, "postgres\0\n") == [
         "a process of postgres has a core-file limit of 0 and not 1, so a crash may leave a dump "
         "of its memory"
     ]
@@ -2431,7 +2447,9 @@ def test_given_a_process_only_named_like_dockers_when_read_live_then_it_is_named
 def test_given_a_process_that_ended_while_read_when_read_live_then_the_next_is_named() -> None:
     ended = "runc:[2:INIT]\n"
 
-    assert check.crash_problems("postgres", ended + limits_of("0"), "postgres\0\n") == [
+    assert check.crash_dump_problems(
+        "postgres", ended + process_limits_text("0"), "postgres\0\n"
+    ) == [
         "a process of postgres has a core-file limit of 0 and not 1, so a crash may leave a dump "
         "of its memory"
     ]
@@ -2458,7 +2476,7 @@ def test_given_a_containers_processes_when_their_limits_are_read_then_each_has_i
         folder.mkdir()
         (folder / "comm").write_text(f"{name}\n", encoding="utf-8", newline="\n")
         if soft is not None:
-            limits = limits_of(soft).removeprefix("postgres\n")
+            limits = process_limits_text(soft).removeprefix("postgres\n")
             (folder / "limits").write_text(limits, encoding="utf-8", newline="\n")
     line = check.READ_EVERY_LIMIT.replace("/proc", ".")
 
@@ -2466,7 +2484,7 @@ def test_given_a_containers_processes_when_their_limits_are_read_then_each_has_i
         ["sh", "-c", line], cwd=tmp_path, capture_output=True, encoding="utf-8", check=True
     )
 
-    assert check.crash_problems("postgres", read.stdout, "postgres\0\n") == [
+    assert check.crash_dump_problems("postgres", read.stdout, "postgres\0\n") == [
         f"a process of postgres has a core-file limit of {soft} and not 1, so a crash may leave a "
         "dump of its memory"
         for soft in limits_named
@@ -2479,7 +2497,7 @@ def test_given_a_java_process_that_writes_crash_reports_when_read_live_then_it_i
 ) -> None:
     under_docker_init = f"/sbin/docker-init\0--\0{java}\0\n{java}\0-jar\0/app/app.jar\0\n"
 
-    assert check.crash_problems("core", limits_of("1"), under_docker_init) == [
+    assert check.crash_dump_problems("core", process_limits_text("1"), under_docker_init) == [
         "core's Java writes a crash report, which quotes its memory: start it with "
         "-XX:ErrorFile=/dev/null"
     ]
@@ -2496,32 +2514,34 @@ def test_given_a_java_process_that_writes_crash_reports_when_read_live_then_it_i
 def test_given_processes_that_leave_nothing_when_read_live_then_none_is_named(
     command_lines: str,
 ) -> None:
-    assert check.crash_problems("core", limits_of("1") * 2, command_lines) == []
+    assert check.crash_dump_problems("core", process_limits_text("1") * 2, command_lines) == []
 
 
 def test_given_limits_that_name_no_core_file_size_when_read_live_then_the_check_fails() -> None:
     with pytest.raises(check.CheckFailedError, match="postgres's limits name no core file size"):
-        check.crash_problems("postgres", "Max open files  1  1  files\n", "postgres\0")
+        check.crash_dump_problems("postgres", "Max open files  1  1  files\n", "postgres\0")
 
 
 def test_given_a_running_service_that_would_leave_a_dump_when_checked_live_then_the_check_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def answer(command: list[str], environment: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    def fake_run(
+        command: list[str], environment: dict[str, str]
+    ) -> subprocess.CompletedProcess[str]:
         outputs = {
             "json": '{"Service": "postgres"}\n',
-            check.READ_EVERY_LIMIT: limits_of("1") + limits_of("0"),
+            check.READ_EVERY_LIMIT: process_limits_text("1") + process_limits_text("0"),
             check.READ_EVERY_COMMAND_LINE: "postgres\0\n",
         }
         return subprocess.CompletedProcess(command, 0, outputs[command[-1]], "")
 
-    monkeypatch.setattr(check, "run", answer)
+    monkeypatch.setattr(check, "run", fake_run)
     stack = check.LiveStack("dispatchflow-check-x", Path("compose.check.yaml"), {})
 
     with pytest.raises(
         check.CheckFailedError, match="^a process of postgres has a core-file limit of 0"
     ):
-        stack.check_a_crash_would_leave_nothing()
+        stack.check_crash_dumps_are_disabled()
 
 
 @pytest.mark.parametrize(
@@ -2535,7 +2555,7 @@ def test_given_a_status_that_names_no_groups_when_read_then_the_group_check_fail
     status: str, missing: str
 ) -> None:
     with pytest.raises(check.CheckFailedError, match=f"names no {missing}"):
-        check.process_groups(status)
+        check.parse_all_group_ids(status)
 
 
 def test_given_a_proxy_that_sets_its_own_host_when_its_answers_are_judged_then_it_is_named() -> (

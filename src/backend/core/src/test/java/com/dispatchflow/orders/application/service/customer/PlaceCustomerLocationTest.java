@@ -60,13 +60,13 @@ class PlaceCustomerLocationTest {
         return new PlaceCustomerLocation(change, auditLog, clock);
     }
 
-    private Customer saveCustomer(Customer customer) {
+    private Customer keepInRepository(Customer customer) {
         customers.addSaved(customer);
         return customer;
     }
 
     private Customer saveFlaggedCustomer() {
-        return saveCustomer(aCustomer()
+        return keepInRepository(aCustomer()
                 .geocodedAt(INSIDE, MatchQuality.AMBIGUOUS, AddressFlag.AMBIGUOUS_MATCH, AddressFlag.CREATED_BY_IMPORT)
                 .build());
     }
@@ -111,7 +111,7 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenARetiredCustomer_WhenPlacing_ThenCustomerRetired() {
-        Customer retired = saveCustomer(aCustomer().retiredAt(RETIRED).build());
+        Customer retired = keepInRepository(aCustomer().retiredAt(RETIRED).build());
         CustomerRetired refusal = new CustomerRetired(retired.id());
 
         assertRefused(() -> place(retired, retired.version()), refusal);
@@ -121,7 +121,8 @@ class PlaceCustomerLocationTest {
 
     @Test
     void GivenAnAnonymizedCustomer_WhenPlacing_ThenCustomerAnonymized() {
-        Customer anonymized = saveCustomer(aCustomer().anonymizedAt(ANONYMIZED).build());
+        Customer anonymized =
+                keepInRepository(aCustomer().anonymizedAt(ANONYMIZED).build());
         CustomerAnonymized refusal = new CustomerAnonymized(anonymized.id());
 
         assertRefused(() -> place(anonymized, anonymized.version()), refusal);

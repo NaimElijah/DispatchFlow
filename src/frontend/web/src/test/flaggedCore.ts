@@ -10,7 +10,7 @@ import { server } from './server.ts'
  * the flagged list and the placing of a location.
  */
 
-/** The read of the flagged list, for a test that answers it in a way `answering` doesn't. */
+/** The read of the flagged list, for a test that answers it in a way `answerFlaggedListReads` doesn't. */
 export const FLAGGED_PATH = '/api/v1/customers/flagged'
 
 /** The theme's own colours, which the moved location's line reads and no stylesheet gives in a test. */
@@ -77,8 +77,10 @@ export const FAILED_READ = [UNREACHABLE, UNREACHABLE, UNREACHABLE, UNREACHABLE] 
  * Answers each read of the flagged list in turn with these customers, the last for every later read,
  * or fails a read where the list is `UNREACHABLE`; and counts each read.
  */
-export function answering(...lists: (readonly FlaggedCustomer[] | typeof UNREACHABLE)[]): {
-  reads: () => number
+export function answerFlaggedListReads(
+  ...lists: (readonly FlaggedCustomer[] | typeof UNREACHABLE)[]
+): {
+  countReads: () => number
 } {
   let reads = 0
   server.use(
@@ -88,7 +90,7 @@ export function answering(...lists: (readonly FlaggedCustomer[] | typeof UNREACH
       return customers === UNREACHABLE ? HttpResponse.error() : HttpResponse.json({ customers })
     }),
   )
-  return { reads: () => reads }
+  return { countReads: () => reads }
 }
 
 /** A problem the core answers with, as `application/problem+json`. */
@@ -115,9 +117,7 @@ export interface SentPlacing {
 }
 
 /** Answers each placing in turn with these answers, the last for every later one, and records each. */
-export function answeringPlacings(
-  ...answers: (() => Response | Promise<Response>)[]
-): SentPlacing[] {
+export function answerPlacings(...answers: (() => Response | Promise<Response>)[]): SentPlacing[] {
   const sent: SentPlacing[] = []
   server.use(
     http.put('/api/v1/customers/:customerId/location', async ({ request, params }) => {
@@ -134,19 +134,19 @@ export function answeringPlacings(
 }
 
 /** The core's answer once a location is stored: nothing to read, and the customer's new version. */
-export function stored(etag: string): () => Response {
+export function locationStored(etag: string): () => Response {
   return () => new HttpResponse(null, { status: 204, headers: { ETag: etag } })
 }
 
 /** An answer the core holds back until the test lets it go, so the test sees the save running. */
-export function heldBack(answer: () => Response): {
+export function heldAnswer(answer: () => Response): {
   answer: () => Promise<Response>
-  letGo: () => void
+  release: () => void
 } {
-  // A promise runs what builds it at once, so `release` is set before this returns.
-  let release: (response: Response) => void = () => undefined
+  // A promise runs what builds it at once, so `releaseAnswer` is set before this returns.
+  let releaseAnswer: (response: Response) => void = () => undefined
   const answered = new Promise<Response>((resolve) => {
-    release = resolve
+    releaseAnswer = resolve
   })
-  return { answer: () => answered, letGo: () => release(answer()) }
+  return { answer: () => answered, release: () => releaseAnswer(answer()) }
 }

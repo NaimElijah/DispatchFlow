@@ -106,7 +106,7 @@ from dispatchflow_research.generator.fake_esri import (
 )
 from dispatchflow_research.order_dates import (
     DateRefusedError,
-    require_order_date_in_range,
+    require_delivery_date_in_range,
     system_now,
     tomorrow_in_israel,
 )
@@ -559,7 +559,7 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
     moment = (now or system_now)()
     day_date: date = parsed.date or tomorrow_in_israel(moment)
     try:
-        require_order_date_in_range(day_date, moment)
+        require_delivery_date_in_range(day_date, moment)
     except DateRefusedError as error:
         parser.error(str(error))
     pick = _parse_pick(parser, parsed.doubtful, parsed.doubtful_at, parsed.doubtful_place)

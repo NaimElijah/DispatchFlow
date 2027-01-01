@@ -65,16 +65,16 @@ def two_location_inputs(**overrides: object) -> dict[str, object]:
     return {**inputs, **overrides}
 
 
-def build(**overrides: object) -> object:
+def build_daily_problem(**overrides: object) -> object:
     return ProblemFactory.daily(**two_location_inputs(**overrides))  # type: ignore[arg-type]
 
 
 def test_given_orders_without_location_or_road_when_built_then_excluded_with_reasons() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
-    day.order(None)
-    day.order(200, reachable=False)
+    day.add_vehicle()
+    day.add_order(100)
+    day.add_order(None)
+    day.add_order(200, reachable=False)
 
     problem = day.build()
 
@@ -103,12 +103,12 @@ def test_given_an_isolated_depot_beside_a_working_one_when_built_then_orders_sta
 ):
     # FR-18, FR-66: one depot the road network cannot reach must not sink the date.
     day = DayBuilder()
-    day.vehicle()
-    island = day.depot(5_000, reachable=False)
-    day.vehicle(start_depot=island, end_depot=island)
-    day.vehicle(start_depot=0, end_depot=island)
-    day.order(100)
-    day.order(200)
+    day.add_vehicle()
+    island = day.add_depot(5_000, reachable=False)
+    day.add_vehicle(start_depot=island, end_depot=island)
+    day.add_vehicle(start_depot=0, end_depot=island)
+    day.add_order(100)
+    day.add_order(200)
 
     problem = day.build()
 
@@ -119,11 +119,11 @@ def test_given_an_isolated_depot_beside_a_working_one_when_built_then_orders_sta
 
 def test_given_an_order_reachable_only_from_the_second_depot_when_built_then_routable() -> None:
     day = DayBuilder()
-    day.vehicle()
-    other = day.depot(1_000)
-    day.vehicle(start_depot=other, end_depot=other)
-    order = day.order(900)
-    day.no_road(day.location_of(order), 0)
+    day.add_vehicle()
+    other = day.add_depot(1_000)
+    day.add_vehicle(start_depot=other, end_depot=other)
+    order = day.add_order(900)
+    day.remove_road(day.location_of(order), 0)
 
     assert day.build().orders.exclusion == (None,)
 
@@ -132,9 +132,9 @@ def test_given_no_usable_vehicle_when_built_then_no_order_is_judged_unreachable(
     # With no depot to judge from, reachability is not decided: such a date's drops are *no
     # vehicle available* (ADR-100).
     day = DayBuilder()
-    nowhere = day.depot(None)
-    day.vehicle(start_depot=nowhere, end_depot=nowhere)
-    day.order(100, reachable=False)
+    nowhere = day.add_depot(None)
+    day.add_vehicle(start_depot=nowhere, end_depot=nowhere)
+    day.add_order(100, reachable=False)
 
     problem = day.build()
 
@@ -144,10 +144,10 @@ def test_given_no_usable_vehicle_when_built_then_no_order_is_judged_unreachable(
 
 def test_given_a_depot_without_coordinates_when_built_then_its_vehicles_are_named_out() -> None:
     day = DayBuilder()
-    day.vehicle()
-    nowhere = day.depot(None)
-    day.vehicle(start_depot=nowhere, end_depot=0)
-    day.vehicle(start_depot=0, end_depot=nowhere)
+    day.add_vehicle()
+    nowhere = day.add_depot(None)
+    day.add_vehicle(start_depot=nowhere, end_depot=0)
+    day.add_vehicle(start_depot=0, end_depot=nowhere)
 
     problem = day.build()
 
@@ -167,11 +167,11 @@ def test_given_a_day_when_built_then_k_is_five_l_plus_two_t_plus_f_plus_one() ->
         travel=TravelTimeModel(buckets=(peak,), off_peak_factor=1.0, buffer=0.1),
         fixed_vehicle_cost=7,
     )
-    day.vehicle(shift=(100, 300))
-    day.vehicle(shift=(0, 500))
-    day.order(100)
-    day.order(300)
-    day.order(5_000, reachable=False)
+    day.add_vehicle(shift=(100, 300))
+    day.add_vehicle(shift=(0, 500))
+    day.add_order(100)
+    day.add_order(300)
+    day.add_order(5_000, reachable=False)
 
     problem = day.build()
 
@@ -197,8 +197,8 @@ def test_given_a_door_window_wholly_outside_the_shift_when_built_then_k_exceeds_
     # BR-121, ADR-100: the 8-hour shift's L would give 5 x 28,800 + 2T + 1, and serving the order
     # alone costs more than that. L is the longest door time outside the window instead.
     day = DayBuilder()
-    day.vehicle(shift=NOON_TO_EIGHT)
-    day.order(at, window=window, door=True, priority=5)
+    day.add_vehicle(shift=NOON_TO_EIGHT)
+    day.add_order(at, window=window, door=True, priority=5)
     problem = day.build()
     serve = Solution(
         routes=(Route(vehicle=0, driver=0, start=0, end=0, stops=(0,)),), dropped=frozenset()
@@ -215,8 +215,8 @@ def test_given_a_door_window_wholly_outside_the_shift_when_built_then_k_exceeds_
 
 def test_given_door_windows_meeting_their_shifts_when_built_then_l_is_the_longest_shift() -> None:
     day = DayBuilder()
-    day.vehicle(shift=NOON_TO_EIGHT)
-    day.order(100, window=(13 * HOUR, 14 * HOUR), door=True)
+    day.add_vehicle(shift=NOON_TO_EIGHT)
+    day.add_order(100, window=(13 * HOUR, 14 * HOUR), door=True)
 
     assert day.build().penalties.drop_unit == 5 * 8 * HOUR + 2 * 100 + 1
 
@@ -224,8 +224,8 @@ def test_given_door_windows_meeting_their_shifts_when_built_then_l_is_the_longes
 def test_given_hard_windows_outside_the_shift_when_built_then_they_do_not_widen_l() -> None:
     # A hard window outside the shift cannot be served at all, so it charges no window penalty.
     day = DayBuilder()
-    day.vehicle(shift=NOON_TO_EIGHT)
-    day.order(100, window=(0, HOUR))
+    day.add_vehicle(shift=NOON_TO_EIGHT)
+    day.add_order(100, window=(0, HOUR))
 
     assert day.build().penalties.drop_unit == 5 * 8 * HOUR + 2 * 100 + 1
 
@@ -235,13 +235,13 @@ def test_given_door_windows_and_several_shifts_when_built_then_the_largest_pair_
     # and a vehicle that cannot drive, both on 23:00-24:00, would give order 1 23 h: they drive no
     # route, so they are left out.
     day = DayBuilder()
-    day.vehicle(shift=(2 * HOUR, 4 * HOUR))
-    day.vehicle(shift=(6 * HOUR, 8 * HOUR))
-    day.driver((23 * HOUR, 24 * HOUR))
-    nowhere = day.depot(None)
-    day.vehicle(start_depot=nowhere, end_depot=nowhere, shift=(23 * HOUR, 24 * HOUR))
-    day.order(100, window=(20 * HOUR, 21 * HOUR), door=True)
-    day.order(100, window=(0, HOUR), door=True)
+    day.add_vehicle(shift=(2 * HOUR, 4 * HOUR))
+    day.add_vehicle(shift=(6 * HOUR, 8 * HOUR))
+    day.add_driver((23 * HOUR, 24 * HOUR))
+    nowhere = day.add_depot(None)
+    day.add_vehicle(start_depot=nowhere, end_depot=nowhere, shift=(23 * HOUR, 24 * HOUR))
+    day.add_order(100, window=(20 * HOUR, 21 * HOUR), door=True)
+    day.add_order(100, window=(0, HOUR), door=True)
 
     assert day.build().penalties.drop_unit == 5 * 18 * HOUR + 2 * 100 + 1
 
@@ -250,9 +250,9 @@ def test_given_door_orders_and_no_usable_vehicle_when_built_then_l_is_the_longes
     # The excluded vehicle's 2-hour shift still counts as a shift on the date, but no route can
     # serve the door order, so its window 18 h after that shift starts adds nothing: D is 0.
     day = DayBuilder()
-    nowhere = day.depot(None)
-    day.vehicle(start_depot=nowhere, end_depot=nowhere, shift=(0, 2 * HOUR))
-    day.order(100, window=(20 * HOUR, 21 * HOUR), door=True)
+    nowhere = day.add_depot(None)
+    day.add_vehicle(start_depot=nowhere, end_depot=nowhere, shift=(0, 2 * HOUR))
+    day.add_order(100, window=(20 * HOUR, 21 * HOUR), door=True)
 
     assert day.build().penalties.drop_unit == 5 * 2 * HOUR + 2 * 100 + 1
 
@@ -269,17 +269,17 @@ def test_given_a_door_window_at_the_int32_bound_when_built_then_accepted_and_k_c
 ) -> None:
     # ADR-100: a window off the date stays legal up to the matrices' int32 range (ADR-052).
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, window=window, door=True)
+    day.add_vehicle()
+    day.add_order(100, window=window, door=True)
 
     assert day.build().penalties.drop_unit == 5 * outside + 2 * 100 + 1
 
 
 def test_given_priorities_when_built_then_each_order_carries_its_drop_penalty() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, priority=1)
-    day.order(None, priority=5)
+    day.add_vehicle()
+    day.add_order(100, priority=1)
+    day.add_order(None, priority=5)
 
     problem = day.build()
 
@@ -310,8 +310,8 @@ def test_given_no_road_as_nan_when_built_then_held_as_nan() -> None:
 
 def test_given_a_built_problem_when_its_arrays_written_then_refused() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     problem = day.build()
 
     arrays = (
@@ -533,7 +533,7 @@ def test_given_inputs_no_problem_can_hold_when_built_then_refused(
     overrides: dict[str, object], match: str
 ) -> None:
     with pytest.raises(InvalidProblemError, match=match):
-        build(**overrides)
+        build_daily_problem(**overrides)
 
 
 @pytest.mark.parametrize("allowance", [-1.0, -math.inf, math.inf, math.nan])
@@ -541,7 +541,7 @@ def test_given_a_negative_or_non_finite_departure_allowance_when_built_then_inva
     allowance: float,
 ) -> None:
     with pytest.raises(InvalidProblemError, match="departure_allowance"):
-        build(departure_allowance=allowance)
+        build_daily_problem(departure_allowance=allowance)
 
 
 def test_given_a_departure_allowance_when_built_then_the_shifts_are_unchanged() -> None:
@@ -575,8 +575,8 @@ def test_given_an_order_outside_the_service_area_when_the_daily_problem_is_built
 ):
     # ADR-139 decision 6: the road network reaches it, but the company doesn't deliver there.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, outside=True)
+    day.add_vehicle()
+    day.add_order(100, outside=True)
 
     problem = day.build()
 
@@ -588,8 +588,8 @@ def test_given_an_order_outside_the_service_area_when_the_daily_problem_is_built
 
 def test_given_an_order_with_no_location_flagged_outside_when_built_then_missing_location() -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(None, outside=True)
+    day.add_vehicle()
+    day.add_order(None, outside=True)
 
     assert day.build().orders.exclusion == (OrderExclusion.MISSING_LOCATION,)
 
@@ -598,8 +598,8 @@ def test_given_an_order_pinned_to_a_target_not_sent_when_built_then_kept_out_of_
     None
 ):
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, pin=Pin(target_sent=False))
+    day.add_vehicle()
+    day.add_order(100, pin=Pin(target_sent=False))
 
     problem = day.build()
 

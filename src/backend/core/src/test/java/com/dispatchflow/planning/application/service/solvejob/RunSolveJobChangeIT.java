@@ -120,7 +120,7 @@ class RunSolveJobChangeIT {
     @Test
     void GivenAQueuedDailyJob_WhenItIsClaimedStartedAndSolved_ThenEachStepCommitsAndTheResultIsStored() {
         CallContext call = callTraced("1");
-        QueuedJob queued = requestSolveOn(FIRST_DATE);
+        QueuedJob queued = openPlanAndRequestSolve(FIRST_DATE);
 
         RunSolveJobChange.Claimed claimed = change.claim(Lane.DAILY, call).orElseThrow();
         assertThat(change.hasEnded(queued.job())).isFalse();
@@ -163,7 +163,7 @@ class RunSolveJobChangeIT {
     @Test
     void GivenAResultThatServesAnOrderTwice_WhenTheJobEnds_ThenItIsStoredRejectedWithItsStats() {
         CallContext call = callTraced("3");
-        QueuedJob queued = requestSolveOn(FIRST_DATE.plusDays(1));
+        QueuedJob queued = openPlanAndRequestSolve(FIRST_DATE.plusDays(1));
         change.claim(Lane.DAILY, call).orElseThrow();
         change.startSearch(queued.job(), call);
         ValidatedSolution twice = ValidatedSolution.of(ValidationReport.of(
@@ -185,7 +185,7 @@ class RunSolveJobChangeIT {
     @Test
     void GivenAJobTheWatchdogEnded_WhenTheAnswerArrives_ThenJobAlreadyEndedAndTheWatchdogsEndStands() {
         CallContext call = callTraced("4");
-        QueuedJob queued = requestSolveOn(FIRST_DATE.plusDays(2));
+        QueuedJob queued = openPlanAndRequestSolve(FIRST_DATE.plusDays(2));
         change.claim(Lane.DAILY, call).orElseThrow();
         change.startSearch(queued.job(), call);
         failJobAsOverrun(queued.job());
@@ -211,7 +211,7 @@ class RunSolveJobChangeIT {
     @Test
     void GivenAClaimedJob_WhenItFailsWithNoAnswer_ThenItIsStoredFailedAndSolveFailedIsCommitted() {
         CallContext call = callTraced("5");
-        QueuedJob queued = requestSolveOn(FIRST_DATE.plusDays(3));
+        QueuedJob queued = openPlanAndRequestSolve(FIRST_DATE.plusDays(3));
         change.claim(Lane.DAILY, call).orElseThrow();
 
         change.fail(queued.job(), SolveFailure.of(SolveFailureReason.NO_ORDERS), call);
@@ -225,7 +225,7 @@ class RunSolveJobChangeIT {
     }
 
     /** A plan opened on a date and its daily solve requested, through the real use cases. */
-    private QueuedJob requestSolveOn(LocalDate date) {
+    private QueuedJob openPlanAndRequestSolve(LocalDate date) {
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), date);
         JobId job = requestSolve.request(
                 TestActors.dispatcher(), opened.plan(), Optional.empty(), Optional.empty(), opened.version());

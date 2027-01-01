@@ -20,7 +20,7 @@ export interface FieldRefusal<TValues extends FieldValues> {
 }
 
 /** Where a refusal's parts go: onto the form's fields, or into its error summary. */
-export interface ProblemPlan<TValues extends FieldValues> {
+export interface WhereProblemShows<TValues extends FieldValues> {
   readonly onFields: readonly FieldRefusal<TValues>[]
   /** The items no field shows, which the summary lists. */
   readonly items: readonly ProblemItem[]
@@ -108,7 +108,7 @@ export function decideWhereProblemShows<TValues extends FieldValues>(
   problem: Problem,
   schema: z.ZodType,
   fieldFor?: FieldFor<TValues>,
-): ProblemPlan<TValues> {
+): WhereProblemShows<TValues> {
   const findFieldForRefusal = (
     code: string,
     params: Readonly<Record<string, unknown>>,

@@ -101,7 +101,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const readError = isShown && isFillInFront ? undefined : failedRead?.error
 
   // All three, not only what failed: the roster may name what was added since the others were read.
-  const rereadAll = () => {
+  const startRereading = () => {
     for (const read of reads) {
       void read.refetch()
     }
@@ -192,7 +192,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
           onReload={() => {
             fillButton.current?.focus()
             filling.reset()
-            rereadAll()
+            startRereading()
           }}
         />
       )}
@@ -216,7 +216,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
               onRetry={() => {
                 // The button goes away with the failure, so the focus moves to what stays.
                 rosterCard.current?.focus()
-                rereadAll()
+                startRereading()
               }}
             />
           )}

@@ -52,7 +52,7 @@ def solved() -> Solved:
     return outcome
 
 
-def answer(outcome: SolveOutcome) -> dict[str, object]:
+def to_answer_json(outcome: SolveOutcome) -> dict[str, object]:
     answered: dict[str, object] = to_contract_outcome(outcome).model_dump(
         mode="json", by_alias=True, exclude_unset=True
     )
@@ -121,7 +121,7 @@ def test_given_each_drop_reason_when_answered_then_the_client_apis_kind_and_its_
 ) -> None:
     outcome = dataclasses.replace(solved, drop_reasons={4: reason})
 
-    assert answer(outcome)["drops"] == [{"orderIndex": 4, "reason": expected}]
+    assert to_answer_json(outcome)["drops"] == [{"orderIndex": 4, "reason": expected}]
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
@@ -148,7 +148,7 @@ def test_given_seven_different_costs_when_answered_then_each_under_its_own_name(
         moved_stops=64.0,
     )
 
-    assert answer(dataclasses.replace(solved, cost=cost))["cost"] == {
+    assert to_answer_json(dataclasses.replace(solved, cost=cost))["cost"] == {
         "travel": 1.0,
         "drops": 2.0,
         "doorWindow": 4.0,
@@ -180,7 +180,7 @@ def test_given_each_budget_kind_when_answered_then_the_stats_name_it_and_what_wa
         reached=SolutionLimit(37),
     )
 
-    assert answer(dataclasses.replace(solved, stats=stats))["stats"] == {
+    assert to_answer_json(dataclasses.replace(solved, stats=stats))["stats"] == {
         "solver": "ortools",
         "version": "9.15",
         "seed": 42,
@@ -201,7 +201,7 @@ def test_given_a_solution_that_breaks_two_rules_when_answered_then_both_with_the
         ),
     )
 
-    assert answer(Rejected(report=report, stats=solved.stats))["violations"] == [
+    assert to_answer_json(Rejected(report=report, stats=solved.stats))["violations"] == [
         {"rule": "BR-03", "orderIndex": 2, "vehicleIndex": 3, "driverIndex": 4, "seconds": 90},
         {"rule": "BR-05", "vehicleIndex": 5, "kilograms": 6.5, "litres": 7.5},
     ]

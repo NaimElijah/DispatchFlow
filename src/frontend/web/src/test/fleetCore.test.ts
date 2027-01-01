@@ -8,7 +8,7 @@ const CURRENT = { 'If-Match': '"5"' }
 const FIRST = { 'If-None-Match': '*' }
 
 /** A vehicle's details, between these two depots. */
-const detailsOf = (start: number, end: number, name = 'V01') => ({
+const vehicleDetailsBetween = (start: number, end: number, name = 'V01') => ({
   name,
   plate: '1234567',
   capacityKg: 180,
@@ -18,21 +18,21 @@ const detailsOf = (start: number, end: number, name = 'V01') => ({
 })
 
 /** Starts a register at version 5 with an active depot and vehicle, 1, and a retired one of each, 2. */
-function startRegister() {
+function startCoreWithRegister() {
   return startFleetCore({
     depots: [
       { depotId: depotIdOf(1), name: 'North depot', active: true },
       { depotId: depotIdOf(2), name: 'Old depot', active: false },
     ],
     vehicles: [
-      { vehicleId: vehicleIdOf(1), active: true, ...detailsOf(1, 1) },
-      { vehicleId: vehicleIdOf(2), active: false, ...detailsOf(1, 1, 'V02') },
+      { vehicleId: vehicleIdOf(1), active: true, ...vehicleDetailsBetween(1, 1) },
+      { vehicleId: vehicleIdOf(2), active: false, ...vehicleDetailsBetween(1, 1, 'V02') },
     ],
   })
 }
 
 /** Sends a write, and gives the refusal's status and body. */
-async function refusalOf(
+async function sendAndGetRefusal(
   method: string,
   path: string,
   headers: Record<string, string>,
@@ -52,9 +52,9 @@ test.for([
 ] as const)(
   'Given%s_WhenSent_ThenTheFakeCoreAnswers400',
   async ([, method, path, headers, code]) => {
-    startRegister()
+    startCoreWithRegister()
 
-    expect(await refusalOf(method, path, headers)).toMatchObject({
+    expect(await sendAndGetRefusal(method, path, headers)).toMatchObject({
       status: 400,
       error: { code: 'INVALID_REQUEST', errors: [{ code }] },
     })
@@ -67,9 +67,9 @@ test.for([
 ] as const)(
   'Given%s_WhenChangedAtTheCurrentVersion_ThenTheFakeCoreAnswers422',
   async ([, path, depot]) => {
-    startRegister()
+    startCoreWithRegister()
 
-    expect(await refusalOf('PUT', DEPOTS + path, CURRENT)).toMatchObject({
+    expect(await sendAndGetRefusal('PUT', DEPOTS + path, CURRENT)).toMatchObject({
       status: 422,
       error: { code: 'UNKNOWN_DEPOT', params: { depot } },
     })
@@ -77,21 +77,30 @@ test.for([
 )
 
 test('GivenAnOlderVersion_WhenARetiredDepotIsChanged_ThenTheVersionIsRefusedFirst', async () => {
-  startRegister()
+  startCoreWithRegister()
 
-  expect(await refusalOf('PUT', `${DEPOTS}/${depotIdOf(2)}`, { 'If-Match': '"4"' })).toMatchObject({
+  expect(
+    await sendAndGetRefusal('PUT', `${DEPOTS}/${depotIdOf(2)}`, { 'If-Match': '"4"' }),
+  ).toMatchObject({
     status: 412,
     error: { code: 'STALE_VERSION' },
   })
 })
 
 test.for([
-  ['ARetiredStartDepot', 'POST', '', detailsOf(2, 1), 'UNKNOWN_DEPOT', { depot: depotIdOf(2) }],
+  [
+    'ARetiredStartDepot',
+    'POST',
+    '',
+    vehicleDetailsBetween(2, 1),
+    'UNKNOWN_DEPOT',
+    { depot: depotIdOf(2) },
+  ],
   [
     'AnUnknownEndDepot',
     'PUT',
     `/${vehicleIdOf(1)}`,
-    detailsOf(1, 9),
+    vehicleDetailsBetween(1, 9),
     'UNKNOWN_DEPOT',
     { depot: depotIdOf(9) },
   ],
@@ -99,7 +108,7 @@ test.for([
     'ARetiredVehicle',
     'PUT',
     `/${vehicleIdOf(2)}`,
-    detailsOf(1, 1),
+    vehicleDetailsBetween(1, 1),
     'VEHICLE_NOT_ACTIVE',
     { vehicle: vehicleIdOf(2) },
   ],
@@ -107,16 +116,16 @@ test.for([
     'AnUnknownVehicle',
     'PUT',
     `/${vehicleIdOf(9)}`,
-    detailsOf(1, 1),
+    vehicleDetailsBetween(1, 1),
     'UNKNOWN_VEHICLE',
     { vehicle: vehicleIdOf(9) },
   ],
 ] as const)(
   'Given%s_WhenAVehicleIsSavedAtTheCurrentVersion_ThenTheFakeCoreAnswers422',
   async ([, method, path, details, code, params]) => {
-    startRegister()
+    startCoreWithRegister()
 
-    expect(await refusalOf(method, VEHICLES + path, CURRENT, details)).toMatchObject({
+    expect(await sendAndGetRefusal(method, VEHICLES + path, CURRENT, details)).toMatchObject({
       status: 422,
       error: { code, params },
     })
@@ -129,10 +138,10 @@ test.for([
 ] as const)(
   'Given%s_WhenAnotherVehicleIsAdded_ThenTheFakeCoreAnswers422',
   async ([, changed, code]) => {
-    startRegister()
-    const details = { ...detailsOf(1, 1), ...changed }
+    startCoreWithRegister()
+    const details = { ...vehicleDetailsBetween(1, 1), ...changed }
 
-    expect(await refusalOf('POST', VEHICLES, CURRENT, details)).toMatchObject({
+    expect(await sendAndGetRefusal('POST', VEHICLES, CURRENT, details)).toMatchObject({
       status: 422,
       error: { code, params: { usedBy: vehicleIdOf(1) } },
     })
@@ -140,32 +149,48 @@ test.for([
 )
 
 test.for([
-  ['Name', { ...detailsOf(1, 1, 'V01'), plate: '7654321' }, 'DUPLICATE_VEHICLE_NAME'],
-  ['Plate', { ...detailsOf(1, 1, 'V03'), plate: '12-345-67' }, 'DUPLICATE_PLATE'],
+  ['Name', { ...vehicleDetailsBetween(1, 1, 'V01'), plate: '7654321' }, 'DUPLICATE_VEHICLE_NAME'],
+  ['Plate', { ...vehicleDetailsBetween(1, 1, 'V03'), plate: '12-345-67' }, 'DUPLICATE_PLATE'],
 ] as const)(
   'GivenAnActiveVehicle_WhenAnotherIsChangedToIts%s_ThenTheFakeCoreAnswers422',
   async ([, details, code]) => {
     startFleetCore({
       depots: [{ depotId: depotIdOf(1), name: 'North depot', active: true }],
       vehicles: [
-        { vehicleId: vehicleIdOf(1), active: true, ...detailsOf(1, 1, 'V01'), plate: '1234567' },
-        { vehicleId: vehicleIdOf(2), active: true, ...detailsOf(1, 1, 'V02'), plate: '2222222' },
+        {
+          vehicleId: vehicleIdOf(1),
+          active: true,
+          ...vehicleDetailsBetween(1, 1, 'V01'),
+          plate: '1234567',
+        },
+        {
+          vehicleId: vehicleIdOf(2),
+          active: true,
+          ...vehicleDetailsBetween(1, 1, 'V02'),
+          plate: '2222222',
+        },
       ],
     })
 
-    expect(await refusalOf('PUT', `${VEHICLES}/${vehicleIdOf(2)}`, CURRENT, details)).toMatchObject(
-      { status: 422, error: { code, params: { usedBy: vehicleIdOf(1) } } },
-    )
+    expect(
+      await sendAndGetRefusal('PUT', `${VEHICLES}/${vehicleIdOf(2)}`, CURRENT, details),
+    ).toMatchObject({ status: 422, error: { code, params: { usedBy: vehicleIdOf(1) } } })
   },
 )
 
 test.for([
-  ['ItsOwnNameAndPlate', 'PUT', `/${vehicleIdOf(1)}`, detailsOf(1, 1), 204],
-  ['ARetiredVehiclesName', 'POST', '', { ...detailsOf(1, 1, 'V02'), plate: '7654321' }, 201],
+  ['ItsOwnNameAndPlate', 'PUT', `/${vehicleIdOf(1)}`, vehicleDetailsBetween(1, 1), 204],
+  [
+    'ARetiredVehiclesName',
+    'POST',
+    '',
+    { ...vehicleDetailsBetween(1, 1, 'V02'), plate: '7654321' },
+    201,
+  ],
 ] as const)(
   'Given%s_WhenAVehicleIsSaved_ThenTheFakeCoreStoresIt',
   async ([, method, path, details, status]) => {
-    startRegister()
+    startCoreWithRegister()
 
     const { response } = await sendJson(method, VEHICLES + path, details, CURRENT)
 
@@ -176,7 +201,9 @@ test.for([
 test('GivenNoRegisterYet_WhenAVehicleIsAdded_ThenItsDepotIsUnknown', async () => {
   startFleetCore()
 
-  expect(await refusalOf('POST', VEHICLES, FIRST, detailsOf(1, 1))).toMatchObject({
+  expect(
+    await sendAndGetRefusal('POST', VEHICLES, FIRST, vehicleDetailsBetween(1, 1)),
+  ).toMatchObject({
     status: 422,
     error: { code: 'UNKNOWN_DEPOT' },
   })
@@ -188,11 +215,13 @@ test('GivenFifteenActiveVehicles_WhenOneMoreIsAdded_ThenTheFleetIsFull', async (
     vehicles: Array.from({ length: 15 }, (_, index) => ({
       vehicleId: vehicleIdOf(index + 1),
       active: true,
-      ...detailsOf(1, 1, `V${index}`),
+      ...vehicleDetailsBetween(1, 1, `V${index}`),
     })),
   })
 
-  expect(await refusalOf('POST', VEHICLES, CURRENT, detailsOf(1, 1))).toMatchObject({
+  expect(
+    await sendAndGetRefusal('POST', VEHICLES, CURRENT, vehicleDetailsBetween(1, 1)),
+  ).toMatchObject({
     status: 422,
     error: { code: 'FLEET_FULL', params: { limit: 15 } },
   })
@@ -209,7 +238,7 @@ const DRIVER_DETAILS = {
 }
 
 /** Starts a core with an active driver, 1, a retired one, 2, both at version 3, and a free account, 3. */
-function startDrivers() {
+function startCoreWithDrivers() {
   return startFleetCore({
     drivers: [
       { accountId: accountIdOf(1), active: true, etag: '"3"', ...DRIVER_DETAILS },
@@ -226,10 +255,12 @@ test.for([
 ] as const)(
   'Given%s_WhenADriverIsRegisteredForIt_ThenTheFakeCoreAnswers422',
   async ([, digit, code]) => {
-    startDrivers()
+    startCoreWithDrivers()
     const accountId = accountIdOf(digit)
 
-    expect(await refusalOf('POST', DRIVERS, {}, { accountId, ...DRIVER_DETAILS })).toMatchObject({
+    expect(
+      await sendAndGetRefusal('POST', DRIVERS, {}, { accountId, ...DRIVER_DETAILS }),
+    ).toMatchObject({
       status: 422,
       error: { code, params: { driver: accountId } },
     })
@@ -245,10 +276,15 @@ test.for([
 ] as const)(
   'Given%s_WhenADriverIsChanged_ThenTheFakeCoreRefusesIt',
   async ([, digit, headers, status, code]) => {
-    startDrivers()
+    startCoreWithDrivers()
 
     expect(
-      await refusalOf('PUT', `${DRIVERS}/${accountIdOf(digit)}`, { ...headers }, DRIVER_DETAILS),
+      await sendAndGetRefusal(
+        'PUT',
+        `${DRIVERS}/${accountIdOf(digit)}`,
+        { ...headers },
+        DRIVER_DETAILS,
+      ),
     ).toMatchObject({ status, error: { code } })
   },
 )

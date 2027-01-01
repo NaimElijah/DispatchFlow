@@ -5,13 +5,13 @@ import { http, HttpResponse } from 'msw/http'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import {
   JOB_ID,
-  listed,
+  listedPlan,
   paths,
   PLAN_DATE,
   PLAN_PATH,
   plansOnDate,
   planStatus,
-  refusal,
+  problem,
   startPlanningCore,
 } from '../../test/planningCore.ts'
 import { renderApp, TEST_NOW } from '../../test/renderApp.tsx'
@@ -24,7 +24,7 @@ function panel() {
 }
 
 /** Watches the page from now on, and lists the text of every alert it showed, even for a moment. */
-function alertsShown(): () => string[] {
+function recordAlerts(): () => string[] {
   const texts: string[] = []
   const observer = new MutationObserver(() => {
     for (const alert of document.querySelectorAll('[role="alert"]')) {
@@ -38,10 +38,10 @@ function alertsShown(): () => string[] {
 
 /** Makes the browser think it is offline until the test ends, and returns what brings it back. */
 function goOffline(): () => void {
-  const comeBack = () => onlineManager.setOnline(true)
+  const goBackOnline = () => onlineManager.setOnline(true)
   onlineManager.setOnline(false)
-  onTestFinished(comeBack)
-  return comeBack
+  onTestFinished(goBackOnline)
+  return goBackOnline
 }
 
 /** Keeps React's and the router's own reports of the caught error out of the test output. */
@@ -92,8 +92,8 @@ describe('opening a plan', () => {
       http.get(paths.plans, () =>
         // Oldest first, as the core lists them.
         plansOnDate(PLAN_DATE, [
-          listed({ kind: 'CANCELLED' }, '0193a5b0-0000-7000-8000-000000000002'),
-          listed({ kind: 'READY' }),
+          listedPlan({ kind: 'CANCELLED' }, '0193a5b0-0000-7000-8000-000000000002'),
+          listedPlan({ kind: 'READY' }),
         ]),
       ),
     )
@@ -108,7 +108,7 @@ describe('opening a plan', () => {
     server.use(
       http.get(paths.plans, () => {
         core.status = { kind: 'CANCELLED' }
-        return plansOnDate(PLAN_DATE, [listed({ kind: 'DRAFT' })])
+        return plansOnDate(PLAN_DATE, [listedPlan({ kind: 'DRAFT' })])
       }),
     )
     renderApp({ path: PLAN_PATH })
@@ -122,7 +122,7 @@ describe('opening a plan', () => {
     renderApp({ path: PLAN_PATH })
     const open = await screen.findByRole('button', { name: 'Open a plan' })
     core.status = { kind: 'READY' }
-    const alerts = alertsShown()
+    const alerts = recordAlerts()
 
     await user.click(open)
 
@@ -135,7 +135,7 @@ describe('opening a plan', () => {
   test('GivenAPastDate_WhenOpenIsPressed_ThenTheRefusalSaysWhyAndTheButtonStays', async () => {
     const user = userEvent.setup()
     startPlanningCore()
-    server.use(http.post(paths.plans, () => refusal(422, 'DATE_IN_PAST', { date: PLAN_DATE })))
+    server.use(http.post(paths.plans, () => problem(422, 'DATE_IN_PAST', { date: PLAN_DATE })))
     renderApp({ path: PLAN_PATH })
 
     await user.click(await screen.findByRole('button', { name: 'Open a plan' }))
@@ -154,12 +154,12 @@ describe('opening a plan', () => {
     await user.dblClick(await screen.findByRole('button', { name: 'Open a plan' }))
 
     expect(await screen.findByText(planStatus('Draft'))).toBeDefined()
-    expect(core.count('POST', paths.plans)).toBe(1)
+    expect(core.countRequests('POST', paths.plans)).toBe(1)
   })
 
   test('GivenAPlanStoredButItsAnswerLost_WhenOpened_ThenThePlanShows', async () => {
     const user = userEvent.setup()
-    for (const lost of [() => HttpResponse.error(), () => refusal(500, 'UNEXPECTED_ERROR')]) {
+    for (const lost of [() => HttpResponse.error(), () => problem(500, 'UNEXPECTED_ERROR')]) {
       const core = startPlanningCore()
       server.use(
         http.post(paths.plans, () => {
@@ -179,7 +179,7 @@ describe('opening a plan', () => {
   test('GivenTheCoreFailedToOpenAPlan_WhenReloaded_ThenTheMessageGoesAndItCanBeOpened', async () => {
     const user = userEvent.setup()
     startPlanningCore()
-    server.use(http.post(paths.plans, () => refusal(500, 'UNEXPECTED_ERROR'), { once: true }))
+    server.use(http.post(paths.plans, () => problem(500, 'UNEXPECTED_ERROR'), { once: true }))
     renderApp({ path: PLAN_PATH })
     await user.click(await screen.findByRole('button', { name: 'Open a plan' }))
 
@@ -303,8 +303,11 @@ describe('reading the plan', () => {
     renderApp({ path: PLAN_PATH })
     const solve = await screen.findByRole('button', { name: 'Plan routes' })
     let reachable = false
-    const unlessReachable = () => (reachable ? undefined : HttpResponse.error())
-    server.use(http.get(paths.plan, unlessReachable), http.get(paths.progress, unlessReachable))
+    const failUnlessReachable = () => (reachable ? undefined : HttpResponse.error())
+    server.use(
+      http.get(paths.plan, failUnlessReachable),
+      http.get(paths.progress, failUnlessReachable),
+    )
     await user.click(solve)
     await screen.findByText('The server could not be reached.')
 
@@ -359,7 +362,7 @@ describe('reading the plan', () => {
   test('GivenARefusalOnOneDate_WhenADateSeenBeforeIsOpened_ThenTheRefusalIsNotOnIt', async () => {
     const user = userEvent.setup()
     startPlanningCore()
-    server.use(http.post(paths.plans, () => refusal(422, 'DATE_IN_PAST', { date: PLAN_DATE })))
+    server.use(http.post(paths.plans, () => problem(422, 'DATE_IN_PAST', { date: PLAN_DATE })))
     const nextDate = tomorrowInIsrael(new Date(`${PLAN_DATE}T10:00:00Z`))
     const { router } = renderApp({ path: `/plans/${nextDate}` })
     await screen.findByRole('button', { name: 'Open a plan' })

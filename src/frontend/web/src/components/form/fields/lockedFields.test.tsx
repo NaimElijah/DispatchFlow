@@ -157,27 +157,27 @@ const FIELD_KINDS: readonly FieldKind[] = [
 
 /** What a control shows: a box's text, or the words on a button. */
 function shownBy(control: HTMLElement): string | null {
-  return isBox(control) ? control.value : control.textContent
+  return isTextBox(control) ? control.value : control.textContent
 }
 
-function isBox(control: HTMLElement): control is HTMLInputElement | HTMLTextAreaElement {
+function isTextBox(control: HTMLElement): control is HTMLInputElement | HTMLTextAreaElement {
   return control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement
 }
 
 /** Whether a screen reader says that the control can be reached but not changed. */
 function saysItIsLocked(control: HTMLElement): boolean {
   return (
-    (isBox(control) && control.readOnly) ||
+    (isTextBox(control) && control.readOnly) ||
     control.getAttribute('aria-readonly') === 'true' ||
     control.getAttribute('aria-disabled') === 'true'
   )
 }
 
-const STORED = () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } })
+const recordStored = () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } })
 
 const BUSY_TEXT = /The server is busy/
 
-const BUSY = () =>
+const coreBusy = () =>
   HttpResponse.json(
     {
       type: 'about:blank',
@@ -201,19 +201,19 @@ function holdTheFirstSave() {
     answerWith = resolve
   })
   // Lets the held answer go however the test ends, so a failure reads as itself.
-  onTestFinished(() => answerWith(STORED()))
+  onTestFinished(() => answerWith(recordStored()))
   const bodies: unknown[] = []
   server.use(
     http.put(EXAMPLE_PATH, async ({ request }) => {
       bodies.push(await request.json())
-      return bodies.length === 1 ? held : STORED()
+      return bodies.length === 1 ? held : recordStored()
     }),
   )
   return { answerWith, bodies }
 }
 
 /** Waits until the save has ended, so its notice and its answer fall in no other test. */
-async function theSaveEnds() {
+async function waitUntilSaveEnds() {
   await screen.findByText(SAVED)
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Save' }).getAttribute('aria-busy')).toBe('false'),
@@ -221,7 +221,7 @@ async function theSaveEnds() {
 }
 
 /** Sends the form without moving the focus, and waits until its save is on its way. */
-async function send() {
+async function submitForm() {
   const button = screen.getByRole('button', { name: 'Save' })
   const form = button.closest('form')
   if (form === null) {
@@ -239,7 +239,7 @@ describe("a form's fields during a save", () => {
       const user = userEvent.setup()
       const { answerWith, bodies } = holdTheFirstSave()
       renderComponent(<EveryFieldForm />)
-      await send()
+      await submitForm()
 
       await user.click(control())
       const sent = shownBy(control())
@@ -254,10 +254,10 @@ describe("a form's fields during a save", () => {
       }
 
       // A field could show one value and hold another, so what the form holds is sent again.
-      answerWith(BUSY())
+      answerWith(coreBusy())
       await screen.findByText(BUSY_TEXT)
       await user.click(screen.getByRole('button', { name: 'Save' }))
-      await theSaveEnds()
+      await waitUntilSaveEnds()
       expect(bodies).toHaveLength(2)
       expect(bodies[1]).toEqual(bodies[0])
     },
@@ -267,15 +267,15 @@ describe("a form's fields during a save", () => {
     const user = userEvent.setup()
     const { answerWith } = holdTheFirstSave()
     renderComponent(<EveryFieldForm />)
-    await send()
+    await submitForm()
     const depot = screen.getByRole('combobox', { name: 'Depot' })
 
     await user.click(depot)
     await user.keyboard('{ArrowDown}')
 
     expect(depot.getAttribute('aria-expanded')).toBe('false')
-    answerWith(STORED())
-    await theSaveEnds()
+    answerWith(recordStored())
+    await waitUntilSaveEnds()
   })
 
   test.each(FIELD_KINDS)(
@@ -285,13 +285,13 @@ describe("a form's fields during a save", () => {
       renderComponent(<EveryFieldForm />)
       control().focus()
 
-      await send()
+      await submitForm()
 
       // A disabled control would drop a keyboard user's focus to the page.
       expect(control().matches(':disabled')).toBe(false)
       expect(document.activeElement).toBe(control())
-      answerWith(STORED())
-      await theSaveEnds()
+      answerWith(recordStored())
+      await waitUntilSaveEnds()
       expect(document.activeElement).toBe(control())
     },
   )
@@ -303,11 +303,11 @@ describe("a form's fields during a save", () => {
       renderComponent(<EveryFieldForm />)
       expect(saysItIsLocked(control())).toBe(false)
 
-      await send()
+      await submitForm()
 
       expect(saysItIsLocked(control())).toBe(true)
-      answerWith(STORED())
-      await theSaveEnds()
+      answerWith(recordStored())
+      await waitUntilSaveEnds()
       expect(saysItIsLocked(control())).toBe(false)
     },
   )
@@ -318,8 +318,8 @@ describe("a form's fields during a save", () => {
       const user = userEvent.setup()
       const { answerWith } = holdTheFirstSave()
       renderComponent(<EveryFieldForm />)
-      await send()
-      answerWith(BUSY())
+      await submitForm()
+      answerWith(coreBusy())
       await screen.findByText(BUSY_TEXT)
 
       await user.click(control())
@@ -333,7 +333,7 @@ describe("a form's fields during a save", () => {
     const user = userEvent.setup()
     const { answerWith } = holdTheFirstSave()
     renderComponent(<EveryFieldForm />)
-    await send()
+    await submitForm()
     const date = screen.getByRole('button', { name: 'Date' })
     // jsdom keeps an opening calendar out of the accessibility tree: a day is found by its label.
     const dayInTheCalendar = () => screen.queryByLabelText('27 November 2026')
@@ -342,8 +342,8 @@ describe("a form's fields during a save", () => {
 
     expect(date.getAttribute('aria-expanded')).toBe('false')
     expect(dayInTheCalendar()).toBeNull()
-    answerWith(STORED())
-    await theSaveEnds()
+    answerWith(recordStored())
+    await waitUntilSaveEnds()
     // Mantine remembers a press on a read-only date, and would open its calendar by itself here.
     expect(date.getAttribute('aria-expanded')).toBe('false')
     expect(dayInTheCalendar()).toBeNull()

@@ -485,7 +485,7 @@ def main(arguments: list[str]) -> int:
             signal.signal(getattr(signal, name), exit_on_signal)
     try:
         environment = throwaway_environment(os.environ, read(ENV_EXAMPLE))
-        check_static(environment)
+        run_static_checks(environment)
         say("ok: compose.dev.yaml passes every static check")
         if "--live" in arguments:
             return check_live_stack(environment)
@@ -537,7 +537,7 @@ def throwaway_environment(inherited: Mapping[str, str], env_example_text: str) -
     return environment
 
 
-def compose(*arguments: str, project: str | None = None) -> list[str]:
+def build_compose_command(*arguments: str, project: str | None = None) -> list[str]:
     """The docker compose command line for compose.dev.yaml, read with .env.example alone."""
     command = ["docker", "compose", "--env-file", str(ENV_EXAMPLE), "-f", str(COMPOSE_FILE)]
     if project is not None:
@@ -550,7 +550,7 @@ def run(command: list[str], environment: dict[str, str]) -> subprocess.Completed
     return subprocess.run(command, env=environment, capture_output=True, text=True, check=False)
 
 
-def compose_configuration(environment: dict[str, str], *, interpolate: bool) -> Configuration:
+def read_compose_configuration(environment: dict[str, str], *, interpolate: bool) -> Configuration:
     """The file as Compose resolves it under every profile, which validates it as it resolves it.
 
     Interpolated, Compose also folds each env_file into the service's environment, so only the
@@ -560,14 +560,14 @@ def compose_configuration(environment: dict[str, str], *, interpolate: bool) -> 
     arguments = ["--profile", "*", "config", "--format", "json"]
     if not interpolate:
         arguments.append("--no-interpolate")
-    result = run(compose(*arguments, project=STATIC_PROJECT), environment)
+    result = run(build_compose_command(*arguments, project=STATIC_PROJECT), environment)
     if result.returncode != 0:
         raise CheckFailedError(f"docker compose config refused the file:\n{result.stderr.strip()}")
     configuration: Configuration = json.loads(result.stdout)
     return configuration
 
 
-def check_static(environment: dict[str, str]) -> None:
+def run_static_checks(environment: dict[str, str]) -> None:
     """Runs every check that reads the files alone."""
     sources = Sources(
         compose_text=read(COMPOSE_FILE),
@@ -584,8 +584,8 @@ def check_static(environment: dict[str, str]) -> None:
         osrm_test_text=read(OSRM_TEST),
     )
     problems = static_problems(
-        compose_configuration(environment, interpolate=True),
-        compose_configuration(environment, interpolate=False),
+        read_compose_configuration(environment, interpolate=True),
+        read_compose_configuration(environment, interpolate=False),
         sources,
         {key: environment[key] for key in SECRET_HOLDERS},
     )
@@ -610,12 +610,12 @@ def static_problems(
     Returns:
         The problems, in the order the rules run, none repeated.
     """
-    keys = keys_read(sources.compose_text, written)
+    keys = environment_keys_read(sources.compose_text, written)
     problems = [
-        *top_level_problems(resolved),
-        *top_level_problems(written),
-        *loopback_problems(resolved),
-        *loopback_problems(written),
+        *top_level_key_problems(resolved),
+        *top_level_key_problems(written),
+        *published_port_problems(resolved),
+        *published_port_problems(written),
         *host_access_problems(resolved),
         *service_key_problems(resolved),
         *service_key_problems(written),
@@ -625,27 +625,27 @@ def static_problems(
         *network_problems(resolved),
         *network_problems(written),
         *logging_problems(resolved),
-        *composition_problems(sources.compose_text),
-        *bind_problems(resolved),
-        *build_location_problems(resolved),
-        *watch_problems(resolved),
-        *one_shot_problems(resolved),
-        *one_shot_problems(written),
+        *included_file_problems(sources.compose_text),
+        *bind_mount_problems(resolved),
+        *build_outside_repository_problems(resolved),
+        *watch_rule_problems(resolved),
+        *run_once_service_problems(resolved),
+        *run_once_service_problems(written),
         *root_group_problems(resolved),
-        *variable_problems(written),
+        *setting_from_variable_problems(written),
         *hook_problems(resolved),
         *hook_problems(written),
         *hardening_problems(resolved),
         *credential_problems(resolved, written, secret_values),
         *start_order_problems(resolved),
-        *profile_problems(resolved),
+        *never_started_service_problems(resolved),
         *profiled_service_problems(resolved),
         *profiled_service_problems(written),
-        *volume_problems(resolved),
+        *volume_lost_on_reset_problems(resolved),
         *database_volume_problems(resolved),
-        *unlisted_keys(keys, sources.env_example_text),
-        *unmapped_secrets(keys),
-        *tag_problems(resolved, sources.testcontainers_text),
+        *unlisted_key_problems(keys, sources.env_example_text),
+        *unmapped_secret_problems(keys),
+        *postgres_tag_problems(resolved, sources.testcontainers_text),
         *wiremock_tag_problems(resolved, sources.core_pom_text),
         *core_default_problems(written, sources.core_properties_text),
         *toolchain_pin_problems(
@@ -657,15 +657,15 @@ def static_problems(
         *data_image_pin_problems(resolved, sources.justfile_text),
         *osrm_test_image_problems(sources.justfile_text, sources.osrm_test_text),
         *osrm_log_problems(written),
-        *dev_stack_problems(sources.justfile_text),
+        *just_dev_project_name_problems(sources.justfile_text),
         *caddyfile_problems(sources.caddyfile_text),
-        *build_context_problems(resolved),
-        *server_command_problems(resolved, sources.testcontainers_text),
+        *env_file_in_build_problems(resolved),
+        *postgres_command_problems(resolved, sources.testcontainers_text),
     ]
     return list(dict.fromkeys(problems))
 
 
-def top_level_problems(configuration: Configuration) -> list[str]:
+def top_level_key_problems(configuration: Configuration) -> list[str]:
     """Each top-level key no rule reads, such as Compose's jobs.
 
     Every rule reads the services, so a key beside them that starts a container of its own would
@@ -773,7 +773,7 @@ def logging_problems(configuration: Configuration) -> list[str]:
     return problems
 
 
-def composition_problems(compose_text: str) -> list[str]:
+def included_file_problems(compose_text: str) -> list[str]:
     """Each way the file may bring in another Compose file, through include or extends.
 
     Compose resolves both before the check reads the file, so their keys pass as the file's own,
@@ -797,7 +797,7 @@ def composition_problems(compose_text: str) -> list[str]:
     return problems
 
 
-def dev_stack_problems(justfile_text: str) -> list[str]:
+def just_dev_project_name_problems(justfile_text: str) -> list[str]:
     """Whether the root justfile runs `just dev` under the project `dispatchflow`, named with -p.
 
     Without -p, Compose takes the project's name from COMPOSE_PROJECT_NAME, which a developer's
@@ -833,7 +833,7 @@ def is_inside_the_repository(source: str) -> bool:
     )
 
 
-def bind_problems(configuration: Configuration) -> list[str]:
+def bind_mount_problems(configuration: Configuration) -> list[str]:
     """Each bind mount whose source lies outside the repository, or that a container may write.
 
     Every file the stack mounts is in the repository, its ignored data/ folder among them, and
@@ -854,7 +854,7 @@ def bind_problems(configuration: Configuration) -> list[str]:
     return problems
 
 
-def build_location_problems(configuration: Configuration) -> list[str]:
+def build_outside_repository_problems(configuration: Configuration) -> list[str]:
     """Each build whose context isn't a folder of the repository, such as ~/.ssh or a Git remote.
 
     A build's steps read its whole context, and a remote one can change after CI checked it.
@@ -871,7 +871,7 @@ def build_location_problems(configuration: Configuration) -> list[str]:
     return problems
 
 
-def watch_problems(configuration: Configuration) -> list[str]:
+def watch_rule_problems(configuration: Configuration) -> list[str]:
     """Each Compose Watch rule that reads outside the repository, or syncs as the stack starts.
 
     A rule copies what it watches into the container; initial_sync copies even what its ignore
@@ -888,7 +888,7 @@ def watch_problems(configuration: Configuration) -> list[str]:
     return problems
 
 
-def one_shot_problems(configuration: Configuration) -> list[str]:
+def run_once_service_problems(configuration: Configuration) -> list[str]:
     """Each step another service waits on to finish that may run as root or in root's group.
 
     It must name a numeric non-root `<uid>:<gid>` and add no group but by number. Such a step,
@@ -945,7 +945,7 @@ def root_group_problems(configuration: Configuration) -> list[str]:
     ]
 
 
-def variable_problems(written: Configuration) -> list[str]:
+def setting_from_variable_problems(written: Configuration) -> list[str]:
     """Each setting of a service's user, group, powers, limits or mounts given through a variable.
 
     It reads the file as written, since a developer's own infra/deploy/.env could set such a
@@ -959,7 +959,7 @@ def variable_problems(written: Configuration) -> list[str]:
     ]
 
 
-def loopback_problems(configuration: Configuration) -> list[str]:
+def published_port_problems(configuration: Configuration) -> list[str]:
     """Each published port that binds anything but 127.0.0.1.
 
     Compose resolves a port to its long form, with a ``host_ip``, but leaves one that holds a
@@ -1168,7 +1168,7 @@ def start_order_problems(configuration: Configuration) -> list[str]:
     return problems
 
 
-def profile_problems(configuration: Configuration) -> list[str]:
+def never_started_service_problems(configuration: Configuration) -> list[str]:
     """Each service under profiles none of which `just dev` starts, so that it would never run."""
     return [
         f"{name} is under the {', '.join(profiles)} profile{'s' if len(profiles) > 1 else ''},"
@@ -1215,7 +1215,7 @@ def profiled_service_problems(configuration: Configuration) -> list[str]:
     return problems
 
 
-def volume_problems(configuration: Configuration) -> list[str]:
+def volume_lost_on_reset_problems(configuration: Configuration) -> list[str]:
     """Each volume but the database's that `just db-reset` would delete with it.
 
     That is any other named volume the file creates, and any anonymous one a service mounts:
@@ -1294,7 +1294,7 @@ def passed_through_keys(written: Configuration) -> set[str]:
     return keys
 
 
-def keys_read(compose_text: str, written: Configuration) -> dict[str, bool]:
+def environment_keys_read(compose_text: str, written: Configuration) -> dict[str, bool]:
     """Each key the file reads from the environment, and whether it always has a default."""
     keys = variables_read(compose_text)
     for key in passed_through_keys(written):
@@ -1302,13 +1302,13 @@ def keys_read(compose_text: str, written: Configuration) -> dict[str, bool]:
     return keys
 
 
-def unlisted_keys(keys: Mapping[str, bool], env_example_text: str) -> list[str]:
+def unlisted_key_problems(keys: Mapping[str, bool], env_example_text: str) -> list[str]:
     """Each key the file reads that .env.example does not list."""
     listed = set(LISTED_KEY.findall(env_example_text))
     return [f".env.example does not list {key}" for key in sorted(set(keys) - listed)]
 
 
-def unmapped_secrets(keys: Mapping[str, bool]) -> list[str]:
+def unmapped_secret_problems(keys: Mapping[str, bool]) -> list[str]:
     """Each key the file reads with no default, a secret, that SECRET_HOLDERS doesn't map."""
     return [
         f"{key} is read with no default, so it is a secret: name the services that may hold it in "
@@ -1318,7 +1318,7 @@ def unmapped_secrets(keys: Mapping[str, bool]) -> list[str]:
     ]
 
 
-def tag_problems(configuration: Configuration, testcontainers_text: str) -> list[str]:
+def postgres_tag_problems(configuration: Configuration, testcontainers_text: str) -> list[str]:
     """The stack's PostgreSQL tag when it is not the tests'.
 
     Args:
@@ -1362,7 +1362,7 @@ def wiremock_tag_problems(configuration: Configuration, pom_text: str) -> list[s
     return []
 
 
-def environment_name(property_key: str) -> str:
+def environment_variable_name(property_key: str) -> str:
     """The environment variable Spring Boot binds to a property, `a.b-c` to `A_BC`.
 
     Dots become underscores, dashes are dropped, and the rest is upper case.
@@ -1387,7 +1387,10 @@ def core_default_problems(written: Configuration, core_properties_text: str) -> 
         The problems, one for each variable, in the order of their names.
     """
     properties = {
-        environment_name(found.group("key")): (found.group("key"), found.group("value").strip())
+        environment_variable_name(found.group("key")): (
+            found.group("key"),
+            found.group("value").strip(),
+        )
         for found in PROPERTY_LINE.finditer(core_properties_text)
     }
     environment = written["services"].get("core", {}).get("environment") or {}
@@ -1591,7 +1594,7 @@ def caddyfile_problems(caddyfile_text: str) -> list[str]:
     return problems
 
 
-def build_context_problems(configuration: Configuration) -> list[str]:
+def env_file_in_build_problems(configuration: Configuration) -> list[str]:
     """Each image whose build context holds infra/deploy/.env, unless its ignore file keeps it out.
 
     BuildKit reads ``<dockerfile>.dockerignore`` beside the Dockerfile in place of the context's own
@@ -1695,7 +1698,7 @@ def dockerignore_problems(ignore_text: str, env_file: str) -> list[str]:
     return problems
 
 
-def tests_server_command(testcontainers_text: str) -> list[str] | None:
+def tests_postgres_command(testcontainers_text: str) -> list[str] | None:
     """The tests' PostgreSQL command, without their own fsync=off, or None when it isn't written."""
     written = TESTS_POSTGRES_COMMAND.search(testcontainers_text)
     if written is None:
@@ -1707,10 +1710,10 @@ def tests_server_command(testcontainers_text: str) -> list[str] | None:
     return command
 
 
-def server_command_problems(configuration: Configuration, testcontainers_text: str) -> list[str]:
+def postgres_command_problems(configuration: Configuration, testcontainers_text: str) -> list[str]:
     """The stack's PostgreSQL command when it differs from the tests' (ADR-152 decision 2)."""
     stack = configuration["services"]["postgres"].get("command")
-    tests = tests_server_command(testcontainers_text)
+    tests = tests_postgres_command(testcontainers_text)
     if tests is None or stack != tests:
         return [
             "the stack's postgres command differs from TestcontainersConfiguration's "
@@ -1725,20 +1728,20 @@ def check_live_stack(environment: dict[str, str]) -> int:
     Returns:
         0 when the stack was removed, 1 when the removal failed; a failed check raises instead.
     """
-    sweep_interrupted_checks(environment)
+    remove_leftover_check_projects(environment)
     project = f"{PROJECT_PREFIX}-{secrets.token_hex(4)}"
-    configuration = compose_configuration(environment, interpolate=True)
+    configuration = read_compose_configuration(environment, interpolate=True)
     with tempfile.TemporaryDirectory() as folder:
         override = Path(folder) / "compose.check.yaml"
-        override.write_text(check_override(configuration, project), encoding="utf-8")
+        override.write_text(build_compose_override(configuration, project), encoding="utf-8")
         stack = LiveStack(project, override, environment)
         try:
             stack.start()
             stack.check_no_process_runs_as_root_or_in_its_group()
-            stack.check_a_crash_would_leave_nothing()
+            stack.check_crash_dumps_are_disabled()
             stack.check_migrate_succeeded()
-            stack.check_server_settings()
-            stack.check_core_connects_as_app()
+            stack.check_postgres_settings()
+            stack.check_core_connects_as_app_role()
             stack.check_core_runs_in_israels_zone()
             stack.check_proxy_keeps_the_browsers_headers()
             stack.check_dev_server_answers_no_other_origin()
@@ -1751,7 +1754,7 @@ def check_live_stack(environment: dict[str, str]) -> int:
     return 0 if removed else 1
 
 
-def check_override(configuration: Configuration, project: str) -> str:
+def build_compose_override(configuration: Configuration, project: str) -> str:
     """An override that drops every published port and tags the core's image with the project."""
     lines = ["services:"]
     for name, service in configuration["services"].items():
@@ -1765,7 +1768,7 @@ def check_override(configuration: Configuration, project: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def finished_projects(listing: list[dict[str, Any]]) -> list[str]:
+def finished_check_projects(listing: list[dict[str, Any]]) -> list[str]:
     """The check projects in ``docker compose ls --all`` whose containers have all stopped.
 
     A project still running, or being created, may be another worktree's check, so it stays.
@@ -1781,7 +1784,7 @@ def finished_projects(listing: list[dict[str, Any]]) -> list[str]:
     return finished
 
 
-def process_ids(status_text: str, kind: str) -> list[str]:
+def parse_user_or_group_ids(status_text: str, kind: str) -> list[str]:
     """The real, effective, saved and file-system ids of a process.
 
     Args:
@@ -1797,21 +1800,21 @@ def process_ids(status_text: str, kind: str) -> list[str]:
     return found.group("ids").split()
 
 
-def process_groups(status_text: str) -> list[str]:
+def parse_all_group_ids(status_text: str) -> list[str]:
     """The four group ids of a process, then the groups added to them, from its /proc/<pid>/status.
 
     Raises:
         CheckFailedError: when the status names no Gid or no Groups, so the group check can't pass
             unchecked.
     """
-    ids = process_ids(status_text, "Gid")
+    ids = parse_user_or_group_ids(status_text, "Gid")
     added = STATUS_GROUPS.search(status_text)
     if added is None:
         raise CheckFailedError("a process's status names no Groups")
     return [*ids, *added.group("groups").split()]
 
 
-def process_problems(who: str, status_text: str) -> list[str]:
+def root_process_problems(who: str, status_text: str) -> list[str]:
     """Whether a process runs as root, or in root's group, by any of its ids.
 
     Args:
@@ -1822,14 +1825,14 @@ def process_problems(who: str, status_text: str) -> list[str]:
         The problems found, none when each user and group id is another's (ADR-019, ADR-156).
     """
     problems = []
-    if any(is_root(uid) for uid in process_ids(status_text, "Uid")):
+    if any(is_root(uid) for uid in parse_user_or_group_ids(status_text, "Uid")):
         problems.append(f"{who} runs as root")
-    if any(is_root(group) for group in process_groups(status_text)):
+    if any(is_root(group) for group in parse_all_group_ids(status_text)):
         problems.append(f"{who} runs in the root group")
     return problems
 
 
-def crash_problems(name: str, limits_text: str, command_lines: str) -> list[str]:
+def crash_dump_problems(name: str, limits_text: str, command_lines: str) -> list[str]:
     """What a crash of any process of a service would leave of its memory (ADR-226).
 
     The file's limit is only where a process starts: it may lower its own to 0, at which the kernel
@@ -1888,7 +1891,7 @@ def proxy_problems(answers: Iterable[tuple[dict[str, str], int, int]]) -> list[s
     ]
 
 
-def sweep_interrupted_checks(environment: dict[str, str]) -> None:
+def remove_leftover_check_projects(environment: dict[str, str]) -> None:
     """Removes what an earlier check left when it was killed before it could remove its project."""
     result = run(
         ["docker", "compose", "ls", "--all", "--format", "json"],
@@ -1896,7 +1899,7 @@ def sweep_interrupted_checks(environment: dict[str, str]) -> None:
     )
     if result.returncode != 0:
         raise CheckFailedError(f"docker compose ls failed: {result.stderr.strip()}")
-    for project in finished_projects(parse_json_lines(result.stdout)):
+    for project in finished_check_projects(parse_json_lines(result.stdout)):
         say(f"removing {project}, which an interrupted check left behind")
         if not remove_project(project, environment):
             raise CheckFailedError(f"could not remove {project}, which an earlier check left")
@@ -1910,7 +1913,9 @@ def remove_project(project: str, environment: dict[str, str]) -> bool:
     """
     removals = [
         run(
-            compose("down", "--volumes", "--remove-orphans", "--rmi", "local", project=project),
+            build_compose_command(
+                "down", "--volumes", "--remove-orphans", "--rmi", "local", project=project
+            ),
             environment,
         )
     ]
@@ -1932,11 +1937,11 @@ class LiveStack:
         self.override = override
         self.environment = environment
 
-    def command(self, *arguments: str) -> list[str]:
+    def build_compose_command(self, *arguments: str) -> list[str]:
         """A docker compose command line against this project."""
-        return compose("-f", str(self.override), *arguments, project=self.project)
+        return build_compose_command("-f", str(self.override), *arguments, project=self.project)
 
-    def checked(self, command: list[str], what: str) -> str:
+    def run_or_fail(self, command: list[str], what: str) -> str:
         """Runs a command that must succeed, and returns what it printed."""
         result = run(command, self.environment)
         if result.returncode != 0:
@@ -1947,7 +1952,9 @@ class LiveStack:
         """Builds the images and waits until every service is healthy and migrate is done."""
         say(f"starting the stack as {self.project}; the first build takes several minutes")
         result = subprocess.run(
-            self.command("up", "--build", "--wait", "--wait-timeout", str(WAIT_SECONDS)),
+            self.build_compose_command(
+                "up", "--build", "--wait", "--wait-timeout", str(WAIT_SECONDS)
+            ),
             env=self.environment,
             check=False,
         )
@@ -1957,7 +1964,9 @@ class LiveStack:
     def running_services(self) -> list[str]:
         """The services with a running container, which leaves out the finished migrate step."""
         services = parse_json_lines(
-            self.checked(self.command("ps", "--format", "json"), "docker compose ps")
+            self.run_or_fail(
+                self.build_compose_command("ps", "--format", "json"), "docker compose ps"
+            )
         )
         return [str(service["Service"]) for service in services]
 
@@ -1973,38 +1982,39 @@ class LiveStack:
         """
         problems: list[str] = []
         for name in self.running_services():
-            status = self.checked(
-                self.command("exec", "-T", name, "cat", "/proc/1/status"),
+            status = self.run_or_fail(
+                self.build_compose_command("exec", "-T", name, "cat", "/proc/1/status"),
                 f"reading {name}'s user and groups",
             )
-            problems += process_problems(f"{name}'s main process", status)
-            exec_status = self.checked(
-                self.command("exec", "-T", name, "cat", "/proc/self/status"),
+            problems += root_process_problems(f"{name}'s main process", status)
+            exec_status = self.run_or_fail(
+                self.build_compose_command("exec", "-T", name, "cat", "/proc/self/status"),
                 f"reading what an exec in {name} runs as",
             )
-            problems += process_problems(f"a health check or exec in {name}", exec_status)
+            problems += root_process_problems(f"a health check or exec in {name}", exec_status)
         if problems:
             raise CheckFailedError("; ".join(problems))
 
-    def check_a_crash_would_leave_nothing(self) -> None:
+    def check_crash_dumps_are_disabled(self) -> None:
         """No process of a running service would leave a copy of its memory (ADR-226)."""
         problems: list[str] = []
         for name in self.running_services():
             limits, command_lines = (
-                self.checked(
-                    self.command("exec", "-T", name, "sh", "-c", script),
+                self.run_or_fail(
+                    self.build_compose_command("exec", "-T", name, "sh", "-c", script),
                     f"reading {name}'s processes",
                 )
                 for script in (READ_EVERY_LIMIT, READ_EVERY_COMMAND_LINE)
             )
-            problems += crash_problems(name, limits, command_lines)
+            problems += crash_dump_problems(name, limits, command_lines)
         if problems:
             raise CheckFailedError("; ".join(problems))
 
     def check_migrate_succeeded(self) -> None:
         """The one-shot migrate step ran to its end and exited 0."""
-        output = self.checked(
-            self.command("ps", "--all", "--format", "json", "migrate"), "docker compose ps"
+        output = self.run_or_fail(
+            self.build_compose_command("ps", "--all", "--format", "json", "migrate"),
+            "docker compose ps",
         )
         containers = parse_json_lines(output)
         if len(containers) != 1 or containers[0].get("ExitCode") != 0:
@@ -2012,8 +2022,8 @@ class LiveStack:
 
     def query(self, sql: str) -> str:
         """Runs one query as the superuser, inside the postgres container."""
-        return self.checked(
-            self.command(
+        return self.run_or_fail(
+            self.build_compose_command(
                 "exec",
                 "-T",
                 "postgres",
@@ -2029,14 +2039,14 @@ class LiveStack:
             "psql",
         ).strip()
 
-    def check_server_settings(self) -> None:
+    def check_postgres_settings(self) -> None:
         """#250's settings reach the server from the postgres service's command line."""
         for setting, expected in SERVER_SETTINGS.items():
             actual = self.query(f"SHOW {setting}")
             if actual != expected:
                 raise CheckFailedError(f"the server's {setting} is {actual!r}, not {expected!r}")
 
-    def check_core_connects_as_app(self) -> None:
+    def check_core_connects_as_app_role(self) -> None:
         """Every Java connection is app's: migrate's are closed, and the core's pool is open."""
         roles = self.query(
             "SELECT string_agg(DISTINCT usename, ',') FROM pg_catalog.pg_stat_activity "
@@ -2053,7 +2063,7 @@ class LiveStack:
     def check_core_runs_in_israels_zone(self) -> None:
         """The core's image starts its JVM in Asia/Jerusalem (ADR-088, #250)."""
         result = subprocess.run(
-            self.command("exec", "-T", "core", "cat", "/proc/1/cmdline"),
+            self.build_compose_command("exec", "-T", "core", "cat", "/proc/1/cmdline"),
             env=self.environment,
             capture_output=True,
             check=False,
@@ -2067,10 +2077,10 @@ class LiveStack:
                 "the core's JVM does not start with -Duser.timezone=Asia/Jerusalem"
             )
 
-    def probe(self, method: str, headers: dict[str, str]) -> dict[str, Any]:
+    def send_through_dev_server(self, method: str, headers: dict[str, str]) -> dict[str, Any]:
         """Sends one request through the web container's dev server, and reads its answer."""
-        output = self.checked(
-            self.command(
+        output = self.run_or_fail(
+            self.build_compose_command(
                 "exec",
                 "-T",
                 "web",
@@ -2094,7 +2104,7 @@ class LiveStack:
         a proxy that set its own Host would turn into a loopback one.
         """
         answers = [
-            (headers, expected, int(self.probe("GET", headers)["status"]))
+            (headers, expected, int(self.send_through_dev_server("GET", headers)["status"]))
             for headers, expected in PROXY_CALLS
         ]
         problems = proxy_problems(answers)
@@ -2105,7 +2115,7 @@ class LiveStack:
         """Neither a preflight nor a call from another localhost port is let through by CORS."""
         preflight = {"origin": OTHER_ORIGIN, "access-control-request-method": "POST"}
         for method, headers in (("OPTIONS", preflight), ("GET", {"origin": OTHER_ORIGIN})):
-            allowed = self.probe(method, headers)["allowOrigin"]
+            allowed = self.send_through_dev_server(method, headers)["allowOrigin"]
             if allowed is not None:
                 raise CheckFailedError(
                     f"the dev server lets {OTHER_ORIGIN} read a {method} answer ({allowed})"
@@ -2114,7 +2124,7 @@ class LiveStack:
     def logs(self) -> str:
         """The last lines of every service's log, for a failure's message."""
         result = run(
-            self.command("logs", "--no-color", "--tail", str(LOG_LINES_ON_FAILURE)),
+            self.build_compose_command("logs", "--no-color", "--tail", str(LOG_LINES_ON_FAILURE)),
             self.environment,
         )
         return result.stdout + result.stderr

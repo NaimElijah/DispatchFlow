@@ -150,14 +150,16 @@ export async function openMap(
 
 /** Whether the map's middle shows a drawn tile. */
 export async function isMapDrawn(page: Page, { canvas }: OpenedMap): Promise<boolean> {
-  return (await coloursInTheMiddle(page, canvas)) >= FEWEST_COLOURS_OF_A_DRAWN_TILE
+  return (await countColoursInTheMiddle(page, canvas)) >= FEWEST_COLOURS_OF_A_DRAWN_TILE
 }
 
 /** Waits until the map has read its tiles by range and drawn one, which takes its worker. */
 export async function expectMapDrawn(page: Page, map: OpenedMap): Promise<void> {
   await expect(map.canvas).toBeVisible()
   await expect
-    .poll(() => coloursInTheMiddle(page, map.canvas), { message: 'colours in the map’s middle' })
+    .poll(() => countColoursInTheMiddle(page, map.canvas), {
+      message: 'colours in the map’s middle',
+    })
     .toBeGreaterThanOrEqual(FEWEST_COLOURS_OF_A_DRAWN_TILE)
   expect(new Set(map.tileStatuses)).toEqual(new Set([206]))
 }
@@ -182,7 +184,7 @@ async function answerRange(route: Route, file: Buffer): Promise<void> {
  * How many colours a square in the canvas's middle shows. Read from a screenshot, because WebGL
  * clears its own buffer once a frame is on the screen.
  */
-async function coloursInTheMiddle(page: Page, canvas: Locator): Promise<number> {
+async function countColoursInTheMiddle(page: Page, canvas: Locator): Promise<number> {
   const box = await canvas.boundingBox()
   if (box === null) {
     return 0

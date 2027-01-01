@@ -232,7 +232,7 @@ def explain_drop(problem: ProblemView, order: int, solution: Solution) -> DropRe
         if not candidates:
             return PinNotHonoured(pin=pin, target_out=True)
     trials = [_try_order_alone(problem, order, vehicle) for vehicle in candidates]
-    if pin is not None and not any(trial.accepted for trial in trials):
+    if pin is not None and not any(trial.is_accepted for trial in trials):
         return PinNotHonoured(pin=pin, target_out=False)
     return _first_failing_limit(problem, order, trials)
 
@@ -250,7 +250,7 @@ class _Alone:
         return frozenset(violation.rule for violation in self.violations)
 
     @property
-    def accepted(self) -> bool:
+    def is_accepted(self) -> bool:
         return not self.violations
 
     @property
@@ -305,7 +305,7 @@ def _first_failing_limit(problem: ProblemView, order: int, trials: list[_Alone])
                 window_end=float(problem.orders.window_end[order]),
                 earliest_arrival=min(trial.arrival for trial in carrying),
             )
-    if any(trial.accepted for trial in on_time):
+    if any(trial.is_accepted for trial in on_time):
         return Displaced()
     closest = min(on_time, key=_closeness)
     return _shift_or_depot_hours_reason(problem, closest)

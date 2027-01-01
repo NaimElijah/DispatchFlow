@@ -26,7 +26,7 @@ import {
   SECOND_IMPORT_ID,
   startDecisionCore,
   startImportCore,
-  startImportRead,
+  answerImportReads,
 } from '../../../test/importCore.ts'
 import { renderApp, TEST_NOW } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
@@ -38,7 +38,7 @@ import reasonStyles from './RowErrors.module.css?inline'
 const MINUTE_MS = 60_000
 
 /** A row the preview rejected for a date that has passed. */
-const pastRow = (row: number) =>
+const rowWithPastDate = (row: number) =>
   rejectedRow(row, { code: 'DATE_IN_PAST', params: { date: '2026-11-19' }, matches: [] })
 
 /** The two customers {@link sharedAddressRow}'s address matches, by ID. */
@@ -73,7 +73,7 @@ afterEach(() => {
 })
 
 /** Opens the import screen and uploads a file, as a dispatcher does, in English or Hebrew. */
-async function uploadOnTheScreen({ language = 'en' }: { readonly language?: 'en' | 'he' } = {}) {
+async function uploadAFile({ language = 'en' }: { readonly language?: 'en' | 'he' } = {}) {
   const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
   if (language === 'he') {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
@@ -120,22 +120,22 @@ const isDisabled = (name: string) =>
   screen.getByRole<HTMLButtonElement>('button', { name }).disabled
 
 /** Asks to discard the preview, and says yes. */
-async function discardIt(user: UserEvent): Promise<void> {
+async function discardPreview(user: UserEvent): Promise<void> {
   await user.click(await screen.findByRole('button', { name: 'Discard' }))
   await user.click(screen.getByRole('button', { name: 'Discard the preview' }))
 }
 
 /** Uploads a second file, from the button the screen shows now. */
-async function uploadNext(user: UserEvent, button: string): Promise<void> {
+async function uploadNextFile(user: UserEvent, button: string): Promise<void> {
   await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
   await user.click(screen.getByRole('button', { name: button }))
 }
 
-/** An answer the core holds until `answer` is called, to look at the screen first. */
-function heldAnswer(call: 'upload' | 'confirm' | 'discard', response: () => Response) {
-  let answer: () => void = () => undefined
+/** An answer the core holds until `releaseAnswer` is called, to look at the screen first. */
+function holdImportAnswer(call: 'upload' | 'confirm' | 'discard', response: () => Response) {
+  let releaseAnswer: () => void = () => undefined
   const released = new Promise<void>((resolve) => {
-    answer = resolve
+    releaseAnswer = resolve
   })
   let received = 0
   const path = call === 'upload' ? '' : `/:importId/${call}`
@@ -146,11 +146,11 @@ function heldAnswer(call: 'upload' | 'confirm' | 'discard', response: () => Resp
       return response()
     }),
   )
-  return { answer: () => answer(), received: () => received }
+  return { releaseAnswer: () => releaseAnswer(), countRequests: () => received }
 }
 
 /** Fakes the timers too, so the hour can pass, and a failed read's retries need no real waiting. */
-const letTimePass = () =>
+const fakeTheClock = () =>
   vi.useFakeTimers({
     toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
     shouldAdvanceTime: true,
@@ -178,11 +178,11 @@ const adviceToUploadAgain = () => [
   ...screen.queryAllByText(/After that, upload the file again/),
 ]
 
-/** `getOrderImport` holds its answer until `answer` is called, to look at the screen first. */
-function heldRead(response: () => Response) {
-  let answer: () => void = () => undefined
+/** `getOrderImport` holds its answer until `releaseAnswer` is called, to look at the screen first. */
+function holdImportRead(response: () => Response) {
+  let releaseAnswer: () => void = () => undefined
   const released = new Promise<void>((resolve) => {
-    answer = resolve
+    releaseAnswer = resolve
   })
   server.use(
     http.get('/api/v1/order-imports/:importId', async () => {
@@ -190,13 +190,13 @@ function heldRead(response: () => Response) {
       return response()
     }),
   )
-  return { answer: () => answer() }
+  return { releaseAnswer: () => releaseAnswer() }
 }
 
 /** `getOrderImport` answers with `response`, and counts how many times it was asked. */
-function countedReads(response: () => Response): () => number {
+function answerAndCountReads(response: () => Response): () => number {
   let reads = 0
-  startImportRead(() => {
+  answerImportReads(() => {
     reads += 1
     return response()
   })
@@ -207,21 +207,22 @@ function countedReads(response: () => Response): () => number {
 const stillAPreview = () => HttpResponse.json(demoPreview(), { headers: { ETag: IMPORT_ETAG } })
 
 /** The core has the import as confirmed, as `getOrderImport` answers it: with no `ETag`. */
-const readAsConfirmed = () => startImportRead(() => HttpResponse.json(confirmedImport()))
+const answerImportReadsAsConfirmed = () =>
+  answerImportReads(() => HttpResponse.json(confirmedImport()))
 
 /** What the screen says once it knows that the import was stored. */
-const importedAlready = () =>
+const importedAlreadyAlert = () =>
   screen.findByRole('alert', { name: 'This preview was confirmed already: its orders are in.' })
 
 /** The demo's file, then one of a single good row. */
-const twoPreviews = () =>
+const startCoreWithTwoPreviews = () =>
   startImportCore({ previews: [demoPreview(), previewOf([cleanRow(2)], SECOND_IMPORT_ID)] })
 
 describe('confirming a preview', () => {
   test('GivenAPreviewWithOneRejectedRow_WhenShown_ThenConfirmIsEnabledAndSaysHowManyRowsWillImport', async () => {
     startImportCore()
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const confirm = await confirmButton()
     expect(confirm).toHaveProperty('disabled', false)
@@ -239,7 +240,7 @@ describe('confirming a preview', () => {
     // under a thousand rows.
     startImportCore()
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const confirm = await confirmButton()
     const table = screen.getByRole('table', { name: "The file's rows" })
@@ -250,9 +251,9 @@ describe('confirming a preview', () => {
   })
 
   test('GivenAPreviewWhoseEveryRowIsRejected_WhenShown_ThenConfirmIsDisabledWithItsReason', async () => {
-    startImportCore({ preview: previewOf([pastRow(2), pastRow(3)]) })
+    startImportCore({ preview: previewOf([rowWithPastDate(2), rowWithPastDate(3)]) })
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const confirm = await confirmButton()
     expect(confirm).toHaveProperty('disabled', true)
@@ -267,7 +268,7 @@ describe('confirming a preview', () => {
     const core = startDecisionCore({
       confirm: () => HttpResponse.json(outcomeOf({ orders: 3, newCustomers: 2 })),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -302,7 +303,7 @@ describe('confirming a preview', () => {
   test('GivenTheServerAnswersWithRejectedRows_WhenConfirmed_ThenEachRejectedRowIsListedWithItsReason', async () => {
     startImportCore()
     startDecisionCore()
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -343,7 +344,7 @@ describe('confirming a preview', () => {
           }),
         ),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -372,7 +373,7 @@ describe('confirming a preview', () => {
           }),
         ),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -406,7 +407,7 @@ describe('confirming a preview', () => {
       ]),
     })
     startDecisionCore({ confirm: () => HttpResponse.json(outcomeOf({ orders: 2 })) })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -425,7 +426,7 @@ describe('confirming a preview', () => {
     startDecisionCore({
       confirm: nothingToImport(leftOutForPastDate(2), leftOutForPastDate(3)),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -448,7 +449,7 @@ describe('confirming a preview', () => {
         errors: [{ code: 'AMBIGUOUS_ADDRESS', params: { customers: [DANA_ID, YOSSI_ID] } }],
       }),
     })
-    const { user, queryClient } = await uploadOnTheScreen()
+    const { user, queryClient } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -468,7 +469,7 @@ describe('confirming a preview', () => {
   test('GivenTheServerAnswersImportExpired_WhenConfirmed_ThenANewUploadIsOffered', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
-    const { user, queryClient } = await uploadOnTheScreen()
+    const { user, queryClient } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -486,8 +487,8 @@ describe('confirming a preview', () => {
   test('GivenTheServerAnswersStaleVersion_WhenConfirmed_ThenTheScreenSaysThePreviewEndedAndOffersANewUpload', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
-    startImportRead(noSuchImport)
-    const { user, queryClient } = await uploadOnTheScreen()
+    answerImportReads(noSuchImport)
+    const { user, queryClient } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -509,12 +510,12 @@ describe('confirming a preview', () => {
     async (_, confirm) => {
       startImportCore()
       const core = startDecisionCore({ confirm })
-      readAsConfirmed()
-      const { user } = await uploadOnTheScreen()
+      answerImportReadsAsConfirmed()
+      const { user } = await uploadAFile()
 
       await user.click(await confirmButton())
 
-      expect((await importedAlready()).textContent).toContain('Do not upload its file again')
+      expect((await importedAlreadyAlert()).textContent).toContain('Do not upload its file again')
       expect(core.decisions).toHaveLength(1)
     },
   )
@@ -522,14 +523,14 @@ describe('confirming a preview', () => {
   test('GivenALostAnswerOfAConfirmationThatLeftARowOut_WhenTheCoreIsAsked_ThenTheRowIsListedWithItsReason', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(() =>
+    answerImportReads(() =>
       HttpResponse.json({ ...confirmedImport(), rejected: [leftOutForItsWindow(17)] }),
     )
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
-    await importedAlready()
+    await importedAlreadyAlert()
     // The table's rows are gone with the preview, so the rows the answer would have shown are here,
     // in a card of their own under the upload step, which many of them would push down the page.
     const card = screen.getByRole('region', { name: 'One row is left out' })
@@ -546,14 +547,14 @@ describe('confirming a preview', () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
     const rows = Array.from({ length: 8 }, (_, index) => index + 3)
-    startImportRead(() =>
+    answerImportReads(() =>
       HttpResponse.json({ ...confirmedImport(), rejected: rows.map(leftOutForItsWindow) }),
     )
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
-    const message = await importedAlready()
+    const message = await importedAlreadyAlert()
     const card = screen.getByRole('region', { name: '8 rows are left out' })
     expect(listedRows(card)).toEqual(rows.map((row) => `Row ${row}`))
     expect(within(card).queryByText(/more rejected/)).toBeNull()
@@ -567,12 +568,12 @@ describe('confirming a preview', () => {
   test('GivenAConfirmedImportThatLeftNothingOut_WhenTheCoreIsAsked_ThenNoRowIsListed', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    readAsConfirmed()
-    const { user } = await uploadOnTheScreen()
+    answerImportReadsAsConfirmed()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
-    const message = await importedAlready()
+    const message = await importedAlreadyAlert()
     expect(message.textContent).toBe(
       'This preview was confirmed already: its orders are in.Do not upload its file again. If some of its rows were rejected, upload only the rows you fix, in a file of their own.',
     )
@@ -581,11 +582,11 @@ describe('confirming a preview', () => {
   })
 
   test('GivenALostAnswerAndAReadThatFailsToo_WhenTheWindowIsShownAgain_ThenOnlyTryAgainAsksTheCore', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(badGateway)
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(badGateway)
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
@@ -594,7 +595,7 @@ describe('confirming a preview', () => {
     expect(document.activeElement).toBe(screen.getByRole('alert'))
     // Only the core knows whether the orders are in, so the file must wait for its answer.
     expect(screen.getByRole('alert').textContent).toContain(MAY_BE_IN)
-    readAsConfirmed()
+    answerImportReadsAsConfirmed()
 
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
@@ -604,13 +605,13 @@ describe('confirming a preview', () => {
     // An answer nobody asked for would take the preview away, with nothing said.
     expect(screen.getByRole('table', { name: "The file's rows" })).toBeDefined()
     await user.click(tryAgain)
-    expect(await importedAlready()).toBeDefined()
+    expect(await importedAlreadyAlert()).toBeDefined()
   })
 
   test('GivenAnAnswerThatIsNotTheCores_WhenConfirmed_ThenTryAgainIsOfferedAndTheFailureTakesTheFocus', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => new HttpResponse('<html></html>', { status: 502 }) })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -621,7 +622,7 @@ describe('confirming a preview', () => {
   test('GivenADoublePress_WhenDiscarding_ThenOneDiscardIsSent', async () => {
     startImportCore()
     const core = startDecisionCore()
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
     const button = screen.getByRole('button', { name: 'Discard the preview' })
 
@@ -637,7 +638,7 @@ describe('confirming a preview', () => {
   test('GivenADoublePress_WhenConfirming_ThenOneConfirmationIsSentAndItsResultShows', async () => {
     startImportCore()
     const core = startDecisionCore()
-    await uploadOnTheScreen()
+    await uploadAFile()
     const button = await confirmButton()
 
     act(() => {
@@ -654,7 +655,7 @@ describe('confirming a preview', () => {
   test('GivenEveryRowRefusedAtConfirmation_WhenShown_ThenTheFiguresCountThemAsRejected', async () => {
     startImportCore({ preview: previewOf([cleanRow(2), cleanRow(3)]) })
     startDecisionCore({ confirm: nothingToImport(leftOutForPastDate(2), leftOutForPastDate(3)) })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -670,7 +671,7 @@ describe('confirming a preview', () => {
     async (code, text) => {
       startImportCore()
       startDecisionCore({ confirm: () => problem(422, code) })
-      const { user } = await uploadOnTheScreen()
+      const { user } = await uploadAFile()
 
       await user.click(await confirmButton())
 
@@ -688,7 +689,7 @@ describe('confirming a preview', () => {
         return calls === 1 ? HttpResponse.error() : HttpResponse.json(outcomeOf({ orders: 59 }))
       },
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
@@ -704,7 +705,7 @@ describe('discarding a preview', () => {
   test('GivenAPreview_WhenDiscardedAndConfirmedInTheDialog_ThenTheUploadStepReturns', async () => {
     startImportCore()
     const core = startDecisionCore()
-    const { user, queryClient } = await uploadOnTheScreen()
+    const { user, queryClient } = await uploadAFile()
 
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
     const question = screen.getByRole('alert', { name: 'Discard this preview?' })
@@ -727,7 +728,7 @@ describe('discarding a preview', () => {
   test('GivenTheQuestion_WhenTheDispatcherKeepsThePreview_ThenNothingIsSentAndTheFocusReturns', async () => {
     startImportCore()
     const core = startDecisionCore()
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
     await user.click(screen.getByRole('button', { name: 'Keep it' }))
@@ -743,11 +744,11 @@ describe('discarding a preview', () => {
     startImportCore()
     startDecisionCore({ discard: () => problem(412, 'STALE_VERSION') })
     let reads = 0
-    startImportRead(() => {
+    answerImportReads(() => {
       reads += 1
       return noSuchImport()
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
     await user.click(screen.getByRole('button', { name: 'Discard the preview' }))
@@ -765,49 +766,49 @@ describe('discarding a preview', () => {
 describe('while a decision is on its way', () => {
   test('GivenAConfirmationOnItsWay_WhenWaitedFor_ThenNeitherItNorADiscardCanBeSent', async () => {
     startImportCore()
-    const core = heldAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
-    const { user } = await uploadOnTheScreen()
+    const core = holdImportAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     expect(isDisabled('Confirm import')).toBe(true)
     expect(isDisabled('Discard')).toBe(true)
     expect(steps()[2]).toBe('3ConfirmCurrent step')
     // While it runs, a screen reader hears what is happening (NFR-46).
     expect(screen.getByRole('status').textContent).toBe('Checking every row again and importing…')
-    core.answer()
+    core.releaseAnswer()
     await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
-    expect(core.received()).toBe(1)
+    expect(core.countRequests()).toBe(1)
     expect(screen.queryByRole('status')).toBeNull()
   })
 
   test('GivenTheDiscardQuestionOpen_WhenAConfirmationIsOnItsWay_ThenTheDiscardCannotBeSent', async () => {
     startImportCore()
-    const core = heldAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
-    const { user } = await uploadOnTheScreen()
+    const core = holdImportAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
+    const { user } = await uploadAFile()
 
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
     await user.click(await confirmButton())
 
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     expect(isDisabled('Discard the preview')).toBe(true)
-    core.answer()
+    core.releaseAnswer()
     await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
   })
 
   test('GivenADiscardOnItsWay_WhenWaitedFor_ThenNothingElseCanBeSentOrKept', async () => {
     startImportCore()
-    const core = heldAnswer('discard', () => new HttpResponse(null, { status: 204 }))
-    const { user } = await uploadOnTheScreen()
+    const core = holdImportAnswer('discard', () => new HttpResponse(null, { status: 204 }))
+    const { user } = await uploadAFile()
 
-    await discardIt(user)
+    await discardPreview(user)
 
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     expect(isDisabled('Confirm import')).toBe(true)
     expect(isDisabled('Discard the preview')).toBe(true)
     expect(isDisabled('Keep it')).toBe(true)
-    core.answer()
+    core.releaseAnswer()
     await screen.findByRole('alert', { name: /The preview is discarded/ })
   })
 })
@@ -822,9 +823,9 @@ describe('a decision that fails', () => {
         return calls === 1 ? HttpResponse.error() : new HttpResponse(null, { status: 204 })
       },
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
-    await discardIt(user)
+    await discardPreview(user)
     expect(
       await screen.findByRole('alert', { name: 'The server could not be reached.' }),
     ).toBeDefined()
@@ -837,8 +838,8 @@ describe('a decision that fails', () => {
   test('GivenAFailedDiscard_WhenThePreviewIsKeptAndDiscardIsAskedAgain_ThenTheOldFailureIsGone', async () => {
     startImportCore()
     startDecisionCore({ discard: () => HttpResponse.error() })
-    const { user } = await uploadOnTheScreen()
-    await discardIt(user)
+    const { user } = await uploadAFile()
+    await discardPreview(user)
     await screen.findByRole('alert', { name: 'The server could not be reached.' })
 
     await user.click(screen.getByRole('button', { name: 'Keep it' }))
@@ -856,12 +857,12 @@ describe('a decision that fails', () => {
         confirm: () => HttpResponse.error(),
         discard: () => HttpResponse.error(),
       })
-      const { user } = await uploadOnTheScreen()
+      const { user } = await uploadAFile()
       await confirmButton()
       onTestFinished(() => onlineManager.setOnline(true))
       act(() => onlineManager.setOnline(false))
 
-      await (call === 'confirm' ? user.click(await confirmButton()) : discardIt(user))
+      await (call === 'confirm' ? user.click(await confirmButton()) : discardPreview(user))
 
       expect(
         await screen.findByRole('alert', { name: 'The server could not be reached.' }),
@@ -879,10 +880,10 @@ describe('a decision that fails', () => {
     async (status, code, text) => {
       startImportCore()
       startDecisionCore({ discard: () => problem(status, code) })
-      startImportRead(noSuchImport)
-      const { user, queryClient } = await uploadOnTheScreen()
+      answerImportReads(noSuchImport)
+      const { user, queryClient } = await uploadAFile()
 
-      await discardIt(user)
+      await discardPreview(user)
 
       expect(await screen.findByRole('alert', { name: text })).toBeDefined()
       expect(screen.getByRole('button', { name: 'Upload and check' })).toBeDefined()
@@ -895,7 +896,7 @@ describe('a decision that fails', () => {
     startDecisionCore({
       confirm: () => problem(404, 'NOT_FOUND', { kind: 'ImportBatch', id: IMPORT_ID }),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -907,8 +908,8 @@ describe('a decision that fails', () => {
 
   test('GivenAPreviewTheSweepDeleted_WhenReadAgain_ThenTheScreenSaysItIsGone', async () => {
     startImportCore()
-    startImportRead(noSuchImport)
-    const { queryClient } = await uploadOnTheScreen()
+    answerImportReads(noSuchImport)
+    const { queryClient } = await uploadAFile()
     await confirmButton()
 
     act(() => void queryClient.invalidateQueries({ queryKey: orderImportKey(IMPORT_ID) }))
@@ -926,17 +927,17 @@ describe('a new upload', () => {
     ['Discarded', () => new HttpResponse(null, { status: 204 })],
     ['Ended', () => problem(412, 'STALE_VERSION')],
   ])('GivenAPreview%s_WhenTheNextFileIsUploaded_ThenItsPreviewShows', async (_, discard) => {
-    twoPreviews()
-    startImportRead(noSuchImport)
+    startCoreWithTwoPreviews()
+    answerImportReads(noSuchImport)
     const core = startDecisionCore({
       discard,
       confirm: () => HttpResponse.json(outcomeOf({ orders: 1 })),
     })
-    const { user } = await uploadOnTheScreen()
-    await discardIt(user)
+    const { user } = await uploadAFile()
+    await discardPreview(user)
     await screen.findByRole('button', { name: 'Upload and check' })
 
-    await uploadNext(user, 'Upload and check')
+    await uploadNextFile(user, 'Upload and check')
 
     expect(await screen.findByRole('region', { name: 'Every row passed the check' })).toBeDefined()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -946,13 +947,13 @@ describe('a new upload', () => {
   })
 
   test('GivenAConfirmedImport_WhenTheFixedFileIsUploaded_ThenItsPreviewShowsAndCanBeConfirmed', async () => {
-    twoPreviews()
+    startCoreWithTwoPreviews()
     const core = startDecisionCore()
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
 
-    await uploadNext(user, 'Upload another file')
+    await uploadNextFile(user, 'Upload another file')
 
     expect(await screen.findByRole('region', { name: 'Every row passed the check' })).toBeDefined()
     expect(screen.queryByText('59 orders are imported')).toBeNull()
@@ -975,7 +976,7 @@ describe("the answer's reasons", () => {
         ],
       }),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -1016,7 +1017,7 @@ describe("the answer's reasons", () => {
           }),
         ),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -1047,7 +1048,7 @@ describe("the answer's reasons", () => {
           }),
         ),
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -1061,7 +1062,7 @@ describe("the answer's reasons", () => {
   test('GivenNothingToImport_WhenConfirmed_ThenItsHeadingTakesTheFocusAndItIsSaidOnce', async () => {
     startImportCore({ preview: previewOf([cleanRow(2)]) })
     startDecisionCore({ confirm: nothingToImport(leftOutForPastDate(2)) })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -1073,7 +1074,7 @@ describe("the answer's reasons", () => {
   test('GivenACleanPreview_WhenShown_ThenConfirmSaysNothingOfRowsLeftOut', async () => {
     startImportCore({ preview: previewOf([cleanRow(2), cleanRow(3), cleanRow(4)]) })
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     expect(confirmHint(await confirmButton())).toBe(
       'Confirming imports 3 rows of orders_29-12.csv.',
@@ -1083,57 +1084,57 @@ describe("the answer's reasons", () => {
 
 describe('a second file', () => {
   test('GivenAFailedConfirmation_WhenAnotherFileIsUploaded_ThenTheOldFailureIsGone', async () => {
-    twoPreviews()
+    startCoreWithTwoPreviews()
     // The core's own answer: nothing was stored, so another file may go.
     startDecisionCore({ confirm: () => problem(503, 'TRY_AGAIN_LATER') })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await screen.findByRole('button', { name: 'Try again' })
 
-    await uploadNext(user, 'Upload another file')
+    await uploadNextFile(user, 'Upload another file')
 
     await screen.findByRole('region', { name: 'Every row passed the check' })
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
   test('GivenTheDiscardQuestion_WhenAnotherFileIsUploaded_ThenItIsNotAskedOfTheNewFile', async () => {
-    twoPreviews()
-    const { user } = await uploadOnTheScreen()
+    startCoreWithTwoPreviews()
+    const { user } = await uploadAFile()
     await user.click(await screen.findByRole('button', { name: 'Discard' }))
 
-    await uploadNext(user, 'Upload another file')
+    await uploadNextFile(user, 'Upload another file')
 
     await screen.findByRole('region', { name: 'Every row passed the check' })
     expect(screen.queryByRole('alert', { name: 'Discard this preview?' })).toBeNull()
   })
 
   test('GivenAConfirmationOnItsWay_WhenAnotherFileIsChosen_ThenTheUploadWaitsForItsAnswer', async () => {
-    twoPreviews()
-    const core = heldAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
-    const { user } = await uploadOnTheScreen()
+    startCoreWithTwoPreviews()
+    const core = holdImportAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
+    const { user } = await uploadAFile()
     await confirmButton()
     await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
 
     await user.click(await confirmButton())
 
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     expect(isDisabled('Upload another file')).toBe(true)
-    core.answer()
+    core.releaseAnswer()
     await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
   })
 
   test('GivenAnotherFileOnItsWay_WhenThePreviewIsShown_ThenItCanBeNeitherConfirmedNorDiscarded', async () => {
     startImportCore()
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
-    const core = heldAnswer('upload', () => problem(422, 'IMPORT_FILE_NOT_UTF8'))
+    const core = holdImportAnswer('upload', () => problem(422, 'IMPORT_FILE_NOT_UTF8'))
 
-    await uploadNext(user, 'Upload another file')
+    await uploadNextFile(user, 'Upload another file')
 
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     expect(isDisabled('Confirm import')).toBe(true)
     expect(isDisabled('Discard')).toBe(true)
-    core.answer()
+    core.releaseAnswer()
     await screen.findByRole('alert')
     expect(isDisabled('Confirm import')).toBe(false)
   })
@@ -1147,17 +1148,22 @@ describe('a file sent before the import is in', () => {
       () => screen.findByRole('heading', { level: 2, name: '59 orders are imported' }),
       0,
     ],
-    ['ItTurnsOutToBeConfirmed', () => problem(412, 'STALE_VERSION'), () => importedAlready(), 1],
+    [
+      'ItTurnsOutToBeConfirmed',
+      () => problem(412, 'STALE_VERSION'),
+      () => importedAlreadyAlert(),
+      1,
+    ],
   ])(
     'GivenAFixedFileWhoseUploadWasLost_When%s_ThenNothingOffersToSendThatFileAgain',
     async (_, confirm, imported, alerts) => {
       startImportCore()
       startDecisionCore({ confirm })
-      readAsConfirmed()
-      const { user } = await uploadOnTheScreen()
+      answerImportReadsAsConfirmed()
+      const { user } = await uploadAFile()
       await confirmButton()
       server.use(http.post('/api/v1/order-imports', () => HttpResponse.error()))
-      await uploadNext(user, 'Upload another file')
+      await uploadNextFile(user, 'Upload another file')
       await screen.findByRole('button', { name: 'Try again' })
 
       await user.click(await confirmButton())
@@ -1173,7 +1179,7 @@ describe('a file sent before the import is in', () => {
 
 describe('a file while the orders may be in already', () => {
   /** What the box holds, and whether it and the button beside it can be pressed. */
-  const uploadBox = () => {
+  const uploadBoxState = () => {
     const box = screen.getByLabelText<HTMLButtonElement>('Orders file')
     return { file: box.textContent, box: !box.disabled, send: !isDisabled('Upload another file') }
   }
@@ -1181,15 +1187,15 @@ describe('a file while the orders may be in already', () => {
   test('GivenALostAnswer_WhenAFileWasChosenBefore_ThenItIsHeldUntilTheCoreRefusesAConfirmation', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
     await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
-    expect(uploadBox()).toEqual({ file: 'fixed.csv', box: true, send: true })
+    expect(uploadBoxState()).toEqual({ file: 'fixed.csv', box: true, send: true })
 
     await user.click(await confirmButton())
 
     await screen.findByRole('alert', { name: 'The server could not be reached.' })
-    expect(uploadBox()).toEqual({ file: 'fixed.csv', box: false, send: false })
+    expect(uploadBoxState()).toEqual({ file: 'fixed.csv', box: false, send: false })
     // Discarding stays: the core refuses it once the orders are in.
     expect(isDisabled('Discard')).toBe(false)
 
@@ -1197,13 +1203,13 @@ describe('a file while the orders may be in already', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     await screen.findByRole('alert', { name: /not saved as UTF-8/ })
-    expect(uploadBox()).toEqual({ file: 'fixed.csv', box: true, send: true })
+    expect(uploadBoxState()).toEqual({ file: 'fixed.csv', box: true, send: true })
   })
 
   test('GivenALostAnswerAndAVersionThatMoved_WhenTheImportIsAPreviewStill_ThenNothingIsHeldWithNoReason', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
     await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
     await user.click(await confirmButton())
@@ -1214,7 +1220,7 @@ describe('a file while the orders may be in already', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     await vi.waitFor(() =>
-      expect(uploadBox()).toEqual({ file: 'fixed.csv', box: true, send: true }),
+      expect(uploadBoxState()).toEqual({ file: 'fixed.csv', box: true, send: true }),
     )
     expect(screen.queryByRole('alert')).toBeNull()
     expect(isDisabled('Confirm import')).toBe(false)
@@ -1230,12 +1236,12 @@ describe('a file while the orders may be in already', () => {
     async (_, read, name) => {
       startImportCore()
       startDecisionCore({ confirm: () => HttpResponse.error() })
-      const { user } = await uploadOnTheScreen()
+      const { user } = await uploadAFile()
       await confirmButton()
       const { uploads } = startImportCore({ answer: () => HttpResponse.error() })
-      await uploadNext(user, 'Upload another file')
+      await uploadNextFile(user, 'Upload another file')
       await screen.findByRole('button', { name: 'Try again' })
-      startImportRead(read)
+      answerImportReads(read)
 
       await user.click(await confirmButton())
 
@@ -1244,7 +1250,7 @@ describe('a file while the orders may be in already', () => {
       expect(alert).toBe(screen.getAllByRole('alert', { name })[0])
       const tryAgain = screen.getByRole('button', { name: 'Try again' })
       expect(alert?.contains(tryAgain)).toBe(true)
-      expect(uploadBox()).toEqual({ file: 'fixed.csv', box: false, send: false })
+      expect(uploadBoxState()).toEqual({ file: 'fixed.csv', box: false, send: false })
       expect(uploads).toHaveLength(1)
     },
   )
@@ -1252,12 +1258,12 @@ describe('a file while the orders may be in already', () => {
   test('GivenAHeldUpload_WhenTheImportTurnsOutNotToBeIn_ThenItsTryAgainReturns', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
     startImportCore({ answer: () => HttpResponse.error() })
-    await uploadNext(user, 'Upload another file')
+    await uploadNextFile(user, 'Upload another file')
     await screen.findByRole('button', { name: 'Try again' })
-    startImportRead(noSuchImport)
+    answerImportReads(noSuchImport)
     await user.click(await confirmButton())
     await screen.findByText(MAY_BE_IN)
     startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
@@ -1274,12 +1280,12 @@ describe('a file while the orders may be in already', () => {
   test('GivenAnUploadTheCoreRefusedThenALostAnswer_WhenNothingWasStored_ThenTheRefusalIsStillSaid', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
     startImportCore({ answer: () => problem(422, 'IMPORT_FILE_EMPTY') })
-    await uploadNext(user, 'Upload another file')
+    await uploadNextFile(user, 'Upload another file')
     await screen.findByRole('alert', { name: 'This file holds no order rows.' })
-    startImportRead(noSuchImport)
+    answerImportReads(noSuchImport)
     await user.click(await confirmButton())
     await screen.findByText(MAY_BE_IN)
     startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
@@ -1292,7 +1298,12 @@ describe('a file while the orders may be in already', () => {
   })
 
   test.each([
-    ['TheVersionMoved', noSuchImport, () => problem(412, 'STALE_VERSION'), () => importedAlready()],
+    [
+      'TheVersionMoved',
+      noSuchImport,
+      () => problem(412, 'STALE_VERSION'),
+      () => importedAlreadyAlert(),
+    ],
     [
       'ItIsConfirmedNow',
       stillAPreview,
@@ -1304,16 +1315,16 @@ describe('a file while the orders may be in already', () => {
     async (_, read, confirm, imported) => {
       startImportCore()
       startDecisionCore({ confirm: () => HttpResponse.error() })
-      const { user } = await uploadOnTheScreen()
+      const { user } = await uploadAFile()
       await confirmButton()
       startImportCore({ answer: () => HttpResponse.error() })
-      await uploadNext(user, 'Upload another file')
+      await uploadNextFile(user, 'Upload another file')
       await screen.findByRole('button', { name: 'Try again' })
-      startImportRead(read)
+      answerImportReads(read)
       await user.click(await confirmButton())
       await screen.findByText(MAY_BE_IN)
       startDecisionCore({ confirm })
-      readAsConfirmed()
+      answerImportReadsAsConfirmed()
 
       await user.click(screen.getByRole('button', { name: 'Try again' }))
 
@@ -1328,20 +1339,20 @@ describe('a file while the orders may be in already', () => {
 
 describe('a preview called gone after a lost answer', () => {
   /** Uploads and confirms; the answer is lost, and the core calls the preview gone. */
-  const lostAndGone = async () => {
+  const confirmWithLostAnswer = async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(noSuchImport)
-    const app = await uploadOnTheScreen()
+    answerImportReads(noSuchImport)
+    const app = await uploadAFile()
     await app.user.click(await confirmButton())
     await screen.findByRole('alert', { name: 'The server could not be reached.' })
     return app
   }
 
   test('GivenAVersionThatMoved_WhenTheImportIsReadAgain_ThenNothingSaysToUploadTheFileMeanwhile', async () => {
-    const { user } = await lostAndGone()
+    const { user } = await confirmWithLostAnswer()
     startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
-    const read = heldRead(() => HttpResponse.json(confirmedImport()))
+    const read = holdImportRead(() => HttpResponse.json(confirmedImport()))
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
@@ -1351,13 +1362,13 @@ describe('a preview called gone after a lost answer', () => {
     await act(() => vi.advanceTimersByTimeAsync(1_000))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByText(/Upload its file again/)).toBeNull()
-    read.answer()
-    expect(await importedAlready()).toBeDefined()
+    read.releaseAnswer()
+    expect(await importedAlreadyAlert()).toBeDefined()
   })
 
   test('GivenAnotherLostAnswer_WhenTheImportIsReadAgain_ThenNoButtonIsThereThatWouldDoNothing', async () => {
-    const { user } = await lostAndGone()
-    const read = heldRead(noSuchImport)
+    const { user } = await confirmWithLostAnswer()
+    const read = holdImportRead(noSuchImport)
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
@@ -1367,12 +1378,12 @@ describe('a preview called gone after a lost answer', () => {
       'Checking whether the orders are in already…',
     )
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
-    read.answer()
+    read.releaseAnswer()
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
   })
 
   test('GivenTryAgain_WhenTheCoreImportsAfterAll_ThenItsAnswerWinsOverTheOldRead', async () => {
-    const { user } = await lostAndGone()
+    const { user } = await confirmWithLostAnswer()
     startDecisionCore()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
@@ -1389,9 +1400,9 @@ describe('while the core is asked what became of a preview', () => {
   test('GivenAStaleVersionBeingRead_WhenAnotherFileIsChosen_ThenItCannotBeUploadedYet', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
-    let answer: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const released = new Promise<void>((resolve) => {
-      answer = resolve
+      releaseAnswer = resolve
     })
     let isReading = false
     server.use(
@@ -1401,7 +1412,7 @@ describe('while the core is asked what became of a preview', () => {
         return HttpResponse.json(confirmedImport())
       }),
     )
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
     await chooseFile(user, await csvFile('a,b\n', 'fixed.csv'))
 
@@ -1410,8 +1421,8 @@ describe('while the core is asked what became of a preview', () => {
 
     // The read's answer says whether this file's orders may be in already.
     expect(isDisabled('Upload another file')).toBe(true)
-    answer()
-    expect(await importedAlready()).toBeDefined()
+    releaseAnswer()
+    expect(await importedAlreadyAlert()).toBeDefined()
     // They are, so the file chosen before is forgotten: it may hold the same orders (ADR-172).
     expect(screen.getByLabelText('Orders file').textContent).toBe('Choose a CSV file')
     expect(isDisabled('Upload and check')).toBe(true)
@@ -1428,7 +1439,7 @@ describe('a confirmation the core never answered', () => {
     async (_, confirm) => {
       startImportCore()
       startDecisionCore({ confirm })
-      const { user } = await uploadOnTheScreen()
+      const { user } = await uploadAFile()
 
       await user.click(await confirmButton())
 
@@ -1443,19 +1454,19 @@ describe('a confirmation the core never answered', () => {
   test('GivenA503WithNoProblem_WhenItArrives_ThenTheCoreIsAskedAtOnceWhatBecameOfTheImport', async () => {
     startImportCore()
     const core = startDecisionCore({ confirm: proxyBusy })
-    readAsConfirmed()
-    const { user } = await uploadOnTheScreen()
+    answerImportReadsAsConfirmed()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
-    expect(await importedAlready()).toBeDefined()
+    expect(await importedAlreadyAlert()).toBeDefined()
     expect(core.decisions).toHaveLength(1)
   })
 
   test('GivenTheCoresOwnBusyAnswer_WhenItArrives_ThenNothingWarnsThatTheOrdersMayBeIn', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => problem(503, 'TRY_AGAIN_LATER') })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -1465,7 +1476,7 @@ describe('a confirmation the core never answered', () => {
   })
 
   test('GivenALostAnswer_WhenALaterConfirmationIsRefusedByARule_ThenTheAdviceToUploadAgainReturns', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
     const answers = [
       () => HttpResponse.error(),
@@ -1480,7 +1491,7 @@ describe('a confirmation the core never answered', () => {
         return answers[calls - 1]()
       },
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
     expect(adviceToUploadAgain()).toHaveLength(2)
     vi.setSystemTime(TEST_NOW.getTime() + 9 * MINUTE_MS)
@@ -1513,15 +1524,15 @@ describe('a confirmation the core never answered', () => {
         return calls === 1 ? HttpResponse.error() : HttpResponse.json(outcomeOf({ orders: 59 }))
       },
     })
-    startImportRead(badGateway)
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(badGateway)
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await screen.findByRole('alert', { name: 'Something went wrong.' })
 
     // The read's own Try again is the one way on.
     expect(isDisabled('Confirm import')).toBe(true)
     expect(adviceToUploadAgain()).toHaveLength(0)
-    startImportRead(stillAPreview)
+    answerImportReads(stillAPreview)
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
@@ -1537,31 +1548,31 @@ describe('a confirmation the core never answered', () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
     // The core's own failure, which a read is not sent again after.
-    const first = heldRead(() => problem(500, 'UNEXPECTED_ERROR'))
-    const { user } = await uploadOnTheScreen()
+    const first = holdImportRead(() => problem(500, 'UNEXPECTED_ERROR'))
+    const { user } = await uploadAFile()
     const asking = 'Checking whether the orders are in already…'
 
     await user.click(await confirmButton())
 
     expect((await screen.findByText(asking)).closest('[role="status"]')).not.toBeNull()
-    first.answer()
+    first.releaseAnswer()
     await screen.findByRole('alert', { name: 'Something went wrong.' })
     expect(screen.queryByRole('status')).toBeNull()
 
-    const second = heldRead(() => HttpResponse.json(confirmedImport()))
+    const second = holdImportRead(() => HttpResponse.json(confirmedImport()))
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
     expect((await screen.findByText(asking)).closest('[role="status"]')).not.toBeNull()
-    second.answer()
-    await importedAlready()
+    second.releaseAnswer()
+    await importedAlreadyAlert()
     expect(screen.queryByRole('status')).toBeNull()
   })
 
   test('GivenALostAnswerAndAReadTheCoreRefuses_WhenShown_ThenTheWarningNamesNoButtonThatIsNotThere', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(() => problem(400, 'INVALID_REQUEST'))
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(() => problem(400, 'INVALID_REQUEST'))
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
@@ -1576,7 +1587,7 @@ describe('a confirmation the core never answered', () => {
   test('GivenHebrew_WhenAnAnswerIsLost_ThenTheWarningNamesTheButtonAsItIsWritten', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    const { user } = await uploadOnTheScreen({ language: 'he' })
+    const { user } = await uploadAFile({ language: 'he' })
 
     await user.click(await screen.findByRole('button', { name: 'אישור הייבוא' }))
 
@@ -1603,11 +1614,11 @@ describe('a confirmation the core never answered', () => {
         }),
         cleanRow(4),
         // The preview rejected it, and by the confirmation it was valid.
-        pastRow(5),
+        rowWithPastDate(5),
       ]),
     })
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(() =>
+    answerImportReads(() =>
       HttpResponse.json({
         ...confirmedImport(),
         rejected: [
@@ -1616,11 +1627,11 @@ describe('a confirmation the core never answered', () => {
         ],
       }),
     )
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
 
     await user.click(await confirmButton())
 
-    await importedAlready()
+    await importedAlreadyAlert()
     const card = screen.getByRole('region', { name: '2 rows are left out' })
     expect(listedRows(card)).toEqual(['Row 3', 'Row 4'])
     expect(within(card).getByText('Dana Levi')).toBeDefined()
@@ -1632,16 +1643,16 @@ describe("the preview's hour", () => {
   test('GivenAFreshPreview_WhenShown_ThenItSaysAnHourIsLeft', async () => {
     startImportCore()
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     expect(await screen.findByText('60 minutes left.')).toBeDefined()
   })
 
   test('GivenOneMinuteLeft_WhenAMinutePasses_ThenTheScreenSaysThePreviewExpired', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    startImportRead(noSuchImport)
-    await uploadOnTheScreen()
+    answerImportReads(noSuchImport)
+    await uploadAFile()
     await confirmButton()
     vi.setSystemTime(TEST_NOW.getTime() + 58 * MINUTE_MS)
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
@@ -1659,19 +1670,19 @@ describe("the preview's hour", () => {
   })
 
   test('GivenAConfirmationOnItsWay_WhenTheHourEnds_ThenItsAnswerStillShows', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    const core = heldAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
-    const { user } = await uploadOnTheScreen()
+    const core = holdImportAnswer('confirm', () => HttpResponse.json(outcomeOf({ orders: 59 })))
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
 
-    startImportRead(noSuchImport)
+    answerImportReads(noSuchImport)
 
     await endTheHour()
     // The hour is over, and the confirmation is still on its way.
     expect(screen.getByText('0 minutes left.')).toBeDefined()
-    core.answer()
+    core.releaseAnswer()
 
     expect(
       await screen.findByRole('heading', { level: 2, name: '59 orders are imported' }),
@@ -1679,19 +1690,19 @@ describe("the preview's hour", () => {
   })
 
   test('GivenAnotherFileOnItsWayAsTheHourEnds_WhenTheCoreRefusesIt_ThenTheOldPreviewIsSaidToHaveExpired', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await confirmButton()
-    const core = heldAnswer('upload', () => problem(422, 'IMPORT_FILE_EMPTY'))
-    const reads = countedReads(noSuchImport)
-    await uploadNext(user, 'Upload another file')
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    const core = holdImportAnswer('upload', () => problem(422, 'IMPORT_FILE_EMPTY'))
+    const reads = answerAndCountReads(noSuchImport)
+    await uploadNextFile(user, 'Upload another file')
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     await endTheHour()
     expect(screen.getByText('0 minutes left.')).toBeDefined()
     expect(reads()).toBe(0)
 
-    core.answer()
+    core.releaseAnswer()
 
     const expired = await screen.findByRole('alert', { name: /This preview has expired/ })
     expect(reads()).toBe(1)
@@ -1704,16 +1715,16 @@ describe("the preview's hour", () => {
   })
 
   test('GivenAnotherFileOnItsWayAsTheHourEnds_WhenItsConnectionIsLost_ThenTryAgainStillSendsIt', async () => {
-    letTimePass()
-    twoPreviews()
-    const { user } = await uploadOnTheScreen()
+    fakeTheClock()
+    startCoreWithTwoPreviews()
+    const { user } = await uploadAFile()
     await confirmButton()
-    const core = heldAnswer('upload', () => HttpResponse.error())
-    startImportRead(noSuchImport)
-    await uploadNext(user, 'Upload another file')
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    const core = holdImportAnswer('upload', () => HttpResponse.error())
+    answerImportReads(noSuchImport)
+    await uploadNextFile(user, 'Upload another file')
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     await endTheHour()
-    core.answer()
+    core.releaseAnswer()
     await screen.findByRole('alert', { name: /This preview has expired/ })
     const again = startImportCore({ preview: previewOf([cleanRow(2)], SECOND_IMPORT_ID) })
 
@@ -1731,16 +1742,16 @@ describe("the preview's hour", () => {
   ])(
     'GivenAConfirmationTheCoreWasTooBusyFor_WhenTheHourEndedMeanwhileAndTheCore%s_ThenItIsAskedOnce',
     async (_, read, alert) => {
-      letTimePass()
+      fakeTheClock()
       startImportCore()
-      const core = heldAnswer('confirm', () => problem(503, 'TRY_AGAIN_LATER'))
-      const reads = countedReads(read)
-      const { user } = await uploadOnTheScreen()
+      const core = holdImportAnswer('confirm', () => problem(503, 'TRY_AGAIN_LATER'))
+      const reads = answerAndCountReads(read)
+      const { user } = await uploadAFile()
       await user.click(await confirmButton())
-      await vi.waitFor(() => expect(core.received()).toBe(1))
+      await vi.waitFor(() => expect(core.countRequests()).toBe(1))
       await endTheHour()
 
-      core.answer()
+      core.releaseAnswer()
 
       await vi.waitFor(() => expect(reads()).toBe(1))
       expect(await screen.findByRole('alert', { name: alert })).toBeDefined()
@@ -1751,19 +1762,19 @@ describe("the preview's hour", () => {
   )
 
   test('GivenALostAnswerThenABusyCore_WhenTheHourEndedMeanwhile_ThenOnlyTryAgainFindsOutAndNothingSaysToUpload', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await screen.findByRole('alert', { name: 'The server could not be reached.' })
-    const core = heldAnswer('confirm', () => problem(503, 'TRY_AGAIN_LATER'))
-    const reads = countedReads(noSuchImport)
+    const core = holdImportAnswer('confirm', () => problem(503, 'TRY_AGAIN_LATER'))
+    const reads = answerAndCountReads(noSuchImport)
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     await endTheHour()
 
-    core.answer()
+    core.releaseAnswer()
 
     // The first confirmation may be what keeps the core busy. Until it is stored, a read would say
     // the preview is gone, and the screen would ask for a file whose orders are about to be in.
@@ -1773,22 +1784,22 @@ describe("the preview's hour", () => {
     expect(reads()).toBe(0)
     expect(screen.queryByText(/Upload its file again/)).toBeNull()
     startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
-    readAsConfirmed()
+    answerImportReadsAsConfirmed()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await importedAlready()).toBeDefined()
+    expect(await importedAlreadyAlert()).toBeDefined()
   })
 
   test('GivenAConfirmationOnItsWayAsTheHourEnds_WhenItsAnswerIsLostAndTheReadFails_ThenTheCoreIsAskedOnce', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    const core = heldAnswer('confirm', () => HttpResponse.error())
-    const reads = countedReads(() => problem(500, 'UNEXPECTED_ERROR'))
-    const { user } = await uploadOnTheScreen()
+    const core = holdImportAnswer('confirm', () => HttpResponse.error())
+    const reads = answerAndCountReads(() => problem(500, 'UNEXPECTED_ERROR'))
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     await endTheHour()
 
-    core.answer()
+    core.releaseAnswer()
 
     expect((await screen.findByRole('alert')).textContent).toContain(MAY_BE_IN)
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
@@ -1796,22 +1807,22 @@ describe("the preview's hour", () => {
   })
 
   test('GivenALostAnswerNobodyAskedAbout_WhenTheHourEnds_ThenOnlyTryAgainAsksAndItSaysTheFileIsImported', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(badGateway)
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(badGateway)
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
-    const reads = countedReads(() => HttpResponse.json(confirmedImport()))
+    const reads = answerAndCountReads(() => HttpResponse.json(confirmedImport()))
 
     await endTheHour()
 
     // Until a confirmation still running is stored, the core would call the preview gone.
     expect(reads()).toBe(0)
     await user.click(tryAgain)
-    expect((await importedAlready()).textContent).toContain('Do not upload its file again')
+    expect((await importedAlreadyAlert()).textContent).toContain('Do not upload its file again')
   })
 
   // The core measures the hour as it is read, so it calls a preview gone while a confirmation that was
@@ -1822,15 +1833,15 @@ describe("the preview's hour", () => {
   ])(
     'GivenALostAnswer_WhenAPreview%sIsGone_ThenOnlyAnotherConfirmationsAnswerSaysToUploadTheFile',
     async (_, asked) => {
-      letTimePass()
+      fakeTheClock()
       startImportCore()
       startDecisionCore({ confirm: () => HttpResponse.error() })
-      startImportRead(asked === 'at once' ? noSuchImport : () => problem(500, 'UNEXPECTED_ERROR'))
-      const { user } = await uploadOnTheScreen()
+      answerImportReads(asked === 'at once' ? noSuchImport : () => problem(500, 'UNEXPECTED_ERROR'))
+      const { user } = await uploadAFile()
       await user.click(await confirmButton())
       if (asked !== 'at once') {
         await screen.findByRole('alert', { name: 'Something went wrong.' })
-        startImportRead(noSuchImport)
+        answerImportReads(noSuchImport)
         await user.click(screen.getByRole('button', { name: 'Try again' }))
       }
 
@@ -1852,14 +1863,14 @@ describe("the preview's hour", () => {
   )
 
   test('GivenALostAnswerAndAReadThatFails_WhenTheHourEndsAndThePreviewIsGone_ThenNothingSaysToUploadTheFile', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(() => problem(500, 'UNEXPECTED_ERROR'))
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(() => problem(500, 'UNEXPECTED_ERROR'))
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await screen.findByRole('alert', { name: 'Something went wrong.' })
-    startImportRead(noSuchImport)
+    answerImportReads(noSuchImport)
 
     await endTheHour()
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
@@ -1869,16 +1880,16 @@ describe("the preview's hour", () => {
   })
 
   test('GivenAConfirmationOnItsWayAsTheHourEnds_WhenItsAnswerIsLostAndThePreviewIsGone_ThenAfterThatOnlyTryAgainAsksAndNothingSaysToUpload', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    const core = heldAnswer('confirm', () => HttpResponse.error())
-    const reads = countedReads(noSuchImport)
-    const { user } = await uploadOnTheScreen()
+    const core = holdImportAnswer('confirm', () => HttpResponse.error())
+    const reads = answerAndCountReads(noSuchImport)
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
-    await vi.waitFor(() => expect(core.received()).toBe(1))
+    await vi.waitFor(() => expect(core.countRequests()).toBe(1))
     await endTheHour()
 
-    core.answer()
+    core.releaseAnswer()
 
     const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
     expect(failure.textContent).toContain(MAY_BE_IN)
@@ -1892,23 +1903,23 @@ describe("the preview's hour", () => {
   test('GivenALostAnswerAndAPreviewCalledGone_WhenTryAgainFindsTheVersionMoved_ThenItSaysTheFileIsImported', async () => {
     startImportCore()
     startDecisionCore({ confirm: () => HttpResponse.error() })
-    startImportRead(noSuchImport)
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(noSuchImport)
+    const { user } = await uploadAFile()
     await user.click(await confirmButton())
     await screen.findByRole('alert', { name: 'The server could not be reached.' })
     startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
-    readAsConfirmed()
+    answerImportReadsAsConfirmed()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
 
-    expect((await importedAlready()).textContent).toContain('Do not upload its file again')
+    expect((await importedAlreadyAlert()).textContent).toContain('Do not upload its file again')
   })
 
   test('GivenTheHourOver_WhenTheCoreCannotBeAsked_ThenItOffersToAskAgainAndNotToUploadTheFile', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    startImportRead(badGateway)
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(badGateway)
+    const { user } = await uploadAFile()
     await confirmButton()
 
     await endTheHour()
@@ -1916,7 +1927,7 @@ describe("the preview's hour", () => {
 
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
     expect(screen.queryByText(/Upload its file again/)).toBeNull()
-    startImportRead(noSuchImport)
+    answerImportReads(noSuchImport)
     await user.click(tryAgain)
     expect(
       await screen.findByRole('alert', { name: /This preview no longer exists/ }),
@@ -1924,17 +1935,17 @@ describe("the preview's hour", () => {
   })
 
   test('GivenTheHourOverAndAReadThatFails_WhenTryAgainFindsThePreview_ThenConfirmAndTheAdviceReturn', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    startImportRead(badGateway)
-    const { user } = await uploadOnTheScreen()
+    answerImportReads(badGateway)
+    const { user } = await uploadAFile()
     await confirmButton()
     await endTheHour()
     await act(() => vi.advanceTimersByTimeAsync(MINUTE_MS))
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
     expect(adviceToUploadAgain()).toHaveLength(0)
     expect(isDisabled('Confirm import')).toBe(true)
-    startImportRead(stillAPreview)
+    answerImportReads(stillAPreview)
 
     await user.click(tryAgain)
 
@@ -1945,10 +1956,10 @@ describe("the preview's hour", () => {
   })
 
   test('GivenAMinuteAndAHalfLeft_WhenHalfAMinutePasses_ThenOneMinuteIsLeftAndThenItExpires', async () => {
-    letTimePass()
+    fakeTheClock()
     startImportCore()
-    startImportRead(noSuchImport)
-    await uploadOnTheScreen()
+    answerImportReads(noSuchImport)
+    await uploadAFile()
     await confirmButton()
     // The first redraw comes a minute from now, with a minute and a half and a moment left.
     vi.setSystemTime(TEST_NOW.getTime() + 57.5 * MINUTE_MS)
@@ -1969,11 +1980,11 @@ describe("the preview's hour", () => {
         { ...previewOf([cleanRow(2)], SECOND_IMPORT_ID), expiresAt: '2026-11-25T11:30:00Z' },
       ],
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     await screen.findByText('60 minutes left.')
     vi.setSystemTime(new Date('2026-11-25T10:30:00Z'))
 
-    await uploadNext(user, 'Upload another file')
+    await uploadNextFile(user, 'Upload another file')
 
     await screen.findByRole('region', { name: 'Every row passed the check' })
     expect(screen.getByText('60 minutes left.')).toBeDefined()
@@ -1983,7 +1994,7 @@ describe("the preview's hour", () => {
     vi.setSystemTime(new Date('2026-11-25T11:01:00Z'))
     startImportCore()
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     expect(await screen.findByText('60 minutes left.')).toBeDefined()
     expect(await confirmButton()).toBeDefined()
@@ -2036,7 +2047,7 @@ describe('the words', () => {
   test('GivenHebrewAndARowOnlyNewOrderCanAdd_WhenShown_ThenNothingSaysThatTheFileMustBeFixed', async () => {
     startImportCore({ preview: previewOf([sharedAddressRow(2)]) })
 
-    await uploadOnTheScreen({ language: 'he' })
+    await uploadAFile({ language: 'he' })
 
     const summary = await screen.findByRole('region', { name: 'שורה אחת נדחתה' })
     expect(
@@ -2055,7 +2066,7 @@ describe('the words', () => {
   test('GivenHebrew_WhenConfirmed_ThenTheResultIsInHebrewAndRightToLeft', async () => {
     startImportCore()
     startDecisionCore()
-    const { user } = await uploadOnTheScreen({ language: 'he' })
+    const { user } = await uploadAFile({ language: 'he' })
 
     await user.click(await screen.findByRole('button', { name: 'אישור הייבוא' }))
 

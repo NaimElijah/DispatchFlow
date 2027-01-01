@@ -80,11 +80,11 @@ CORE_SAME = [
 CORE_DIFFERENT = [("הרצל 5/3", "הרצל 53"), ("הרצל 5 ק\u05f3 2", "הרצל 5 קומה 2")]
 
 
-def stubs(folder: Path) -> list[dict[str, object]]:
+def read_stubs(folder: Path) -> list[dict[str, object]]:
     return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(folder.iterdir())]
 
 
-def matched(mapping: dict[str, object]) -> str:
+def matched_address(mapping: dict[str, object]) -> str:
     request = mapping["request"]
     assert isinstance(request, dict)
     text = request["formParameters"]["SingleLine"]["equalTo"]
@@ -151,8 +151,8 @@ def test_given_an_address_with_an_apostrophe_when_its_mapping_is_written_then_th
 
     replace_stubs([place], tmp_path, PREFIX)
 
-    (written,) = stubs(tmp_path)
-    assert matched(written) == "be׳ er sheva 3 be׳ er sheva"
+    (written,) = read_stubs(tmp_path)
+    assert matched_address(written) == "be׳ er sheva 3 be׳ er sheva"
     assert candidate(written)["address"] == "Be'er Sheva 3, Be'er Sheva"
 
 
@@ -161,9 +161,9 @@ def test_given_no_doubtful_address_when_the_mappings_are_written_then_every_addr
 ) -> None:
     count = replace_stubs([HERZL, RINGER], tmp_path, PREFIX)
 
-    written = stubs(tmp_path)
+    written = read_stubs(tmp_path)
     assert count == 2
-    assert [matched(m) for m in written] == ["הרצל 5 באר שבע", "שדרות רגר 12 באר שבע"]
+    assert [matched_address(m) for m in written] == ["הרצל 5 באר שבע", "שדרות רגר 12 באר שבע"]
     for mapping in written:
         assert candidate(mapping)["score"] == 100
         assert candidate(mapping)["attributes"] == {"Score": 100, "Addr_type": "PointAddress"}
@@ -181,7 +181,7 @@ def test_given_a_doubtful_place_when_the_mappings_are_written_then_it_alone_is_a
 
     replace_stubs([HERZL, RINGER, doubtful], tmp_path, PREFIX)
 
-    herzl, ringer, street = stubs(tmp_path)
+    herzl, ringer, street = read_stubs(tmp_path)
     assert candidate(herzl)["attributes"] == {"Score": 100, "Addr_type": "PointAddress"}
     assert candidate(ringer)["attributes"] == {"Score": 100, "Addr_type": "PointAddress"}
     assert candidate(street)["attributes"] == {"Score": 95, "Addr_type": "StreetName"}

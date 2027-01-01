@@ -65,7 +65,7 @@ def parse_trace_id(header_values: Sequence[str]) -> str | None:
     return trace_id
 
 
-def fresh_trace_id() -> str:
+def generate_trace_id() -> str:
     """A new random trace-id: 32 lower-case hex digits, never all zeros, which W3C forbids."""
     while _is_all_zeros(trace_id := secrets.token_hex(_TRACE_ID_BYTES)):
         pass
@@ -100,7 +100,7 @@ class TraceMiddleware:
         values = [
             value.decode("latin-1") for name, value in scope["headers"] if name == _TRACEPARENT
         ]
-        bind_trace_id(parse_trace_id(values) or fresh_trace_id())
+        bind_trace_id(parse_trace_id(values) or generate_trace_id())
         started = perf_counter_ns()
         status: int | None = None
 

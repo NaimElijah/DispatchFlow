@@ -37,7 +37,7 @@ export interface RowFormProps<TValues extends FieldValues> {
  */
 export function RowForm<TValues extends FieldValues>({
   formId,
-  sending: { summary, failure, plan, pending, submit },
+  sending: { summary, failure, whereProblemShows, pending, submit },
   resets,
   reloading,
   words,
@@ -59,8 +59,8 @@ export function RowForm<TValues extends FieldValues>({
           words={words}
           headline={headline}
           warning={warning}
-          items={plan?.items}
-          onField={plan?.onField}
+          items={whereProblemShows?.items}
+          onField={whereProblemShows?.onField}
           onReload={() => void reloading.reload()}
           onRetry={() => void submit()}
         />

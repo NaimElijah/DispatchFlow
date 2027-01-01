@@ -27,7 +27,7 @@ classDiagram
     -VehicleId vehicle
     -AccountId driver
     -RouteLock lock
-    ~withdrawn() boolean
+    ~isWithdrawn() boolean
   }
   class PlannedStop {
     -OrderId order
@@ -46,7 +46,7 @@ classDiagram
     -Seed seed
     +phase() Phase
     +claim(now)
-    +searchStarted(now)
+    +startSearch(now)
     +succeed()
     +fail()
     +expireIfOverdue(now)
@@ -149,10 +149,10 @@ classDiagram
     <<aggregate root>>
     -OrderId order
     -Attempt attempt
-    +arrive()
-    +deliver() ReportAnswer
-    +fail() ReportAnswer
-    +confirmHeld() ReportAnswer
+    +recordArrival()
+    +recordOrHoldDelivered() ReportAnswer
+    +recordOrHoldFailed() ReportAnswer
+    +confirmHeldReport() ReportAnswer
     +correct()
   }
   class OutcomeRecord {
@@ -245,7 +245,7 @@ inside the date. Hint: it is frozen and copies its arrays read-only, so a solver
 | `SolveJob.claim` | Queued (`JobNotQueued`) | Building the matrix | `Built in the Alpha` |
 | `SolveJob.succeed` | Running (`JobNotRunning`); no order twice (`OrderAlreadyInPlan`) | Succeeded; raises `SolveSucceeded` | `Built in the Alpha` |
 | `SolveJob.fail` | Not ended (`JobAlreadyEnded`) | Failed; raises `SolveFailed` | `Built in the Alpha` |
-| `Delivery.deliver` | Proof present (`ProofRequired`); no outcome yet (`OutcomeAlreadyRecorded`) | Outcome recorded, or held if late | `Designed, not built yet` |
+| `Delivery.recordOrHoldDelivered` | Proof present (`ProofRequired`); no outcome yet (`OutcomeAlreadyRecorded`) | Outcome recorded, or held if late | `Designed, not built yet` |
 | `Delivery.correct` | An outcome exists (`NoOutcomeToCorrect`); it changes (`CorrectionChangesNothing`) | New outcome; the original is kept | `Designed, not built yet` |
 | `Problem.validate` | Solution indices inside the problem (`InvalidSolutionError`) | Every violation, not only the first | `Built in the Alpha` |
 | `Problem.explain_drop` | The order is not served (`ValueError`) | The reason it was dropped | `Built in the Alpha` |
@@ -260,7 +260,7 @@ context Order
 
 context Plan
   inv OneRouteEach:
-    let active = self.routes->reject(r | r.withdrawn) in
+    let active = self.routes->reject(r | r.isWithdrawn()) in
     active->isUnique(r | r.vehicle) and active->isUnique(r | r.driver)
 
 context SolveJob::claim(now : Instant)

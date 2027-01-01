@@ -99,13 +99,13 @@ test('GivenTheColoursMantinesComponentsWriteIn_WhenComparedWithTheirBackgrounds_
     }
   }
   for (const colour of ['brand', 'green', 'yellow', 'red']) {
-    const named = (part: string) => `--mantine-color-${colour}-${part}`
+    const mantineVariable = (part: string) => `--mantine-color-${colour}-${part}`
     for (const [text, background] of [
-      [named('light-color'), named('light')],
-      [named('light-color'), named('light-hover')],
-      [named('text'), '--app-color-card'],
-      ['--app-color-card', named('filled')],
-      ['--app-color-card', named('filled-hover')],
+      [mantineVariable('light-color'), mantineVariable('light')],
+      [mantineVariable('light-color'), mantineVariable('light-hover')],
+      [mantineVariable('text'), '--app-color-card'],
+      ['--app-color-card', mantineVariable('filled')],
+      ['--app-color-card', mantineVariable('filled-hover')],
     ]) {
       expect(contrast(text, background), `${text} on ${background}`).toBeGreaterThanOrEqual(4.5)
     }

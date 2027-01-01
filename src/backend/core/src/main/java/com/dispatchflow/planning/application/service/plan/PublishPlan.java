@@ -12,11 +12,11 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * Publishes a ready plan as revision 1, so each driver sees their own route (FR-26, FR-234, FR-317,
  * BR-17, BR-20 to BR-22, BR-63, BR-67 to BR-72). Before its transaction it reads the plan as it is
- * through {@link PublishPlanChange#currentLayout} and asks the optimizer to re-check it (BR-21). In
- * its transaction, {@link PublishPlanChange#apply} reads the other facts {@code PublishingChecks}
- * holds: each route's roster answer, from Fleet's roster and Access's Driver role (BR-20), and the
- * date's uncancelled orders (BR-22, BR-71). {@code Plan.publish} then runs BR-72's four steps in
- * order. It raises {@code PlanPublished}.
+ * through {@link PublishPlanChange#getCurrentLayout} and asks the optimizer to re-check it (BR-21).
+ * In its transaction, {@link PublishPlanChange#apply} reads the other facts {@code
+ * PublishingChecks} holds: each route's roster answer, from Fleet's roster and Access's Driver role
+ * (BR-20), and the date's uncancelled orders (BR-22, BR-71). {@code Plan.publish} then runs BR-72's
+ * four steps in order. It raises {@code PlanPublished}.
  *
  * <p>The roster check runs here, not in the evaluation: each route's {@code RouteStaffing} answer
  * in {@code PublishingChecks}, built from Fleet's {@code FleetFacts.getRosterOn} and Access's

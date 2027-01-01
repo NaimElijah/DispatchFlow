@@ -35,7 +35,7 @@ from typing import Final
 
 from dispatchflow_research.order_dates import (
     DateRefusedError,
-    require_order_date_in_range,
+    require_delivery_date_in_range,
     system_now,
     tomorrow_in_israel,
 )
@@ -153,7 +153,7 @@ def main(
     moment = (now or system_now)()
     day_date: date = parsed.date or tomorrow_in_israel(moment)
     try:
-        require_order_date_in_range(day_date, moment)
+        require_delivery_date_in_range(day_date, moment)
     except DateRefusedError as refused:
         parser.error(str(refused))
     if send is None:
