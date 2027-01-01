@@ -867,9 +867,10 @@ root: the two `tsconfig` files extend `@dispatchflow/tsconfig`, and `eslint.conf
 An Expo project. `src/index.ts` registers `src/App.tsx`, which renders a heading. `app.json`
 and `assets/` hold the Expo configuration and icons. `osv-scanner.toml` lists the vulnerabilities
 the audit ignores, each with a reason and an expiry date. The minimatch and glob entries were
-accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md) and
-[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md),
-and the parse5 and plist entries in
+accepted in [ADR-023](../ADRs/ADR-023-accept-minimatch-and-glob-advisories.md),
+[ADR-163](../ADRs/ADR-163-accept-the-glob-and-minimatch-advisories-and-drop-the-withdrawn-deepmerge-entry.md)
+and [ADR-241](../ADRs/ADR-241-accept-two-more-glob-advisories-and-drop-the-plist-exception.md),
+and the parse5 entry in
 [ADR-208](../ADRs/ADR-208-take-spring-boot-4-1-4-and-accept-the-parse5-and-plist-advisories-until-2027-01-31.md). Its
 `src/features/` holds eight placeholder folders, one per bounded context, named as the web app's
 are. It has no route folder:
