@@ -19,7 +19,7 @@ import java.util.Objects;
  * @param volumeCapacity the most litres it carries
  * @param startDepot where its routes start
  * @param endDepot where its routes end
- * @param active whether it is active, so it may be planned (FR-56, FR-193)
+ * @param isActive whether it is active, so it may be planned (FR-56, FR-193)
  */
 public record VehicleFact(
         VehicleId vehicle,
@@ -28,7 +28,7 @@ public record VehicleFact(
         Volume volumeCapacity,
         DepotId startDepot,
         DepotId endDepot,
-        boolean active) {
+        boolean isActive) {
 
     /** Checks every part is present. */
     public VehicleFact {

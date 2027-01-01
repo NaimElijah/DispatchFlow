@@ -166,7 +166,7 @@ class ChangeDriverDetailsTest {
     }
 
     private DriverDescription stored() {
-        return DriverDescription.of(drivers.get(DANA).orElseThrow());
+        return DriverDescription.of(drivers.find(DANA).orElseThrow());
     }
 
     private void assertRecorded(AuditOutcome outcome) {

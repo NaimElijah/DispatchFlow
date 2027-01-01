@@ -10,10 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The read queries behind {@link JpaFleetViews#drivers} and the statuses of {@link
- * JpaFleetViews#roster}: drivers' columns, and every weekly shift, each read by its path and never
- * by loading a driver (ADR-178 decision 4). They answer in no
- * order: {@link Drivers#inRegistrationOrder} gives it, from a column the entity doesn't map.
+ * The read queries behind {@link JpaFleetViews#listDrivers} and the statuses of {@link
+ * JpaFleetViews#getRoster}: drivers' columns, and every weekly shift, each read by its path and
+ * never by loading a driver (ADR-178 decision 4). They answer in no order: {@link
+ * Drivers#listIdsInRegistrationOrder} gives it, from a column the entity doesn't map.
  */
 interface DriverRows extends Repository<Driver, UUID> {
 
@@ -25,7 +25,7 @@ interface DriverRows extends Repository<Driver, UUID> {
     @Query("select new com.dispatchflow.fleet.adapter.out.persistence.StoredDriverRow("
             + "d.id, cast(d.status as String), d.retiredAt, d.anonymizedAt, d.contact, d.defaultShift, "
             + "d.defaultVehicle, d.storedVersion) from Driver d")
-    List<StoredDriverRow> all();
+    List<StoredDriverRow> listAll();
 
     /**
      * The statuses of some accounts' driver records, in any state, for the roster's lines. It selects
@@ -37,7 +37,7 @@ interface DriverRows extends Repository<Driver, UUID> {
      */
     @Query("select d.id as id, cast(d.status as String) as status, d.retiredAt as retiredAt, "
             + "d.anonymizedAt as anonymizedAt from Driver d where d.id in :ids")
-    List<StatusRow> statusesAmong(Collection<UUID> ids);
+    List<StatusRow> listStatuses(Collection<UUID> ids);
 
     /** A driver record's status columns, which {@code DriverStatus.ofStored} rebuilds (ADR-178). */
     interface StatusRow {
@@ -80,5 +80,5 @@ interface DriverRows extends Repository<Driver, UUID> {
      */
     @Query("select new com.dispatchflow.fleet.adapter.out.persistence.StoredWeeklyShiftRow("
             + "d.id, key(w), value(w)) from Driver d join d.weeklyShifts w")
-    List<StoredWeeklyShiftRow> weeklyShifts();
+    List<StoredWeeklyShiftRow> listWeeklyShifts();
 }

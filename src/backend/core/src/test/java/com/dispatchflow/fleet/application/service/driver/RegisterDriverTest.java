@@ -73,7 +73,7 @@ class RegisterDriverTest {
                 registerDriver().register(dispatcher, ACCOUNT, proposed("  Dana Levi ", "052-345-6789", SEVEN, THREE));
 
         assertThat(registered).isEqualTo(new RegisteredDriver(ACCOUNT, Version.of(0)));
-        assertThat(drivers.get(ACCOUNT).map(DriverDescription::of))
+        assertThat(drivers.find(ACCOUNT).map(DriverDescription::of))
                 .contains(new DriverDescription(
                         ACCOUNT,
                         new DriverStatus.Active(),
@@ -115,7 +115,7 @@ class RegisterDriverTest {
                     assertThat(missing.id()).isEqualTo(ACCOUNT.value());
                 });
 
-        assertThat(drivers.registered()).isEmpty();
+        assertThat(drivers.listAll()).isEmpty();
         assertThat(appended.only().records()).isEqualTo(List.of(NamedRecord.of(ACCOUNT)));
     }
 
@@ -178,7 +178,7 @@ class RegisterDriverTest {
     }
 
     private List<DriverDescription> stored() {
-        return drivers.registered().stream().map(DriverDescription::of).toList();
+        return drivers.listAll().stream().map(DriverDescription::of).toList();
     }
 
     private void assertRecorded(AuditOutcome outcome) {

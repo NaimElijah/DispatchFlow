@@ -25,7 +25,7 @@ public interface RecordUsage {
      * @param today today's date in {@code Asia/Jerusalem}; an earlier plan never blocks
      * @return the plans, cancelled ones included, in any order
      */
-    List<PlanUseFact> usesOfVehicle(VehicleId vehicle, LocalDate today);
+    List<PlanUseFact> listPlansUsingVehicle(VehicleId vehicle, LocalDate today);
 
     /**
      * The plans dated today or later whose routes start or end at a depot.
@@ -36,7 +36,7 @@ public interface RecordUsage {
      * @param today today's date in {@code Asia/Jerusalem}; an earlier plan never blocks
      * @return the plans, cancelled ones included, in any order
      */
-    List<PlanUseFact> usesOfDepot(DepotId depot, LocalDate today);
+    List<PlanUseFact> listPlansUsingDepot(DepotId depot, LocalDate today);
 
     /**
      * The plans dated today or later whose routes a driver drives.
@@ -47,5 +47,5 @@ public interface RecordUsage {
      * @param today today's date in {@code Asia/Jerusalem}; an earlier plan never blocks
      * @return the plans, cancelled ones included, in any order
      */
-    List<PlanUseFact> usesOfDriver(AccountId driver, LocalDate today);
+    List<PlanUseFact> listPlansUsingDriver(AccountId driver, LocalDate today);
 }

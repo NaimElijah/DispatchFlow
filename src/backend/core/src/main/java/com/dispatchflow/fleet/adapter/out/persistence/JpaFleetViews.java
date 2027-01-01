@@ -28,11 +28,12 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Fleet's read models over its own tables (ADR-178): {@link #register} reads the register's depots,
- * vehicles and version through {@link FleetRegisterRows}, each value selected by its path and
- * rebuilt through its own mapping (decision 4), so no aggregate is loaded and no column is mapped by
- * hand. {@link #drivers} reads the driver records the same way, through {@link DriverRows}, and
- * {@link #roster} a date's roster through {@link RosterRows}, with its drivers' records' states.
+ * Fleet's read models over its own tables (ADR-178): {@link #getFleetRegister} reads the register's
+ * depots, vehicles and version through {@link FleetRegisterRows}, each value selected by its path
+ * and rebuilt through its own mapping (decision 4), so no aggregate is loaded and no column is
+ * mapped by hand. {@link #listDrivers} reads the driver records the same way, through {@link
+ * DriverRows}, and {@link #getRoster} a date's roster through {@link RosterRows}, with its drivers'
+ * records' states.
  */
 @Component
 class JpaFleetViews implements FleetViews {
@@ -50,12 +51,12 @@ class JpaFleetViews implements FleetViews {
     }
 
     @Override
-    public RegisterView register() {
-        Optional<Version> version = registerRows.version(FleetRegister.KEY).map(Version::of);
-        List<DepotRow> depots = registerRows.depots(FleetRegister.KEY).stream()
+    public RegisterView getFleetRegister() {
+        Optional<Version> version = registerRows.findVersion(FleetRegister.KEY).map(Version::of);
+        List<DepotRow> depots = registerRows.listDepots(FleetRegister.KEY).stream()
                 .map(StoredDepotRow::toRow)
                 .toList();
-        List<VehicleRow> vehicles = registerRows.vehicles(FleetRegister.KEY).stream()
+        List<VehicleRow> vehicles = registerRows.listVehicles(FleetRegister.KEY).stream()
                 .map(StoredVehicleRow::toRow)
                 .toList();
         return new RegisterView(depots, vehicles, version);
@@ -69,11 +70,11 @@ class JpaFleetViews implements FleetViews {
      * it is among the rows read after it.
      */
     @Override
-    public List<DriverView> drivers() {
-        List<UUID> order = drivers.inRegistrationOrder();
+    public List<DriverView> listDrivers() {
+        List<UUID> order = drivers.listIdsInRegistrationOrder();
         Map<UUID, StoredDriverRow> byAccount =
-                driverRows.all().stream().collect(Collectors.toMap(StoredDriverRow::id, Function.identity()));
-        Map<UUID, Map<DayOfWeek, ShiftHours>> weeklyShifts = driverRows.weeklyShifts().stream()
+                driverRows.listAll().stream().collect(Collectors.toMap(StoredDriverRow::id, Function.identity()));
+        Map<UUID, Map<DayOfWeek, ShiftHours>> weeklyShifts = driverRows.listWeeklyShifts().stream()
                 .collect(Collectors.groupingBy(
                         StoredWeeklyShiftRow::driver,
                         Collectors.toMap(StoredWeeklyShiftRow::day, StoredWeeklyShiftRow::hours)));
@@ -92,17 +93,18 @@ class JpaFleetViews implements FleetViews {
      * no change makes, reads as {@code NOT_A_DRIVER}.
      */
     @Override
-    public RosterView roster(DeliveryDate date) {
-        Optional<Version> version = rosterRows.version(date).map(Version::of);
-        List<RosterEntry> entries =
-                rosterRows.entries(date).stream().map(StoredRosterEntry::entry).toList();
-        List<VehicleId> unavailable = rosterRows.unavailableVehicles(date.value()).stream()
+    public RosterView getRoster(DeliveryDate date) {
+        Optional<Version> version = rosterRows.findVersion(date).map(Version::of);
+        List<RosterEntry> entries = rosterRows.listEntries(date).stream()
+                .map(StoredRosterEntry::toRosterEntry)
+                .toList();
+        List<VehicleId> unavailable = rosterRows.listUnavailableVehicles(date.value()).stream()
                 .map(VehicleId::of)
                 .toList();
         Map<UUID, DriverStatus> statuses = entries.isEmpty()
                 ? Map.of()
                 : driverRows
-                        .statusesAmong(entries.stream()
+                        .listStatuses(entries.stream()
                                 .map(entry -> entry.driver().value())
                                 .toList())
                         .stream()
@@ -112,13 +114,13 @@ class JpaFleetViews implements FleetViews {
                                         row.getStatus(), row.getRetiredAt(), row.getAnonymizedAt())));
         List<RosterView.Line> lines = entries.stream()
                 .map(entry -> new RosterView.Line(
-                        entry, statusOf(statuses.get(entry.driver().value()))))
+                        entry, recordStatusOf(statuses.get(entry.driver().value()))))
                 .toList();
         return new RosterView(date, lines, unavailable, version);
     }
 
     /** The status a driver record gives alone, which {@code RosterQueries} completes with Access's. */
-    private static DriverStatusFact statusOf(@Nullable DriverStatus record) {
+    private static DriverStatusFact recordStatusOf(@Nullable DriverStatus record) {
         return switch (record) {
             case null -> DriverStatusFact.NOT_A_DRIVER;
             case DriverStatus.Active active -> DriverStatusFact.ACTIVE;

@@ -19,7 +19,7 @@ interface FleetRegisters extends Repository<FleetRegister, UUID> {
     FleetRegister save(FleetRegister register);
 
     /**
-     * Loads the register with its depots; {@link #withVehicles} then fetches its vehicles.
+     * Loads the register with its depots; {@link #fetchVehicles} then fetches its vehicles.
      *
      * @param key {@link FleetRegister#KEY}
      * @return the register, or empty before it was first stored
@@ -36,5 +36,5 @@ interface FleetRegisters extends Repository<FleetRegister, UUID> {
      * @return the register, or empty before it was first stored
      */
     @Query("select r from FleetRegister r left join fetch r.vehicles where r.id = :key")
-    Optional<FleetRegister> withVehicles(UUID key);
+    Optional<FleetRegister> fetchVehicles(UUID key);
 }

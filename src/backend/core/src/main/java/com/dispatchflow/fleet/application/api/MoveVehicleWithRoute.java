@@ -8,8 +8,8 @@ import com.dispatchflow.shared.VehicleId;
 /**
  * Moves a vehicle on a date's roster from one driver to another after Planning handed the route
  * over, so the roster follows the plan (FR-191, DL §2.2). Planning's listener on {@code
- * RouteHandedOver} calls it. Planning checked {@link FleetFacts#assignability} before the hand-over
- * (DL §4.2), so a refusal here means the roster changed between that check and this call.
+ * RouteHandedOver} calls it. Planning checked {@link FleetFacts#checkAssignable} before the
+ * hand-over (DL §4.2), so a refusal here means the roster changed between that check and this call.
  *
  * <p>To Be Implemented.
  */

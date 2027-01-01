@@ -289,7 +289,7 @@ class RunSolveJobIT {
         VehicleId otherVan = desk.van("Van 2", "2222222", depot);
         desk.driver(DRIVER, van);
         desk.driver(OTHER_DRIVER, otherVan);
-        assertThat(desk.fill(date).fill().filled()).containsExactly(DRIVER, OTHER_DRIVER);
+        assertThat(desk.fill(date).fillResult().filledDrivers()).containsExactly(DRIVER, OTHER_DRIVER);
         return new Fleet(depot, van, otherVan);
     }
 

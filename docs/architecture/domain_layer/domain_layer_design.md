@@ -269,7 +269,7 @@ request (§4.9).
 - **One repository per aggregate root**, as a secondary port in the module's `application` package,
   implemented with JPA in `adapter/out/persistence`, on a package-private Spring Data interface
   ([ADR-126]). Records use their append-only logs instead (§3.2).
-- **It speaks in whole aggregates**: `get(id)`, the lookups use cases need (`PlanRepository.uncancelledOn`),
+- **It speaks in whole aggregates**: `find(id)`, the lookups use cases need (`PlanRepository.uncancelledOn`),
   `add(newAggregate)` and `save(aggregate)`. Every root carries a `@Version`, and every save moves it by
   exactly 1: a first save stores 0, and a save that changed only child rows forces the increment. A save
   fails with `STALE_VERSION` when the version moved since the load (BR-76). A session has two exceptions:
@@ -418,9 +418,9 @@ in Semester B.
 
 | Aggregate | Holds | Operations | Size and writers |
 |---|---|---|---|
-| `FleetRegister` | The company's depots (entities: name, a `GeoPoint` if known (FR-197), `DepotHours` if any, retirement) and vehicles (entities: name, `Plate`, `Capacity`, start and end depot, retirement) | `addDepot`, `changeDepot`, `changeDepotHours`, `retireDepot`, `addVehicle`, `changeVehicle`, `retireVehicle`, `reactivateVehicle`, and the queries `activeStateOf` and `activeVehicles` | One; at most 15 active vehicles plus retired ones; Admins, rarely |
+| `FleetRegister` | The company's depots (entities: name, a `GeoPoint` if known (FR-197), `DepotHours` if any, retirement) and vehicles (entities: name, `Plate`, `Capacity`, start and end depot, retirement) | `addDepot`, `changeDepot`, `changeDepotHours`, `retireDepot`, `addVehicle`, `changeVehicle`, `retireVehicle`, `reactivateVehicle`, and the queries `activeStateOf` and `activeVehicleIds` | One; at most 15 active vehicles plus retired ones; Admins, rarely |
 | `Driver` | The person's ID (the account's), name and phone, default shift and vehicle (FR-06, FR-189), `WeeklyShifts`, and state (*active*, *retired* or *anonymized*) | `register`, `changeDetails`, `changeWeeklyShifts`, `retire`, `anonymize`, `anonymizeWithAccount`, and the query `rosterDefaultOn` | One per driver; Admins and dispatchers, rarely |
-| `DayRoster` | For one delivery date: each driver's `Shift` and availability, the vehicle each drives, and vehicles marked unavailable | `open`, `fill`, `assign`, `unassign`, `markDriverUnavailable`, `markDriverAvailable`, `markVehicleUnavailable`, `markVehicleAvailable`, `changeShift`, `moveVehicleWithRoute`, and the query `checkAssignable` | One per date, 15 entries; dispatchers and the hand-over listener |
+| `DayRoster` | For one delivery date: each driver's `Shift` and availability, the vehicle each drives, and vehicles marked unavailable | `open`, `fill`, `assignVehicle`, `unassignVehicle`, `markDriverUnavailable`, `markDriverAvailable`, `markVehicleUnavailable`, `markVehicleAvailable`, `changeShift`, `moveVehicleWithRoute`, and the query `checkAssignable` | One per date, 15 entries; dispatchers and the hand-over listener |
 
 | Invariant | Owner | Error |
 |---|---|---|
@@ -436,8 +436,8 @@ in Semester B.
 | An account keys at most one driver record, which stays once the driver is retired, so it is registered once (FR-06, BR-43) | `Driver.register`, which takes the account's record, if any | `DriverAlreadyRegistered` |
 | A retired driver is anonymized a year after retirement, in Israel time (BR-98, NFR-152, NFR-184); a driver of any state is anonymized when Access anonymizes their account, a year after its deactivation (NFR-258, [ADR-103]) | `Driver.anonymize(now)`; `Driver.anonymizeWithAccount(now)`, from Fleet's listener on `AccountAnonymized`, which records the later of `now` and the retirement | `RetentionNotOver`; — |
 | A driver has a default shift and vehicle; weekly shifts, when there are any, give each weekday its shift or none, with the default vehicle. A fill sets only the values nobody set: a new driver's shift and vehicle, or an existing driver's vehicle when it is not set; a dispatcher's "no vehicle" stays. A driver whose default can't be used is skipped, every other driver is filled, and the fill reports each skip with its reason (FR-06, FR-79, FR-189, [ADR-103]) | `Driver.rosterDefaultOn`, `DayRoster.fill`, which returns a `RosterFill` | — (reported, not thrown: `NotAnActiveDriver`, `VehicleNotActive`, `VehicleAlreadyAssigned`, `NonexistentLocalTime`) |
-| On a date, a driver drives at most one vehicle and a vehicle has at most one driver (FR-54, FR-190) | `DayRoster.assign`, `moveVehicleWithRoute` | `VehicleAlreadyAssigned`, `DriverAlreadyHasVehicle` |
-| Only active vehicles and active drivers are rostered | `DayRoster.assign`, `changeShift` and `markVehicleUnavailable`, which take the driver's or vehicle's active state; `fill`, which skips non-active drivers and unusable defaults and reports them | `VehicleNotActive`, `NotAnActiveDriver` |
+| On a date, a driver drives at most one vehicle and a vehicle has at most one driver (FR-54, FR-190) | `DayRoster.assignVehicle`, `moveVehicleWithRoute` | `VehicleAlreadyAssigned`, `DriverAlreadyHasVehicle` |
+| Only active vehicles and active drivers are rostered | `DayRoster.assignVehicle`, `changeShift` and `markVehicleUnavailable`, which take the driver's or vehicle's active state; `fill`, which skips non-active drivers and unusable defaults and reports them | `VehicleNotActive`, `NotAnActiveDriver` |
 | A dispatcher doesn't change a past date's roster (BR-142); a hand-over's move is taken on any date, since the plan has already made it | Every command of `DayRoster` but `moveVehicleWithRoute`, given `today` | `DateInPast` |
 | A vehicle or a driver marked unavailable can be marked available again (FR-300) | `DayRoster.markVehicleAvailable`, `markDriverAvailable` | `DriverNotRostered` |
 | A route is handed over only to an active driver on the date's roster who is available and drives no other vehicle (FR-302) | `DayRoster.checkAssignable`, given the driver's active state, before the hand-over; `moveVehicleWithRoute` after it (FR-191) | `NotAnActiveDriver`, `DriverNotRostered`, `DriverMarkedUnavailable`, `DriverAlreadyHasVehicle` |
@@ -703,7 +703,7 @@ classDiagram
     DeliveryDate date
     List~RosterEntry~ entries
     fill(defaults, activeVehicles, today) RosterFill
-    assign(driver, vehicle, driverActiveState, vehicleActiveState, today)
+    assignVehicle(driver, vehicle, driverActiveState, vehicleActiveState, today)
     moveVehicleWithRoute(vehicle, from, to)
     checkAssignable(vehicle, driver, activeState) Assignability
   }

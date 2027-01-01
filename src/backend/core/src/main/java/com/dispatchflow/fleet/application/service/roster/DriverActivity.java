@@ -21,7 +21,7 @@ final class DriverActivity {
      * @param activeAccount Access's answer that the account is active and holds the Driver role
      * @return {@link ActiveState#ACTIVE} when both are active, else {@link ActiveState#NOT_ACTIVE}
      */
-    static ActiveState of(Optional<Driver> record, boolean activeAccount) {
+    static ActiveState activeStateOf(Optional<Driver> record, boolean activeAccount) {
         return activeAccount && hasActiveRecord(record) ? ActiveState.ACTIVE : ActiveState.NOT_ACTIVE;
     }
 

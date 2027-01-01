@@ -19,10 +19,10 @@ import com.dispatchflow.shared.application.StaleVersion;
  * order. It raises {@code PlanPublished}.
  *
  * <p>The roster check runs here, not in the evaluation: each route's {@code RouteStaffing} answer
- * in {@code PublishingChecks}, built from Fleet's {@code FleetFacts.rosterOn} and Access's Driver
- * role, is BR-72's first step (BR-20, BR-63). The re-check's request sends every routed vehicle
- * with the route's driver, whatever their availability, so the evaluation never refuses a problem
- * for it.
+ * in {@code PublishingChecks}, built from Fleet's {@code FleetFacts.getRosterOn} and Access's
+ * Driver role, is BR-72's first step (BR-20, BR-63). The re-check's request sends every routed
+ * vehicle with the route's driver, whatever their availability, so the evaluation never refuses a
+ * problem for it.
  *
  * <p>When the road network can't be reached for the re-check's matrix, the assembler throws {@code
  * RoadNetworkUnavailable}, and the use case asks {@code FeasibilityChecker.unavailableFor} for the

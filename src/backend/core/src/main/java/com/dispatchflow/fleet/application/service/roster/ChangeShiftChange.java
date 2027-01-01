@@ -86,11 +86,11 @@ public class ChangeShiftChange {
             Actor actor, DeliveryDate date, AccountId driver, ShiftHours hours, Optional<Version> expected) {
         Instant now = clock.now();
         LocalDate today = clock.today();
-        ActiveState state = DriverActivity.of(drivers.get(driver), accounts.isActiveDriver(driver));
+        ActiveState state = DriverActivity.activeStateOf(drivers.find(driver), accounts.isActiveDriver(driver));
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
         roster.changeShift(driver, hours, state, today);
-        Version version = RosterStore.store(rosters, roster);
+        Version version = RosterStore.addOrSave(rosters, roster);
         auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
     }

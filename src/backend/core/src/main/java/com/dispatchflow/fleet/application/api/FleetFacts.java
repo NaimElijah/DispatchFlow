@@ -20,7 +20,7 @@ public interface FleetFacts {
      *
      * @return the register
      */
-    RegisterFacts register();
+    RegisterFacts getFleetRegister();
 
     /**
      * One date's roster, as a solve and a publication read it (FR-54, FR-194). It keeps only the
@@ -31,7 +31,7 @@ public interface FleetFacts {
      * @param date the date
      * @return the roster of that date, its active drivers only
      */
-    RosterFacts rosterOn(DeliveryDate date);
+    RosterFacts getRosterOn(DeliveryDate date);
 
     /**
      * One driver's entry on one date's roster, whatever their status: their shift, their vehicle,
@@ -43,7 +43,7 @@ public interface FleetFacts {
      * @param driver the driver's account
      * @return the entry, or empty when the driver is not on that date's roster
      */
-    Optional<RosteredDriver> driverOn(DeliveryDate date, AccountId driver);
+    Optional<RosteredDriver> findRosteredDriver(DeliveryDate date, AccountId driver);
 
     /**
      * Whether a driver can take a vehicle on a date, which Planning asks before it hands a route
@@ -60,7 +60,7 @@ public interface FleetFacts {
      *     {@link AssignabilityFact.Reason#DRIVER_NOT_ROSTERED} for an active driver
      * @throws NotFound when no account has {@code driver}'s ID
      */
-    AssignabilityFact assignability(DeliveryDate date, VehicleId vehicle, AccountId driver);
+    AssignabilityFact checkAssignable(DeliveryDate date, VehicleId vehicle, AccountId driver);
 
     /**
      * What changed in the fleet for a date since an instant (BR-25, BR-82, ADR-056).

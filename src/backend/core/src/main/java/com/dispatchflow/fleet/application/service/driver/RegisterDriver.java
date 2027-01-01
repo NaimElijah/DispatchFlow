@@ -49,9 +49,9 @@ public final class RegisterDriver {
      * @param driver their name, phone and defaults, as the request gave them
      * @return the account, with the version its driver record was stored at
      * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
-     *     ProposedDriver#contact} and {@link ProposedDriver#defaultShift} say; then with Fleet's {@code
-     *     DriverAlreadyRegistered} when the account has a driver record, or {@code NotAnActiveDriver}
-     *     when it is not active or holds no Driver role
+     *     ProposedDriver#toContact} and {@link ProposedDriver#toDefaultShift} say; then with
+     *     Fleet's {@code DriverAlreadyRegistered} when the account has a driver record, or {@code
+     *     NotAnActiveDriver} when it is not active or holds no Driver role
      * @throws NotFound when no account has the ID, once its refused record is stored
      * @throws StaleVersion when another call registered the account's driver first; the call wrapper
      *     runs the call again, which then answers {@code DriverAlreadyRegistered} (ADR-140)
@@ -62,6 +62,7 @@ public final class RegisterDriver {
                 actor.call(),
                 clock.now(),
                 List.of(AuditedRecord.of(account)),
-                () -> change.apply(actor, account, driver.contact(), driver.defaultShift(), driver.defaultVehicle()));
+                () -> change.apply(
+                        actor, account, driver.toContact(), driver.toDefaultShift(), driver.defaultVehicle()));
     }
 }

@@ -117,7 +117,9 @@ class AddVehicleTest {
 
         addVehicle().add(dispatcher, proposed("New", "NEW1", NORTH, NORTH), CURRENT);
 
-        assertThat(registers.get().orElseThrow().activeVehicles()).hasSize(15).contains(NEW_VEHICLE);
+        assertThat(registers.find().orElseThrow().activeVehicleIds())
+                .hasSize(15)
+                .contains(NEW_VEHICLE);
     }
 
     @Test
@@ -154,7 +156,7 @@ class AddVehicleTest {
                 () -> addVehicle().add(dispatcher, proposed("New", "NEW1", NORTH, NORTH), Optional.empty()),
                 new UnknownDepot(NORTH));
 
-        assertThat(registers.get()).isEmpty();
+        assertThat(registers.find()).isEmpty();
         assertRecorded(AuditOutcome.refused(new UnknownDepot(NORTH)), List.of());
     }
 
@@ -162,7 +164,7 @@ class AddVehicleTest {
     void GivenNoRegister_WhenAVehicleIsAddedWithAVersion_ThenStaleVersionMarksTheRequest() {
         assertStaleAnswer(CURRENT);
 
-        assertThat(registers.get()).isEmpty();
+        assertThat(registers.find()).isEmpty();
     }
 
     @Test
@@ -209,7 +211,7 @@ class AddVehicleTest {
     }
 
     private List<VehicleDescription> vehicles() {
-        return registers.get().orElseThrow().vehicles().stream()
+        return registers.find().orElseThrow().vehicles().stream()
                 .map(VehicleDescription::of)
                 .toList();
     }

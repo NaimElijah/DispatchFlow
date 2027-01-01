@@ -49,7 +49,7 @@ How DispatchFlow is built, as it is today. What it must do is in
 > its `Change`, `ExpireImportPreviews`, the hourly sweep of previews past their hour, with its
 > `Change`, and `ImportQueries`, of which a preview and a confirmed import's rejected rows are
 > built, and Fleet's `AddDepot`, `ChangeDepot`,
-> `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, `FleetQueries`, `RosterQueries` and `FleetFactsService`'s `register`, `rosterOn` and `driverOn`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
+> `ChangeDepotHours`, `AddVehicle`, `ChangeVehicle`, `RegisterDriver`, `ChangeDriverDetails`, `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, `FleetQueries`, `RosterQueries` and `FleetFactsService`'s `getFleetRegister`, `getRosterOn` and `findRosteredDriver`, and the optimizer's `Solve` and solver registry: every other body that would do work throws,
 > and `core` serves thirty-five operations of the client API, `listPlansOnDate`, `openPlan`, `getPlan`,
 > `requestSolve`, `getSolveProgress`, `listFlaggedCustomers`, `getGeocodingBacklog`, `placeCustomerLocation`, `listOrdersOnDate`, `searchOrders`,
 > `getFleetRegister`, `listDrivers`, `registerCustomer`, `searchCustomers`, `listCustomers`, `findLikelyDuplicateCustomers`, `placeOrder`, `addDepot`, `changeDepot`,
@@ -251,7 +251,7 @@ it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Chang
 `GeocodeCustomersSchedule` runs, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 and list customers, warn of a likely duplicate, list the flagged ones and count the geocoding lookups waiting, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
 `ofDate` lists a date's orders and `search` finds a page of every order, which `OrderController` serves, and `OrdersForDateService`, whose
-`uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `register` and `drivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `unlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `roster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
+`uncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `getFleetRegister` and `listDrivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `listUnlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `getRoster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path
 has no other stand-in: the tests
@@ -260,7 +260,7 @@ and `just core-run` get a primary straight-line `TravelTimes` of their own
 Fleet's `FleetFactsService` reads the fleet register and the date's roster that a dispatcher
 stored, through the repositories, inside the solve's read-only transaction (#210, ADR-179): a test
 that solves stores its own depot, vehicles, drivers and roster, and under `just core-run` and
-`just dev` a dispatcher stores them through the fleet's operations. Its `assignability` and
+`just dev` a dispatcher stores them through the fleet's operations. Its `checkAssignable` and
 `changesSince`, which only Live Operations and re-optimization call, still throw. A
 date's orders are the ones stored on it, which Customers & Orders' `OrdersForDateService` reads
 (#211): a test that solves places its own, and under `just core-run` a dispatcher places them
@@ -792,7 +792,7 @@ customer, the list of every order, the list of flagged addresses, the location p
   of which runs its `Change` through `Refusals`: one transaction builds the `DepotName`, `GeoPoint`
   and `DepotHours` — so a blank name or invalid hours is refused with its code and recorded — stores
   the register at the sent version and writes the success record; the controller answers 201 or 204
-  with the register's new `ETag`. `getFleetRegister` reads through `FleetQueries`, whose `register`
+  with the register's new `ETag`. `getFleetRegister` reads through `FleetQueries`, whose `getFleetRegister`
   asks `JpaFleetViews` for the depots and vehicles by path without loading the aggregate (ADR-178),
   and answers 304 when the caller's `If-None-Match` matches. `AddDepotTest`, `ChangeDepotTest`,
   `ChangeDepotHoursTest`, `FleetViewsPersistenceIT`, `FleetDepotControllerIT` and
@@ -834,10 +834,10 @@ customer, the list of every order, the list of flagged addresses, the location p
   record, asks Access once, with `activeDriversAmong`, about the accounts of the active ones, fills
   what nobody set, and stores only when it gave someone a value. A fill that loses the race for the
   date's first roster breaks the date's unique key and is run again, then finds the roster filled
-  (ADR-121 decision 4). `getDayRoster` reads through `RosterQueries`, whose `roster` asks
+  (ADR-121 decision 4). `getDayRoster` reads through `RosterQueries`, whose `getRoster` asks
   `JpaFleetViews` for the version, the entries, the unavailable vehicles and the rostered drivers'
   statuses by path (ADR-178), then asks Access once about the active ones; it sends the `ETag` only
-  once the roster is stored. A solve reads the same roster through `FleetFactsService.rosterOn`,
+  once the roster is stored. A solve reads the same roster through `FleetFactsService.getRosterOn`,
   which keeps only the active drivers. `FillDayRosterTest`, `ChangeShiftTest`, `AssignVehicleTest`,
   `UnassignVehicleTest`, `RosterQueriesTest`, `FleetFactsServiceTest`, `RosterViewsPersistenceIT`,
   `FleetRosterControllerIT` and `RunSolveJobIT` test them, and the web app's `RosterPage.test.tsx`

@@ -43,7 +43,7 @@ class WeeklyShiftsTest {
         unordered.put(DayOfWeek.SUNDAY, MORNING);
         unordered.put(DayOfWeek.MONDAY, MORNING);
 
-        assertThat(WeeklyShifts.of(unordered).days().keySet())
+        assertThat(WeeklyShifts.of(unordered).shiftsByDay().keySet())
                 .containsExactly(DayOfWeek.MONDAY, DayOfWeek.FRIDAY, DayOfWeek.SUNDAY);
     }
 
@@ -62,6 +62,6 @@ class WeeklyShiftsTest {
 
         assertThat(week.shiftOn(DayOfWeek.MONDAY)).isEmpty();
         assertThatExceptionOfType(UnsupportedOperationException.class)
-                .isThrownBy(() -> week.days().put(DayOfWeek.TUESDAY, LATE));
+                .isThrownBy(() -> week.shiftsByDay().put(DayOfWeek.TUESDAY, LATE));
     }
 }

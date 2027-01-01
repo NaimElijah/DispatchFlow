@@ -40,7 +40,7 @@ public record RosterDefault(
      * @param driverActiveState whether the driver may be rostered
      * @return the default
      */
-    public static RosterDefault working(
+    public static RosterDefault forWorkday(
             AccountId driver, ShiftHours hours, VehicleId vehicle, ActiveState driverActiveState) {
         return new RosterDefault(driver, Optional.of(hours), vehicle, driverActiveState);
     }
@@ -53,7 +53,7 @@ public record RosterDefault(
      * @param driverActiveState whether the driver may be rostered
      * @return the default
      */
-    public static RosterDefault dayOff(AccountId driver, VehicleId vehicle, ActiveState driverActiveState) {
+    public static RosterDefault forDayOff(AccountId driver, VehicleId vehicle, ActiveState driverActiveState) {
         return new RosterDefault(driver, Optional.empty(), vehicle, driverActiveState);
     }
 }

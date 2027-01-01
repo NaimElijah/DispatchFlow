@@ -66,8 +66,8 @@ public class UnassignVehicleChange {
         LocalDate today = clock.today();
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
-        roster.unassign(driver, today);
-        Version version = RosterStore.store(rosters, roster);
+        roster.unassignVehicle(driver, today);
+        Version version = RosterStore.addOrSave(rosters, roster);
         auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
     }

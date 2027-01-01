@@ -27,17 +27,17 @@ public final class FixedFleetViews implements FleetViews {
     }
 
     @Override
-    public RegisterView register() {
+    public RegisterView getFleetRegister() {
         throw new UnsupportedOperationException("no test of the roster query reads the register");
     }
 
     @Override
-    public List<DriverView> drivers() {
+    public List<DriverView> listDrivers() {
         throw new UnsupportedOperationException("no test of the roster query reads the drivers");
     }
 
     @Override
-    public RosterView roster(DeliveryDate date) {
+    public RosterView getRoster(DeliveryDate date) {
         return rosters.getOrDefault(date, new RosterView(date, List.of(), List.of(), Optional.empty()));
     }
 }

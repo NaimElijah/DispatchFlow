@@ -39,9 +39,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link JpaFleetViews#register} against PostgreSQL (ADR-178): the register's depots and vehicles,
- * selected by path, come back in the order they were added whatever their IDs sort as, each whole
- * with its location, hours, capacity and active flag, and a damaged row is a {@code
+ * {@link JpaFleetViews#getFleetRegister} against PostgreSQL (ADR-178): the register's depots and
+ * vehicles, selected by path, come back in the order they were added whatever their IDs sort as,
+ * each whole with its location, hours, capacity and active flag, and a damaged row is a {@code
  * StoredStateInvalid} incident.
  *
  * <p>There is one register for the whole database, and this class and the controller ITs write it,
@@ -96,7 +96,7 @@ class FleetViewsPersistenceIT {
                     VAN2, new VehicleDetails(VehicleName.of("Van 2"), Plate.of("P2"), CAPACITY, SECOND, FIRST));
         });
 
-        RegisterView view = views.register();
+        RegisterView view = views.getFleetRegister();
 
         assertThat(view.version()).contains(Version.of(0));
         assertThat(view.depots())
@@ -126,10 +126,10 @@ class FleetViewsPersistenceIT {
             register.retireVehicle(RETIRED_VAN, PlanUses.none(), RETIRED_ON, RETIRED_AT);
         });
 
-        RegisterView view = views.register();
+        RegisterView view = views.getFleetRegister();
 
         assertThat(view.vehicles())
-                .extracting(VehicleRow::vehicle, VehicleRow::active)
+                .extracting(VehicleRow::vehicle, VehicleRow::isActive)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(VAN, true),
                         org.assertj.core.groups.Tuple.tuple(RETIRED_VAN, false));
@@ -143,10 +143,10 @@ class FleetViewsPersistenceIT {
             register.retireDepot(RETIRED, PlanUses.none(), RETIRED_ON, RETIRED_AT);
         });
 
-        RegisterView view = views.register();
+        RegisterView view = views.getFleetRegister();
 
         assertThat(view.depots())
-                .extracting(DepotRow::depot, DepotRow::active)
+                .extracting(DepotRow::depot, DepotRow::isActive)
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple(FIRST, true),
                         org.assertj.core.groups.Tuple.tuple(RETIRED, false));
@@ -157,7 +157,7 @@ class FleetViewsPersistenceIT {
         change(register -> register.addDepot(FIRST, DepotName.of("North"), Optional.empty(), Optional.empty()));
         change(register -> register.changeDepot(FIRST, DepotName.of("North Renamed"), Optional.empty()));
 
-        assertThat(views.register().version()).contains(Version.of(1));
+        assertThat(views.getFleetRegister().version()).contains(Version.of(1));
     }
 
     @Test
@@ -167,12 +167,12 @@ class FleetViewsPersistenceIT {
                 .params(FIRST.value())
                 .update();
 
-        assertThatThrownBy(() -> views.register()).isInstanceOf(StoredStateInvalid.class);
+        assertThatThrownBy(() -> views.getFleetRegister()).isInstanceOf(StoredStateInvalid.class);
     }
 
     private void change(Consumer<FleetRegister> change) {
         transactions.inTransaction(() -> {
-            FleetRegister register = registers.get().orElseGet(FleetRegister::empty);
+            FleetRegister register = registers.find().orElseGet(FleetRegister::empty);
             change.accept(register);
             if (register.savedVersion().isEmpty()) {
                 registers.add(register);

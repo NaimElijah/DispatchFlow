@@ -117,20 +117,22 @@ public class FleetRegister extends AggregateRoot {
         if (StoredLists.anyHasGap(depots, vehicles)) {
             return Optional.of(StoredLists.GAP);
         }
-        if (repeats(depots.stream().map(Depot::id).toList())) {
+        if (hasDuplicates(depots.stream().map(Depot::id).toList())) {
             return Optional.of("a depot appears twice");
         }
-        if (repeats(vehicles.stream().map(Vehicle::id).toList())) {
+        if (hasDuplicates(vehicles.stream().map(Vehicle::id).toList())) {
             return Optional.of("a vehicle appears twice");
         }
-        List<Vehicle> active = activeVehicleList();
+        List<Vehicle> active = activeVehicles();
         if (active.size() > MAX_ACTIVE_VEHICLES) {
             return Optional.of("more active vehicles than the limit");
         }
-        if (repeats(active.stream().map(vehicle -> nameKey(vehicle.details())).toList())) {
+        if (hasDuplicates(
+                active.stream().map(vehicle -> toNameKey(vehicle.details())).toList())) {
             return Optional.of("two active vehicles share a name");
         }
-        if (repeats(active.stream().map(vehicle -> vehicle.details().plate()).toList())) {
+        if (hasDuplicates(
+                active.stream().map(vehicle -> vehicle.details().plate()).toList())) {
             return Optional.of("two active vehicles share a plate");
         }
         for (Vehicle vehicle : vehicles) {
@@ -148,7 +150,7 @@ public class FleetRegister extends AggregateRoot {
         return Optional.empty();
     }
 
-    private static boolean repeats(List<?> values) {
+    private static boolean hasDuplicates(List<?> values) {
         Set<Object> seen = new HashSet<>();
         return !values.stream().allMatch(seen::add);
     }
@@ -215,7 +217,7 @@ public class FleetRegister extends AggregateRoot {
     public void changeDepot(DepotId id, DepotName name, Optional<GeoPoint> location) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(location, "location");
-        activeDepot(id).change(name, location);
+        requireActiveDepot(id).change(name, location);
         requireInvariants();
     }
 
@@ -228,7 +230,7 @@ public class FleetRegister extends AggregateRoot {
      */
     public void changeDepotHours(DepotId id, Optional<DepotHours> hours) {
         Objects.requireNonNull(hours, "hours");
-        activeDepot(id).changeHours(hours);
+        requireActiveDepot(id).changeHours(hours);
         requireInvariants();
     }
 
@@ -248,15 +250,15 @@ public class FleetRegister extends AggregateRoot {
         Objects.requireNonNull(uses, "uses");
         Objects.requireNonNull(today, "today");
         Objects.requireNonNull(now, "now");
-        Depot depot = activeDepot(id);
-        List<VehicleId> using = activeVehicleList().stream()
-                .filter(vehicle -> vehicle.uses(id))
+        Depot depot = requireActiveDepot(id);
+        List<VehicleId> using = activeVehicles().stream()
+                .filter(vehicle -> vehicle.usesDepot(id))
                 .map(Vehicle::id)
                 .toList();
         if (!using.isEmpty()) {
             throw new RuleViolation(new DepotHasActiveVehicles(id, using));
         }
-        uses.blockingOn(today).ifPresent(use -> {
+        uses.findUseBlockingRetirement(today).ifPresent(use -> {
             throw new RuleViolation(new DepotInUse(id, use.plan(), use.date()));
         });
         depot.retire(now);
@@ -279,8 +281,8 @@ public class FleetRegister extends AggregateRoot {
         if (findVehicle(id).isPresent()) {
             throw new AssertionError("a new vehicle needs a new ID");
         }
-        checkRoomForOneMore();
-        checkDetails(details, id);
+        requireRoomForOneMoreVehicle();
+        requireActiveDepotsAndUniqueness(details, id);
         vehicles.add(new Vehicle(id, details));
         requireInvariants();
     }
@@ -296,8 +298,8 @@ public class FleetRegister extends AggregateRoot {
      *     active vehicle has the name or the plate (BR-48)
      */
     public void changeVehicle(VehicleId id, VehicleDetails details) {
-        Vehicle vehicle = activeVehicle(id);
-        checkDetails(details, id);
+        Vehicle vehicle = requireActiveVehicle(id);
+        requireActiveDepotsAndUniqueness(details, id);
         vehicle.change(details);
         requireInvariants();
     }
@@ -318,8 +320,8 @@ public class FleetRegister extends AggregateRoot {
         Objects.requireNonNull(uses, "uses");
         Objects.requireNonNull(today, "today");
         Objects.requireNonNull(now, "now");
-        Vehicle vehicle = activeVehicle(id);
-        uses.blockingOn(today).ifPresent(use -> {
+        Vehicle vehicle = requireActiveVehicle(id);
+        uses.findUseBlockingRetirement(today).ifPresent(use -> {
             throw new RuleViolation(new VehicleInUse(id, use.plan(), use.date()));
         });
         vehicle.retire(now);
@@ -337,12 +339,12 @@ public class FleetRegister extends AggregateRoot {
      *     {@link DuplicatePlate} when an active vehicle now has its name or plate (BR-48)
      */
     public void reactivateVehicle(VehicleId id) {
-        Vehicle vehicle = vehicle(id);
+        Vehicle vehicle = requireVehicle(id);
         if (vehicle.isActive()) {
             return;
         }
-        checkRoomForOneMore();
-        checkDetails(vehicle.details(), id);
+        requireRoomForOneMoreVehicle();
+        requireActiveDepotsAndUniqueness(vehicle.details(), id);
         vehicle.reactivate();
         requireInvariants();
     }
@@ -363,41 +365,41 @@ public class FleetRegister extends AggregateRoot {
      *
      * @return their IDs, in the order they were added
      */
-    public List<VehicleId> activeVehicles() {
-        return activeVehicleList().stream().map(Vehicle::id).toList();
+    public List<VehicleId> activeVehicleIds() {
+        return activeVehicles().stream().map(Vehicle::id).toList();
     }
 
-    private List<Vehicle> activeVehicleList() {
+    private List<Vehicle> activeVehicles() {
         return vehicles.stream().filter(Vehicle::isActive).toList();
     }
 
-    private void checkRoomForOneMore() {
-        if (activeVehicleList().size() >= MAX_ACTIVE_VEHICLES) {
+    private void requireRoomForOneMoreVehicle() {
+        if (activeVehicles().size() >= MAX_ACTIVE_VEHICLES) {
             throw new RuleViolation(new FleetFull(MAX_ACTIVE_VEHICLES));
         }
     }
 
     /** BR-40 and BR-48 for the vehicle {@code self}, against every other active vehicle. */
-    private void checkDetails(VehicleDetails details, VehicleId self) {
-        activeDepot(details.startDepot());
-        activeDepot(details.endDepot());
-        activeOtherThan(self, details, FleetRegister::nameKey).ifPresent(other -> {
+    private void requireActiveDepotsAndUniqueness(VehicleDetails details, VehicleId self) {
+        requireActiveDepot(details.startDepot());
+        requireActiveDepot(details.endDepot());
+        findOtherActiveVehicleSharing(self, details, FleetRegister::toNameKey).ifPresent(other -> {
             throw new RuleViolation(new DuplicateVehicleName(other));
         });
-        activeOtherThan(self, details, VehicleDetails::plate).ifPresent(other -> {
+        findOtherActiveVehicleSharing(self, details, VehicleDetails::plate).ifPresent(other -> {
             throw new RuleViolation(new DuplicatePlate(other));
         });
     }
 
     /** BR-48 compares names by their matching form, so a lookalike is the same name. */
-    private static VehicleNameKey nameKey(VehicleDetails details) {
+    private static VehicleNameKey toNameKey(VehicleDetails details) {
         return VehicleNameKey.of(details.name());
     }
 
-    private Optional<VehicleId> activeOtherThan(
+    private Optional<VehicleId> findOtherActiveVehicleSharing(
             VehicleId self, VehicleDetails details, Function<VehicleDetails, Object> field) {
         Object wanted = field.apply(details);
-        return activeVehicleList().stream()
+        return activeVehicles().stream()
                 .filter(vehicle -> !vehicle.id().equals(self))
                 .filter(vehicle -> field.apply(vehicle.details()).equals(wanted))
                 .map(Vehicle::id)
@@ -414,16 +416,16 @@ public class FleetRegister extends AggregateRoot {
         return vehicles.stream().filter(vehicle -> vehicle.id().equals(id)).findFirst();
     }
 
-    private Depot activeDepot(DepotId id) {
+    private Depot requireActiveDepot(DepotId id) {
         return findDepot(id).filter(Depot::isActive).orElseThrow(() -> new RuleViolation(new UnknownDepot(id)));
     }
 
-    private Vehicle vehicle(VehicleId id) {
+    private Vehicle requireVehicle(VehicleId id) {
         return findVehicle(id).orElseThrow(() -> new RuleViolation(new UnknownVehicle(id)));
     }
 
-    private Vehicle activeVehicle(VehicleId id) {
-        Vehicle vehicle = vehicle(id);
+    private Vehicle requireActiveVehicle(VehicleId id) {
+        Vehicle vehicle = requireVehicle(id);
         if (!vehicle.isActive()) {
             throw new RuleViolation(new VehicleNotActive(id));
         }

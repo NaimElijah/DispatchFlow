@@ -1,6 +1,6 @@
 # ADR-174: The types once named standing are named for what they answer
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-242
 - **Date:** 2026-12-05
 
 ## Context

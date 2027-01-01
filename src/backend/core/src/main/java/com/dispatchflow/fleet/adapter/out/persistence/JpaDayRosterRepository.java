@@ -33,9 +33,9 @@ class JpaDayRosterRepository implements DayRosterRepository {
     }
 
     @Override
-    public Optional<DayRoster> get(DeliveryDate date) {
+    public Optional<DayRoster> find(DeliveryDate date) {
         // The second query answers the instance the first one loaded, now with its vehicles too.
-        return rosters.findByDate(date).flatMap(withEntries -> rosters.withUnavailableVehicles(date));
+        return rosters.findByDate(date).flatMap(withEntries -> rosters.fetchUnavailableVehicles(date));
     }
 
     /**

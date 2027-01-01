@@ -59,7 +59,7 @@ class ChangeDepotTest {
 
         assertThat(after).isEqualTo(Version.of(1));
         assertThat(registers.storedVersion()).contains(Version.of(1));
-        var depot = registers.get().orElseThrow().depots().getFirst();
+        var depot = registers.find().orElseThrow().depots().getFirst();
         assertThat(depot.name()).isEqualTo(DepotName.of("North Renamed"));
         assertThat(depot.location()).contains(POINT);
         assertRecorded(AuditOutcome.succeeded(), List.of(NamedRecord.of(DEPOT)));
@@ -74,7 +74,7 @@ class ChangeDepotTest {
                     assertThat(stale.kind()).isEqualTo("FleetRegister");
                     assertThat(stale.comparedTheRequestsVersion()).isTrue();
                 });
-        assertThat(registers.get().orElseThrow().depots().getFirst().name()).isEqualTo(DepotName.of("North"));
+        assertThat(registers.find().orElseThrow().depots().getFirst().name()).isEqualTo(DepotName.of("North"));
     }
 
     @Test
@@ -96,7 +96,8 @@ class ChangeDepotTest {
         Version after = changeDepot().change(dispatcher, DEPOT, "North", Optional.empty(), Version.of(0));
 
         assertThat(after).isEqualTo(Version.of(1));
-        assertThat(registers.get().orElseThrow().depots().getFirst().location()).isEmpty();
+        assertThat(registers.find().orElseThrow().depots().getFirst().location())
+                .isEmpty();
         assertRecorded(AuditOutcome.succeeded(), List.of(NamedRecord.of(DEPOT)));
     }
 
@@ -108,7 +109,7 @@ class ChangeDepotTest {
                 () -> changeDepot().change(dispatcher, DEPOT, "   ", Optional.empty(), Version.of(0)),
                 new BlankDepotName());
         assertRecorded(AuditOutcome.refused(new BlankDepotName()), List.of(NamedRecord.of(DEPOT)));
-        assertThat(registers.get().orElseThrow().depots().getFirst().name()).isEqualTo(DepotName.of("North"));
+        assertThat(registers.find().orElseThrow().depots().getFirst().name()).isEqualTo(DepotName.of("North"));
     }
 
     private void holdingADepotNamed(String name) {

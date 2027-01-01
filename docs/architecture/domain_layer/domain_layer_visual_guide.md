@@ -502,7 +502,7 @@ sequenceDiagram
   participant Root as AggregateRoot
   UC->>Use: the plans that use the driver
   Use-->>UC: PlanUses
-  UC->>Repo: get(driver)
+  UC->>Repo: find(driver)
   Repo-->>UC: Driver, loaded whole
   UC->>UC: StaleVersion.requireCurrent(Driver, id, driver.version(), expected)
   UC->>D: retire(uses, today, now)
@@ -642,7 +642,7 @@ classDiagram
     retireVehicle(...)
     reactivateVehicle(...)
     activeStateOf(vehicle) ActiveState
-    activeVehicles() List
+    activeVehicleIds() List
   }
   class Depot {
     <<entity>>
@@ -683,7 +683,7 @@ classDiagram
     List unavailableVehicles
     open(id, date)
     fill(defaults, activeVehicles, today) RosterFill
-    assign(...)
+    assignVehicle(...)
     moveVehicleWithRoute(...)
     checkAssignable(...) Assignability
   }

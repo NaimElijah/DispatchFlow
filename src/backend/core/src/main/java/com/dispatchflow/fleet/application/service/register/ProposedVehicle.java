@@ -52,7 +52,7 @@ public record ProposedVehicle(
      *     (ADR-215); or with the kernel's {@code NonPositiveQuantity} or {@code QuantityOutOfRange}
      *     for a capacity (BR-50, ADR-061)
      */
-    VehicleDetails details() {
+    VehicleDetails toDetails() {
         return new VehicleDetails(
                 RuleViolation.inField("name", () -> VehicleName.of(name)),
                 RuleViolation.inField("plate", () -> Plate.of(plate)),

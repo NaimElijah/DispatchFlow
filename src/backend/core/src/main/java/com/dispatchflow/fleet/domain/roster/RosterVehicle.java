@@ -35,7 +35,7 @@ public sealed interface RosterVehicle {
      *
      * @return the vehicle of an {@link Assigned} state, or empty
      */
-    default Optional<VehicleId> driven() {
+    default Optional<VehicleId> drivenVehicle() {
         return this instanceof Assigned assigned ? Optional.of(assigned.vehicle()) : Optional.empty();
     }
 }

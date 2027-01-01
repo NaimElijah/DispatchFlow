@@ -83,10 +83,10 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - Never claim something works without running it. Say which checks ran and what they printed.
 - Say "I don't know" instead of guessing. Never invent APIs, flags, config keys or library
   behaviour: check the lockfile, the installed version or the docs.
-- Names say what a function, type, variable or file does or holds, in plain everyday words, so that
-  anyone on the team can explain the code from a line that uses it: `isActiveDriver`, not
-  `standingOf` (ADR-174). An action starts with a verb, the same verb wherever the action is the
-  same; a yes/no answer reads as a question. If a name needs a comment to explain it, rename it.
+- Names say what a function, type, variable or file does or holds, in plain everyday words, so
+  anyone can explain the code from a line that uses it: `isActiveDriver`, not `standingOf` (ADR-174,
+  ADR-242). An action starts with a verb, and the same action always has the same verb; a yes/no
+  answer reads as a question. If a name needs a comment to explain it, rename it.
 - Comments are true and clear. Every public type, function and module has a doc comment: purpose,
   contract, errors, and any non-obvious precondition or side effect. Its first sentence says what
   the thing does, without opening another file; an FR or ADR number only supports it. Inside the

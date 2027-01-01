@@ -530,7 +530,7 @@ outbox's (ADR-204), `out/geocoding`'s `GeocodingAdapter`, which cuts an address'
 and `out/roaddata`'s `BoundaryFileServiceAreas`, which reads the service area's
 boundary from a GeoJSON file at startup, and Fleet's: `in/web`'s `FleetDepotController`,
 `FleetVehicleController`, `FleetDriverController`, `FleetRosterController` and `FleetRegisterController`, and `out/persistence`'s `JpaFleetViews`, the
-read adapter whose `register`, `drivers` and `roster` read the depots, vehicles, drivers and a
+read adapter whose `getFleetRegister`, `listDrivers` and `getRoster` read the depots, vehicles, drivers and a
 date's roster without loading an aggregate (ADR-178, #210).
 The names follow two rules:
 

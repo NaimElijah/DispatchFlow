@@ -117,10 +117,10 @@ public final class FleetRegisterBuilder {
         depots.forEach(depot -> register.addDepot(depot.id(), depot.name(), depot.location(), depot.hours()));
         for (VehicleDescription vehicle : vehicles) {
             if (vehicle.retiredAt().isPresent()
-                    && register.activeVehicles().size() == FleetRegister.MAX_ACTIVE_VEHICLES) {
+                    && register.activeVehicleIds().size() == FleetRegister.MAX_ACTIVE_VEHICLES) {
                 // A retired vehicle listed after a full fleet was added while one of the fleet stood
                 // aside; that one comes back at once, so the state is the same.
-                VehicleId asideForAMoment = register.activeVehicles().getFirst();
+                VehicleId asideForAMoment = register.activeVehicleIds().getFirst();
                 retire(register, asideForAMoment, RETIRED_AT);
                 addRetired(register, vehicle);
                 register.reactivateVehicle(asideForAMoment);

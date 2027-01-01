@@ -45,7 +45,7 @@ public sealed interface Assignability {
      * @return the shift of an {@link Assignable} answer
      * @throws RuleViolation with the reason of a {@link NotAssignable} answer
      */
-    default Shift orRefuse() {
+    default Shift requireShift() {
         return switch (this) {
             case Assignable assignable -> assignable.shift();
             case NotAssignable refused -> throw new RuleViolation(refused.reason());

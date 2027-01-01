@@ -43,10 +43,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link JpaFleetViews#roster} against PostgreSQL (ADR-178): a date's entries, selected by path as
- * their stored form, come back in the order the drivers were rostered, each with its driver record's
- * own status, beside the vehicles marked unavailable in the order they were marked and the roster's
- * version; a date nobody rostered reads empty, with no version.
+ * {@link JpaFleetViews#getRoster} against PostgreSQL (ADR-178): a date's entries, selected by path
+ * as their stored form, come back in the order the drivers were rostered, each with its driver
+ * record's own status, beside the vehicles marked unavailable in the order they were marked and the
+ * roster's version; a date nobody rostered reads empty, with no version.
  *
  * <p>Each test rosters a date of 2033, which no other class rosters. The driver records are shared
  * with the driver ITs and the ones that fill a roster, which delete every one before their tests, so
@@ -104,7 +104,7 @@ class RosterViewsPersistenceIT {
 
     @Test
     void GivenADateNobodyRostered_WhenTheRosterViewIsRead_ThenItIsEmptyWithNoVersion() {
-        RosterView view = views.roster(NOBODY_ROSTERED);
+        RosterView view = views.getRoster(NOBODY_ROSTERED);
 
         assertThat(view.date()).isEqualTo(NOBODY_ROSTERED);
         assertThat(view.entries()).isEmpty();
@@ -117,7 +117,7 @@ class RosterViewsPersistenceIT {
         register(ACTIVE);
         register(RETIRED);
         transactions.inTransaction(() -> {
-            Driver retired = drivers.get(RETIRED).orElseThrow();
+            Driver retired = drivers.find(RETIRED).orElseThrow();
             retired.retire(PlanUses.none(), LocalDate.of(2033, 4, 1), RETIRED_AT);
             drivers.save(retired);
         });
@@ -125,16 +125,16 @@ class RosterViewsPersistenceIT {
             DayRoster roster = DayRoster.open(DayRosterId.of(ROSTER_ID), ROSTERED);
             roster.changeShift(RETIRED, LATE, ActiveState.ACTIVE, TODAY);
             roster.fill(
-                    List.of(RosterDefault.working(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3), TODAY);
+                    List.of(RosterDefault.forWorkday(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3), TODAY);
             roster.changeShift(NO_RECORD, DAY, ActiveState.ACTIVE, TODAY);
-            roster.unassign(NO_RECORD, TODAY);
+            roster.unassignVehicle(NO_RECORD, TODAY);
             roster.markDriverUnavailable(NO_RECORD, TODAY);
             roster.markVehicleUnavailable(V3, ActiveState.ACTIVE, TODAY);
             roster.markVehicleUnavailable(V2, ActiveState.ACTIVE, TODAY);
             rosters.add(roster);
         });
 
-        RosterView view = views.roster(ROSTERED);
+        RosterView view = views.getRoster(ROSTERED);
 
         assertThat(view.entries())
                 .containsExactly(
@@ -161,7 +161,7 @@ class RosterViewsPersistenceIT {
         register(ACTIVE);
         register(RETIRED);
         transactions.inTransaction(() -> {
-            Driver anonymized = drivers.get(RETIRED).orElseThrow();
+            Driver anonymized = drivers.find(RETIRED).orElseThrow();
             anonymized.retire(PlanUses.none(), LocalDate.of(2031, 4, 1), Instant.parse("2031-04-01T08:00:00Z"));
             anonymized.anonymize(RETIRED_AT);
             drivers.save(anonymized);
@@ -169,7 +169,7 @@ class RosterViewsPersistenceIT {
         transactions.inTransaction(() -> {
             DayRoster roster = DayRoster.open(DayRosterId.of(CHANGED_ID), CHANGED);
             roster.fill(
-                    List.of(RosterDefault.working(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3), TODAY);
+                    List.of(RosterDefault.forWorkday(ACTIVE, DAY, V1, ActiveState.ACTIVE)), List.of(V1, V2, V3), TODAY);
             roster.changeShift(RETIRED, DAY, ActiveState.ACTIVE, TODAY);
             rosters.add(roster);
             DayRoster nextDay = DayRoster.open(
@@ -178,14 +178,14 @@ class RosterViewsPersistenceIT {
             rosters.add(nextDay);
         });
         transactions.inTransaction(() -> {
-            DayRoster roster = rosters.get(CHANGED).orElseThrow();
+            DayRoster roster = rosters.find(CHANGED).orElseThrow();
             roster.changeShift(ACTIVE, LATE, ActiveState.ACTIVE, TODAY);
-            roster.unassign(ACTIVE, TODAY);
+            roster.unassignVehicle(ACTIVE, TODAY);
             roster.markVehicleUnavailable(V1, ActiveState.ACTIVE, TODAY);
             rosters.save(roster);
         });
 
-        RosterView view = views.roster(CHANGED);
+        RosterView view = views.getRoster(CHANGED);
 
         assertThat(view.entries())
                 .containsExactly(
@@ -219,7 +219,7 @@ class RosterViewsPersistenceIT {
                 .param(DAMAGED_ID)
                 .update();
 
-        assertThatThrownBy(() -> views.roster(SPRING_FORWARD))
+        assertThatThrownBy(() -> views.getRoster(SPRING_FORWARD))
                 .isInstanceOfSatisfying(
                         StoredStateInvalid.class,
                         invalid -> assertThat(invalid.subject()).isEqualTo("Shift"));

@@ -43,20 +43,20 @@ class FleetRegisterController implements FleetRegisterApi {
 
     @Override
     public ResponseEntity<FleetRegisterDto> getFleetRegister(@Nullable String xApp, @Nullable String xAppVersion) {
-        RegisterView view = fleetQueries.register(CurrentActor.get());
+        RegisterView view = fleetQueries.getFleetRegister(CurrentActor.get());
         FleetRegisterDto body = new FleetRegisterDto(
-                view.depots().stream().map(FleetRegisterController::depotDto).toList(),
+                view.depots().stream().map(FleetRegisterController::toDepotDto).toList(),
                 view.vehicles().stream()
-                        .map(FleetRegisterController::vehicleDto)
+                        .map(FleetRegisterController::toVehicleDto)
                         .toList());
         ResponseEntity.BodyBuilder response = ResponseEntity.ok();
         if (view.version().isPresent()) {
-            response = response.eTag(entityTag(view.version().get()));
+            response = response.eTag(toEntityTag(view.version().get()));
         }
         return response.body(body);
     }
 
-    private static DepotViewDto depotDto(DepotRow row) {
+    private static DepotViewDto toDepotDto(DepotRow row) {
         return new DepotViewDto(
                 row.depot().value(),
                 row.name().value(),
@@ -67,10 +67,10 @@ class FleetRegisterController implements FleetRegisterApi {
                         .map(hours -> new DepotHoursViewDto(
                                 HOUR_AND_MINUTE.format(hours.opens()), HOUR_AND_MINUTE.format(hours.closes())))
                         .orElse(null),
-                row.active());
+                row.isActive());
     }
 
-    private static VehicleViewDto vehicleDto(VehicleRow row) {
+    private static VehicleViewDto toVehicleDto(VehicleRow row) {
         VehicleDetails details = row.details();
         return new VehicleViewDto(
                 row.vehicle().value(),
@@ -80,10 +80,10 @@ class FleetRegisterController implements FleetRegisterApi {
                 details.capacity().volume().litres(),
                 details.startDepot().value(),
                 details.endDepot().value(),
-                row.active());
+                row.isActive());
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 }

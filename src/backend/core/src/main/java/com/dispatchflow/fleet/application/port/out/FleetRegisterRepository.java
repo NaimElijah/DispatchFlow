@@ -15,7 +15,7 @@ public interface FleetRegisterRepository {
      *
      * @return the register, or empty before it is first stored
      */
-    Optional<FleetRegister> get();
+    Optional<FleetRegister> find();
 
     /**
      * Stores the register the first time, from {@code FleetRegister.empty()} (DL §3.6).

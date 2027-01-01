@@ -93,7 +93,7 @@ class FleetRegisterPersistenceIT {
 
     @Test
     void GivenNoDepotOrVehicleWasEverAdded_WhenTheRegisterIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get())).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find())).isEmpty();
     }
 
     // --- round trips
@@ -137,11 +137,12 @@ class FleetRegisterPersistenceIT {
         });
 
         // Read outside the transaction, so a collection the load left out would fail here.
-        FleetRegister loaded = transactions.inTransaction(() -> repository.get().orElseThrow());
+        FleetRegister loaded =
+                transactions.inTransaction(() -> repository.find().orElseThrow());
 
         assertThat(RegisterDescription.of(loaded)).isEqualTo(RegisterDescription.of(added));
         assertThat(loaded.version()).isEqualTo(Version.of(0));
-        assertThat(loaded.activeVehicles()).isEqualTo(added.activeVehicles());
+        assertThat(loaded.activeVehicleIds()).isEqualTo(added.activeVehicleIds());
         assertThat(loaded.pendingEvents()).isEmpty();
         assertThat(jdbc.sql("SELECT id FROM fleet.fleet_register")
                         .query(UUID.class)
@@ -159,7 +160,8 @@ class FleetRegisterPersistenceIT {
             repository.add(register);
         });
 
-        FleetRegister loaded = transactions.inTransaction(() -> repository.get().orElseThrow());
+        FleetRegister loaded =
+                transactions.inTransaction(() -> repository.find().orElseThrow());
 
         assertThat(loaded.depots()).extracting(Depot::id).containsExactly(EAST, NORTH, SOUTH);
     }
@@ -172,21 +174,21 @@ class FleetRegisterPersistenceIT {
         long added = storedVersion();
 
         transactions.inTransaction(() -> {
-            FleetRegister register = repository.get().orElseThrow();
+            FleetRegister register = repository.find().orElseThrow();
             register.addDepot(EAST, DepotName.of("East"), Optional.empty(), Optional.empty());
             repository.save(register);
         });
         long withEast = storedVersion();
         // Only the depot's own row changes, so the save forces the register's version up.
         transactions.inTransaction(() -> {
-            FleetRegister register = repository.get().orElseThrow();
+            FleetRegister register = repository.find().orElseThrow();
             register.changeDepot(EAST, DepotName.of("East Gate"), Optional.of(NORTH_POINT));
             repository.save(register);
         });
 
         assertThat(List.of(added, withEast, storedVersion())).containsExactly(0L, 1L, 2L);
         assertThat(transactions.inTransaction(() -> DepotDescription.of(
-                        repository.get().orElseThrow().depots().get(2))))
+                        repository.find().orElseThrow().depots().get(2))))
                 .isEqualTo(new DepotDescription(
                         EAST, DepotName.of("East Gate"), Optional.of(NORTH_POINT), Optional.empty(), Optional.empty()));
     }
@@ -196,9 +198,9 @@ class FleetRegisterPersistenceIT {
         transactions.inTransaction(() -> repository.add(twoDepots()));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    FleetRegister mine = repository.get().orElseThrow();
+                    FleetRegister mine = repository.find().orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        FleetRegister theirs = repository.get().orElseThrow();
+                        FleetRegister theirs = repository.find().orElseThrow();
                         theirs.addVehicle(vehicle(1), details(1, NORTH, SOUTH));
                         repository.save(theirs);
                     });
@@ -210,9 +212,10 @@ class FleetRegisterPersistenceIT {
                     assertThat(stale.id()).isEqualTo(FleetRegister.KEY);
                 });
 
-        FleetRegister stored = transactions.inTransaction(() -> repository.get().orElseThrow());
+        FleetRegister stored =
+                transactions.inTransaction(() -> repository.find().orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
-        assertThat(stored.activeVehicles()).containsExactly(vehicle(1));
+        assertThat(stored.activeVehicleIds()).containsExactly(vehicle(1));
     }
 
     @Test
@@ -232,7 +235,7 @@ class FleetRegisterPersistenceIT {
                 });
 
         assertThat(transactions.inTransaction(
-                        () -> repository.get().orElseThrow().depots()))
+                        () -> repository.find().orElseThrow().depots()))
                 .extracting(Depot::id)
                 .containsExactly(EAST);
     }
@@ -265,7 +268,7 @@ class FleetRegisterPersistenceIT {
 
         damage.apply(new Rows(owner));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get()))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find()))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("FleetRegister");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -281,7 +284,7 @@ class FleetRegisterPersistenceIT {
         transactions.inTransaction(() -> repository.add(Base.TWO_ACTIVE_VEHICLES.build()));
         new Rows(owner).updateDepot(NORTH, "opens = '20:00', closes = '06:00'");
 
-        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.get()));
+        Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> repository.find()));
 
         assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause))
                 .anySatisfy(cause -> assertThat(cause).isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
@@ -312,7 +315,7 @@ class FleetRegisterPersistenceIT {
         Rows rows = new Rows(owner);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get())).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find())).isPresent();
     }
 
     @Test

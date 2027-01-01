@@ -7,14 +7,14 @@ import java.util.List;
  * What {@link DayRoster#fill} did (ADR-103): the drivers it gave a value to, and the drivers it
  * skipped with the reason for each, so the dispatcher sees who still needs setting by hand.
  *
- * @param filled the drivers that got a shift or a vehicle, in the order of the defaults
- * @param skipped the drivers whose default could not be used, in the order of the defaults
+ * @param filledDrivers the drivers that got a shift or a vehicle, in the order of the defaults
+ * @param skippedDrivers the drivers whose default could not be used, in the order of the defaults
  */
-public record RosterFill(List<AccountId> filled, List<SkippedDriver> skipped) {
+public record RosterFill(List<AccountId> filledDrivers, List<SkippedDriver> skippedDrivers) {
 
     /** Copies the lists. */
     public RosterFill {
-        filled = List.copyOf(filled);
-        skipped = List.copyOf(skipped);
+        filledDrivers = List.copyOf(filledDrivers);
+        skippedDrivers = List.copyOf(skippedDrivers);
     }
 }

@@ -40,8 +40,8 @@ public final class InMemoryDayRosterRepository implements DayRosterRepository {
     }
 
     /**
-     * The version a date's roster was last stored at. {@link #get} hands out the live instance, so a
-     * test reads this to tell a {@code Change} that stored from one that only changed the loaded
+     * The version a date's roster was last stored at. {@link #find} hands out the live instance, so
+     * a test reads this to tell a {@code Change} that stored from one that only changed the loaded
      * roster.
      *
      * @param date the roster's date
@@ -52,7 +52,7 @@ public final class InMemoryDayRosterRepository implements DayRosterRepository {
     }
 
     @Override
-    public Optional<DayRoster> get(DeliveryDate date) {
+    public Optional<DayRoster> find(DeliveryDate date) {
         return Optional.ofNullable(rosters.get(date));
     }
 

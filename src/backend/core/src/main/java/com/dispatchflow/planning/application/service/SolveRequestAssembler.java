@@ -64,7 +64,7 @@ import java.util.Optional;
  *
  * <p>A daily request's vehicles are those rostered to an available driver, active and not marked
  * unavailable, because the optimizer requires a driver for every daily vehicle (ADR-105). It relies
- * on Fleet's {@code FleetFacts.rosterOn} keeping only drivers who are active (ADR-062), so it
+ * on Fleet's {@code FleetFacts.getRosterOn} keeping only drivers who are active (ADR-062), so it
  * doesn't check that itself. An evaluation's vehicles are every vehicle its layout routes,
  * each rostered to the layout's driver for that route, whatever the vehicle's state and the
  * driver's availability, because the optimizer requires a driver for every vehicle. So an
@@ -178,12 +178,12 @@ public final class SolveRequestAssembler {
      * takes the daily or the re-optimization rules is open, and re-optimization decides it (see
      * {@code FeasibilityChecker}).
      *
-     * <p><b>Open until solve jobs are built.</b> A layout driver with no shift on the date's
-     * roster has none to send. A solve or a hand-over never leaves one, but a later roster change
-     * can, and so can a driver who retired or lost the Driver role since, whom {@code
-     * FleetFacts.rosterOn} leaves out. The evaluation reads the driver's shift through {@code
-     * FleetFacts.driverOn}, which reports the driver's status; solve jobs decide what it sends for
-     * a driver with no shift.
+     * <p><b>Open until solve jobs are built.</b> A layout driver with no shift on the date's roster
+     * has none to send. A solve or a hand-over never leaves one, but a later roster change can, and
+     * so can a driver who retired or lost the Driver role since, whom {@code
+     * FleetFacts.getRosterOn} leaves out. The evaluation reads the driver's shift through {@code
+     * FleetFacts.findRosteredDriver}, which reports the driver's status; solve jobs decide what it
+     * sends for a driver with no shift.
      *
      * <p>To Be Implemented.
      *

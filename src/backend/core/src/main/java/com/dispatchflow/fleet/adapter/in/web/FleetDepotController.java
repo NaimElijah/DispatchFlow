@@ -69,15 +69,15 @@ class FleetDepotController implements FleetDepotsApi {
             @Nullable String ifNoneMatch,
             @Nullable String xApp,
             @Nullable String xAppVersion) {
-        Optional<Version> expected = ifMatch == null ? Optional.empty() : Optional.of(versionOf(ifMatch));
+        Optional<Version> expected = ifMatch == null ? Optional.empty() : Optional.of(parseVersion(ifMatch));
         AddedDepot added = addDepot.add(
                 CurrentActor.get(),
                 addDepotRequestDto.name(),
-                location(addDepotRequestDto.location()),
-                hours(addDepotRequestDto.hours()),
+                toGeoPoint(addDepotRequestDto.location()),
+                toProposedHours(addDepotRequestDto.hours()),
                 expected);
-        return ResponseEntity.created(path(added.depot().value()))
-                .eTag(entityTag(added.version()))
+        return ResponseEntity.created(toDepotUri(added.depot().value()))
+                .eTag(toEntityTag(added.version()))
                 .body(new AddedDepotDto(added.depot().value()));
     }
 
@@ -92,9 +92,9 @@ class FleetDepotController implements FleetDepotsApi {
                 CurrentActor.get(),
                 DepotId.of(depotId),
                 changeDepotRequestDto.name(),
-                location(changeDepotRequestDto.location()),
-                versionOf(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(version)).build();
+                toGeoPoint(changeDepotRequestDto.location()),
+                parseVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(version)).build();
     }
 
     @Override
@@ -105,29 +105,32 @@ class FleetDepotController implements FleetDepotsApi {
             @Nullable String xApp,
             @Nullable String xAppVersion) {
         Version version = changeDepotHours.change(
-                CurrentActor.get(), DepotId.of(depotId), hours(changeDepotHoursRequestDto.hours()), versionOf(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(version)).build();
+                CurrentActor.get(),
+                DepotId.of(depotId),
+                toProposedHours(changeDepotHoursRequestDto.hours()),
+                parseVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(version)).build();
     }
 
-    private static Optional<GeoPoint> location(@Nullable DepotLocationDto location) {
+    private static Optional<GeoPoint> toGeoPoint(@Nullable DepotLocationDto location) {
         return Optional.ofNullable(location).map(point -> GeoPoint.of(point.latitude(), point.longitude()));
     }
 
-    private static Optional<ProposedDepotHours> hours(@Nullable DepotHoursDto hours) {
+    private static Optional<ProposedDepotHours> toProposedHours(@Nullable DepotHoursDto hours) {
         return Optional.ofNullable(hours)
                 .map(it -> new ProposedDepotHours(LocalTime.parse(it.opens()), LocalTime.parse(it.closes())));
     }
 
-    private static URI path(UUID depot) {
+    private static URI toDepotUri(UUID depot) {
         return UriComponentsBuilder.fromPath(DEPOT_PATH).buildAndExpand(depot).toUri();
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 
     /** The version an {@code If-Match} names, its form already checked by the contract's pattern. */
-    private static Version versionOf(String ifMatch) {
+    private static Version parseVersion(String ifMatch) {
         return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
     }
 }

@@ -20,7 +20,7 @@ interface DayRosters extends Repository<DayRoster, UUID> {
     DayRoster save(DayRoster roster);
 
     /**
-     * Loads a date's roster with its entries; {@link #withUnavailableVehicles} then fetches its
+     * Loads a date's roster with its entries; {@link #fetchUnavailableVehicles} then fetches its
      * unavailable vehicles.
      *
      * @param date the delivery date, which the table keeps unique
@@ -38,5 +38,5 @@ interface DayRosters extends Repository<DayRoster, UUID> {
      * @return the roster, or empty
      */
     @Query("select r from DayRoster r left join fetch r.unavailableVehicles where r.date = :date")
-    Optional<DayRoster> withUnavailableVehicles(DeliveryDate date);
+    Optional<DayRoster> fetchUnavailableVehicles(DeliveryDate date);
 }

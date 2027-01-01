@@ -36,19 +36,19 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * The defect path of {@link RunSolveJob#runNext}, kept proven on PostgreSQL (ADR-187 decisions 5 and
- * 9, architecture.md). When a claimed job stops on something the step doesn't name — here {@code
- * FleetFacts.register()} thrown while the assembler reads the facts — the step fails the job as
- * <em>interrupted</em> once the read has rolled back, commits {@code SolveFailed}, and throws {@link
- * SolveJobDefect} naming the job, its cause the thrown exception. {@code RunSolveJobIT} covers the
- * optimizer-unavailable path a stored fleet reaches; this one keeps the interrupted path {@code
- * RunSolveJobTest} proves only over fakes.
+ * The defect path of {@link RunSolveJob#runNext}, kept proven on PostgreSQL (ADR-187 decisions 5
+ * and 9, architecture.md). When a claimed job stops on something the step doesn't name — here
+ * {@code FleetFacts.getFleetRegister()} thrown while the assembler reads the facts — the step fails
+ * the job as <em>interrupted</em> once the read has rolled back, commits {@code SolveFailed}, and
+ * throws {@link SolveJobDefect} naming the job, its cause the thrown exception. {@code
+ * RunSolveJobIT} covers the optimizer-unavailable path a stored fleet reaches; this one keeps the
+ * interrupted path {@code RunSolveJobTest} proves only over fakes.
  *
  * <p>The mock replaces the one {@code FleetFacts} bean, the production {@code FleetFactsService},
  * by type: the test stand-in that was primary over it is gone (#210). {@code enforceOverride} fails
  * the start if no such bean exists, rather than letting the test pass on a mock nothing replaced. The test places an order on its date through the API's use cases ({@link OrderDesk}, #211), so
  * the assembler reads it through the real {@code OrdersForDate}, then reaches the throwing {@code
- * register()} ({@code SolveRequestAssemblerChange}); with no order it would end as {@code
+ * getFleetRegister()} ({@code SolveRequestAssemblerChange}); with no order it would end as {@code
  * NO_ORDERS} before asking the fleet.
  *
  * <p>The bean override gives this class a Spring context and a PostgreSQL container of its own, not
@@ -110,7 +110,7 @@ class RunSolveJobDefectIT {
     @Test
     void GivenAClaimedJobWhoseFactsThrow_WhenRunNext_ThenItFailsAsInterruptedAndThrowsTheDefectNamingTheJob() {
         RuntimeException thrown = new IllegalStateException("the fleet facts are unavailable in this test");
-        given(fleetFacts.register()).willThrow(thrown);
+        given(fleetFacts.getFleetRegister()).willThrow(thrown);
         OrderDesk desk = new OrderDesk(registerCustomer, placeCustomerLocation, placeOrder);
         desk.place(desk.customerAt("RunSolveJobDefectIT", GeoPoint.of(31.2530, 34.7880)), DATE);
         OpenedPlan opened = openPlan.open(TestActors.dispatcher(), DATE);

@@ -469,7 +469,7 @@ class FleetDriverControllerIT {
     /** Changes a stored driver through the domain, for a state no operation reaches yet. */
     private void alter(AccountId account, Consumer<Driver> change) {
         transactions.inTransaction(() -> {
-            Driver driver = drivers.get(account).orElseThrow();
+            Driver driver = drivers.find(account).orElseThrow();
             change.accept(driver);
             drivers.save(driver);
         });

@@ -57,8 +57,8 @@ class FillDayRosterTest {
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(filled.fill().filled()).containsExactly(DANA, OMER);
-        assertThat(filled.fill().skipped()).isEmpty();
+        assertThat(filled.fillResult().filledDrivers()).containsExactly(DANA, OMER);
+        assertThat(filled.fillResult().skippedDrivers()).isEmpty();
         assertThat(filled.version()).contains(Version.of(0));
         assertThat(stored())
                 .contains(new RosterDescription(
@@ -79,10 +79,11 @@ class FillDayRosterTest {
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(filled.fill().filled()).isEmpty();
-        assertThat(filled.fill().skipped()).containsExactly(new SkippedDriver(DANA, new VehicleNotActive(V1)));
+        assertThat(filled.fillResult().filledDrivers()).isEmpty();
+        assertThat(filled.fillResult().skippedDrivers())
+                .containsExactly(new SkippedDriver(DANA, new VehicleNotActive(V1)));
         assertThat(filled.version()).isEmpty();
-        assertThat(fixtures.rosters.get(DELIVERY_DATE)).isEmpty();
+        assertThat(fixtures.rosters.find(DELIVERY_DATE)).isEmpty();
     }
 
     @Test
@@ -94,8 +95,8 @@ class FillDayRosterTest {
 
         FilledRoster again = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(again.fill().filled()).isEmpty();
-        assertThat(again.fill().skipped()).isEmpty();
+        assertThat(again.fillResult().filledDrivers()).isEmpty();
+        assertThat(again.fillResult().skippedDrivers()).isEmpty();
         assertThat(again.version()).contains(Version.of(0));
         assertThat(fixtures.rosters.storedVersion(DELIVERY_DATE)).contains(Version.of(0));
         assertThat(stored()).isEqualTo(once);
@@ -111,7 +112,8 @@ class FillDayRosterTest {
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(filled.fill().skipped()).containsExactly(new SkippedDriver(DANA, new NotAnActiveDriver(DANA)));
+        assertThat(filled.fillResult().skippedDrivers())
+                .containsExactly(new SkippedDriver(DANA, new NotAnActiveDriver(DANA)));
     }
 
     /** Access doesn't know the retired driver's account, so asking about it would fail the fill. */
@@ -125,8 +127,8 @@ class FillDayRosterTest {
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(filled.fill().filled()).containsExactly(DANA);
-        assertThat(filled.fill().skipped()).isEmpty();
+        assertThat(filled.fillResult().filledDrivers()).containsExactly(DANA);
+        assertThat(filled.fillResult().skippedDrivers()).isEmpty();
     }
 
     @Test
@@ -138,7 +140,7 @@ class FillDayRosterTest {
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(filled.fill().filled()).isEmpty();
+        assertThat(filled.fillResult().filledDrivers()).isEmpty();
         assertThat(stored().orElseThrow().entries())
                 .singleElement()
                 .extracting(RosterEntry::vehicle)
@@ -153,7 +155,7 @@ class FillDayRosterTest {
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(filled.fill().filled()).containsExactly(DANA);
+        assertThat(filled.fillResult().filledDrivers()).containsExactly(DANA);
         assertThat(filled.version()).contains(Version.of(1));
         // The fake returns the live roster, so only the stored version proves the save.
         assertThat(fixtures.rosters.storedVersion(DELIVERY_DATE)).contains(Version.of(1));
@@ -172,10 +174,10 @@ class FillDayRosterTest {
 
         FilledRoster filled = fixtures.fillDayRoster().fill(fixtures.dispatcher, DATE);
 
-        assertThat(filled.fill().filled()).isEmpty();
-        assertThat(filled.fill().skipped()).isEmpty();
+        assertThat(filled.fillResult().filledDrivers()).isEmpty();
+        assertThat(filled.fillResult().skippedDrivers()).isEmpty();
         assertThat(filled.version()).isEmpty();
-        assertThat(fixtures.rosters.get(DELIVERY_DATE)).isEmpty();
+        assertThat(fixtures.rosters.find(DELIVERY_DATE)).isEmpty();
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
         assertThat(fixtures.appended.only().records()).isEmpty();
     }
@@ -188,7 +190,7 @@ class FillDayRosterTest {
 
         assertRefused(
                 () -> fixtures.fillDayRoster().fill(fixtures.dispatcher, yesterday.value()), new DateInPast(yesterday));
-        assertThat(fixtures.rosters.get(yesterday)).isEmpty();
+        assertThat(fixtures.rosters.find(yesterday)).isEmpty();
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DateInPast(yesterday)));
         assertThat(fixtures.appended.only().records()).isEmpty();
     }
@@ -221,7 +223,7 @@ class FillDayRosterTest {
     }
 
     private Optional<RosterDescription> stored() {
-        return fixtures.rosters.get(DELIVERY_DATE).map(RosterDescription::of);
+        return fixtures.rosters.find(DELIVERY_DATE).map(RosterDescription::of);
     }
 
     private static RosterEntry entry(AccountId driver, ShiftHours hours, VehicleId vehicle) {

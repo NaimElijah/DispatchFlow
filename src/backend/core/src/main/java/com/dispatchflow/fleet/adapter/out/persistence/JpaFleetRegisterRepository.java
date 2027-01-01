@@ -32,9 +32,9 @@ class JpaFleetRegisterRepository implements FleetRegisterRepository {
     }
 
     @Override
-    public Optional<FleetRegister> get() {
+    public Optional<FleetRegister> find() {
         // The second query answers the instance the first one loaded, now with its vehicles too.
-        return registers.findById(FleetRegister.KEY).flatMap(withDepots -> registers.withVehicles(FleetRegister.KEY));
+        return registers.findById(FleetRegister.KEY).flatMap(withDepots -> registers.fetchVehicles(FleetRegister.KEY));
     }
 
     /**

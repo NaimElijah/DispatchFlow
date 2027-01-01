@@ -40,7 +40,7 @@ public final class InMemoryDriverRepository implements DriverRepository {
     }
 
     /**
-     * The version a driver was last stored at. {@link #get} hands out the live instance, so a test
+     * The version a driver was last stored at. {@link #find} hands out the live instance, so a test
      * reads this to tell a {@code Change} that saved from one that only changed the loaded driver.
      *
      * @param account the driver's account
@@ -51,12 +51,12 @@ public final class InMemoryDriverRepository implements DriverRepository {
     }
 
     @Override
-    public Optional<Driver> get(AccountId id) {
+    public Optional<Driver> find(AccountId id) {
         return Optional.ofNullable(drivers.get(id));
     }
 
     @Override
-    public List<Driver> getAll(Collection<AccountId> ids) {
+    public List<Driver> listByIds(Collection<AccountId> ids) {
         return ids.stream()
                 .distinct()
                 .map(drivers::get)
@@ -65,12 +65,12 @@ public final class InMemoryDriverRepository implements DriverRepository {
     }
 
     @Override
-    public List<Driver> registered() {
+    public List<Driver> listAll() {
         return List.copyOf(drivers.values());
     }
 
     @Override
-    public List<AccountId> dueForAnonymization(Instant now) {
+    public List<AccountId> listIdsDueForAnonymization(Instant now) {
         throw new UnsupportedOperationException("no test of a dispatcher's use case reads the drivers due");
     }
 

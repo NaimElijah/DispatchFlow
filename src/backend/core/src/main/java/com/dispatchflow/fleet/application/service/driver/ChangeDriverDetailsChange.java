@@ -66,7 +66,7 @@ public class ChangeDriverDetailsChange {
             ShiftHours defaultShift,
             VehicleId defaultVehicle,
             Version expected) {
-        Driver driver = drivers.get(account).orElseThrow(() -> new NotFound(KIND, account.value()));
+        Driver driver = drivers.find(account).orElseThrow(() -> new NotFound(KIND, account.value()));
         StaleVersion.requireCurrent(KIND, account.value(), driver.version(), expected);
         driver.changeDetails(contact, defaultShift, defaultVehicle);
         drivers.save(driver);
