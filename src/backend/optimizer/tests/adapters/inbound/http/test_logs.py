@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, validate_call
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings
 from dispatchflow_optimizer.adapters.inbound.logs import LogFormat, LogLevel, bind_trace_id
-from tests.adapters.inbound.http.lines import REQUEST_HANDLED, json_lines, request_lines
+from tests.adapters.inbound.http.lines import REQUEST_HANDLED, parse_json_lines, parse_request_lines
 from tests.adapters.inbound.http.uvicorn_call import call_as_uvicorn
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -38,19 +38,19 @@ class Stop(BaseModel):
     latitude: float
 
 
-def _stdlib_exception(exc: Exception) -> None:
+def _log_with_stdlib_exception(exc: Exception) -> None:
     logging.getLogger(LOGGER).exception("Solve failed")
 
 
-def _structlog_exception(exc: Exception) -> None:
+def _log_with_structlog_exception(exc: Exception) -> None:
     structlog.stdlib.get_logger(LOGGER).exception("Solve failed")
 
 
-def _structlog_error_with_exc_info(exc: Exception) -> None:
+def _log_with_structlog_exc_info(exc: Exception) -> None:
     structlog.stdlib.get_logger(LOGGER).error("Solve failed", exc_info=exc)
 
 
-def _invalid_stop() -> ValidationError:
+def _stop_validation_error() -> ValidationError:
     try:
         Stop.model_validate({"latitude": PERSONAL_INPUT})
     except ValidationError as exc:
@@ -73,7 +73,7 @@ def test_given_uvicorns_own_logger_when_it_writes_then_its_line_is_json(
     )
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["message"] == "Started server process [42]"
     assert line["log"] == {"level": "INFO", "logger": "uvicorn.error"}
     assert "color_message" not in line
@@ -91,7 +91,7 @@ def test_given_a_librarys_record_when_it_is_written_then_it_carries_the_time_it_
 
     logging.getLogger("uvicorn.error").handle(record)
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["@timestamp"] == "2023-11-14T22:13:20.500000Z"
 
 
@@ -128,7 +128,7 @@ def test_given_a_level_when_a_line_is_logged_then_it_carries_the_cores_ecs_field
 
     logging.getLogger(LOGGER).log(level, "Solve ran past its limit")
 
-    lines = json_lines(capsys.readouterr().out)
+    lines = parse_json_lines(capsys.readouterr().out)
     if written is None:
         assert lines == []
         return
@@ -163,7 +163,7 @@ def test_given_a_level_when_uvicorns_logger_writes_then_only_lines_at_or_above_i
 
     logging.getLogger("uvicorn.error").log(level, "Shutting down")
 
-    assert len(json_lines(capsys.readouterr().out)) == (1 if written else 0)
+    assert len(parse_json_lines(capsys.readouterr().out)) == (1 if written else 0)
 
 
 def test_given_the_debug_level_when_a_health_probe_is_answered_then_its_line_is_written(
@@ -173,7 +173,7 @@ def test_given_the_debug_level_when_a_health_probe_is_answered_then_its_line_is_
 
     TestClient(create_app()).get("/health/liveness")
 
-    (line,) = request_lines(capsys.readouterr().out)
+    (line,) = parse_request_lines(capsys.readouterr().out)
     assert line["log"]["level"] == "DEBUG"
     assert line["http"]["route"] == "/health/liveness"
 
@@ -210,7 +210,7 @@ def test_given_a_dotted_field_when_logged_then_it_nests_as_in_the_core(
 
     structlog.stdlib.get_logger(LOGGER).info("Solved", **{"solve.stops": 3, "solve.routes": 1})
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["solve"] == {"stops": 3, "routes": 1}
 
 
@@ -221,7 +221,7 @@ def test_given_a_dotted_field_under_a_plain_one_when_logged_then_both_are_kept(
 
     structlog.stdlib.get_logger(LOGGER).info("Solved", solve=1, **{"solve.stops": 3})
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["solve"] == 1
     assert line["solve.stops"] == 3
 
@@ -233,7 +233,7 @@ def test_given_a_dotted_field_before_a_plain_one_of_its_name_when_logged_then_bo
 
     structlog.stdlib.get_logger(LOGGER).info("Solved", **{"solve.stops": 3}, solve=1)
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["solve"] == 1
     assert line["solve.stops"] == 3
 
@@ -247,7 +247,7 @@ def test_given_a_dict_bound_to_the_request_when_a_dotted_field_joins_it_then_bot
 
     structlog.stdlib.get_logger(LOGGER).info("Solve retried", **{"labels.attempt": 2})
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["labels"] == {"lane": "daily", "attempt": 2}
 
 
@@ -259,7 +259,7 @@ def test_given_a_field_named_like_a_member_of_the_line_when_logged_then_it_goes_
 
     structlog.stdlib.get_logger(LOGGER).info("Solve failed", **{key: "CODE"})
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["labels"] == {key: "CODE"}
     assert line["message"] == "Solve failed"
     assert line["log"] == {"level": "INFO", "logger": LOGGER}
@@ -275,7 +275,7 @@ def test_given_a_dotted_field_under_a_member_of_the_line_when_logged_then_it_goe
 
     structlog.stdlib.get_logger(LOGGER).info("Solve failed", **{"log.reason": "CODE"})
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["labels"] == {"log": {"reason": "CODE"}}
     assert line["log"] == {"level": "INFO", "logger": LOGGER}
 
@@ -287,7 +287,7 @@ def test_given_a_dotted_labels_field_beside_a_member_named_one_when_logged_then_
 
     structlog.stdlib.get_logger(LOGGER).info("Solve failed", **{"labels.log.reason": 1}, log=2)
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["labels"] == {"log": 2}
     assert line["labels.log.reason"] == 1
 
@@ -300,7 +300,7 @@ def test_given_labels_bound_to_the_request_when_a_member_named_field_is_logged_t
 
     structlog.stdlib.get_logger(LOGGER).info("Solve timed out", error="SOLVER_TIMEOUT")
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["labels"] == {"lane": "daily", "error": "SOLVER_TIMEOUT"}
 
 
@@ -312,7 +312,7 @@ def test_given_a_callers_dict_when_a_dotted_field_joins_it_then_the_callers_dict
 
     structlog.stdlib.get_logger(LOGGER).info("Solved", solve=solve, **{"solve.routes": 1})
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["solve"] == {"stops": 3, "routes": 1}
     assert solve == {"stops": 3}
 
@@ -325,7 +325,7 @@ def test_given_a_dict_keyed_by_objects_when_logged_then_its_keys_are_written_as_
     structlog.stdlib.get_logger(LOGGER).info("Solved", **{"solve.per_route": {uuid.UUID(int=1): 3}})
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["solve"]["per_route"] == {"00000000-0000-0000-0000-000000000001": 3}
     assert captured.err == ""
 
@@ -341,7 +341,7 @@ def test_given_a_number_json_cant_hold_when_logged_then_it_is_written_as_text(
 
     structlog.stdlib.get_logger(LOGGER).info("Solved", **{"solve.cost": number, "gaps": [number]})
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["solve"]["cost"] == written
     assert line["gaps"] == [written]
 
@@ -354,7 +354,7 @@ def test_given_a_call_with_no_message_when_logged_then_its_line_is_written(
     structlog.stdlib.get_logger(LOGGER).info()
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["message"] == ""
     assert captured.err == ""
 
@@ -380,7 +380,7 @@ def test_given_a_field_no_line_can_hold_when_logged_during_an_error_then_no_outp
         )
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["message"] == "A log line could not be written as JSON"
     assert line["log"] == {"level": level, "logger": LOGGER}
     assert line["traceId"] == TRACE_ID
@@ -420,7 +420,7 @@ def test_given_a_console_that_cant_write_a_line_when_logged_then_stderr_gets_a_l
         structlog.stdlib.get_logger(LOGGER).exception("Solve rejected", customer=PERSONAL_INPUT)
 
     err = capsys.readouterr().err
-    (line,) = json_lines(err)
+    (line,) = parse_json_lines(err)
     assert line["message"] == "A log line could not be written"
     assert line["log"] == {"level": "ERROR", "logger": LOGGER}
     assert line["traceId"] == TRACE_ID
@@ -451,7 +451,7 @@ def test_given_a_file_that_cant_write_a_line_when_logged_then_stderr_gets_a_line
         structlog.stdlib.get_logger(LOGGER).warning("Solve rejected", customer=PERSONAL_INPUT)
 
     err = capsys.readouterr().err
-    (line,) = json_lines(err)
+    (line,) = parse_json_lines(err)
     assert line["message"] == "A log line could not be written"
     assert line["log"] == {"level": "WARN", "logger": LOGGER}
     assert line["traceId"] == TRACE_ID
@@ -473,7 +473,7 @@ def test_given_a_python_warning_when_it_is_raised_then_its_line_names_its_catego
         warnings.warn(f"serialized value may not be as expected: {PERSONAL_INPUT}", stacklevel=1)
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["log"] == {"level": "WARN", "logger": "py.warnings"}
     assert line["message"] == "A Python warning was raised"
     assert line["warning"]["category"] == "UserWarning"
@@ -495,7 +495,7 @@ def test_given_an_error_field_beside_an_exception_when_logged_then_both_are_writ
     except ValueError:
         structlog.stdlib.get_logger(LOGGER).exception("Solve failed", error="CODE")
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["labels"] == {"error": "CODE"}
     assert line["error"]["type"] == "ValueError"
     assert line["error"]["message"] == "no vehicle fits"
@@ -504,9 +504,9 @@ def test_given_an_error_field_beside_an_exception_when_logged_then_both_are_writ
 @pytest.mark.parametrize(
     "log_it",
     [
-        pytest.param(_stdlib_exception, id="stdlib exception"),
-        pytest.param(_structlog_exception, id="structlog exception"),
-        pytest.param(_structlog_error_with_exc_info, id="structlog error with exc_info"),
+        pytest.param(_log_with_stdlib_exception, id="stdlib exception"),
+        pytest.param(_log_with_structlog_exception, id="structlog exception"),
+        pytest.param(_log_with_structlog_exc_info, id="structlog error with exc_info"),
     ],
 )
 def test_given_an_exception_when_logged_then_its_line_carries_its_type_message_and_stack_trace(
@@ -519,7 +519,7 @@ def test_given_an_exception_when_logged_then_its_line_carries_its_type_message_a
     except ValueError as exc:
         log_it(exc)
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["error"]["type"] == "ValueError"
     assert line["error"]["message"] == "no vehicle fits"
     assert "Traceback" in line["error"]["stack_trace"]
@@ -534,10 +534,10 @@ def test_given_a_validation_error_when_logged_then_no_line_quotes_its_input(
 ) -> None:
     create_app()
 
-    structlog.stdlib.get_logger(LOGGER).error("Solve rejected", exc_info=_invalid_stop())
+    structlog.stdlib.get_logger(LOGGER).error("Solve rejected", exc_info=_stop_validation_error())
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["error"]["type"] == "ValidationError"
     assert line["error"]["message"] == "latitude: float_parsing"
     assert "ValidationError" in line["error"]["stack_trace"]
@@ -553,12 +553,12 @@ def test_given_a_validation_error_as_the_cause_when_logged_then_no_line_quotes_i
     create_app()
 
     try:
-        raise RuntimeError(f"bad stop: {PERSONAL_INPUT}") from _invalid_stop()
+        raise RuntimeError(f"bad stop: {PERSONAL_INPUT}") from _stop_validation_error()
     except RuntimeError:
         logging.getLogger(LOGGER).exception("Solve rejected")
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["error"]["type"] == "RuntimeError"
     assert line["error"]["message"] == "latitude: float_parsing"
     assert "ValidationError" in line["error"]["stack_trace"]
@@ -574,12 +574,12 @@ def test_given_a_validation_error_inside_an_exception_group_when_logged_then_no_
     create_app()
 
     try:
-        raise ExceptionGroup("solve failed", [ExceptionGroup("lane", [_invalid_stop()])])
+        raise ExceptionGroup("solve failed", [ExceptionGroup("lane", [_stop_validation_error()])])
     except ExceptionGroup:
         logging.getLogger(LOGGER).exception("Solve rejected")
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["error"]["type"] == "ExceptionGroup"
     assert line["error"]["message"] == "latitude: float_parsing"
     for text in (captured.out, captured.err):
@@ -622,7 +622,7 @@ def test_given_a_validation_error_at_a_dict_key_when_logged_then_the_key_is_not_
         logging.getLogger(LOGGER).exception("Solve rejected")
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["error"]["message"].endswith(": float_parsing")
     assert line["error"]["message"].startswith("stops.")
     for text in (captured.out, captured.err):
@@ -637,23 +637,23 @@ class _StrictStop(BaseModel):
 
 
 @validate_call
-def _place(latitude: float) -> float:
+def _accept_latitude(latitude: float) -> float:
     return latitude
 
 
-def _strict_model_given_an_unknown_key() -> None:
+def _validate_model_with_unknown_key() -> None:
     _StrictStop.model_validate({"latitude": 31.25, UNKNOWN_KEY: PHONE})
 
 
-def _validated_call_given_an_unknown_keyword() -> None:
-    _place(latitude=31.25, **{UNKNOWN_KEY: PHONE})
+def _call_with_unknown_keyword() -> None:
+    _accept_latitude(latitude=31.25, **{UNKNOWN_KEY: PHONE})
 
 
 @pytest.mark.parametrize(
     ("send", "written"),
     [
-        (_strict_model_given_an_unknown_key, "*: extra_forbidden"),
-        (_validated_call_given_an_unknown_keyword, "*: unexpected_keyword_argument"),
+        (_validate_model_with_unknown_key, "*: extra_forbidden"),
+        (_call_with_unknown_keyword, "*: unexpected_keyword_argument"),
     ],
 )
 def test_given_an_unknown_key_when_its_validation_error_is_logged_then_the_key_is_not_written(
@@ -667,7 +667,7 @@ def test_given_an_unknown_key_when_its_validation_error_is_logged_then_the_key_i
         logging.getLogger(LOGGER).exception("Solve rejected")
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["error"]["message"] == written
     for text in (captured.out, captured.err):
         assert "Dana" not in text
@@ -685,7 +685,7 @@ def test_given_a_dict_key_in_another_script_when_logged_then_the_key_is_not_writ
         logging.getLogger(LOGGER).exception("Solve rejected")
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["error"]["message"] == "stops.*: float_parsing"
     assert HEBREW_KEY not in json.dumps(line, ensure_ascii=False) + captured.err
 
@@ -696,11 +696,13 @@ def test_given_a_validation_error_as_a_field_when_logged_then_it_is_written_by_i
     create_app()
 
     structlog.stdlib.get_logger(LOGGER).warning(
-        "Solve rejected", reason=_invalid_stop(), others={"stops": [_invalid_stop()]}
+        "Solve rejected",
+        reason=_stop_validation_error(),
+        others={"stops": [_stop_validation_error()]},
     )
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["reason"]["type"] == "ValidationError"
     assert line["reason"]["message"] == "latitude: float_parsing"
     assert line["others"]["stops"][0]["message"] == "latitude: float_parsing"
@@ -716,8 +718,12 @@ def test_given_the_console_format_when_a_validation_error_is_a_field_then_it_quo
     create_app()
     log = structlog.stdlib.get_logger(LOGGER)
 
-    log.warning("Solve rejected", reason=_invalid_stop(), others={"stops": [_invalid_stop()]})
-    log.warning("Solve rejected: %s", _invalid_stop())
+    log.warning(
+        "Solve rejected",
+        reason=_stop_validation_error(),
+        others={"stops": [_stop_validation_error()]},
+    )
+    log.warning("Solve rejected: %s", _stop_validation_error())
 
     captured = capsys.readouterr()
     assert captured.out.count("latitude: float_parsing") == 3
@@ -732,30 +738,30 @@ def test_given_a_validation_error_as_the_event_when_logged_then_the_message_is_i
     create_app()
 
     # structlog's types want text: an exception as the event is the misuse this test covers.
-    structlog.stdlib.get_logger(LOGGER).warning(_invalid_stop())  # type: ignore[arg-type]
+    structlog.stdlib.get_logger(LOGGER).warning(_stop_validation_error())  # type: ignore[arg-type]
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["message"] == "latitude: float_parsing"
 
 
-def _as_an_argument(log: logging.Logger, error: ValidationError) -> None:
+def _log_as_argument(log: logging.Logger, error: ValidationError) -> None:
     log.warning("Solve rejected: %s", error)
 
 
-def _as_the_message(log: logging.Logger, error: ValidationError) -> None:
+def _log_as_message(log: logging.Logger, error: ValidationError) -> None:
     log.warning(error)
 
 
-def _inside_a_list_argument(log: logging.Logger, error: ValidationError) -> None:
+def _log_inside_list_argument(log: logging.Logger, error: ValidationError) -> None:
     log.warning("Solves rejected: %s", [error])
 
 
 @pytest.mark.parametrize(
     ("log_it", "written"),
     [
-        (_as_an_argument, "Solve rejected: latitude: float_parsing"),
-        (_as_the_message, "latitude: float_parsing"),
-        (_inside_a_list_argument, "Solves rejected: ['latitude: float_parsing']"),
+        (_log_as_argument, "Solve rejected: latitude: float_parsing"),
+        (_log_as_message, "latitude: float_parsing"),
+        (_log_inside_list_argument, "Solves rejected: ['latitude: float_parsing']"),
     ],
 )
 def test_given_a_validation_error_in_a_message_when_logged_then_it_is_written_by_its_locations(
@@ -765,10 +771,10 @@ def test_given_a_validation_error_in_a_message_when_logged_then_it_is_written_by
 ) -> None:
     create_app()
 
-    log_it(logging.getLogger(LOGGER), _invalid_stop())
+    log_it(logging.getLogger(LOGGER), _stop_validation_error())
 
     captured = capsys.readouterr()
-    (line,) = json_lines(captured.out)
+    (line,) = parse_json_lines(captured.out)
     assert line["message"] == written
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
@@ -789,7 +795,7 @@ def test_given_an_argument_whose_errors_cant_be_read_when_logged_then_its_line_i
 
     logging.getLogger(LOGGER).warning("Solve failed: %s", _OddError("solver crashed"))
 
-    (line,) = json_lines(capsys.readouterr().out)
+    (line,) = parse_json_lines(capsys.readouterr().out)
     assert line["message"] == "Solve failed: _OddError"
 
 
@@ -799,7 +805,7 @@ def test_given_the_console_format_when_a_validation_error_is_logged_then_it_quot
     monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", "console")
     create_app()
 
-    structlog.stdlib.get_logger(LOGGER).error("Solve rejected", exc_info=_invalid_stop())
+    structlog.stdlib.get_logger(LOGGER).error("Solve rejected", exc_info=_stop_validation_error())
 
     captured = capsys.readouterr()
     assert "ValidationError" in captured.out
@@ -842,7 +848,7 @@ def test_given_the_local_run_when_a_request_is_logged_then_console_is_text_and_f
     assert TRACE_ID in console
     (line,) = [
         line
-        for line in json_lines(log_file.read_text("utf-8"))
+        for line in parse_json_lines(log_file.read_text("utf-8"))
         if line["message"] == REQUEST_HANDLED
     ]
     assert line["traceId"] == TRACE_ID
@@ -858,8 +864,10 @@ def test_given_the_setup_run_twice_when_a_line_is_logged_then_it_is_written_once
 
     logging.getLogger(LOGGER).info("Solving")
 
-    assert [line["message"] for line in json_lines(capsys.readouterr().out)] == ["Solving"]
-    assert [line["message"] for line in json_lines(log_file.read_text("utf-8"))] == ["Solving"]
+    assert [line["message"] for line in parse_json_lines(capsys.readouterr().out)] == ["Solving"]
+    assert [line["message"] for line in parse_json_lines(log_file.read_text("utf-8"))] == [
+        "Solving"
+    ]
 
 
 def test_given_a_log_file_in_a_missing_folder_when_the_service_starts_then_it_fails(

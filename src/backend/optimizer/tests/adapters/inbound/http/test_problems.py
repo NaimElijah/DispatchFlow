@@ -11,16 +11,16 @@ from httpx2 import Response
 
 from dispatchflow_optimizer.adapters.inbound.http.app import create_app
 from tests.adapters.inbound.http.clients import loaded_client
-from tests.adapters.inbound.http.lines import json_lines
+from tests.adapters.inbound.http.lines import parse_json_lines
 from tests.adapters.inbound.http.solve_bodies import (
     DURATIONS,
     daily_body,
     order,
-    replacing,
     vehicle,
+    with_value_at,
 )
 from tests.adapters.inbound.http.uvicorn_call import CRASH_MESSAGE, call_as_uvicorn
-from tests.adapters.inbound.worker.targets import BROKEN, PAST_THE_PROBLEM, nonsense_worker
+from tests.adapters.inbound.worker.targets import BROKEN, PAST_THE_PROBLEM, wrong_outcome_worker
 from tests.application.fakes import FAKE
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
@@ -42,7 +42,7 @@ def send(
     return client.request(method, path, json=body, headers=TRACEPARENT)
 
 
-def problem(response: Response, status: int, title: str, code: str) -> dict[str, Any]:
+def assert_problem(response: Response, status: int, title: str, code: str) -> dict[str, Any]:
     """Checks a Problem's fixed members and returns the body, so a test checks its params."""
     assert response.status_code == status, response.text
     assert response.headers["content-type"] == PROBLEM_JSON
@@ -61,7 +61,7 @@ def problem(response: Response, status: int, title: str, code: str) -> dict[str,
 def test_given_an_unknown_solver_when_posted_then_422_with_its_code(client: TestClient) -> None:
     response = send(client, "POST", "/v1/solve", daily_body(solver="gurobi"))
 
-    body = problem(response, 422, "Unprocessable Content", "UNKNOWN_SOLVER")
+    body = assert_problem(response, 422, "Unprocessable Content", "UNKNOWN_SOLVER")
     assert body["params"] == {"solver": "gurobi"}
 
 
@@ -109,7 +109,7 @@ def test_given_an_iteration_budget_when_posted_then_422_with_its_code(client: Te
 
     response = send(client, "POST", "/v1/solve", daily_body(budget=budget))
 
-    body = problem(response, 422, "Unprocessable Content", "UNSUPPORTED_BUDGET")
+    body = assert_problem(response, 422, "Unprocessable Content", "UNSUPPORTED_BUDGET")
     assert body["params"] == {"solver": "ortools", "budget": "ITERATION_LIMIT"}
 
 
@@ -124,7 +124,7 @@ def test_given_a_matrix_of_the_wrong_length_when_posted_then_422_invalid_problem
     response = send(client, "POST", "/v1/solve", body)
 
     # NFR-19: the domain's message names sizes and values, so the answer carries none of it.
-    assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
+    assert assert_problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
 
 def test_given_a_location_count_too_long_to_print_when_posted_then_422_invalid_problem(
@@ -133,11 +133,11 @@ def test_given_a_location_count_too_long_to_print_when_posted_then_422_invalid_p
     # CPython prints no int of more than 4,300 digits, and the bytes this count calls for have
     # 4,401.
     count = 10**2_200
-    body = replacing(daily_body(), ["inputs", "matrix", "locationCount"], count)
+    body = with_value_at(daily_body(), ["inputs", "matrix", "locationCount"], count)
 
     response = send(client, "POST", "/v1/solve", body)
 
-    assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
+    assert assert_problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
 
 def test_given_a_location_past_the_matrix_when_posted_then_422_invalid_problem(
@@ -147,7 +147,7 @@ def test_given_a_location_past_the_matrix_when_posted_then_422_invalid_problem(
         client, "POST", "/v1/solve", daily_body(orders=[order(locationIndex=len(DURATIONS))])
     )
 
-    assert problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
+    assert assert_problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
 
 def test_given_a_solver_returning_an_index_past_the_problem_when_posted_then_500_unexpected_error_naming_no_location(  # noqa: E501 -- the issue's Given/When/Then name
@@ -156,9 +156,13 @@ def test_given_a_solver_returning_an_index_past_the_problem_when_posted_then_500
     with loaded_client() as client:
         response = send(client, "POST", "/v1/solve", daily_body(solver=PAST_THE_PROBLEM))
 
-    assert problem(response, 500, "Internal Server Error", "UNEXPECTED_ERROR")["params"] == {}
+    assert (
+        assert_problem(response, 500, "Internal Server Error", "UNEXPECTED_ERROR")["params"] == {}
+    )
     (failed,) = [
-        line for line in json_lines(capsys.readouterr().out) if line["message"] == UNEXPECTED_LINE
+        line
+        for line in parse_json_lines(capsys.readouterr().out)
+        if line["message"] == UNEXPECTED_LINE
     ]
     # The line names the error's type and never its message or stack trace, which quote the
     # solution's stop 9. The line's own `error` member is kept for exc_info, so the type sits
@@ -175,9 +179,13 @@ def test_given_a_solver_raising_an_error_nobody_expects_when_posted_then_500_log
     with loaded_client() as client:
         response = send(client, "POST", "/v1/solve", daily_body(solver=BROKEN))
 
-    assert problem(response, 500, "Internal Server Error", "UNEXPECTED_ERROR")["params"] == {}
+    assert (
+        assert_problem(response, 500, "Internal Server Error", "UNEXPECTED_ERROR")["params"] == {}
+    )
     captured = capsys.readouterr()
-    (failed,) = [line for line in json_lines(captured.out) if line["message"] == UNEXPECTED_LINE]
+    (failed,) = [
+        line for line in parse_json_lines(captured.out) if line["message"] == UNEXPECTED_LINE
+    ]
     assert failed["labels"] == {"error": {"type": "RuntimeError"}}
     # Answered inside the app, so the server never logs the error again with its message.
     assert "31.25" not in captured.out + captured.err
@@ -188,7 +196,7 @@ def test_given_a_path_no_route_serves_when_requested_then_404_as_a_problem(
 ) -> None:
     response = send(client, "GET", "/v1/nowhere")
 
-    assert problem(response, 404, "Not Found", "NOT_FOUND")["params"] == {}
+    assert assert_problem(response, 404, "Not Found", "NOT_FOUND")["params"] == {}
 
 
 def test_given_a_get_on_the_solve_when_requested_then_405_naming_the_allowed_method(
@@ -196,7 +204,7 @@ def test_given_a_get_on_the_solve_when_requested_then_405_naming_the_allowed_met
 ) -> None:
     response = send(client, "GET", "/v1/solve")
 
-    assert problem(response, 405, "Method Not Allowed", "METHOD_NOT_ALLOWED")["params"] == {}
+    assert assert_problem(response, 405, "Method Not Allowed", "METHOD_NOT_ALLOWED")["params"] == {}
     assert response.headers["allow"] == "POST"
 
 
@@ -210,7 +218,7 @@ def test_given_an_error_nobody_expects_when_served_by_uvicorn_then_it_logs_no_cr
     headers = [(b"content-type", b"application/json"), (b"traceparent", TRACEPARENT_VALUE)]
 
     call_as_uvicorn(
-        create_app(nonsense_worker),
+        create_app(wrong_outcome_worker),
         "/v1/solve",
         headers,
         method="POST",
@@ -219,11 +227,11 @@ def test_given_an_error_nobody_expects_when_served_by_uvicorn_then_it_logs_no_cr
     )
 
     captured = capsys.readouterr()
-    assert UNEXPECTED_LINE in [line["message"] for line in json_lines(captured.out)]
+    assert UNEXPECTED_LINE in [line["message"] for line in parse_json_lines(captured.out)]
     assert CRASH_MESSAGE.strip() not in captured.out + captured.err
 
 
-def items(response: Response) -> list[dict[str, Any]]:
+def get_failing_items(response: Response) -> list[dict[str, Any]]:
     """Checks a 400's Problem and returns its failing items."""
     assert response.status_code == 400, response.text
     assert response.headers["content-type"] == PROBLEM_JSON
@@ -250,32 +258,36 @@ def test_given_a_request_missing_a_field_when_posted_then_400_invalid_request_na
 
     response = send(client, "POST", "/v1/solve", body)
 
-    assert items(response) == [{"code": "REQUIRED", "pointer": "/inputs/orders/0/priority"}]
+    assert get_failing_items(response) == [
+        {"code": "REQUIRED", "pointer": "/inputs/orders/0/priority"}
+    ]
 
 
-def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
+def daily_body_with(path: Sequence[str | int], value: object) -> dict[str, Any]:
     """The default day's body with the value at `path` replaced."""
-    return replacing(daily_body(), path, value)
+    return with_value_at(daily_body(), path, value)
 
 
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
         pytest.param(
-            broken(["inputs", "unknown"], 1),
+            daily_body_with(["inputs", "unknown"], 1),
             {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/unknown"},
             id="unknown property",
         ),
         pytest.param(
-            broken(["seed"], "seven"), {"code": "WRONG_TYPE", "pointer": "/seed"}, id="wrong type"
+            daily_body_with(["seed"], "seven"),
+            {"code": "WRONG_TYPE", "pointer": "/seed"},
+            id="wrong type",
         ),
         pytest.param(
-            broken(["inputs", "orders", 0, "priority"], 9),
+            daily_body_with(["inputs", "orders", 0, "priority"], 9),
             {"code": "TOO_LARGE", "pointer": "/inputs/orders/0/priority", "params": {"value": 5}},
             id="too large",
         ),
         pytest.param(
-            broken(["inputs", "orders", 0, "weightKilograms"], 0),
+            daily_body_with(["inputs", "orders", 0, "weightKilograms"], 0),
             {
                 "code": "TOO_SMALL",
                 "pointer": "/inputs/orders/0/weightKilograms",
@@ -284,47 +296,49 @@ def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
             id="too small",
         ),
         pytest.param(
-            broken(["budget"], {"kind": "SOLUTION_LIMIT", "solutions": 0}),
+            daily_body_with(["budget"], {"kind": "SOLUTION_LIMIT", "solutions": 0}),
             {"code": "TOO_SMALL", "pointer": "/budget/solutions", "params": {"value": 1}},
             id="under a discriminator",
         ),
         pytest.param(
-            broken(["inputs", "orders", 0, "pin"], {"kind": "TO_VEHICLE"}),
+            daily_body_with(["inputs", "orders", 0, "pin"], {"kind": "TO_VEHICLE"}),
             {"code": "REQUIRED", "pointer": "/inputs/orders/0/pin/vehicleIndex"},
             id="missing under a discriminator",
         ),
         pytest.param(
-            broken(["inputs", "orders", 0, "pin"], {"kind": "NOWHERE"}),
+            daily_body_with(["inputs", "orders", 0, "pin"], {"kind": "NOWHERE"}),
             {"code": "INVALID_VALUE", "pointer": "/inputs/orders/0/pin"},
             id="unknown kind",
         ),
         pytest.param(
-            broken(["inputs", "dayLengthSeconds"], 5),
+            daily_body_with(["inputs", "dayLengthSeconds"], 5),
             {"code": "INVALID_VALUE", "pointer": "/inputs/dayLengthSeconds"},
             id="not one of the values",
         ),
         pytest.param(
-            broken(["inputs", "dayLengthSeconds"], "86400"),
+            daily_body_with(["inputs", "dayLengthSeconds"], "86400"),
             {"code": "INVALID_VALUE", "pointer": "/inputs/dayLengthSeconds"},
             id="one of the values, as text",
         ),
         pytest.param(
-            broken(["budget"], {"kind": "ITERATION_LIMIT", "iterations": "5"}),
+            daily_body_with(["budget"], {"kind": "ITERATION_LIMIT", "iterations": "5"}),
             {"code": "WRONG_TYPE", "pointer": "/budget/iterations"},
             id="an iteration count as text",
         ),
         pytest.param(
-            broken(["inputs", "orders", 0, "pin"], {"kind": "TO_DRIVER", "driverIndex": "0"}),
+            daily_body_with(
+                ["inputs", "orders", 0, "pin"], {"kind": "TO_DRIVER", "driverIndex": "0"}
+            ),
             {"code": "WRONG_TYPE", "pointer": "/inputs/orders/0/pin/driverIndex"},
             id="a pin's driver as text",
         ),
         pytest.param(
-            broken(["inputs", "a/b~c"], 1),
+            daily_body_with(["inputs", "a/b~c"], 1),
             {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs/a~1b~0c"},
             id="escaped pointer",
         ),
         pytest.param(
-            broken(["inputs", "k" * 200], 1),
+            daily_body_with(["inputs", "k" * 200], 1),
             {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs"},
             id="pointer cut to its ancestor",
         ),
@@ -333,7 +347,7 @@ def broken(path: Sequence[str | int], value: object) -> dict[str, Any]:
 def test_given_a_body_breaking_the_contract_when_posted_then_400_with_the_cores_item_code(
     client: TestClient, body: dict[str, Any], expected: dict[str, Any]
 ) -> None:
-    assert items(send(client, "POST", "/v1/solve", body)) == [expected]
+    assert get_failing_items(send(client, "POST", "/v1/solve", body)) == [expected]
 
 
 @pytest.mark.parametrize(
@@ -362,7 +376,7 @@ def test_given_a_value_of_the_wrong_json_type_when_posted_then_400_wrong_type_at
 ) -> None:
     pointer = "/" + "/".join(str(step) for step in path)
 
-    assert items(send(client, "POST", "/v1/solve", broken(path, value))) == [
+    assert get_failing_items(send(client, "POST", "/v1/solve", daily_body_with(path, value))) == [
         {"code": "WRONG_TYPE", "pointer": pointer}
     ]
 
@@ -371,7 +385,7 @@ def test_given_a_whole_number_for_a_decimal_field_when_posted_then_it_is_solved(
     client: TestClient,
 ) -> None:
     # JSON has one number type, and the core writes 2 for a weight of 2.0.
-    body = replacing(daily_body(solver=FAKE), ["inputs", "orders", 0, "weightKilograms"], 2)
+    body = with_value_at(daily_body(solver=FAKE), ["inputs", "orders", 0, "weightKilograms"], 2)
 
     response = send(client, "POST", "/v1/solve", body)
 
@@ -396,16 +410,18 @@ def test_given_a_body_that_is_no_request_when_posted_then_400_at_the_whole_body(
         headers={"content-type": "application/json", **TRACEPARENT},
     )
 
-    assert items(response) == [{"code": code, "pointer": ""}]
+    assert get_failing_items(response) == [{"code": code, "pointer": ""}]
 
 
 def test_given_a_refused_value_when_posted_then_the_answer_never_quotes_it(
     client: TestClient,
 ) -> None:
     # NFR-19: a refused value may be a customer's place, so only where it failed is sent.
-    response = send(client, "POST", "/v1/solve", broken(["seed"], "Herzl St 12, Be'er Sheva"))
+    response = send(
+        client, "POST", "/v1/solve", daily_body_with(["seed"], "Herzl St 12, Be'er Sheva")
+    )
 
-    assert items(response) == [{"code": "WRONG_TYPE", "pointer": "/seed"}]
+    assert get_failing_items(response) == [{"code": "WRONG_TYPE", "pointer": "/seed"}]
     assert "Herzl" not in response.text
 
 
@@ -416,7 +432,7 @@ def test_given_more_than_a_hundred_failures_when_posted_then_the_first_hundred_a
     for each in body["inputs"]["orders"]:
         del each["priority"]
 
-    found = items(send(client, "POST", "/v1/solve", body))
+    found = get_failing_items(send(client, "POST", "/v1/solve", body))
 
     assert len(found) == 100
     assert found[-1] == {"code": "REQUIRED", "pointer": "/inputs/orders/99/priority"}
@@ -429,7 +445,7 @@ def test_given_twenty_thousand_failing_items_when_posted_then_the_first_hundred_
     body["inputs"].update({f"unknown{index}": 1 for index in range(20_000)})
     started = time.monotonic()
 
-    found = items(send(client, "POST", "/v1/solve", body))
+    found = get_failing_items(send(client, "POST", "/v1/solve", body))
 
     # A generous bound: naming them took over 10 seconds, with every other call waiting, when the
     # work grew with the square of their number.
@@ -445,7 +461,7 @@ def test_given_two_failures_named_alike_when_posted_then_the_item_comes_once(
     body = daily_body()
     body["inputs"].update({"a" * 200: 1, "b" * 200: 1})
 
-    assert items(send(client, "POST", "/v1/solve", body)) == [
+    assert get_failing_items(send(client, "POST", "/v1/solve", body)) == [
         {"code": "UNKNOWN_PROPERTY", "pointer": "/inputs"}
     ]
 
@@ -472,7 +488,7 @@ BUCKET = {"start": 25_200, "end": 32_400, "factor": 1.3}
 def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_past_it_is_refused(
     client: TestClient, path: list[str | int], highest: float, above: float
 ) -> None:
-    def day(value: float) -> dict[str, Any]:
+    def body_with_number(value: float) -> dict[str, Any]:
         body = daily_body(solver=FAKE)
         body["inputs"]["travel"]["buckets"] = [dict(BUCKET)]
         parent: Any = body["inputs"]
@@ -481,14 +497,14 @@ def test_given_a_number_at_and_past_its_highest_when_posted_then_only_the_one_pa
         parent[path[-1]] = value
         return body
 
-    assert send(client, "POST", "/v1/solve", day(highest)).status_code == 200
+    assert send(client, "POST", "/v1/solve", body_with_number(highest)).status_code == 200
     pointer = "/inputs/" + "/".join(str(step) for step in path)
-    assert items(send(client, "POST", "/v1/solve", day(above))) == [
+    assert get_failing_items(send(client, "POST", "/v1/solve", body_with_number(above))) == [
         {"code": "TOO_LARGE", "pointer": pointer, "params": {"value": highest}}
     ]
 
 
-def with_input(body: dict[str, Any], name: str, value: object) -> dict[str, Any]:
+def set_input(body: dict[str, Any], name: str, value: object) -> dict[str, Any]:
     body["inputs"][name] = value
     return body
 
@@ -499,7 +515,7 @@ def test_given_a_third_peak_when_posted_then_refused_as_the_wrong_size(client: T
         {"start": hour * 3_600, "end": hour * 3_600 + 60, "factor": 1.3} for hour in (7, 12, 16)
     ]
 
-    assert items(send(client, "POST", "/v1/solve", body)) == [
+    assert get_failing_items(send(client, "POST", "/v1/solve", body)) == [
         {"code": "WRONG_SIZE", "pointer": "/inputs/travel/buckets", "params": {"max": 2}}
     ]
 
@@ -535,7 +551,7 @@ def test_given_a_third_peak_when_posted_then_refused_as_the_wrong_size(client: T
         pytest.param(
             "orderIndexesRemovedByDispatcher",
             200,
-            lambda count: with_input(
+            lambda count: set_input(
                 daily_body(solver=FAKE, orders=[order() for _ in range(200)]),
                 "orderIndexesRemovedByDispatcher",
                 list(range(count)),
@@ -549,6 +565,6 @@ def test_given_a_list_at_and_past_its_longest_when_posted_then_only_the_one_past
 ) -> None:
     assert send(client, "POST", "/v1/solve", day(most)).status_code == 200
     # The limit goes out, and never how many were sent.
-    assert items(send(client, "POST", "/v1/solve", day(most + 1))) == [
+    assert get_failing_items(send(client, "POST", "/v1/solve", day(most + 1))) == [
         {"code": "WRONG_SIZE", "pointer": f"/inputs/{name}", "params": {"max": most}}
     ]

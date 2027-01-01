@@ -56,7 +56,7 @@ const ONE_PER_FLAG: readonly FlaggedCustomer[] = (
   etag: '"0"',
 }))
 
-function answering(customers: readonly FlaggedCustomer[]): void {
+function answerFlaggedListReads(customers: readonly FlaggedCustomer[]): void {
   server.use(http.get(FLAGGED_PATH, () => HttpResponse.json({ customers })))
 }
 
@@ -80,7 +80,7 @@ async function shownNames(): Promise<string[]> {
 
 describe('the flagged addresses', () => {
   test('GivenFlaggedCustomers_WhenTheListLoads_ThenEachShowsItsFlagsAsText', async () => {
-    answering([DOUBTFUL, IMPORTED_AND_DOUBTFUL])
+    answerFlaggedListReads([DOUBTFUL, IMPORTED_AND_DOUBTFUL])
 
     renderApp({ path: '/customers/flagged' })
 
@@ -99,7 +99,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenImportedCustomersAndOneDoubtfulOne_WhenTheListOpens_ThenOnlyTheDoubtfulOneShows', async () => {
-    answering([IMPORTED, DOUBTFUL])
+    answerFlaggedListReads([IMPORTED, DOUBTFUL])
 
     renderApp({ path: '/customers/flagged' })
 
@@ -107,7 +107,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenTheListOpenedFiltered_WhenChoosingToShowEveryFlaggedCustomer_ThenTheImportedCustomersShowToo', async () => {
-    answering([IMPORTED, DOUBTFUL])
+    answerFlaggedListReads([IMPORTED, DOUBTFUL])
     renderApp({ path: '/customers/flagged' })
     await shownNames()
 
@@ -119,7 +119,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenAFlagFilter_WhenChoosingNoMatch_ThenOnlyThoseRowsShow', async () => {
-    answering([IMPORTED, DOUBTFUL, IMPORTED_AND_DOUBTFUL])
+    answerFlaggedListReads([IMPORTED, DOUBTFUL, IMPORTED_AND_DOUBTFUL])
     renderApp({ path: '/customers/flagged' })
     await shownNames()
 
@@ -132,7 +132,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenOnlyImportedCustomers_WhenTheListOpens_ThenItSaysNoneMatchesTheFilter', async () => {
-    answering([IMPORTED])
+    answerFlaggedListReads([IMPORTED])
 
     renderApp({ path: '/customers/flagged' })
 
@@ -140,7 +140,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenAnEmptyList_WhenItLoads_ThenTheEmptyStateShows', async () => {
-    answering([])
+    answerFlaggedListReads([])
 
     renderApp({ path: '/customers/flagged' })
 
@@ -178,7 +178,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenACustomerWithThreeFlags_WhenChoosingCreatedByAnImport_ThenItShowsBesideTheImportOnlyCustomer', async () => {
-    answering([IMPORTED, DOUBTFUL, IMPORTED_AND_DOUBTFUL])
+    answerFlaggedListReads([IMPORTED, DOUBTFUL, IMPORTED_AND_DOUBTFUL])
     renderApp({ path: '/customers/flagged' })
     await shownNames()
 
@@ -192,7 +192,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenTheList_WhenItOpens_ThenTheTabIsNamedFlaggedAddresses', async () => {
-    answering([DOUBTFUL])
+    answerFlaggedListReads([DOUBTFUL])
 
     renderApp({ path: '/customers/flagged' })
 
@@ -251,7 +251,7 @@ describe('the flagged addresses', () => {
     'GivenOneCustomerPerFlag_WhenTheListLoadsInEachLanguage_ThenEachFlagShowsItsOwnLabel ($language)',
     async ({ language, caption, any, labels }) => {
       localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
-      answering(ONE_PER_FLAG)
+      answerFlaggedListReads(ONE_PER_FLAG)
       renderApp({ path: '/customers/flagged' })
       await shownRows(caption)
       const filter = screen.getByRole('combobox')
@@ -273,9 +273,9 @@ describe('the flagged addresses', () => {
   )
 
   test('GivenTheReadIsSlow_WhenTheListOpens_ThenTheLoadingLineShowsUntilItAnswers', async () => {
-    let answer: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const answered = new Promise<void>((resolve) => {
-      answer = resolve
+      releaseAnswer = resolve
     })
     server.use(
       http.get(FLAGGED_PATH, async () => {
@@ -287,13 +287,13 @@ describe('the flagged addresses', () => {
     renderApp({ path: '/customers/flagged' })
 
     expect(await screen.findByText('Loading the flagged addresses…')).toBeDefined()
-    answer()
+    releaseAnswer()
     expect(await shownNames()).toEqual(['Dana Levi'])
     expect(screen.queryByText('Loading the flagged addresses…')).toBeNull()
   })
 
   test('GivenTheFlaggedList_WhenARowsPlaceLocationIsFollowed_ThenItsLocationPageOpens', async () => {
-    answering([DOUBTFUL])
+    answerFlaggedListReads([DOUBTFUL])
     const { router } = renderApp({ path: '/customers/flagged' })
     const [row] = await screen.findAllByRole('row', { name: /Dana Levi/ })
 
@@ -304,7 +304,7 @@ describe('the flagged addresses', () => {
   })
 
   test('GivenTheShell_WhenChoosingFlaggedAddressesUnderCustomers_ThenTheListOpens', async () => {
-    answering([DOUBTFUL])
+    answerFlaggedListReads([DOUBTFUL])
     renderApp({ path: '/orders/import' })
 
     await userEvent.click(
@@ -326,7 +326,7 @@ describe('the flagged addresses', () => {
 
   test('GivenHebrew_WhenTheListLoads_ThenItsFlagsHeadingAndMenuItemAreInHebrew', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-    answering([DOUBTFUL])
+    answerFlaggedListReads([DOUBTFUL])
 
     renderApp({ path: '/customers/flagged' })
 

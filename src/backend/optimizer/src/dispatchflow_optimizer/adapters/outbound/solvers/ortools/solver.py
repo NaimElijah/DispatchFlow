@@ -323,7 +323,7 @@ class _Model:
             [[NO_ROAD_SECONDS if seconds is None else seconds for seconds in row] for row in travel]
         )
         self._routing.SetArcCostEvaluatorOfAllVehicles(arc_cost_callback)
-        self._add_time_limits(travel)
+        self._add_travel_times_and_windows(travel)
         self._add_capacity(
             "Weight",
             [problem.orders.weight_kg[order] * GRAMS_PER_KILOGRAM for order in routable_orders],
@@ -361,7 +361,7 @@ class _Model:
             ]
             self._routing.VehicleVar(index).SetValues([UNPERFORMED, *honouring_model_vehicles])
 
-    def _add_time_limits(self, travel: list[list[int | None]]) -> None:
+    def _add_travel_times_and_windows(self, travel: list[list[int | None]]) -> None:
         problem = self._problem
         horizon = self._horizon
         # A pair with no road takes longer than the date, whatever its length.

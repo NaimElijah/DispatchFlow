@@ -25,14 +25,14 @@ from dispatchflow_optimizer.adapters.inbound.worker.target import WorkerTarget, 
 from dispatchflow_optimizer.application.outcomes import Failed, Solved
 from dispatchflow_optimizer.application.ports import UnknownSolverError, UnsupportedBudgetError
 from dispatchflow_optimizer.domain.errors import InvalidProblemError
-from tests.adapters.inbound.http.lines import json_lines
+from tests.adapters.inbound.http.lines import parse_json_lines
 from tests.adapters.inbound.http.solve_bodies import daily_body, order
 from tests.adapters.inbound.worker.targets import (
     BROKEN,
     CONSOLE_FILE,
     INTERRUPTED,
     TRACED,
-    fake_worker,
+    fake_solvers_worker,
     unloadable_worker,
     warning_worker,
 )
@@ -60,38 +60,38 @@ def started(target: WorkerTarget) -> Iterator[tuple[WorkerPipe, BaseProcess]]:
         process.join()
 
 
-def received(connection: WorkerPipe) -> object:
+def receive(connection: WorkerPipe) -> object:
     assert connection.poll(PATIENCE_SECONDS), "the worker sent nothing"
     return connection.recv()
 
 
-def answer(
+def send_job_and_receive(
     connection: WorkerPipe,
     body: dict[str, object],
     trace_id: str = TRACE_ID,
 ) -> object:
     connection.send(Job(to_daily_request(api.DailyRequest.model_validate(body)), trace_id))
-    return received(connection)
+    return receive(connection)
 
 
 @pytest.fixture(scope="module")
-def real() -> Iterator[WorkerPipe]:
+def real_worker_pipe() -> Iterator[WorkerPipe]:
     with started(solver_worker) as (connection, _):
-        assert received(connection) == Ready()
+        assert receive(connection) == Ready()
         yield connection
 
 
 @pytest.fixture(scope="module")
-def fake() -> Iterator[WorkerPipe]:
-    with started(fake_worker) as (connection, _):
-        assert received(connection) == Ready()
+def fake_worker_pipe() -> Iterator[WorkerPipe]:
+    with started(fake_solvers_worker) as (connection, _):
+        assert receive(connection) == Ready()
         yield connection
 
 
 def test_given_a_loaded_worker_when_a_small_day_is_sent_then_it_answers_solved(
-    real: WorkerPipe,
+    real_worker_pipe: WorkerPipe,
 ) -> None:
-    result = answer(real, daily_body())
+    result = send_job_and_receive(real_worker_pipe, daily_body())
 
     assert isinstance(result, Finished)
     assert isinstance(result.outcome, Solved)
@@ -113,34 +113,43 @@ def test_given_a_loaded_worker_when_a_small_day_is_sent_then_it_answers_solved(
     ],
 )
 def test_given_a_refused_request_when_sent_then_the_refusal_comes_back_and_the_next_job_is_solved(
-    real: WorkerPipe, body: dict[str, object], error: type[Exception]
+    real_worker_pipe: WorkerPipe, body: dict[str, object], error: type[Exception]
 ) -> None:
-    refused = answer(real, body)
+    refused = send_job_and_receive(real_worker_pipe, body)
 
     assert isinstance(refused, Refused)
     assert type(refused.error) is error
-    assert isinstance(answer(real, daily_body()), Finished)
+    assert isinstance(send_job_and_receive(real_worker_pipe, daily_body()), Finished)
 
 
 def test_given_a_solver_that_raises_when_run_then_only_the_errors_type_comes_back(
-    fake: WorkerPipe,
+    fake_worker_pipe: WorkerPipe,
 ) -> None:
     # NFR-19: the message may quote the problem, so it never leaves the worker.
-    assert answer(fake, daily_body(solver=BROKEN)) == Defect("RuntimeError")
+    assert send_job_and_receive(fake_worker_pipe, daily_body(solver=BROKEN)) == Defect(
+        "RuntimeError"
+    )
 
 
-def test_given_two_jobs_when_run_then_each_runs_under_its_own_trace_id(fake: WorkerPipe) -> None:
+def test_given_two_jobs_when_run_then_each_runs_under_its_own_trace_id(
+    fake_worker_pipe: WorkerPipe,
+) -> None:
     assert [
-        _failure_message(answer(fake, daily_body(solver=TRACED), trace_id))
+        _failure_message(
+            send_job_and_receive(fake_worker_pipe, daily_body(solver=TRACED), trace_id)
+        )
         for trace_id in (TRACE_ID, OTHER_TRACE_ID)
     ] == [TRACE_ID, OTHER_TRACE_ID]
 
 
 def test_given_ctrl_c_while_a_job_runs_when_the_signal_arrives_then_the_job_still_ends(
-    fake: WorkerPipe,
+    fake_worker_pipe: WorkerPipe,
 ) -> None:
     # A terminal sends Ctrl+C to both processes; the HTTP process decides when the worker stops.
-    assert _failure_message(answer(fake, daily_body(solver=INTERRUPTED))) == "still running"
+    assert (
+        _failure_message(send_job_and_receive(fake_worker_pipe, daily_body(solver=INTERRUPTED)))
+        == "still running"
+    )
 
 
 def test_given_a_worker_that_cannot_load_when_started_then_it_ends_without_reporting_ready() -> (
@@ -148,7 +157,7 @@ def test_given_a_worker_that_cannot_load_when_started_then_it_ends_without_repor
 ):
     with started(unloadable_worker) as (connection, process):
         with pytest.raises(EOFError):
-            received(connection)
+            receive(connection)
         process.join(PATIENCE_SECONDS)
 
         assert process.exitcode == 1
@@ -161,16 +170,16 @@ def test_given_solvers_that_warn_as_they_load_when_started_then_the_warning_is_a
     monkeypatch.setenv(CONSOLE_FILE, str(console))
 
     with started(warning_worker) as (connection, _):
-        assert received(connection) == Ready()
+        assert receive(connection) == Ready()
 
         # The worker's logging was set up before its solvers loaded, so it took the warning.
-        (line,) = json_lines(console.read_text(encoding="utf-8"))
+        (line,) = parse_json_lines(console.read_text(encoding="utf-8"))
         assert line["log"] == {"level": "WARN", "logger": "py.warnings"}
 
 
 def test_given_an_idle_worker_when_the_http_process_closes_the_pipe_then_it_ends() -> None:
-    with started(fake_worker) as (connection, process):
-        assert received(connection) == Ready()
+    with started(fake_solvers_worker) as (connection, process):
+        assert receive(connection) == Ready()
         connection.close()
         process.join(PATIENCE_SECONDS)
 

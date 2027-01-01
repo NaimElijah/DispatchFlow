@@ -38,7 +38,7 @@ const listeners = new Set<{
 }>()
 
 /** MapLibre's `on` and `off` take a layer's ID before the listener, or the listener alone. */
-function entryOf(type: string, layerOrListener: string | Listener, listener?: Listener) {
+function toListenerEntry(type: string, layerOrListener: string | Listener, listener?: Listener) {
   return typeof layerOrListener === 'string'
     ? { type, layer: layerOrListener, listener: listener as Listener }
     : { type, layer: undefined, listener: layerOrListener }
@@ -71,10 +71,10 @@ export const currentMap = {
     drawnOnMaps.fits.push({ box, options })
   },
   on: (type: string, layerOrListener: string | Listener, listener?: Listener) => {
-    listeners.add(entryOf(type, layerOrListener, listener))
+    listeners.add(toListenerEntry(type, layerOrListener, listener))
   },
   off: (type: string, layerOrListener: string | Listener, listener?: Listener) => {
-    const gone = entryOf(type, layerOrListener, listener)
+    const gone = toListenerEntry(type, layerOrListener, listener)
     for (const entry of listeners) {
       if (
         entry.type === gone.type &&

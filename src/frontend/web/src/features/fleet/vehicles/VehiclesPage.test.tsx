@@ -23,7 +23,7 @@ const vehicle = (number: number, active = true) => ({
 })
 
 /** This many active vehicles, and one that is retired. */
-const fleetOf = (count: number) => [
+const activeVehiclesAndRetiredOne = (count: number) => [
   ...Array.from({ length: count }, (_, index) => vehicle(index + 1)),
   vehicle(count + 1, false),
 ]
@@ -41,7 +41,7 @@ async function cellsOf(name: string): Promise<(string | null)[]> {
 describe('the vehicles page', () => {
   test('GivenTheMenu_WhenFleetThenVehiclesIsFollowed_ThenTheVehiclesOpen', async () => {
     const user = userEvent.setup()
-    startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    startFleetCore({ depots: [NORTH, SOUTH], vehicles: activeVehiclesAndRetiredOne(1) })
     renderApp({ path: '/plans/2026-11-26' })
 
     const main = await screen.findByRole('navigation', { name: 'Main' })
@@ -55,7 +55,10 @@ describe('the vehicles page', () => {
   })
 
   test('GivenAListOnItsWay_WhenThePageOpens_ThenItSaysSoUntilTheListIsThere', async () => {
-    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    const core = startFleetCore({
+      depots: [NORTH, SOUTH],
+      vehicles: activeVehiclesAndRetiredOne(1),
+    })
     const answerReads = core.holdReads()
     renderApp({ path: '/fleet/vehicles' })
 
@@ -77,7 +80,7 @@ describe('the vehicles page', () => {
   })
 
   test('GivenVehicles_WhenTheListLoads_ThenEachShowsItsDetailsAndTheActiveOnesAreCounted', async () => {
-    startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    startFleetCore({ depots: [NORTH, SOUTH], vehicles: activeVehiclesAndRetiredOne(1) })
     renderApp({ path: '/fleet/vehicles' })
 
     expect(await cellsOf('V01')).toEqual([
@@ -98,7 +101,10 @@ describe('the vehicles page', () => {
 
   test('GivenAnOpenForm_WhenItIsCancelled_ThenNothingIsSentAndFocusIsBackOnItsButton', async () => {
     const user = userEvent.setup()
-    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    const core = startFleetCore({
+      depots: [NORTH, SOUTH],
+      vehicles: activeVehiclesAndRetiredOne(1),
+    })
     renderApp({ path: '/fleet/vehicles' })
 
     for (const name of ['Change V01', 'Add vehicle']) {
@@ -134,11 +140,14 @@ describe('the vehicles page', () => {
   })
 
   test('GivenFocusOnAVehiclesButton_WhenAReadInTheBackgroundFindsChanges_ThenFocusStays', async () => {
-    const core = startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    const core = startFleetCore({
+      depots: [NORTH, SOUTH],
+      vehicles: activeVehiclesAndRetiredOne(1),
+    })
     renderApp({ path: '/fleet/vehicles' })
     const change = await screen.findByRole('button', { name: 'Change V01' })
     change.focus()
-    core.changeElsewhere(([north, south]) => [{ ...north, name: 'Main depot' }, south])
+    core.changeDepotsElsewhere(([north, south]) => [{ ...north, name: 'Main depot' }, south])
     core.changeVehiclesElsewhere((vehicles) => [...vehicles, vehicle(3)])
 
     act(() => {
@@ -157,7 +166,7 @@ describe('the vehicles page', () => {
   })
 
   test('GivenFifteenActiveVehicles_WhenTheListLoads_ThenAddingIsDisabledAndTheLimitShows', async () => {
-    startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(15) })
+    startFleetCore({ depots: [NORTH, SOUTH], vehicles: activeVehiclesAndRetiredOne(15) })
     renderApp({ path: '/fleet/vehicles' })
 
     expect(await screen.findByText(FULL)).toBeDefined()
@@ -168,7 +177,7 @@ describe('the vehicles page', () => {
 
   test('GivenFourteenActiveVehicles_WhenOneMoreIsAdded_ThenFocusGoesToTheLimitNotice', async () => {
     const user = userEvent.setup()
-    startFleetCore({ depots: [NORTH], vehicles: fleetOf(14) })
+    startFleetCore({ depots: [NORTH], vehicles: activeVehiclesAndRetiredOne(14) })
     renderApp({ path: '/fleet/vehicles' })
     await screen.findByText('Active vehicles: 14 of 15')
 
@@ -183,7 +192,7 @@ describe('the vehicles page', () => {
 
   test('GivenARegisterThatCannotBeRead_WhenTryAgainIsPressed_ThenTheVehiclesShow', async () => {
     const user = userEvent.setup()
-    startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    startFleetCore({ depots: [NORTH, SOUTH], vehicles: activeVehiclesAndRetiredOne(1) })
     server.use(
       http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
     )
@@ -226,7 +235,7 @@ describe('the vehicles page', () => {
   test('GivenHebrew_WhenTheFormOpens_ThenItIsInHebrewRightToLeftWithItsUnits', async () => {
     const user = userEvent.setup()
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-    startFleetCore({ depots: [NORTH, SOUTH], vehicles: fleetOf(1) })
+    startFleetCore({ depots: [NORTH, SOUTH], vehicles: activeVehiclesAndRetiredOne(1) })
     renderApp({ path: '/fleet/vehicles' })
 
     await user.click(await screen.findByRole('button', { name: 'שינוי V01' }))

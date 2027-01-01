@@ -13,7 +13,7 @@ import {
   routeServing,
   searchingFor,
   startPlanningCore,
-  stopOf,
+  stopIdOf,
   succeeded,
   vehicleNamed,
   type PlanningCore,
@@ -164,7 +164,7 @@ describe('the slot for the route lines', () => {
     const user = userEvent.setup()
     openWithRouteLines()
 
-    await user.click(await screen.findByRole('button', { name: stopOf('b') }))
+    await user.click(await screen.findByRole('button', { name: stopIdOf('b') }))
 
     const table = await screen.findByRole('table', { name: 'Stops of route 1' })
     const selected = within(table).getByRole('button', { name: 'Stop 2' })
@@ -183,7 +183,7 @@ describe('the slot for the route lines', () => {
     expect(within(line).getByText('wide')).toBeDefined()
     await user.click(await screen.findByRole('button', { name: 'Stop 1' }))
 
-    expect(screen.getByRole('button', { name: `${stopOf('a')}, highlighted` })).toBeDefined()
+    expect(screen.getByRole('button', { name: `${stopIdOf('a')}, highlighted` })).toBeDefined()
     expect(screen.getAllByText(/highlighted/)).toHaveLength(1)
   })
 })

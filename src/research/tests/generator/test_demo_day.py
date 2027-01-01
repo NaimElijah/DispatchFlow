@@ -44,7 +44,7 @@ from dispatchflow_research.generator.demo_day import (
 )
 from dispatchflow_research.generator.demo_day import DOUBTFUL as DOUBTFUL_KEY
 from dispatchflow_research.generator.fake_esri import normalize_address
-from tests.generator.extracts import tagged, write_extract
+from tests.generator.extracts import address_tags, write_extract
 
 RESEARCH = Path(__file__).parents[2]
 REPOSITORY = Path(__file__).parents[4]
@@ -66,19 +66,19 @@ DEMO_PHONE = re.compile(r"050-00\d{5}")
 
 
 def committed_rows() -> list[dict[str, str]]:
-    return rows_of(COMMITTED / ORDERS_FILE)
+    return read_rows(COMMITTED / ORDERS_FILE)
 
 
-def rows_of(path: Path) -> list[dict[str, str]]:
+def read_rows(path: Path) -> list[dict[str, str]]:
     with path.open(encoding=ENCODING, newline="") as file:
         return list(csv.DictReader(file))
 
 
 def committed_fleet() -> dict[str, Any]:
-    return fleet_of(COMMITTED)
+    return read_fleet(COMMITTED)
 
 
-def fleet_of(folder: Path) -> dict[str, Any]:
+def read_fleet(folder: Path) -> dict[str, Any]:
     fleet: dict[str, Any] = json.loads((folder / FLEET_FILE).read_text(encoding="utf-8"))
     return fleet
 
@@ -90,11 +90,11 @@ def addresses_in_be_er_sheva(count: int) -> list[Address]:
     ]
 
 
-def lines(path: Path) -> list[str]:
+def read_lines(path: Path) -> list[str]:
     return path.read_text(encoding=ENCODING).splitlines()
 
 
-def stub_kinds(mappings: Path) -> dict[str, str]:
+def read_match_types(mappings: Path) -> dict[str, str]:
     kinds = {}
     for path in mappings.iterdir():
         stub = json.loads(path.read_text(encoding="utf-8"))
@@ -111,7 +111,9 @@ def run(*arguments: str) -> None:
 def extract(tmp_path: Path) -> Path:
     """Seventy houses inside Be'er Sheva's box, each tagged with its city."""
     houses = [
-        Node(id=n, location=(34.75 + n / 1000, 31.25), tags=tagged("הרימון", str(n), "באר שבע"))
+        Node(
+            id=n, location=(34.75 + n / 1000, 31.25), tags=address_tags("הרימון", str(n), "באר שבע")
+        )
         for n in range(1, HOUSES + 1)
     ]
     return write_extract(tmp_path / "houses.osm.pbf", nodes=houses)
@@ -175,7 +177,7 @@ def test_given_an_extract_when_the_day_is_generated_then_its_files_hold_the_draw
         "--day", str(day_folder), "--mappings", str(mappings),
     )  # fmt: skip
 
-    rows = rows_of(day_folder / ORDERS_FILE)
+    rows = read_rows(day_folder / ORDERS_FILE)
     assert len(rows) == DEMO_ORDERS
     for row, order in zip(rows, expected.day.orders, strict=True):
         blank = order.reference in expected.blank_priorities
@@ -196,13 +198,13 @@ def test_given_an_extract_when_the_day_is_generated_then_its_files_hold_the_draw
             "door": "no",
         }
     assert sum(row["pri"] == "" for row in rows) == len(expected.blank_priorities) > 0
-    assert rows_of(day_folder / FIX_FILE) == [
+    assert read_rows(day_folder / FIX_FILE) == [
         {**row, "pri": str(order.priority)}
         for row, order in zip(rows, expected.day.orders, strict=True)
         if order.reference == BAD_ORDER
     ]
 
-    fleet = fleet_of(day_folder)
+    fleet = read_fleet(day_folder)
     depot = expected.day.depot
     assert fleet["depot"] == {
         "name": DEPOT_NAME,
@@ -444,7 +446,7 @@ def test_given_a_day_re_dated_in_its_own_folder_when_read_then_only_its_dates_ch
 
     copy_with_new_date(folder, folder, OTHER_DATE)
 
-    assert fleet_of(folder)["roster"]["date"] == OTHER_DATE.isoformat()
+    assert read_fleet(folder)["roster"]["date"] == OTHER_DATE.isoformat()
     old, new = DEMO_DATE.strftime(DATE_FORMAT), OTHER_DATE.strftime(DATE_FORMAT)
     assert (folder / ORDERS_FILE).read_bytes() == before.replace(old.encode(), new.encode())
     assert (folder / LOCATIONS_FILE).read_bytes() == (COMMITTED / LOCATIONS_FILE).read_bytes()
@@ -458,14 +460,14 @@ def test_given_two_dates_when_the_day_is_re_dated_then_only_the_date_column_and_
     copy_with_new_date(COMMITTED, first, DEMO_DATE)
     copy_with_new_date(COMMITTED, second, OTHER_DATE)
 
-    first_rows, second_rows = lines(first / ORDERS_FILE), lines(second / ORDERS_FILE)
+    first_rows, second_rows = read_lines(first / ORDERS_FILE), read_lines(second / ORDERS_FILE)
     assert first_rows[0] == second_rows[0]
     assert all(
         a.replace("09/03/2027", "15/06/2027") == b
         for a, b in zip(first_rows[1:], second_rows[1:], strict=True)
     )
     assert all(",09/03/2027," in row for row in first_rows[1:])
-    first_fleet, second_fleet = fleet_of(first), fleet_of(second)
+    first_fleet, second_fleet = read_fleet(first), read_fleet(second)
     assert first_fleet["roster"].pop("date") == "2027-03-09"
     assert second_fleet["roster"].pop("date") == "2027-06-15"
     assert first_fleet == second_fleet
@@ -475,7 +477,7 @@ def test_given_two_dates_when_the_day_is_re_dated_then_only_the_date_column_and_
 def test_given_two_dates_when_the_day_is_re_dated_then_the_mappings_are_identical(
     tmp_path: Path,
 ) -> None:
-    def stubs_for(day_date: date) -> dict[str, bytes]:
+    def write_and_read_stubs(day_date: date) -> dict[str, bytes]:
         mappings = tmp_path / f"mappings-{day_date}"
         run(
             "--date", day_date.isoformat(), "--day", str(COMMITTED),
@@ -483,7 +485,7 @@ def test_given_two_dates_when_the_day_is_re_dated_then_the_mappings_are_identica
         )  # fmt: skip
         return {path.name: path.read_bytes() for path in sorted(mappings.iterdir())}
 
-    first, second = stubs_for(DEMO_DATE), stubs_for(OTHER_DATE)
+    first, second = write_and_read_stubs(DEMO_DATE), write_and_read_stubs(OTHER_DATE)
 
     assert len(first) == len(read_places(COMMITTED))
     assert first == second
@@ -506,8 +508,8 @@ def test_given_no_date_when_generated_then_tomorrow_in_israel_is_used(
 
     run("--day", str(COMMITTED), "--out", str(out), "--mappings", str(tmp_path / "m"))
 
-    assert fleet_of(out)["roster"]["date"] == "2026-12-25"
-    assert all(",25/12/2026," in row for row in lines(out / ORDERS_FILE)[1:])
+    assert read_fleet(out)["roster"]["date"] == "2026-12-25"
+    assert all(",25/12/2026," in row for row in read_lines(out / ORDERS_FILE)[1:])
     assert capsys.readouterr().out.startswith("wrote the demo day for 2026-12-25 to ")
 
 
@@ -593,7 +595,7 @@ def test_given_a_doubtful_address_outside_the_csv_when_run_then_it_alone_is_part
         "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
     )  # fmt: skip
 
-    kinds = stub_kinds(mappings)
+    kinds = read_match_types(mappings)
     assert len(kinds) == DEMO_ORDERS + 1
     assert kinds.pop(normalize_address(DOUBTFUL)) == "StreetName"
     assert set(kinds.values()) == {"PointAddress"}
@@ -603,7 +605,7 @@ def test_given_a_doubtful_address_outside_the_csv_when_run_then_it_alone_is_part
         "longitude": 34.7921,
         "doubtful": True,
     }
-    assert DOUBTFUL not in {row["address"] for row in rows_of(out / ORDERS_FILE)}
+    assert DOUBTFUL not in {row["address"] for row in read_rows(out / ORDERS_FILE)}
 
 
 def test_given_a_day_with_a_doubtful_pick_when_re_dated_again_without_one_then_it_stays_partial(
@@ -620,7 +622,7 @@ def test_given_a_day_with_a_doubtful_pick_when_re_dated_again_without_one_then_i
         "--mappings", str(mappings),
     )  # fmt: skip
 
-    assert stub_kinds(mappings)[normalize_address(DOUBTFUL)] == "StreetName"
+    assert read_match_types(mappings)[normalize_address(DOUBTFUL)] == "StreetName"
     assert len(list(mappings.iterdir())) == DEMO_ORDERS + 1
     assert read_location_entries(again) == read_location_entries(picked)
 
@@ -639,7 +641,7 @@ def test_given_a_new_doubtful_pick_when_run_then_it_replaces_the_old_one(tmp_pat
     )  # fmt: skip
 
     assert [place.address for place in read_places(again) if place.doubtful] == [other]
-    assert normalize_address(DOUBTFUL) not in stub_kinds(mappings)
+    assert normalize_address(DOUBTFUL) not in read_match_types(mappings)
 
 
 def test_given_a_doubtful_address_that_is_a_csv_row_when_run_then_refused(
@@ -668,10 +670,10 @@ def test_given_a_doubtful_pick_when_run_then_the_typed_in_customer_stands_at_its
         "--doubtful", DOUBTFUL, "--doubtful-at", DOUBTFUL_AT, "--doubtful-place", DOUBTFUL_PLACE,
     )  # fmt: skip
 
-    customer = fleet_of(out)[TYPED_IN]["customer"]
+    customer = read_fleet(out)[TYPED_IN]["customer"]
     assert customer["address"] == DOUBTFUL
     assert customer["location"] == {"latitude": 31.2499, "longitude": 34.79866}
-    assert customer["phone"] not in {row["phone"] for row in rows_of(out / ORDERS_FILE)}
+    assert customer["phone"] not in {row["phone"] for row in read_rows(out / ORDERS_FILE)}
 
 
 def test_given_a_doubtful_place_at_its_esri_point_when_run_then_refused_as_nothing_to_drag(
@@ -694,7 +696,7 @@ def test_given_the_committed_day_when_re_dated_then_the_fix_file_holds_the_new_d
 
     copy_with_new_date(COMMITTED, out, OTHER_DATE)
 
-    fixed = rows_of(out / FIX_FILE)
+    fixed = read_rows(out / FIX_FILE)
     assert [row["ref"] for row in fixed] == [BAD_ORDER]
     assert fixed[0]["date"] == OTHER_DATE.strftime(DATE_FORMAT)
 
@@ -710,7 +712,7 @@ def test_given_another_pick_when_run_then_the_typed_in_customer_moves_to_its_pla
         "--doubtful-place", "31.2410,34.7950",
     )  # fmt: skip
 
-    before, after = committed_fleet()[TYPED_IN], fleet_of(out)[TYPED_IN]
+    before, after = committed_fleet()[TYPED_IN], read_fleet(out)[TYPED_IN]
     assert after["customer"] == {
         **before["customer"],
         "address": OTHER_PICK,
@@ -765,7 +767,7 @@ def test_given_a_picked_day_when_generated_again_without_a_pick_then_the_typed_i
         "--mappings", str(tmp_path / "m"),
     )  # fmt: skip
 
-    customer = fleet_of(folder)[TYPED_IN]["customer"]
+    customer = read_fleet(folder)[TYPED_IN]["customer"]
     kept = committed_fleet()[TYPED_IN]["customer"]
     assert (customer["address"], customer["location"]) == (kept["address"], kept["location"])
 
@@ -817,7 +819,7 @@ NEAR_STREET = "הזית"
 
 
 @pytest.fixture
-def day_to_fix(extract: Path, tmp_path: Path) -> tuple[Path, Path]:
+def generated_day(extract: Path, tmp_path: Path) -> tuple[Path, Path]:
     """A day drawn from `extract`, whose houses all stand on one street, and its stubs' folder."""
     day_folder, mappings = tmp_path / "day", tmp_path / "mappings"
     run(
@@ -827,7 +829,7 @@ def day_to_fix(extract: Path, tmp_path: Path) -> tuple[Path, Path]:
     return day_folder, mappings
 
 
-def replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]:
+def write_replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]:
     """`extract`'s houses, three more on the day's street, and one nearer the row on another street.
 
     Returns:
@@ -838,63 +840,67 @@ def replacement_extract(tmp_path: Path, row: dict[str, str]) -> tuple[Path, str]
         e for e in read_location_entries(tmp_path / "day") if e.get("reference") == row["ref"]
     )
     houses = [
-        Node(id=n, location=(34.75 + n / 1000, 31.25), tags=tagged("הרימון", str(n), "באר שבע"))
+        Node(
+            id=n, location=(34.75 + n / 1000, 31.25), tags=address_tags("הרימון", str(n), "באר שבע")
+        )
         for n in range(1, HOUSES + 1)
     ]
     for n, offset in ((1, 0.004), (2, 0.0005), (3, 0.002)):
         location = (old["longitude"] + offset, old["latitude"] + 0.0005)
         number = str(HOUSES + n)
         houses.append(
-            Node(id=HOUSES + n, location=location, tags=tagged("הרימון", number, "באר שבע"))
+            Node(id=HOUSES + n, location=location, tags=address_tags("הרימון", number, "באר שבע"))
         )
     nearer = (old["longitude"], old["latitude"] + 0.0001)
-    houses.append(Node(id=HOUSES + 4, location=nearer, tags=tagged(NEAR_STREET, "1", "באר שבע")))
+    houses.append(
+        Node(id=HOUSES + 4, location=nearer, tags=address_tags(NEAR_STREET, "1", "באר שבע"))
+    )
     expected = f"הרימון {HOUSES + 2}, באר שבע"
     return write_extract(tmp_path / "replacements.osm.pbf", nodes=houses), expected
 
 
 def test_given_a_row_to_replace_when_run_then_it_alone_gets_the_nearest_house_on_a_days_street(
-    day_to_fix: tuple[Path, Path], tmp_path: Path
+    generated_day: tuple[Path, Path], tmp_path: Path
 ) -> None:
-    day_folder, mappings = day_to_fix
-    before = rows_of(day_folder / ORDERS_FILE)
-    fleet_before = fleet_of(day_folder)
+    day_folder, mappings = generated_day
+    before = read_rows(day_folder / ORDERS_FILE)
+    fleet_before = read_fleet(day_folder)
     row = next(r for r in before if r["ref"] not in (BAD_ORDER, HEAVY_ORDER))
-    replacements, expected = replacement_extract(tmp_path, row)
+    replacements, expected = write_replacement_extract(tmp_path, row)
 
     run("--replace", row["ref"], "--extract", str(replacements), "--day", str(day_folder),
         "--mappings", str(mappings))  # fmt: skip
 
-    after = rows_of(day_folder / ORDERS_FILE)
+    after = read_rows(day_folder / ORDERS_FILE)
     assert after == [{**r, "address": expected} if r["ref"] == row["ref"] else r for r in before]
     entry = next(e for e in read_location_entries(day_folder) if e.get("reference") == row["ref"])
     assert entry["address"] == expected
-    assert fleet_of(day_folder) == fleet_before
-    assert normalize_address(expected) in stub_kinds(mappings)
-    assert normalize_address(row["address"]) not in stub_kinds(mappings)
+    assert read_fleet(day_folder) == fleet_before
+    assert normalize_address(expected) in read_match_types(mappings)
+    assert normalize_address(row["address"]) not in read_match_types(mappings)
 
 
 def test_given_the_bad_row_to_replace_when_run_then_the_fix_file_gets_the_same_house(
-    day_to_fix: tuple[Path, Path], tmp_path: Path
+    generated_day: tuple[Path, Path], tmp_path: Path
 ) -> None:
-    day_folder, mappings = day_to_fix
-    row = next(r for r in rows_of(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)
-    replacements, expected = replacement_extract(tmp_path, row)
+    day_folder, mappings = generated_day
+    row = next(r for r in read_rows(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)
+    replacements, expected = write_replacement_extract(tmp_path, row)
 
     run("--replace", BAD_ORDER, "--extract", str(replacements), "--day", str(day_folder),
         "--mappings", str(mappings))  # fmt: skip
 
-    assert [r["address"] for r in rows_of(day_folder / FIX_FILE)] == [expected]
+    assert [r["address"] for r in read_rows(day_folder / FIX_FILE)] == [expected]
     assert (
-        next(r for r in rows_of(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)["address"]
+        next(r for r in read_rows(day_folder / ORDERS_FILE) if r["ref"] == BAD_ORDER)["address"]
         == expected
     )
 
 
 def test_given_a_reference_that_is_no_row_when_replaced_then_refused_and_nothing_written(
-    day_to_fix: tuple[Path, Path], extract: Path, capsys: pytest.CaptureFixture[str]
+    generated_day: tuple[Path, Path], extract: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    day_folder, mappings = day_to_fix
+    day_folder, mappings = generated_day
     before = (day_folder / ORDERS_FILE).read_bytes()
 
     with pytest.raises(SystemExit):
@@ -906,14 +912,14 @@ def test_given_a_reference_that_is_no_row_when_replaced_then_refused_and_nothing
 
 
 def test_given_no_free_house_on_a_days_street_when_replaced_then_refused_naming_the_row(
-    day_to_fix: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    generated_day: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    day_folder, mappings = day_to_fix
-    row = rows_of(day_folder / ORDERS_FILE)[0]
+    day_folder, mappings = generated_day
+    row = read_rows(day_folder / ORDERS_FILE)[0]
     before = (day_folder / ORDERS_FILE).read_bytes()
     elsewhere = write_extract(
         tmp_path / "elsewhere.osm.pbf",
-        nodes=[Node(id=1, location=(34.80, 31.25), tags=tagged(NEAR_STREET, "1", "באר שבע"))],
+        nodes=[Node(id=1, location=(34.80, 31.25), tags=address_tags(NEAR_STREET, "1", "באר שבע"))],
     )
 
     with pytest.raises(SystemExit):
@@ -936,27 +942,27 @@ def test_given_no_free_house_on_a_days_street_when_replaced_then_refused_naming_
     ],
 )
 def test_given_replace_with_another_mode_when_run_then_refused_and_no_file_changes(
-    day_to_fix: tuple[Path, Path],
+    generated_day: tuple[Path, Path],
     extract: Path,
     extra: tuple[str, ...],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    day_folder, mappings = day_to_fix
-    row = rows_of(day_folder / ORDERS_FILE)[0]
-    before = files_of(day_folder, mappings)
+    day_folder, mappings = generated_day
+    row = read_rows(day_folder / ORDERS_FILE)[0]
+    before = read_files(day_folder, mappings)
 
     with pytest.raises(SystemExit):
         run("--replace", row["ref"], "--extract", str(extract), "--day", str(day_folder),
             "--mappings", str(mappings), *extra)  # fmt: skip
 
     assert "--replace goes alone" in capsys.readouterr().err
-    assert files_of(day_folder, mappings) == before
+    assert read_files(day_folder, mappings) == before
 
 
 def test_given_replace_without_an_extract_when_run_then_refused_naming_it(
-    day_to_fix: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+    generated_day: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    day_folder, _ = day_to_fix
+    day_folder, _ = generated_day
 
     with pytest.raises(SystemExit):
         run("--replace", BAD_ORDER, "--day", str(day_folder))
@@ -1075,7 +1081,7 @@ def test_given_an_avoided_address_the_extract_lacks_when_replaced_then_refused_n
         )
 
 
-def files_of(*folders: Path) -> dict[str, bytes]:
+def read_files(*folders: Path) -> dict[str, bytes]:
     return {
         f"{folder.name}/{path.name}": path.read_bytes()
         for folder in folders
@@ -1111,7 +1117,11 @@ def committed_copy(tmp_path: Path) -> CommittedCopy:
         latitude = round(entries[reference]["latitude"] + 0.0003, 7)
         houses[reference] = Address(f"{street} {number}, {town}", longitude, latitude)
         nodes.append(
-            Node(id=number, location=(longitude, latitude), tags=tagged(street, str(number), town))
+            Node(
+                id=number,
+                location=(longitude, latitude),
+                tags=address_tags(street, str(number), town),
+            )
         )
     return CommittedCopy(
         day, mappings, write_extract(tmp_path / "two.osm.pbf", nodes=nodes), houses
@@ -1122,11 +1132,11 @@ def test_given_two_rows_of_the_committed_day_when_replaced_then_only_their_addre
     committed_copy: CommittedCopy,
 ) -> None:
     day, mappings, houses = committed_copy.day, committed_copy.mappings, committed_copy.houses
-    before, entries = files_of(day, mappings), read_location_entries(day)
+    before, entries = read_files(day, mappings), read_location_entries(day)
 
     committed_copy.replace_rows(*houses)
 
-    after = files_of(day, mappings)
+    after = read_files(day, mappings)
     expected_entries = []
     texts = {name: before[f"day/{name}"] for name in (ORDERS_FILE, FIX_FILE)}
     for entry in entries:
@@ -1160,7 +1170,7 @@ def test_given_an_address_to_avoid_when_run_then_the_row_gets_the_other_house(
 
     committed_copy.replace_rows("SYN-179-0001", "--avoid", first.text)
 
-    assert rows_of(committed_copy.day / ORDERS_FILE)[0]["address"] == second.text
+    assert read_rows(committed_copy.day / ORDERS_FILE)[0]["address"] == second.text
 
 
 @pytest.mark.parametrize(
@@ -1176,25 +1186,25 @@ def test_given_a_good_reference_and_a_bad_one_when_replaced_then_refused_and_no_
     named: str,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    before = files_of(committed_copy.day, committed_copy.mappings)
+    before = read_files(committed_copy.day, committed_copy.mappings)
 
     with pytest.raises(SystemExit):
         committed_copy.replace_rows(*references)
 
     assert named in capsys.readouterr().err
-    assert files_of(committed_copy.day, committed_copy.mappings) == before
+    assert read_files(committed_copy.day, committed_copy.mappings) == before
 
 
 def test_given_a_day_without_its_fix_file_when_replaced_then_no_other_file_changes(
     committed_copy: CommittedCopy,
 ) -> None:
     (committed_copy.day / FIX_FILE).unlink()
-    before = files_of(committed_copy.day, committed_copy.mappings)
+    before = read_files(committed_copy.day, committed_copy.mappings)
 
     with pytest.raises(FileNotFoundError):
         committed_copy.replace_rows("SYN-179-0001")
 
-    assert files_of(committed_copy.day, committed_copy.mappings) == before
+    assert read_files(committed_copy.day, committed_copy.mappings) == before
 
 
 def test_given_replace_in_another_folder_without_mappings_when_run_then_refused_naming_them(
@@ -1207,14 +1217,14 @@ def test_given_replace_in_another_folder_without_mappings_when_run_then_refused_
     working_folder = tmp_path / "src" / "research"
     working_folder.mkdir(parents=True)
     monkeypatch.chdir(working_folder)
-    before = files_of(committed_copy.day)
+    before = read_files(committed_copy.day)
 
     with pytest.raises(SystemExit):
         run("--replace", "SYN-179-0001", "--extract", str(committed_copy.extract),
             "--day", str(committed_copy.day))  # fmt: skip
 
     assert "needs --mappings" in capsys.readouterr().err
-    assert files_of(committed_copy.day) == before
+    assert read_files(committed_copy.day) == before
 
 
 def test_given_the_command_as_the_readme_gives_it_when_run_then_the_committed_day_and_stubs_move(
@@ -1238,8 +1248,8 @@ def test_given_the_command_as_the_readme_gives_it_when_run_then_the_committed_da
     )
 
     assert finished.returncode == 0, finished.stderr.decode(errors="replace")
-    assert rows_of(working_folder / "demo" / ORDERS_FILE)[0]["address"] == new
-    assert normalize_address(new) in stub_kinds(stubs)
+    assert read_rows(working_folder / "demo" / ORDERS_FILE)[0]["address"] == new
+    assert normalize_address(new) in read_match_types(stubs)
     assert f"SYN-179-0001: {old} -> {new}" in finished.stdout.decode().splitlines()
 
 

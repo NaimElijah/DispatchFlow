@@ -21,11 +21,11 @@ import { server } from '../../../test/server.ts'
 import { ORDER_IMPORTS_KEY, orderImportKey, type OrderImport } from './orderImport.ts'
 
 /** A row rejected for a date that has passed, as last week's file rejects every row. */
-const pastRow = (row: number) =>
+const rowWithPastDate = (row: number) =>
   rejectedRow(row, { code: 'DATE_IN_PAST', params: { date: '2026-11-19' }, matches: [] })
 
 /** Opens the import screen and uploads a file, as a dispatcher does, in English or Hebrew. */
-async function uploadOnTheScreen({ language = 'en' }: { readonly language?: 'en' | 'he' } = {}) {
+async function uploadAFile({ language = 'en' }: { readonly language?: 'en' | 'he' } = {}) {
   const user = userEvent.setup()
   if (language === 'he') {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
@@ -87,7 +87,7 @@ describe('the import screen', () => {
   test('GivenAPreviewWithOneRejectedRow_WhenShown_ThenItsRowNumberAndReasonAreListedAndTheTotalsSayHowManyRowsShouldImport', async () => {
     startImportCore()
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const summary = await screen.findByRole('region', { name: 'One row is rejected' })
     expect(within(summary).getByText(/59 rows should import\./)).toBeDefined()
@@ -124,7 +124,7 @@ describe('the import screen', () => {
     // 11:00 UTC is 13:00 in Israel in November; the tests run in New York's zone (ADR-088).
     startImportCore()
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     expect(
       await screen.findByText(
@@ -136,7 +136,7 @@ describe('the import screen', () => {
   test('GivenAnUpload_WhenThePreviewArrives_ThenItIsKeptWithItsETagForConfirmingIt', async () => {
     startImportCore()
 
-    const { queryClient } = await uploadOnTheScreen()
+    const { queryClient } = await uploadAFile()
 
     await screen.findByRole('region', { name: 'One row is rejected' })
     const kept = queryClient.getQueryData<Answer<OrderImport>>(orderImportKey(IMPORT_ID))
@@ -149,7 +149,7 @@ describe('the import screen', () => {
   test('GivenACleanPreview_WhenShown_ThenEveryRowShouldImportAndNoneIsRejected', async () => {
     startImportCore({ preview: previewOf([cleanRow(2), cleanRow(3), cleanRow(4)]) })
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const summary = await screen.findByRole('region', { name: 'Every row passed the check' })
     expect(summary.textContent).toContain('3 rows should import.')
@@ -165,7 +165,7 @@ describe('the import screen', () => {
     startImportCore({
       previews: [previewOf([cleanRow(2)]), demoPreview(SECOND_IMPORT_ID)],
     })
-    const { user, queryClient } = await uploadOnTheScreen()
+    const { user, queryClient } = await uploadAFile()
     await screen.findByRole('region', { name: 'Every row passed the check' })
     // Nothing is rejected, so the filter starts off.
     expect(screen.getByRole('checkbox', { name: 'Show the rejected rows only' })).toHaveProperty(
@@ -193,7 +193,7 @@ describe('the import screen', () => {
   test('GivenAPreview_WhenItArrives_ThenItsSummaryHeadingTakesTheFocus', async () => {
     startImportCore()
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const heading = await screen.findByRole('heading', { level: 2, name: 'One row is rejected' })
     await vi.waitFor(() => expect(document.activeElement).toBe(heading))
@@ -201,10 +201,16 @@ describe('the import screen', () => {
 
   test('GivenThreeRejectedRows_WhenShown_ThenTheHeadingCountsThemAndTheCardListsEachOne', async () => {
     startImportCore({
-      preview: previewOf([cleanRow(2), pastRow(3), pastRow(4), cleanRow(5), pastRow(6)]),
+      preview: previewOf([
+        cleanRow(2),
+        rowWithPastDate(3),
+        rowWithPastDate(4),
+        cleanRow(5),
+        rowWithPastDate(6),
+      ]),
     })
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const summary = await screen.findByRole('region', { name: '3 rows are rejected' })
     expect(listedRows(summary)).toEqual(['Row 3', 'Row 4', 'Row 6'])
@@ -213,10 +219,10 @@ describe('the import screen', () => {
 
   test('GivenManyRejectedRows_WhenShown_ThenTheCardListsTheFirstFiveAndPointsAtTheTable', async () => {
     startImportCore({
-      preview: previewOf(Array.from({ length: 8 }, (_, index) => pastRow(index + 2))),
+      preview: previewOf(Array.from({ length: 8 }, (_, index) => rowWithPastDate(index + 2))),
     })
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const summary = await screen.findByRole('region', { name: '8 rows are rejected' })
     expect(listedRows(summary)).toEqual(['Row 2', 'Row 3', 'Row 4', 'Row 5', 'Row 6'])
@@ -241,7 +247,7 @@ describe('the import screen', () => {
     startImportCore({
       previews: [previewOf([cleanRow(2)]), previewOf([cleanRow(2), cleanRow(3)], SECOND_IMPORT_ID)],
     })
-    const { user } = await uploadOnTheScreen()
+    const { user } = await uploadAFile()
     const first = await screen.findByRole('heading', {
       level: 2,
       name: 'Every row passed the check',
@@ -261,14 +267,14 @@ describe('the import screen', () => {
     startImportCore({
       preview: previewOf([
         cleanRow(2),
-        ...Array.from({ length: 4 }, (_, index) => pastRow(index + 3)),
+        ...Array.from({ length: 4 }, (_, index) => rowWithPastDate(index + 3)),
         cleanRow(7),
         cleanRow(8),
-        ...Array.from({ length: 4 }, (_, index) => pastRow(index + 9)),
+        ...Array.from({ length: 4 }, (_, index) => rowWithPastDate(index + 9)),
       ]),
     })
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const summary = await screen.findByRole('region', { name: '8 rows are rejected' })
     expect(listedRows(summary)).toEqual(['Row 3', 'Row 4', 'Row 5', 'Row 6', 'Row 9'])
@@ -279,11 +285,11 @@ describe('the import screen', () => {
     startImportCore({
       preview: previewOf([
         cleanRow(2),
-        ...Array.from({ length: 5 }, (_, index) => pastRow(index + 3)),
+        ...Array.from({ length: 5 }, (_, index) => rowWithPastDate(index + 3)),
       ]),
     })
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     const summary = await screen.findByRole('region', { name: '5 rows are rejected' })
     expect(listedRows(summary)).toHaveLength(5)
@@ -292,7 +298,7 @@ describe('the import screen', () => {
 
   test('GivenAPreview_WhenTheScreenIsLeft_ThenNoImportStaysInMemory', async () => {
     startImportCore()
-    const { router, queryClient } = await uploadOnTheScreen()
+    const { router, queryClient } = await uploadAFile()
     await screen.findByRole('region', { name: 'One row is rejected' })
 
     await router.navigate({ to: '/' })
@@ -304,7 +310,7 @@ describe('the import screen', () => {
 
   test('GivenAnUploadThatFailed_WhenTheScreenIsLeft_ThenItsFileDoesNotStayInMemory', async () => {
     server.use(http.post('/api/v1/order-imports', () => HttpResponse.error()))
-    const { router, queryClient } = await uploadOnTheScreen()
+    const { router, queryClient } = await uploadAFile()
     await screen.findByRole('button', { name: 'Try again' })
 
     await router.navigate({ to: '/' })
@@ -313,9 +319,9 @@ describe('the import screen', () => {
   })
 
   test('GivenAnUploadOnItsWay_WhenTheScreenIsLeft_ThenItsAnswerIsNotKept', async () => {
-    let answer: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const answered = new Promise<void>((resolve) => {
-      answer = resolve
+      releaseAnswer = resolve
     })
     let answeredUpload = false
     server.use(
@@ -325,11 +331,11 @@ describe('the import screen', () => {
         return HttpResponse.json(demoPreview(), { status: 201, headers: { ETag: IMPORT_ETAG } })
       }),
     )
-    const { router, queryClient } = await uploadOnTheScreen()
+    const { router, queryClient } = await uploadAFile()
     await screen.findByRole('status')
 
     await router.navigate({ to: '/' })
-    answer()
+    releaseAnswer()
 
     await vi.waitFor(() => expect(answeredUpload).toBe(true))
     await vi.waitFor(() => expect(queryClient.isMutating()).toBe(0))
@@ -348,7 +354,7 @@ describe('the import screen', () => {
       ),
     )
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
@@ -358,7 +364,7 @@ describe('the import screen', () => {
   test('GivenAnAnswerWithNoBody_WhenUploaded_ThenTheErrorPageShows', async () => {
     server.use(http.post('/api/v1/order-imports', () => new HttpResponse(null, { status: 201 })))
 
-    await uploadOnTheScreen()
+    await uploadAFile()
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Something went wrong' }),
@@ -368,7 +374,7 @@ describe('the import screen', () => {
   test('GivenHebrew_WhenThePreviewRenders_ThenTheTableIsRightToLeft', async () => {
     startImportCore()
 
-    await uploadOnTheScreen({ language: 'he' })
+    await uploadAFile({ language: 'he' })
 
     expect(await screen.findByRole('region', { name: 'שורה אחת נדחתה' })).toBeDefined()
     expect(document.documentElement.dir).toBe('rtl')

@@ -112,7 +112,7 @@ function source(id: string) {
  * What an expression comes to for a feature, as MapLibre works it out, for the operators these layers
  * use where a value depends on the choice.
  */
-function valueOf(expression: unknown, properties: Record<string, unknown>): unknown {
+function evaluateExpression(expression: unknown, properties: Record<string, unknown>): unknown {
   if (!Array.isArray(expression)) {
     return expression
   }
@@ -120,7 +120,7 @@ function valueOf(expression: unknown, properties: Record<string, unknown>): unkn
   if (operator === 'get') {
     return properties[String(operands[0])]
   }
-  const values = operands.map((operand) => valueOf(operand, properties))
+  const values = operands.map((operand) => evaluateExpression(operand, properties))
   switch (operator) {
     case '==':
       return values[0] === values[1]
@@ -141,7 +141,7 @@ function valuesOf(id: string, name: string): unknown[] {
   const { features } = source(isOfStops ? 'route-stops' : 'route-lines')?.data as {
     readonly features: readonly { readonly properties: Record<string, unknown> }[]
   }
-  return features.map(({ properties }) => valueOf(styleOf(id)[name], properties))
+  return features.map(({ properties }) => evaluateExpression(styleOf(id)[name], properties))
 }
 
 function clickStop(stopId: string) {
@@ -346,13 +346,13 @@ describe('the route lines', () => {
       expect(number[name] ?? false).toBe(false)
     }
     // MapLibre draws a circle of a higher key on top, and gives the room to a number of a lower one.
-    const topFirst = (id: string, name: string, direction: 1 | -1) =>
+    const featuresTopFirst = (id: string, name: string, direction: 1 | -1) =>
       valuesOf(id, name)
         .map((key, at) => ({ at, key: Number(key) * direction }))
         .sort((one, other) => one.key - other.key)
-    const circles = topFirst(ROUTE_LAYERS.stop, 'circle-sort-key', -1)
+    const circles = featuresTopFirst(ROUTE_LAYERS.stop, 'circle-sort-key', -1)
     expect(new Set(circles.map(({ key }) => key)).size).toBe(SAMPLE_STOPS.length)
-    expect(topFirst(ROUTE_LAYERS.number, 'symbol-sort-key', 1)).toEqual(circles)
+    expect(featuresTopFirst(ROUTE_LAYERS.number, 'symbol-sort-key', 1)).toEqual(circles)
   })
 })
 
@@ -472,12 +472,12 @@ describe('the stops of the route lines', () => {
 
 describe('the popup of a stop', () => {
   /** What a screen that keeps the choice passes. */
-  function screenKeeping(selectedStopId: string | undefined) {
+  function selectionProps(selectedStopId: string | undefined) {
     return { selectedStopId, onStopClick: vi.fn(), onPopupClose: vi.fn() }
   }
 
   it('GivenASelectedStop_WhenRendered_ThenItsPopupShowsItsSequenceAndPlannedArrival', async () => {
-    await draw(screenKeeping('stop-1b'))
+    await draw(selectionProps('stop-1b'))
 
     expect(screen.getByText('Stop 2')).toBeTruthy()
     expect(screen.getByText('Arrival')).toBeTruthy()
@@ -501,7 +501,7 @@ describe('the popup of a stop', () => {
   })
 
   it('GivenAScreenThatChoseNoStop_WhenAStopIsClicked_ThenNoPopupOpensUntilTheScreenChoosesIt', async () => {
-    const choice = screenKeeping(undefined)
+    const choice = selectionProps(undefined)
     const { redraw } = await draw(choice)
 
     clickStop('stop-1a')
@@ -516,7 +516,7 @@ describe('the popup of a stop', () => {
   })
 
   it('GivenAScreenThatChoseAStop_WhenAnotherIsClicked_ThenThePopupMovesOnlyWhenTheScreenSaysSo', async () => {
-    const choice = screenKeeping('stop-1a')
+    const choice = selectionProps('stop-1a')
     const { redraw } = await draw(choice)
 
     clickStop('stop-1b')
@@ -529,7 +529,7 @@ describe('the popup of a stop', () => {
   })
 
   it('GivenASelectedStopThePlanDoesNotHold_WhenRendered_ThenTheMapShowsNoPopup', async () => {
-    await draw(screenKeeping('another-plans-stop'))
+    await draw(selectionProps('another-plans-stop'))
 
     expect(screen.queryByRole('button', { name: 'Close popup' })).toBeNull()
     expect(mapCanvas()).toBeTruthy()
@@ -537,7 +537,7 @@ describe('the popup of a stop', () => {
   })
 
   it('GivenAPopupTheScreenKeeps_WhenClosed_ThenTheScreenIsToldOnceAndTheMapTakesTheFocus', async () => {
-    const choice = screenKeeping('stop-1a')
+    const choice = selectionProps('stop-1a')
     const { redraw } = await draw(choice)
 
     await userEvent.click(closeButton())
@@ -549,7 +549,7 @@ describe('the popup of a stop', () => {
   })
 
   it('GivenAPopupClosed_WhenAStopIsChosenAgain_ThenItsPopupOpens', async () => {
-    const choice = screenKeeping('stop-1a')
+    const choice = selectionProps('stop-1a')
     const { redraw } = await draw(choice)
     await userEvent.click(closeButton())
 
@@ -569,7 +569,7 @@ describe('the popup of a stop', () => {
   })
 
   it('GivenAControlInUse_WhenAPopupOpens_ThenItKeepsTheFocus', async () => {
-    const choice = screenKeeping(undefined)
+    const choice = selectionProps(undefined)
     const { redraw } = await draw(choice)
     const control = screen.getByRole('button', { name: 'Zoom in' })
     control.focus()
@@ -581,7 +581,7 @@ describe('the popup of a stop', () => {
   })
 
   it('GivenAnOpenPopup_WhenTheLanguageChangesTheMap_ThenTheStopStaysChosen', async () => {
-    const choice = screenKeeping('stop-1b')
+    const choice = selectionProps('stop-1b')
     const { i18n } = await draw(choice)
 
     await act(() => i18n.changeLanguage('he'))

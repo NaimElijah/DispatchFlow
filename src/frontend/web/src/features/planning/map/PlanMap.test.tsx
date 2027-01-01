@@ -11,13 +11,13 @@ import {
   DEPOT_ID,
   depotNamed,
   holdTheAnswerOf,
-  listed,
+  listedPlan,
   orderOnDate,
   paths,
   PLAN_DATE,
   PLAN_PATH,
   plansOnDate,
-  refusal,
+  problem,
   routeServing,
   startPlanningCore,
   vehicleNamed,
@@ -166,7 +166,7 @@ describe('the plan on the map', () => {
   test('GivenTheOrdersCouldNotBeRead_WhenTheyAreReadAgain_ThenTheMapMovesToTheStops', async () => {
     const user = userEvent.setup()
     // Each time they are read, since a map that mounts after the panel's read has failed reads them too.
-    server.use(http.get(paths.orders, () => refusal(500, 'INTERNAL')))
+    server.use(http.get(paths.orders, () => problem(500, 'INTERNAL')))
     renderApp({ path: PLAN_PATH })
     // What is known shows meanwhile.
     await waitFor(() => expect(boxesShown()).toEqual([DEPOT_BOX]))
@@ -184,7 +184,7 @@ describe('the plan on the map', () => {
   test('GivenTheRegisterCouldNotBeRead_WhenItIsReadAgain_ThenTheMapMovesToTheDepotsToo', async () => {
     const user = userEvent.setup()
     let failing = true
-    server.use(http.get(paths.register, () => (failing ? refusal(500, 'INTERNAL') : undefined)))
+    server.use(http.get(paths.register, () => (failing ? problem(500, 'INTERNAL') : undefined)))
     renderApp({ path: PLAN_PATH })
     await waitFor(() => expect(boxesShown()).toEqual([[34.77, 31.25, 34.79, 31.26]]))
 
@@ -206,7 +206,7 @@ describe('the plan on the map', () => {
 
   // A driver has no place on the map, so it has shown the whole plan without them.
   test('GivenTheDriversCannotBeRead_WhenAnOrderMovesLater_ThenTheMapStaysWhereItIs', async () => {
-    server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL')))
+    server.use(http.get(paths.drivers, () => problem(500, 'INTERNAL')))
     renderApp({ path: PLAN_PATH })
     await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
     await screen.findByRole('button', { name: 'Try again' })
@@ -243,11 +243,13 @@ describe('the plan on the map', () => {
     const user = userEvent.setup()
     renderApp({ path: PLAN_PATH })
     await waitFor(() => expect(boxesShown()).toEqual([PLAN_BOX]))
-    const readsBefore = core.count('GET', paths.orders)
+    const readsBefore = core.countRequests('GET', paths.orders)
 
     core.version += 1
     await user.click(screen.getByRole('button', { name: 'Plan routes again' }))
-    await waitFor(() => expect(core.count('GET', paths.orders)).toBeGreaterThan(readsBefore))
+    await waitFor(() =>
+      expect(core.countRequests('GET', paths.orders)).toBeGreaterThan(readsBefore),
+    )
     await screen.findByText('Emek Sara')
 
     expect(boxesShown()).toEqual([PLAN_BOX])
@@ -260,7 +262,7 @@ describe('the plan on the map', () => {
     server.use(
       http.get(paths.plans, ({ request }) =>
         new URL(request.url).searchParams.get('date') === nextDate
-          ? plansOnDate(nextDate, [listed({ kind: 'READY' }, nextPlanId)])
+          ? plansOnDate(nextDate, [listedPlan({ kind: 'READY' }, nextPlanId)])
           : undefined,
       ),
       http.get(`/api/v1/plans/${nextPlanId}`, () =>

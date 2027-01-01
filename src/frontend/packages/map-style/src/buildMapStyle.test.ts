@@ -38,12 +38,12 @@ function labelFields(style: StyleSpecification): string[] {
 }
 
 /** The basemap package's own layers, in the style's source and flavour. */
-function basemapIn(language: Language): LayerSpecification[] {
+function basemapLayersIn(language: Language): LayerSpecification[] {
   return layers('protomaps', namedFlavor('light'), { lang: language })
 }
 
 /** The places-of-interest layer, refused if it is missing or not a symbol layer. */
-function poisOf(layerList: LayerSpecification[]) {
+function getPoisLayer(layerList: LayerSpecification[]) {
   const pois = layerList.find((layer) => layer.id === 'pois')
   if (pois?.type !== 'symbol') {
     throw new Error('The layers have no symbol layer named pois')
@@ -62,8 +62,8 @@ function withoutPoisIcon(layer: LayerSpecification): LayerSpecification {
  * The kinds the places-of-interest layer draws, read from its filter's
  * `['in', ['get', 'kind'], ['literal', [...]]]`, so a basemap that adds a kind adds it here too.
  */
-function kindsDrawn(): string[] {
-  const filter: unknown = poisOf(basemapIn('en')).filter
+function placeKindsDrawn(): string[] {
+  const filter: unknown = getPoisLayer(basemapLayersIn('en')).filter
   const clause = Array.isArray(filter)
     ? filter.find(
         (part: unknown) =>
@@ -85,7 +85,7 @@ function kindsDrawn(): string[] {
  */
 function iconOf(language: Language, kind: string): unknown {
   const parsed = createExpression(
-    poisOf(styleIn(language).layers).layout?.['icon-image'],
+    getPoisLayer(styleIn(language).layers).layout?.['icon-image'],
     'icon-image',
   )
   if (parsed.result !== 'success') {
@@ -148,7 +148,7 @@ describe('buildMapStyle', () => {
     'GivenEachLanguage_WhenBuildingTheStyle_ThenOnlyThePoisIconDiffersFromTheBasemap (%s)',
     (language) => {
       expect(styleIn(language).layers.map(withoutPoisIcon)).toEqual(
-        basemapIn(language).map(withoutPoisIcon),
+        basemapLayersIn(language).map(withoutPoisIcon),
       )
     },
   )
@@ -156,7 +156,7 @@ describe('buildMapStyle', () => {
   test.each(LANGUAGES)(
     'GivenEachKindThePoisLayerDraws_WhenBuildingTheStyle_ThenOnlyATownHallChangesItsIcon (%s)',
     (language) => {
-      const kinds = kindsDrawn()
+      const kinds = placeKindsDrawn()
 
       expect(kinds).toContain('townhall')
       for (const kind of kinds) {

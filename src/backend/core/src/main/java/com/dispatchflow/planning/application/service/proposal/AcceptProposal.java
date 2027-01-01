@@ -13,10 +13,10 @@ import com.dispatchflow.shared.application.StaleVersion;
  * FR-255, BR-25, BR-62, BR-64, BR-65, BR-82, BR-83, ADR-055, ADR-056). In its transaction, {@link
  * AcceptProposalChange#apply} reads what was recorded since the proposal's basis, as {@code
  * ChangesSinceBasis}: the reported stops from Live Operations' {@code
- * ExecutionFacts.stopsReportedSince}, asked with the plan's own stops, the cancelled and changed
- * orders, the changed vehicles and drivers, and whether each vehicle is still as solved (BR-20)
- * from Fleet's roster and Access's Driver role. These are in-process calls, not outside ones (DL
- * §6.3). It changes the plan, not the proposal, and raises {@code PlanRevised}.
+ * ExecutionFacts.listStopsReportedSince}, asked with the plan's own stops, the cancelled and
+ * changed orders, the changed vehicles and drivers, and whether each vehicle is still as solved
+ * (BR-20) from Fleet's roster and Access's Driver role. These are in-process calls, not outside
+ * ones (DL §6.3). It changes the plan, not the proposal, and raises {@code PlanRevised}.
  *
  * <p>The request's target is the proposal, but the call changes the plan, so the plan's version
  * travels in the request body, not in {@code If-Match}: the preview gives it as {@code

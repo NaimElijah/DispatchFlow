@@ -28,7 +28,7 @@ def tomorrow_in_israel(now: datetime) -> date:
     return now.astimezone(ISRAEL).date() + timedelta(days=1)
 
 
-def latest_order_date(now: datetime) -> date:
+def latest_delivery_date(now: datetime) -> date:
     """The last date the core takes an order on: a year after today in Israel (BR-141).
 
     From 29 February it is 28 February, as Java's `plusYears` gives it in the core.
@@ -40,17 +40,17 @@ def latest_order_date(now: datetime) -> date:
         return today.replace(year=today.year + MOST_YEARS_AHEAD, day=28)
 
 
-def require_order_date_in_range(order_date: date, now: datetime) -> None:
+def require_delivery_date_in_range(delivery_date: date, now: datetime) -> None:
     """Refuses a date before today in Israel, or more than a year after it.
 
     Raises:
         DateRefusedError: When the date is out of that range, naming it and the bound it crosses.
     """
     today = now.astimezone(ISRAEL).date()
-    if order_date < today:
-        raise DateRefusedError(f"{order_date} is in the past: today in Israel is {today}")
-    latest = latest_order_date(now)
-    if order_date > latest:
+    if delivery_date < today:
+        raise DateRefusedError(f"{delivery_date} is in the past: today in Israel is {today}")
+    latest = latest_delivery_date(now)
+    if delivery_date > latest:
         raise DateRefusedError(
-            f"{order_date} is more than a year ahead: the core takes orders up to {latest}"
+            f"{delivery_date} is more than a year ahead: the core takes orders up to {latest}"
         )

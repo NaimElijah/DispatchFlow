@@ -15,12 +15,12 @@ import com.dispatchflow.shared.application.StaleVersion;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The read and the transaction of {@link PublishPlan}. {@link #currentLayout} reads, in a read-only
- * transaction, the plan as it is, for the optimizer's re-check. {@link #apply} then loads the plan
- * again, checks the version that read returned, reads each route's roster answer and the date's
- * uncancelled orders, publishes the plan with {@code Plan.publish}, which runs BR-72's four steps in
- * order, saves it, which raises {@code PlanPublished}, and writes the audit record (DL §6.3, TS §6.2,
- * ADR-063, ADR-129).
+ * The read and the transaction of {@link PublishPlan}. {@link #getCurrentLayout} reads, in a
+ * read-only transaction, the plan as it is, for the optimizer's re-check. {@link #apply} then loads
+ * the plan again, checks the version that read returned, reads each route's roster answer and the
+ * date's uncancelled orders, publishes the plan with {@code Plan.publish}, which runs BR-72's four
+ * steps in order, saves it, which raises {@code PlanPublished}, and writes the audit record (DL
+ * §6.3, TS §6.2, ADR-063, ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -73,7 +73,7 @@ public class PublishPlanChange {
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotReady}
      */
     @Transactional(readOnly = true)
-    public LayoutToJudge currentLayout(Actor actor, PlanId plan, Version expected) {
+    public LayoutToJudge getCurrentLayout(Actor actor, PlanId plan, Version expected) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -84,7 +84,7 @@ public class PublishPlanChange {
      *
      * @param actor the dispatcher, recorded as who published it
      * @param plan the plan
-     * @param expected the plan's version {@link #currentLayout} read
+     * @param expected the plan's version {@link #getCurrentLayout} read
      * @param recheck the optimizer's re-check of that version, or the one {@code
      *     FeasibilityChecker.createUnavailableEvaluation} gave when the optimizer or the road
      *     network couldn't be reached

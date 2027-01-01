@@ -53,8 +53,8 @@ def one_order_served_alone(draw: st.DrawFn) -> tuple[Problem, Solution]:
         travel=draw(travel_models()),
         fixed_vehicle_cost=draw(st.floats(min_value=0, max_value=50_000, allow_nan=False)),
     )
-    day.vehicle(shift=(shift_start, shift_end))
-    day.order(
+    day.add_vehicle(shift=(shift_start, shift_end))
+    day.add_order(
         draw(points),
         service=draw(st.floats(min_value=0, max_value=600, allow_nan=False)),
         window=(window_start, window_end),
@@ -89,18 +89,18 @@ def any_day_and_solution(draw: st.DrawFn) -> tuple[Problem, Solution]:
     if draw(st.integers(min_value=0, max_value=9)) < 3:
         opens = draw(st.floats(min_value=0, max_value=20_000, allow_nan=False))
         closes = opens + draw(st.floats(min_value=0, max_value=60_000, allow_nan=False))
-        day.depot_hours(opens=opens, closes=closes)
+        day.set_depot_hours(opens=opens, closes=closes)
     # Most dates have a vehicle; a few have none, so every drop is *no vehicle available*.
     vehicle_count = 0 if one_in_ten(draw) else draw(st.integers(min_value=1, max_value=3))
     if not vehicle_count and draw(st.booleans()):
         # A vehicle that exists but can drive no route (FR-197): the date still has none usable.
-        nowhere = day.depot(None)
-        day.vehicle(start_depot=nowhere, end_depot=nowhere)
+        nowhere = day.add_depot(None)
+        day.add_vehicle(start_depot=nowhere, end_depot=nowhere)
         event("only an excluded vehicle")
     for _ in range(vehicle_count):
         shift_start = draw(st.floats(min_value=0, max_value=40_000, allow_nan=False))
         shift_length = draw(st.floats(min_value=1, max_value=40_000, allow_nan=False))
-        day.vehicle(
+        day.add_vehicle(
             weight=draw(st.floats(min_value=1, max_value=50, allow_nan=False)),
             volume=draw(st.floats(min_value=1, max_value=50, allow_nan=False)),
             shift=(shift_start, shift_start + shift_length),
@@ -120,7 +120,7 @@ def any_day_and_solution(draw: st.DrawFn) -> tuple[Problem, Solution]:
         if vehicle_count and draw(st.integers(min_value=0, max_value=9)) < 2:
             target = draw(st.integers(min_value=0, max_value=vehicle_count - 1))
             pin = Pin(vehicle=target) if draw(st.booleans()) else Pin(driver=target)
-        order = day.order(
+        order = day.add_order(
             None if one_in_ten(draw) else draw(points),
             weight=draw(st.floats(min_value=0, max_value=40, allow_nan=False)),
             volume=draw(st.floats(min_value=0, max_value=40, allow_nan=False)),
@@ -197,10 +197,10 @@ def test_given_any_solution_when_drops_explained_then_every_dropped_order_has_a_
         )
         assert isinstance(reason, Displaced) == (judged and serves_alone(problem, order))
         if judged and problem.orders.pin(order) is None:
-            assert reason_is_capacity_by_arithmetic(problem, order, reason)
+            assert reason_agrees_with_capacities(problem, order, reason)
 
 
-def reason_is_capacity_by_arithmetic(problem: Problem, order: int, reason: DropReason) -> bool:
+def reason_agrees_with_capacities(problem: Problem, order: int, reason: DropReason) -> bool:
     """The capacity oracle, by plain arithmetic: no vehicle that can reach the order by road
     carries it alone, and the facts are the largest capacities among those vehicles. A routable
     order on a date with a usable vehicle is reached by at least one."""
@@ -229,16 +229,16 @@ def reason_is_capacity_by_arithmetic(problem: Problem, order: int, reason: DropR
 
 
 @st.composite
-def trivially_feasible(draw: st.DrawFn) -> tuple[Problem, Solution]:
+def a_feasible_day_and_solution(draw: st.DrawFn) -> tuple[Problem, Solution]:
     # Whole-day shifts and windows, room for every load, and routes far shorter than a day, so
     # every route the generator builds meets every rule.
     day = DayBuilder(travel=draw(travel_models()))
     vehicle_count = draw(st.integers(min_value=1, max_value=4))
     order_count = draw(st.integers(min_value=0, max_value=8))
     for _ in range(vehicle_count):
-        day.vehicle(weight=order_count * 10 + 1, volume=order_count * 10 + 1, shift=(0, DAY))
+        day.add_vehicle(weight=order_count * 10 + 1, volume=order_count * 10 + 1, shift=(0, DAY))
     for _ in range(order_count):
-        day.order(
+        day.add_order(
             draw(points),
             weight=draw(st.floats(min_value=0, max_value=10, allow_nan=False)),
             volume=draw(st.floats(min_value=0, max_value=10, allow_nan=False)),
@@ -263,7 +263,7 @@ def trivially_feasible(draw: st.DrawFn) -> tuple[Problem, Solution]:
 
 @PROPERTY_SETTINGS
 @seed(PROPERTY_SEED)
-@given(trivially_feasible())
+@given(a_feasible_day_and_solution())
 def test_given_a_trivially_feasible_solution_when_validated_then_no_violation(
     case: tuple[Problem, Solution],
 ) -> None:
@@ -279,9 +279,9 @@ def a_day_with_loaded_routes(draw: st.DrawFn) -> tuple[DayBuilder, Solution]:
     day = DayBuilder(travel=draw(travel_models()))
     vehicle_count = draw(st.integers(min_value=1, max_value=3))
     for _ in range(vehicle_count):
-        day.vehicle(weight=1_000, volume=1_000, shift=(0, DAY))
+        day.add_vehicle(weight=1_000, volume=1_000, shift=(0, DAY))
     for _ in range(draw(st.integers(min_value=1, max_value=6))):
-        day.order(
+        day.add_order(
             draw(points),
             weight=draw(st.floats(min_value=1, max_value=10, allow_nan=False)),
             volume=draw(st.floats(min_value=1, max_value=10, allow_nan=False)),

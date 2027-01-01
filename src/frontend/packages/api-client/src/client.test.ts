@@ -188,7 +188,7 @@ test('GivenAnObjectOrAListAsAPathValue_WhenTheClientCalls_ThenItIsRefusedBeforeA
 
 test('GivenACallThatBringsItsOwnBaseFetchOrPathRule_WhenTheClientCalls_ThenItIsRefusedBeforeAnythingIsSent', async () => {
   const sent: string[] = []
-  const elsewhere = (request: Request) => {
+  const recordRequest = (request: Request) => {
     sent.push(request.url)
     return Promise.resolve(HttpResponse.json({ planId: PLAN_ID }, { status: 201 }))
   }
@@ -201,7 +201,7 @@ test('GivenACallThatBringsItsOwnBaseFetchOrPathRule_WhenTheClientCalls_ThenItIsR
 
   for (const own of [
     { baseUrl: 'http://elsewhere.test/x' },
-    { fetch: elsewhere },
+    { fetch: recordRequest },
     { pathSerializer: (pathname: string) => pathname },
   ]) {
     await expect(
@@ -370,17 +370,17 @@ test('GivenAPathValueTheSerializerDoesNotList_WhenTheClientCalls_ThenItIsRefused
 
 test('GivenACallWithItsOwnReferrer_WhenTheClientSends_ThenTheCopyKeepsItAndItsPolicy', async () => {
   const seen: Request[] = []
-  const recording = (request: Request) => {
+  const recordRequest = (request: Request) => {
     seen.push(request)
     return Promise.resolve(HttpResponse.json({ planId: PLAN_ID }, { status: 201 }))
   }
 
-  await client({ fetch: recording }).POST('/plans', {
+  await client({ fetch: recordRequest }).POST('/plans', {
     body: { date: '2030-01-01' },
     referrer: `${ORIGIN}/plans/2030-01-01`,
     referrerPolicy: 'no-referrer',
   })
-  await client({ fetch: recording }).POST('/plans', { body: { date: '2030-01-01' } })
+  await client({ fetch: recordRequest }).POST('/plans', { body: { date: '2030-01-01' } })
 
   expect(seen.map(({ referrer, referrerPolicy }) => [referrer, referrerPolicy])).toEqual([
     [`${ORIGIN}/plans/2030-01-01`, 'no-referrer'],

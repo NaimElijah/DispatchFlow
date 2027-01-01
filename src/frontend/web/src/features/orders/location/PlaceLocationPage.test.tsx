@@ -7,20 +7,20 @@ import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import { drawnMaps, drawnOnMaps, shownMarkers } from '../../../test/drawnMaps.ts'
 import { draggableMarker, dragMarkerTo } from '../../../test/dragMarker.ts'
 import {
-  answering,
-  answeringPlacings,
+  answerFlaggedListReads,
+  answerPlacings,
   CITY_CENTRE,
   ENTRANCE,
   FAILED_READ,
   FLAGGED_PATH,
   giveThemeColours,
-  heldBack,
+  heldAnswer,
   locationPath,
   NO_MATCH,
   problem,
   ROUGH,
   ROUGH_POINT,
-  stored,
+  locationStored,
 } from '../../../test/flaggedCore.ts'
 import { renderApp } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
@@ -74,7 +74,7 @@ describe('placing a location', () => {
   beforeEach(giveThemeColours)
 
   test('GivenAFlaggedCustomer_WhenThePageOpens_ThenTheMarkerSitsAtItsLocation', async () => {
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
 
     renderApp({ path: locationPath(ROUGH) })
 
@@ -93,7 +93,7 @@ describe('placing a location', () => {
   })
 
   test('GivenNoLocation_WhenThePageOpens_ThenTheMapStartsAtTheCityCentreAndSaysTheLocationIsMissing', async () => {
-    answering([NO_MATCH])
+    answerFlaggedListReads([NO_MATCH])
 
     renderApp({ path: locationPath(NO_MATCH) })
 
@@ -108,7 +108,7 @@ describe('placing a location', () => {
   })
 
   test('GivenACustomerNotOnTheFlaggedList_WhenThePageOpens_ThenItSaysSoAndLinksBackToTheList', async () => {
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
     const { router } = renderApp({ path: locationPath(NO_MATCH) })
 
     expect(
@@ -124,7 +124,7 @@ describe('placing a location', () => {
   })
 
   test('GivenAnIdInCapitals_WhenThePageOpens_ThenItsCustomerOpens', async () => {
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
 
     renderApp({ path: `/customers/${ROUGH.customerId.toUpperCase()}/location` })
 
@@ -132,7 +132,7 @@ describe('placing a location', () => {
   })
 
   test('GivenTheListCanNotBeRead_WhenThePageOpens_ThenItSaysSoAndTriesAgainOnRequest', async () => {
-    answering(...FAILED_READ, [ROUGH])
+    answerFlaggedListReads(...FAILED_READ, [ROUGH])
     renderApp({ path: locationPath(ROUGH) })
     expect(await screen.findByText('The server could not be reached.')).toBeDefined()
     expect(screen.queryByRole('img', { name: /^Location of/ })).toBeNull()
@@ -144,7 +144,7 @@ describe('placing a location', () => {
   })
 
   test('GivenAFlaggedCustomer_WhenThePageOpens_ThenTheTabAndItsCardSayWhatToCheck', async () => {
-    answering([ROUGH, NO_MATCH])
+    answerFlaggedListReads([ROUGH, NO_MATCH])
 
     renderApp({ path: locationPath(ROUGH) })
 
@@ -177,8 +177,8 @@ describe('placing a location', () => {
   })
 
   test('GivenADraggedMarker_WhenSaving_ThenThePointIsSentWithIfMatch', async () => {
-    answering([ROUGH], [])
-    const sent = answeringPlacings(stored('"2"'))
+    answerFlaggedListReads([ROUGH], [])
+    const sent = answerPlacings(locationStored('"2"'))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
 
@@ -190,7 +190,7 @@ describe('placing a location', () => {
   })
 
   test('GivenADraggedMarker_WhenItIsDropped_ThenTheOldLocationStaysFadedAndTheMarkerMoves', async () => {
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
 
@@ -213,7 +213,7 @@ describe('placing a location', () => {
   })
 
   test('GivenAShortMove_WhenBothMarkersOverlap_ThenTheDraggableOneLiesOnTop', async () => {
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
 
@@ -225,9 +225,9 @@ describe('placing a location', () => {
   })
 
   test('GivenASaveRunning_WhenTheDispatcherTriesToDrag_ThenTheMarkerStaysPut', async () => {
-    answering([ROUGH], [])
-    const held = heldBack(stored('"2"'))
-    const sent = answeringPlacings(held.answer)
+    answerFlaggedListReads([ROUGH], [])
+    const held = heldAnswer(locationStored('"2"'))
+    const sent = answerPlacings(held.answer)
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -241,15 +241,15 @@ describe('placing a location', () => {
     expect(() => draggableMarker()).toThrow('No draggable marker is drawn.')
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true)
-    held.letGo()
+    held.release()
     expect(await screen.findByText('The location is saved.')).toBeDefined()
     expect(sent.map(({ body }) => body)).toEqual([ENTRANCE])
   })
 
   test('GivenASaveRunning_WhenLookingAtTheCards_ThenNoOtherCustomerCanBeOpened', async () => {
-    answering([ROUGH, NO_MATCH], [NO_MATCH])
-    const held = heldBack(stored('"2"'))
-    const sent = answeringPlacings(held.answer)
+    answerFlaggedListReads([ROUGH, NO_MATCH], [NO_MATCH])
+    const held = heldAnswer(locationStored('"2"'))
+    const sent = answerPlacings(held.answer)
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -263,14 +263,14 @@ describe('placing a location', () => {
     const cards = screen.getByRole('list', { name: 'Flagged customers' })
     expect(within(cards).queryByRole('link', { name: 'Avi Cohen' })).toBeNull()
     expect(within(cards).getByText('Avi Cohen')).toBeDefined()
-    held.letGo()
+    held.release()
     expect(await screen.findByText('The location is saved.')).toBeDefined()
   })
 
   test('GivenASaveOfOneCustomer_WhenItAnswersAfterAnotherOpened_ThenThePageStaysOnTheOther', async () => {
-    answering([ROUGH, NO_MATCH], [NO_MATCH])
-    const held = heldBack(stored('"2"'))
-    const sent = answeringPlacings(held.answer)
+    answerFlaggedListReads([ROUGH, NO_MATCH], [NO_MATCH])
+    const held = heldAnswer(locationStored('"2"'))
+    const sent = answerPlacings(held.answer)
     const { router } = renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -283,7 +283,7 @@ describe('placing a location', () => {
     await act(() => router.navigate({ to: locationPath(NO_MATCH) }))
     await marker('Avi Cohen')
     dragMarkerTo(ENTRANCE)
-    held.letGo()
+    held.release()
 
     expect(await screen.findByText('The location is saved.')).toBeDefined()
     expect(router.state.location.pathname).toBe(locationPath(NO_MATCH))
@@ -296,8 +296,8 @@ describe('placing a location', () => {
   })
 
   test('GivenADraggedMarker_WhenCancelling_ThenNothingIsSent', async () => {
-    answering([ROUGH])
-    const sent = answeringPlacings(stored('"2"'))
+    answerFlaggedListReads([ROUGH])
+    const sent = answerPlacings(locationStored('"2"'))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -315,10 +315,10 @@ describe('placing a location', () => {
     // The geocoding job saved the customer again after the list was read, so its version moved.
     const regeocodedPoint = { latitude: 31.243, longitude: 34.797 }
     const regeocoded: FlaggedCustomer = { ...ROUGH, location: regeocodedPoint, etag: '"2"' }
-    const list = answering([ROUGH], [regeocoded], [])
-    const sent = answeringPlacings(
+    const list = answerFlaggedListReads([ROUGH], [regeocoded], [])
+    const sent = answerPlacings(
       () => problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
-      stored('"3"'),
+      locationStored('"3"'),
     )
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
@@ -337,7 +337,7 @@ describe('placing a location', () => {
     await waitFor(() => {
       expect(oldLocationMarker()).toMatchObject(regeocodedPoint)
     })
-    expect(list.reads()).toBe(2)
+    expect(list.countReads()).toBe(2)
     expect(draggableMarker()).toMatchObject(ENTRANCE)
     await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
 
@@ -350,10 +350,8 @@ describe('placing a location', () => {
 
   test('GivenADroppedPoint_WhenTheReadAfterA412Fails_ThenThePointAndTheSaveStay', async () => {
     const regeocoded: FlaggedCustomer = { ...ROUGH, etag: '"2"' }
-    answering([ROUGH], ...FAILED_READ, [regeocoded])
-    answeringPlacings(() =>
-      problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
-    )
+    answerFlaggedListReads([ROUGH], ...FAILED_READ, [regeocoded])
+    answerPlacings(() => problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -379,8 +377,8 @@ describe('placing a location', () => {
       address: 'Rager 120, Be’er Sheva',
       etag: '"2"',
     }
-    answering([ROUGH], [readdressed])
-    const sent = answeringPlacings(() =>
+    answerFlaggedListReads([ROUGH], [readdressed])
+    const sent = answerPlacings(() =>
       problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
     )
     renderApp({ path: locationPath(ROUGH) })
@@ -411,8 +409,8 @@ describe('placing a location', () => {
   ])(
     'GivenASaveThatFails_WhenSavingAgain_ThenThePointStayedAndIsStored ($failure)',
     async ({ answer }) => {
-      answering([ROUGH], [])
-      const sent = answeringPlacings(answer, stored('"2"'))
+      answerFlaggedListReads([ROUGH], [])
+      const sent = answerPlacings(answer, locationStored('"2"'))
       renderApp({ path: locationPath(ROUGH) })
       await marker('Dana Levi')
       dragMarkerTo(ENTRANCE)
@@ -434,10 +432,8 @@ describe('placing a location', () => {
 
   test('GivenA412_WhenTheCustomerHasLeftTheListSince_ThenItSaysSoAndLinksBackToTheList', async () => {
     // Someone else placed the customer meanwhile, so it no longer has a flag.
-    answering([ROUGH], [])
-    answeringPlacings(() =>
-      problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
-    )
+    answerFlaggedListReads([ROUGH], [])
+    answerPlacings(() => problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -452,8 +448,8 @@ describe('placing a location', () => {
   })
 
   test('GivenTheServerAnswersOutsideServiceArea_WhenSaving_ThenTheMessageExplainsTheArea', async () => {
-    answering([ROUGH])
-    answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
+    answerFlaggedListReads([ROUGH])
+    answerPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
     const tooFar = { latitude: 32.0779, longitude: 34.774 }
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
@@ -472,8 +468,8 @@ describe('placing a location', () => {
   })
 
   test('GivenARefusalOutsideTheArea_WhenTheMarkerIsDroppedInside_ThenTheRefusalGoesAndTheSaveIsStored', async () => {
-    answering([ROUGH], [])
-    const sent = answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'), stored('"2"'))
+    answerFlaggedListReads([ROUGH], [])
+    const sent = answerPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'), locationStored('"2"'))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo({ latitude: 32.0779, longitude: 34.774 })
@@ -489,8 +485,8 @@ describe('placing a location', () => {
   })
 
   test('GivenARefusal_WhenCancelling_ThenTheRefusalGoes', async () => {
-    answering([ROUGH])
-    answeringPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
+    answerFlaggedListReads([ROUGH])
+    answerPlacings(() => problem(422, 'OUTSIDE_SERVICE_AREA'))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo({ latitude: 32.0779, longitude: 34.774 })
@@ -505,7 +501,7 @@ describe('placing a location', () => {
 
   test('GivenA412_WhileTheCustomerIsReadAgain_ThenSaveWaitsForTheRead', async () => {
     const regeocoded: FlaggedCustomer = { ...ROUGH, etag: '"2"' }
-    const held = heldBack(() => HttpResponse.json({ customers: [regeocoded] }))
+    const held = heldAnswer(() => HttpResponse.json({ customers: [regeocoded] }))
     let reads = 0
     server.use(
       http.get(FLAGGED_PATH, () => {
@@ -513,9 +509,7 @@ describe('placing a location', () => {
         return reads === 1 ? HttpResponse.json({ customers: [ROUGH] }) : held.answer()
       }),
     )
-    answeringPlacings(() =>
-      problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }),
-    )
+    answerPlacings(() => problem(412, 'STALE_VERSION', { kind: 'Customer', id: ROUGH.customerId }))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -528,7 +522,7 @@ describe('placing a location', () => {
     // A new drop still has no version but the refused one until the read ends.
     dragMarkerTo(ROUGH_POINT)
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
-    held.letGo()
+    held.release()
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty(
         'disabled',
@@ -538,8 +532,8 @@ describe('placing a location', () => {
   })
 
   test('GivenASaveThatFailedUnexpectedly_WhenReloading_ThenTheMessageGoesAndThePointStays', async () => {
-    const list = answering([ROUGH])
-    answeringPlacings(() => problem(500, 'UNEXPECTED_ERROR'))
+    const list = answerFlaggedListReads([ROUGH])
+    answerPlacings(() => problem(500, 'UNEXPECTED_ERROR'))
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -551,7 +545,7 @@ describe('placing a location', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull()
     })
-    expect(list.reads()).toBe(2)
+    expect(list.countReads()).toBe(2)
     expect(draggableMarker()).toMatchObject(ENTRANCE)
   })
 
@@ -570,8 +564,8 @@ describe('placing a location', () => {
   ])(
     'GivenAFinalRefusal_WhenSaving_ThenItSaysSoAndLinksBackToTheList ($code)',
     async ({ status, code, text }) => {
-      answering([ROUGH])
-      answeringPlacings(() => problem(status, code, { customer: ROUGH.customerId }))
+      answerFlaggedListReads([ROUGH])
+      answerPlacings(() => problem(status, code, { customer: ROUGH.customerId }))
       renderApp({ path: locationPath(ROUGH) })
       await marker('Dana Levi')
       dragMarkerTo(ENTRANCE)
@@ -586,10 +580,10 @@ describe('placing a location', () => {
   )
 
   test('GivenASave_WhenItSucceeds_ThenTheFlaggedListIsRefetched', async () => {
-    const list = answering([ROUGH, NO_MATCH], [NO_MATCH])
-    answeringPlacings(stored('"2"'))
+    const list = answerFlaggedListReads([ROUGH, NO_MATCH], [NO_MATCH])
+    answerPlacings(locationStored('"2"'))
     // The list's own page reads it once more with the count of lookups waiting, held back here.
-    const count = heldBack(() => HttpResponse.json({ waiting: 0, capReached: false }))
+    const count = heldAnswer(() => HttpResponse.json({ waiting: 0, capReached: false }))
     server.use(http.get('/api/v1/customers/geocoding-backlog', count.answer))
     const { router } = renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
@@ -604,16 +598,16 @@ describe('placing a location', () => {
     await waitFor(() => {
       expect(within(table).queryByText('Dana Levi')).toBeNull()
     })
-    expect(list.reads()).toBe(2)
-    count.letGo()
+    expect(list.countReads()).toBe(2)
+    count.release()
     // A screen reader's announcement holds the same words as the line that shows.
     await screen.findByText('No address lookups waiting.', { ignore: '[role="status"]' })
-    expect(list.reads()).toBe(3)
+    expect(list.countReads()).toBe(3)
     expect(router.state.location.pathname).toBe('/customers/flagged')
   })
 
   test('GivenACustomerTheFilterWouldHide_WhenItsPageOpens_ThenItsCardStillShowsChosen', async () => {
-    answering([ROUGH, IMPORTED, IMPORTED_TOO])
+    answerFlaggedListReads([ROUGH, IMPORTED, IMPORTED_TOO])
 
     renderApp({ path: locationPath(IMPORTED) })
 
@@ -635,7 +629,7 @@ describe('placing a location', () => {
   })
 
   test('GivenTheCards_WhenChoosingAnotherCustomer_ThenItsLocationOpens', async () => {
-    answering([ROUGH, NO_MATCH])
+    answerFlaggedListReads([ROUGH, NO_MATCH])
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     dragMarkerTo(ENTRANCE)
@@ -655,7 +649,7 @@ describe('placing a location', () => {
   })
 
   test('GivenTheCards_WhenChoosingAnotherCustomerByKeyboard_ThenTheFocusStaysOnItsCard', async () => {
-    answering([ROUGH, NO_MATCH])
+    answerFlaggedListReads([ROUGH, NO_MATCH])
     renderApp({ path: locationPath(ROUGH) })
     await marker('Dana Levi')
     const cards = screen.getByRole('list', { name: 'Flagged customers' })
@@ -671,7 +665,7 @@ describe('placing a location', () => {
 
   test('GivenHebrew_WhenThePageOpens_ThenItsTextAndMarkerAreInHebrew', async () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-    answering([ROUGH])
+    answerFlaggedListReads([ROUGH])
 
     renderApp({ path: locationPath(ROUGH) })
 

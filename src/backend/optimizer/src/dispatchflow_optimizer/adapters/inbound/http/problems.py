@@ -22,7 +22,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from dispatchflow_optimizer.adapters.inbound.http.trace import fresh_trace_id
+from dispatchflow_optimizer.adapters.inbound.http.trace import generate_trace_id
 from dispatchflow_optimizer.adapters.inbound.logs import bound_trace_id
 from dispatchflow_optimizer.adapters.inbound.worker.lanes import (
     LaneNotReadyError,
@@ -143,7 +143,7 @@ def problem_response(
         "code": code,
         "params": dict(params or {}),
         # Outside a request nothing is bound; the answer still needs an ID to report.
-        "traceId": bound_trace_id() or fresh_trace_id(),
+        "traceId": bound_trace_id() or generate_trace_id(),
     }
     if errors is not None:
         body["errors"] = list(errors)

@@ -40,13 +40,13 @@ from tests.adapters.inbound.worker.targets import (
     LOADS_FOLDER,
     PERSONAL,
     TRACED,
-    deaf_worker,
-    fake_worker,
-    leaving_worker,
-    loading_worker,
-    stumbling_worker,
+    fake_solvers_worker,
+    never_loaded_worker,
+    never_reading_worker,
     unloadable_worker,
-    unreadable_worker,
+    unreadable_answer_worker,
+    worker_ending_once_ready,
+    worker_failing_one_load,
 )
 
 PATIENCE_SECONDS = 60
@@ -87,7 +87,7 @@ async def lane_of(
         assert multiprocessing.active_children() == []
 
 
-async def until(condition: Callable[[], bool]) -> None:
+async def wait_until(condition: Callable[[], bool]) -> None:
     # Yields to the loop without a delay; the lane's timeout bounds the wait.
     while not condition():
         await asyncio.sleep(0)
@@ -106,8 +106,8 @@ def test_given_a_solution_or_iteration_limit_when_the_deadline_is_computed_then_
 
 def test_given_a_loaded_lane_when_jobs_are_sent_in_turn_then_one_worker_answers_them_all() -> None:
     async def scenario() -> None:
-        async with lane_of(fake_worker) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(fake_solvers_worker) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             (worker,) = multiprocessing.active_children()
 
             assert isinstance(await lane.solve(job(TRACED)), Finished)
@@ -119,8 +119,8 @@ def test_given_a_loaded_lane_when_jobs_are_sent_in_turn_then_one_worker_answers_
 
 def test_given_a_worker_still_loading_when_a_job_is_sent_then_the_lane_is_not_ready() -> None:
     async def scenario() -> None:
-        async with lane_of(loading_worker) as lane:
-            await until(lambda: multiprocessing.active_children() != [])
+        async with lane_of(never_loaded_worker) as lane:
+            await wait_until(lambda: multiprocessing.active_children() != [])
 
             assert not lane.check_ready_and_replace_dead_worker()
             with pytest.raises(LaneNotReadyError):
@@ -133,12 +133,12 @@ def test_given_a_worker_that_dies_as_it_boots_when_awaited_then_the_lane_gives_u
     # On Windows this process holds a copy of the worker's end of the pipe until the worker has
     # booted, so the pipe alone never tells of this death.
     async def scenario() -> None:
-        async with lane_of(loading_worker) as lane:
-            await until(lambda: multiprocessing.active_children() != [])
+        async with lane_of(never_loaded_worker) as lane:
+            await wait_until(lambda: multiprocessing.active_children() != [])
             for worker in multiprocessing.active_children():
                 worker.kill()
 
-            await until(lambda: COULD_NOT_LOAD in errors_in(logged))
+            await wait_until(lambda: COULD_NOT_LOAD in errors_in(logged))
             assert not lane.check_ready_and_replace_dead_worker()
 
     with capture_logs() as logged:
@@ -149,8 +149,8 @@ def test_given_a_job_running_when_a_second_is_sent_then_it_is_refused_and_the_la
     None
 ):
     async def scenario() -> None:
-        async with lane_of(fake_worker) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(fake_solvers_worker) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             first = asyncio.create_task(lane.solve(job(HANGING)))
             await asyncio.sleep(0)
 
@@ -178,8 +178,8 @@ def test_given_a_job_past_its_deadline_when_it_passes_then_it_overran_and_a_new_
     budget: dict[str, object], grace: float, longest: float
 ) -> None:
     async def scenario() -> None:
-        async with lane_of(fake_worker, grace=grace, longest=longest) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(fake_solvers_worker, grace=grace, longest=longest) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             (stuck,) = [child.pid for child in multiprocessing.active_children()]
 
             with pytest.raises(SolveOverranError):
@@ -189,7 +189,7 @@ def test_given_a_job_past_its_deadline_when_it_passes_then_it_overran_and_a_new_
             with pytest.raises(LaneNotReadyError):
                 await lane.solve(job(TRACED))
 
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             (fresh,) = [child.pid for child in multiprocessing.active_children()]
             assert fresh != stuck
             # A minute, which this job never needs: the lane's own limit may be milliseconds.
@@ -211,8 +211,8 @@ def test_given_a_worker_that_never_reads_a_large_job_when_the_deadline_passes_th
     table = [[0 if row == column else 600 for column in range(side)] for row in range(side)]
 
     async def scenario() -> None:
-        async with lane_of(deaf_worker, grace=SOON, longest=SOON) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(never_reading_worker, grace=SOON, longest=SOON) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
 
             with pytest.raises(SolveOverranError):
                 await lane.solve(job(TRACED, durations=table, distances=table))
@@ -225,13 +225,13 @@ def test_given_a_worker_that_crashes_in_a_job_when_it_dies_then_the_call_ends_at
 ):
     async def scenario() -> None:
         # No deadline is near, so only the closed pipe can end the call.
-        async with lane_of(fake_worker) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(fake_solvers_worker) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
 
             with pytest.raises(WorkerDiedError):
                 await lane.solve(job(CRASHING))
 
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             assert isinstance(await lane.solve(job(TRACED)), Finished)
 
     asyncio.run(scenario())
@@ -239,15 +239,15 @@ def test_given_a_worker_that_crashes_in_a_job_when_it_dies_then_the_call_ends_at
 
 def test_given_an_answer_that_cannot_be_read_when_it_arrives_then_the_worker_is_replaced() -> None:
     async def scenario() -> None:
-        async with lane_of(unreadable_worker) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(unreadable_answer_worker) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             (drifted,) = [child.pid for child in multiprocessing.active_children()]
 
             with pytest.raises(WorkerDiedError):
                 await lane.solve(job(TRACED))
 
             assert not lane.check_ready_and_replace_dead_worker()
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             (fresh,) = [child.pid for child in multiprocessing.active_children()]
             assert fresh != drifted
 
@@ -263,8 +263,8 @@ def test_given_a_caller_that_leaves_when_its_job_hangs_then_the_lane_is_busy_unt
     None
 ):
     async def scenario() -> None:
-        async with lane_of(fake_worker, grace=SOON, longest=SOON) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(fake_solvers_worker, grace=SOON, longest=SOON) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             (stuck,) = [child.pid for child in multiprocessing.active_children()]
             caller = asyncio.create_task(lane.solve(job(HANGING)))
             await asyncio.sleep(0)
@@ -276,8 +276,8 @@ def test_given_a_caller_that_leaves_when_its_job_hangs_then_the_lane_is_busy_unt
                 await lane.solve(job(TRACED))
             # The deadline still holds with nobody waiting for the answer. The lane is ready until
             # it begins to replace the worker, so only a ready after that means the new one.
-            await until(lambda: not lane.check_ready_and_replace_dead_worker())
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+            await wait_until(lambda: not lane.check_ready_and_replace_dead_worker())
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             (replacement,) = [child.pid for child in multiprocessing.active_children()]
             assert replacement != stuck
 
@@ -292,7 +292,7 @@ def test_given_a_worker_that_cannot_load_when_stopped_in_the_pause_then_it_stops
     async def scenario() -> None:
         # The pause never ends by itself, so only the stop can end it.
         async with lane_of(unloadable_worker, pause=NEVER) as lane:
-            await until(lambda: errors_in(lines) != [])
+            await wait_until(lambda: errors_in(lines) != [])
 
             with pytest.raises(LaneNotReadyError):
                 await lane.solve(job(TRACED))
@@ -314,12 +314,12 @@ def test_given_a_worker_that_fails_one_load_when_the_pause_ends_then_the_next_ta
     monkeypatch.setenv(FAILING_LOAD, str(failing))
 
     async def scenario() -> None:
-        async with lane_of(stumbling_worker, pause=SOON) as lane:
+        async with lane_of(worker_failing_one_load, pause=SOON) as lane:
             for _ in range(failing - 1):
-                await until(lambda: lane.check_ready_and_replace_dead_worker())
+                await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
                 with pytest.raises(WorkerDiedError):
                     await lane.solve(job(CRASHING))
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
             assert isinstance(await lane.solve(job(TRACED)), Finished)
 
     with capture_logs() as lines:
@@ -332,15 +332,15 @@ def test_given_a_machine_that_cannot_start_a_process_when_the_pause_ends_then_th
 ) -> None:
     start = SpawnProcess.start
 
-    def once_out_of_memory(process: SpawnProcess) -> None:
+    def fail_once_out_of_memory(process: SpawnProcess) -> None:
         monkeypatch.setattr(SpawnProcess, "start", start)
         raise OSError("not enough memory")
 
-    monkeypatch.setattr(SpawnProcess, "start", once_out_of_memory)
+    monkeypatch.setattr(SpawnProcess, "start", fail_once_out_of_memory)
 
     async def scenario() -> None:
-        async with lane_of(fake_worker, pause=SOON) as lane:
-            await until(lambda: lane.check_ready_and_replace_dead_worker())
+        async with lane_of(fake_solvers_worker, pause=SOON) as lane:
+            await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
 
     with capture_logs() as lines:
         asyncio.run(scenario())
@@ -351,17 +351,17 @@ def test_given_a_worker_that_ended_while_idle_when_a_job_is_sent_then_lane_not_r
     None
 ):
     async def scenario() -> None:
-        def loads() -> int:
+        def count_loads() -> int:
             return [line["event"] for line in lines].count("Solver worker ready")
 
-        async with lane_of(leaving_worker) as lane:
+        async with lane_of(worker_ending_once_ready) as lane:
             # Asking the lane whether it is ready would replace the worker, so the log tells.
-            await until(lambda: loads() == 1 and multiprocessing.active_children() == [])
+            await wait_until(lambda: count_loads() == 1 and multiprocessing.active_children() == [])
 
             with pytest.raises(LaneNotReadyError):
                 await lane.solve(job(TRACED))
 
-            await until(lambda: loads() == 2)
+            await wait_until(lambda: count_loads() == 2)
 
     with capture_logs() as lines:
         asyncio.run(scenario())
@@ -369,7 +369,7 @@ def test_given_a_worker_that_ended_while_idle_when_a_job_is_sent_then_lane_not_r
 
 def test_given_a_worker_that_ended_while_idle_when_readiness_is_asked_then_it_is_replaced() -> None:
     async def scenario() -> None:
-        async with lane_of(leaving_worker) as lane:
+        async with lane_of(worker_ending_once_ready) as lane:
             with capture_logs() as lines:
 
                 def loaded_twice() -> bool:
@@ -377,6 +377,6 @@ def test_given_a_worker_that_ended_while_idle_when_readiness_is_asked_then_it_is
                     _ = lane.check_ready_and_replace_dead_worker()
                     return [line["event"] for line in lines].count("Solver worker ready") >= 2
 
-                await until(loaded_twice)
+                await wait_until(loaded_twice)
 
     asyncio.run(scenario())

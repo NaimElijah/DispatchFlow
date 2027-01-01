@@ -12,36 +12,36 @@ MORNING_PEAK = TravelBucket(start=7 * 3600, end=9.5 * 3600, factor=1.3)
 EVENING_PEAK = TravelBucket(start=15.5 * 3600, end=18.5 * 3600, factor=1.3)
 
 
-def starting_values() -> TravelTimeModel:
+def model_with_starting_values() -> TravelTimeModel:
     # FR-321 and FR-227's starting values.
     return TravelTimeModel(buckets=(MORNING_PEAK, EVENING_PEAK), off_peak_factor=1.0, buffer=0.1)
 
 
 def test_given_a_departure_at_a_bucket_start_when_factor_read_then_the_bucket_factor() -> None:
-    assert starting_values().factor_at(7 * 3600) == 1.3
+    assert model_with_starting_values().factor_at(7 * 3600) == 1.3
 
 
 def test_given_a_departure_at_a_bucket_end_when_factor_read_then_off_peak() -> None:
-    assert starting_values().factor_at(9.5 * 3600) == 1.0
+    assert model_with_starting_values().factor_at(9.5 * 3600) == 1.0
 
 
 def test_given_a_peak_departure_when_buffered_then_factor_and_buffer_rounded_up() -> None:
     # 300 x 1.3 x 1.1 is 429 exactly, though float64 computes 429.00000000000006.
-    assert starting_values().buffered_time(300.0, 8 * 3600) == 429.0
+    assert model_with_starting_values().buffered_time(300.0, 8 * 3600) == 429.0
 
 
 def test_given_an_off_peak_departure_when_buffered_then_buffer_rounded_up() -> None:
-    assert starting_values().buffered_time(101.0, 12 * 3600) == math.ceil(101 * 1.1)
+    assert model_with_starting_values().buffered_time(101.0, 12 * 3600) == math.ceil(101 * 1.1)
 
 
 def test_given_a_peak_departure_when_unbuffered_then_factor_only_rounded_up() -> None:
-    assert starting_values().unbuffered_time(101.0, 8 * 3600) == math.ceil(101 * 1.3)
+    assert model_with_starting_values().unbuffered_time(101.0, 8 * 3600) == math.ceil(101 * 1.3)
 
 
 def test_given_the_starting_values_when_longest_buffered_time_then_highest_factor_and_buffer() -> (
     None
 ):
-    assert starting_values().longest_buffered_time(100.0) == 143.0
+    assert model_with_starting_values().longest_buffered_time(100.0) == 143.0
 
 
 def test_given_the_static_model_when_timed_then_fractional_seconds_stay_unrounded() -> None:
@@ -53,7 +53,7 @@ def test_given_the_static_model_when_timed_then_fractional_seconds_stay_unrounde
 
 
 def test_given_an_off_peak_factor_of_one_when_unbuffered_then_unrounded() -> None:
-    assert starting_values().unbuffered_time(10.5, 12 * 3600) == 10.5
+    assert model_with_starting_values().unbuffered_time(10.5, 12 * 3600) == 10.5
 
 
 def test_given_a_buffer_only_when_buffered_then_rounded_up() -> None:
@@ -65,11 +65,11 @@ def test_given_a_buffer_only_when_buffered_then_rounded_up() -> None:
 def test_given_the_largest_entry_when_longest_unbuffered_time_then_highest_factor_rounded_up() -> (
     None
 ):
-    assert starting_values().longest_unbuffered_time(101.0) == math.ceil(101 * 1.3)
+    assert model_with_starting_values().longest_unbuffered_time(101.0) == math.ceil(101 * 1.3)
 
 
 @pytest.mark.parametrize(
-    "model", [TravelTimeModel.static(), starting_values()], ids=["static", "peak"]
+    "model", [TravelTimeModel.static(), model_with_starting_values()], ids=["static", "peak"]
 )
 @pytest.mark.parametrize("base", [math.nan, math.inf, -math.inf])
 @pytest.mark.parametrize(

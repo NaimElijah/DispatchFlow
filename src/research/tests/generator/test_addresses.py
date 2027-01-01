@@ -10,15 +10,15 @@ from tests.generator.extracts import (
     INSIDE,
     OUTSIDE,
     Boundary,
+    address_tags,
     square,
-    tagged,
     write_extract,
 )
 
 AROUND_INSIDE = square(34.75, 31.22, 34.85, 31.30)
 
 
-def texts_read(extract: Path) -> list[str]:
+def read_address_texts(extract: Path) -> list[str]:
     return [address.text for address in read_addresses(extract, BOX)]
 
 
@@ -28,8 +28,8 @@ def test_given_an_extract_when_addresses_read_then_only_tagged_ones_inside_the_b
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=INSIDE, tags=tagged("ביאליק", "5", "באר שבע")),
-            Node(id=2, location=OUTSIDE, tags=tagged("יפו", "1", "ירושלים")),
+            Node(id=1, location=INSIDE, tags=address_tags("ביאליק", "5", "באר שבע")),
+            Node(id=2, location=OUTSIDE, tags=address_tags("יפו", "1", "ירושלים")),
             Node(id=3, location=INSIDE, tags={"addr:street": "הרצל"}),
             Node(id=4, location=INSIDE, tags={"addr:housenumber": "7"}),
             Node(id=5, location=(34.80, 31.26)),
@@ -38,8 +38,8 @@ def test_given_an_extract_when_addresses_read_then_only_tagged_ones_inside_the_b
             Node(id=8, location=(35.23, 31.79)),
         ],
         ways=[
-            Way(id=10, nodes=[5, 6], tags=tagged("רגר", "12")),
-            Way(id=11, nodes=[7, 8], tags=tagged("יפו", "3", "ירושלים")),
+            Way(id=10, nodes=[5, 6], tags=address_tags("רגר", "12")),
+            Way(id=11, nodes=[7, 8], tags=address_tags("יפו", "3", "ירושלים")),
         ],
         boundaries=[BEER_SHEVA],
     )
@@ -58,8 +58,8 @@ def test_given_one_house_tagged_twice_when_addresses_read_then_it_is_read_once(
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=INSIDE, tags=tagged("ביאליק", "5")),
-            Node(id=2, location=(34.791, 31.251), tags=tagged("ביאליק", "5", "באר-שבע")),
+            Node(id=1, location=INSIDE, tags=address_tags("ביאליק", "5")),
+            Node(id=2, location=(34.791, 31.251), tags=address_tags("ביאליק", "5", "באר-שבע")),
         ],
         boundaries=[BEER_SHEVA],
     )
@@ -75,16 +75,16 @@ def test_given_a_house_tagged_with_several_numbers_when_addresses_read_then_it_i
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=INSIDE, tags=tagged("רינגלבלום", "102,106,108")),
-            Node(id=2, location=INSIDE, tags=tagged("רגר", "7, 9")),
-            Node(id=3, location=INSIDE, tags=tagged("הנשיאים", "33/8")),
-            Node(id=4, location=INSIDE, tags=tagged("ביאליק", "12א")),
-            Node(id=5, location=INSIDE, tags=tagged("הרצל", "4")),
+            Node(id=1, location=INSIDE, tags=address_tags("רינגלבלום", "102,106,108")),
+            Node(id=2, location=INSIDE, tags=address_tags("רגר", "7, 9")),
+            Node(id=3, location=INSIDE, tags=address_tags("הנשיאים", "33/8")),
+            Node(id=4, location=INSIDE, tags=address_tags("ביאליק", "12א")),
+            Node(id=5, location=INSIDE, tags=address_tags("הרצל", "4")),
         ],
         boundaries=[BEER_SHEVA],
     )
 
-    assert texts_read(extract) == ["ביאליק 12א, באר שבע", "הרצל 4, באר שבע"]
+    assert read_address_texts(extract) == ["ביאליק 12א, באר שבע", "הרצל 4, באר שבע"]
 
 
 @pytest.mark.parametrize(
@@ -99,11 +99,11 @@ def test_given_a_house_with_no_city_inside_a_town_when_read_then_the_towns_name(
 ) -> None:
     extract = write_extract(
         tmp_path / "day.osm.pbf",
-        nodes=[Node(id=1, location=INSIDE, tags=tagged("ביאליק", "5"))],
+        nodes=[Node(id=1, location=INSIDE, tags=address_tags("ביאליק", "5"))],
         boundaries=[Boundary(names, [AROUND_INSIDE])],
     )
 
-    assert texts_read(extract) == ["ביאליק 5, לקיה"]
+    assert read_address_texts(extract) == ["ביאליק 5, לקיה"]
 
 
 def test_given_a_house_whose_city_differs_by_a_hyphen_when_read_then_the_towns_name(
@@ -111,11 +111,11 @@ def test_given_a_house_whose_city_differs_by_a_hyphen_when_read_then_the_towns_n
 ) -> None:
     extract = write_extract(
         tmp_path / "day.osm.pbf",
-        nodes=[Node(id=1, location=INSIDE, tags=tagged("ביאליק", "5", "באר-שבע"))],
+        nodes=[Node(id=1, location=INSIDE, tags=address_tags("ביאליק", "5", "באר-שבע"))],
         boundaries=[BEER_SHEVA],
     )
 
-    assert texts_read(extract) == ["ביאליק 5, באר שבע"]
+    assert read_address_texts(extract) == ["ביאליק 5, באר שבע"]
 
 
 def test_given_a_house_whose_city_names_another_town_when_read_then_skipped(
@@ -123,11 +123,11 @@ def test_given_a_house_whose_city_names_another_town_when_read_then_skipped(
 ) -> None:
     extract = write_extract(
         tmp_path / "day.osm.pbf",
-        nodes=[Node(id=1, location=INSIDE, tags=tagged("ביאליק", "5", "חולון"))],
+        nodes=[Node(id=1, location=INSIDE, tags=address_tags("ביאליק", "5", "חולון"))],
         boundaries=[BEER_SHEVA],
     )
 
-    assert texts_read(extract) == []
+    assert read_address_texts(extract) == []
 
 
 @pytest.mark.parametrize(
@@ -149,11 +149,11 @@ def test_given_a_house_with_a_city_in_no_town_when_read_then_its_own_city(
 ) -> None:
     extract = write_extract(
         tmp_path / "day.osm.pbf",
-        nodes=[Node(id=1, location=INSIDE, tags=tagged("האלון", "5", "להב"))],
+        nodes=[Node(id=1, location=INSIDE, tags=address_tags("האלון", "5", "להב"))],
         boundaries=boundaries,
     )
 
-    assert texts_read(extract) == ["האלון 5, להב"]
+    assert read_address_texts(extract) == ["האלון 5, להב"]
 
 
 def test_given_a_house_only_in_a_regional_council_with_no_city_when_read_then_skipped(
@@ -161,7 +161,7 @@ def test_given_a_house_only_in_a_regional_council_with_no_city_when_read_then_sk
 ) -> None:
     extract = write_extract(
         tmp_path / "day.osm.pbf",
-        nodes=[Node(id=1, location=INSIDE, tags=tagged("הזית", "6"))],
+        nodes=[Node(id=1, location=INSIDE, tags=address_tags("הזית", "6"))],
         boundaries=[
             Boundary(
                 {"name": "مجلس إقليمي القيصوم", "name:he": "מועצה אזורית אל-קסום"}, [AROUND_INSIDE]
@@ -169,7 +169,7 @@ def test_given_a_house_only_in_a_regional_council_with_no_city_when_read_then_sk
         ],
     )
 
-    assert texts_read(extract) == []
+    assert read_address_texts(extract) == []
 
 
 def test_given_a_town_of_two_parts_with_a_hole_when_read_then_only_houses_in_its_parts(
@@ -183,15 +183,15 @@ def test_given_a_town_of_two_parts_with_a_hole_when_read_then_only_houses_in_its
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=(34.73, 31.23), tags=tagged("ארז", "1")),
-            Node(id=2, location=(34.83, 31.25), tags=tagged("ארז", "2")),
-            Node(id=3, location=(34.75, 31.25), tags=tagged("ארז", "3")),
-            Node(id=4, location=(34.79, 31.25), tags=tagged("ארז", "4")),
+            Node(id=1, location=(34.73, 31.23), tags=address_tags("ארז", "1")),
+            Node(id=2, location=(34.83, 31.25), tags=address_tags("ארז", "2")),
+            Node(id=3, location=(34.75, 31.25), tags=address_tags("ארז", "3")),
+            Node(id=4, location=(34.79, 31.25), tags=address_tags("ארז", "4")),
         ],
         boundaries=[town],
     )
 
-    assert texts_read(extract) == ["ארז 1, עומר", "ארז 2, עומר"]
+    assert read_address_texts(extract) == ["ארז 1, עומר", "ארז 2, עומר"]
 
 
 def test_given_a_town_crossing_the_boxs_edge_when_read_then_its_houses_in_the_box_get_its_name(
@@ -199,11 +199,11 @@ def test_given_a_town_crossing_the_boxs_edge_when_read_then_its_houses_in_the_bo
 ) -> None:
     extract = write_extract(
         tmp_path / "day.osm.pbf",
-        nodes=[Node(id=1, location=INSIDE, tags=tagged("ביאליק", "5"))],
+        nodes=[Node(id=1, location=INSIDE, tags=address_tags("ביאליק", "5"))],
         boundaries=[Boundary({"name": "רהט"}, [square(34.50, 31.10, 34.85, 31.60)])],
     )
 
-    assert texts_read(extract) == ["ביאליק 5, רהט"]
+    assert read_address_texts(extract) == ["ביאליק 5, רהט"]
 
 
 def test_given_one_street_and_number_in_two_towns_when_read_then_both_houses(
@@ -212,8 +212,8 @@ def test_given_one_street_and_number_in_two_towns_when_read_then_both_houses(
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=INSIDE, tags=tagged("הרצל", "4")),
-            Node(id=2, location=(34.88, 31.35), tags=tagged("הרצל", "4")),
+            Node(id=1, location=INSIDE, tags=address_tags("הרצל", "4")),
+            Node(id=2, location=(34.88, 31.35), tags=address_tags("הרצל", "4")),
         ],
         boundaries=[
             BEER_SHEVA,
@@ -221,7 +221,7 @@ def test_given_one_street_and_number_in_two_towns_when_read_then_both_houses(
         ],
     )
 
-    assert texts_read(extract) == ["הרצל 4, באר שבע", "הרצל 4, עומר"]
+    assert read_address_texts(extract) == ["הרצל 4, באר שבע", "הרצל 4, עומר"]
 
 
 def test_given_a_town_with_slanted_edges_when_read_then_only_houses_inside_them(
@@ -232,15 +232,15 @@ def test_given_a_town_with_slanted_edges_when_read_then_only_houses_inside_them(
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=(34.78, 31.30), tags=tagged("ארז", "1")),
-            Node(id=2, location=(34.82, 31.30), tags=tagged("ארז", "2")),
-            Node(id=3, location=(34.78, 31.27), tags=tagged("ארז", "3")),
+            Node(id=1, location=(34.78, 31.30), tags=address_tags("ארז", "1")),
+            Node(id=2, location=(34.82, 31.30), tags=address_tags("ארז", "2")),
+            Node(id=3, location=(34.78, 31.27), tags=address_tags("ארז", "3")),
         ],
         boundaries=[Boundary({"name": "עומר"}, [arrowhead])],
     )
 
     # House 3 is level with the arrowhead's point, whose two edges must count as one crossing.
-    assert texts_read(extract) == ["ארז 1, עומר", "ארז 3, עומר"]
+    assert read_address_texts(extract) == ["ארז 1, עומר", "ארז 3, עומר"]
 
 
 def test_given_houses_exactly_on_the_boxs_edges_when_read_then_they_are_kept(
@@ -249,12 +249,12 @@ def test_given_houses_exactly_on_the_boxs_edges_when_read_then_they_are_kept(
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=(BOX.west, BOX.south), tags=tagged("ארז", "1", "להב")),
-            Node(id=2, location=(BOX.east, BOX.north), tags=tagged("ארז", "2", "להב")),
+            Node(id=1, location=(BOX.west, BOX.south), tags=address_tags("ארז", "1", "להב")),
+            Node(id=2, location=(BOX.east, BOX.north), tags=address_tags("ארז", "2", "להב")),
         ],
     )
 
-    assert texts_read(extract) == ["ארז 1, להב", "ארז 2, להב"]
+    assert read_address_texts(extract) == ["ארז 1, להב", "ארז 2, להב"]
 
 
 def test_given_a_buildings_closed_outline_when_read_then_it_stands_at_the_mean_of_its_corners(
@@ -264,7 +264,7 @@ def test_given_a_buildings_closed_outline_when_read_then_it_stands_at_the_mean_o
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[Node(id=number, location=corner) for number, corner in enumerate(corners, 1)],
-        ways=[Way(id=10, nodes=[1, 2, 3, 4, 1], tags=tagged("רגר", "12"))],
+        ways=[Way(id=10, nodes=[1, 2, 3, 4, 1], tags=address_tags("רגר", "12"))],
         boundaries=[BEER_SHEVA],
     )
 
@@ -293,13 +293,13 @@ def test_given_a_street_the_csvs_readers_would_refuse_or_run_when_read_then_skip
     extract = write_extract(
         tmp_path / "day.osm.pbf",
         nodes=[
-            Node(id=1, location=INSIDE, tags=tagged(street, "5")),
-            Node(id=2, location=INSIDE, tags=tagged("הרצל", "4")),
+            Node(id=1, location=INSIDE, tags=address_tags(street, "5")),
+            Node(id=2, location=INSIDE, tags=address_tags("הרצל", "4")),
         ],
         boundaries=[BEER_SHEVA],
     )
 
-    assert texts_read(extract) == ["הרצל 4, באר שבע"]
+    assert read_address_texts(extract) == ["הרצל 4, באר שבע"]
 
 
 def test_given_an_address_of_exactly_200_characters_when_read_then_it_is_kept(
@@ -309,11 +309,11 @@ def test_given_an_address_of_exactly_200_characters_when_read_then_it_is_kept(
     street = "ד" * (200 - len(ending))
     extract = write_extract(
         tmp_path / "day.osm.pbf",
-        nodes=[Node(id=1, location=INSIDE, tags=tagged(street, "5"))],
+        nodes=[Node(id=1, location=INSIDE, tags=address_tags(street, "5"))],
         boundaries=[BEER_SHEVA],
     )
 
-    assert texts_read(extract) == [street + ending]
+    assert read_address_texts(extract) == [street + ending]
 
 
 def test_given_a_way_whose_node_is_missing_when_read_then_refused_naming_the_way_and_file(
@@ -322,7 +322,7 @@ def test_given_a_way_whose_node_is_missing_when_read_then_refused_naming_the_way
     extract = write_extract(
         tmp_path / "cut.osm.pbf",
         nodes=[Node(id=1, location=INSIDE)],
-        ways=[Way(id=42, nodes=[1, 2], tags=tagged("רגר", "12"))],
+        ways=[Way(id=42, nodes=[1, 2], tags=address_tags("רגר", "12"))],
     )
 
     with pytest.raises(ValueError, match=r"way 42 in .*cut\.osm\.pbf"):

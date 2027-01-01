@@ -39,7 +39,7 @@ public interface ExecutionFacts {
      * @param since the instant the reports count from, excluded, by when the server recorded them
      * @return the reported stops among those given, each once
      */
-    List<StopId> stopsReportedSince(List<StopId> stops, Instant since);
+    List<StopId> listStopsReportedSince(List<StopId> stops, Instant since);
 
     /**
      * What has happened on a plan's routes up to now, for a re-optimization (ADR-050 points 1 to

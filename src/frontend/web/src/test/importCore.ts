@@ -109,7 +109,7 @@ export interface ReceivedUpload {
  * answers with the preview it was given, its `ETag` and its `Location`, or with `answer` when a test
  * gives one, such as a refusal. Given `previews`, it answers each upload with the next of them, and
  * the last one after that. `getOrderImport` answers the same preview, as the core does until it is
- * confirmed, discarded or an hour old; {@link startImportRead} makes it answer otherwise.
+ * confirmed, discarded or an hour old; {@link answerImportReads} makes it answer otherwise.
  */
 export function startImportCore({
   preview = demoPreview(),
@@ -238,7 +238,7 @@ export function startDecisionCore({
 }
 
 /** `getOrderImport` answers with `read`, such as an import another tab confirmed, or a 404. */
-export function startImportRead(read: () => Response) {
+export function answerImportReads(read: () => Response) {
   server.use(http.get('/api/v1/order-imports/:importId', read))
 }
 

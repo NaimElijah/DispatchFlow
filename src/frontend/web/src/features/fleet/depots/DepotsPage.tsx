@@ -29,7 +29,7 @@ function columnsFor(
   t: TFunction<'fleet'>,
   changeButtonId: (depotId: string) => string,
   /** Opens a depot's form, or nothing while a form is open. */
-  onChange: ((row: DepotRow) => void) | undefined,
+  onOpen: ((row: DepotRow) => void) | undefined,
 ) {
   return columnHelper.columns([
     columnHelper.accessor(({ depot }) => depot.name, {
@@ -80,8 +80,8 @@ function columnsFor(
             variant="default"
             size="xs"
             aria-label={t('list.changeNamed', { name: row.depot.name })}
-            disabled={onChange === undefined}
-            onClick={() => onChange?.(row)}
+            disabled={onOpen === undefined}
+            onClick={() => onOpen?.(row)}
           >
             {t('list.change')}
           </Button>

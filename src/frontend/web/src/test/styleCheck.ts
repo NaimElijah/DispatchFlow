@@ -7,7 +7,7 @@
 const seen = new Set<HTMLStyleElement>()
 
 /** Records each `<style>` element a mutation added, at any depth of the nodes it added. */
-function record(mutations: MutationRecord[]): void {
+function recordStyleElements(mutations: MutationRecord[]): void {
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
       if (node instanceof HTMLStyleElement) {
@@ -19,7 +19,7 @@ function record(mutations: MutationRecord[]): void {
   }
 }
 
-const observer = new MutationObserver(record)
+const observer = new MutationObserver(recordStyleElements)
 
 /**
  * Starts recording every `<style>` element added to the document, so one a test adds and removes
@@ -38,8 +38,8 @@ export function watchForStyleElements(): void {
  *
  * @throws Error naming each `<style>` element by its `data-mantine-styles` value, when it has one
  */
-export function checkNoStyleElements(): void {
-  record(observer.takeRecords())
+export function assertNoStyleElements(): void {
+  recordStyleElements(observer.takeRecords())
   document.querySelectorAll('style').forEach((style) => seen.add(style))
   const found = [...seen]
   seen.clear()

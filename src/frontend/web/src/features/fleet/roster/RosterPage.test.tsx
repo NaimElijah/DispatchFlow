@@ -35,14 +35,14 @@ async function pressFill() {
 
 /** Keeps the drivers and the register from answering, until the function it gives is called. */
 function holdDriversAndRegister(): () => void {
-  let answer: () => void = () => undefined
-  const later = new Promise<void>((resolve) => (answer = resolve))
+  let releaseAnswers: () => void = () => undefined
+  const later = new Promise<void>((resolve) => (releaseAnswers = resolve))
   server.use(
     // A handler that answers nothing leaves the call to the fake core's.
     http.get('/api/v1/fleet/drivers', async () => void (await later)),
     http.get('/api/v1/fleet/register', async () => void (await later)),
   )
-  return answer
+  return releaseAnswers
 }
 
 describe('the date', () => {
@@ -164,11 +164,11 @@ describe('the roster', () => {
     renderApp({ path: ROSTER })
 
     expect(await screen.findByText('Drivers on shift: 3 · Vehicles: 1')).toBeDefined()
-    const tile = (label: string) =>
+    const tileText = (label: string) =>
       screen.getByText(label, { selector: 'dt' }).parentElement?.textContent
-    expect(tile('Depot')).toBe('DepotNorth depot06:30–17:00')
-    expect(tile('Fleet capacity')).toBe('Fleet capacity1,002 kg')
-    expect(tile('Earliest shift start')).toBe('Earliest shift start07:30')
+    expect(tileText('Depot')).toBe('DepotNorth depot06:30–17:00')
+    expect(tileText('Fleet capacity')).toBe('Fleet capacity1,002 kg')
+    expect(tileText('Earliest shift start')).toBe('Earliest shift start07:30')
   })
 
   test('GivenVehiclesOfTwoDepots_WhenTheRosterIsSummedUp_ThenEachDepotHasATile', async () => {
@@ -209,20 +209,20 @@ describe('the roster', () => {
       drivers: [driver(3, 'Noa Bar'), driver(4, 'Gil Paz', 3)],
       rosters: { [YESTERDAY]: [entry(3)] },
     })
-    const isolated = (cell: HTMLElement) =>
+    const isolatedTexts = (cell: HTMLElement) =>
       [...cell.querySelectorAll('bdi')].map(({ textContent }) => textContent)
     // A past date's row is text, where one that can still be changed is a list to choose from.
     const past = renderApp({ path: `/fleet/roster/${YESTERDAY}` })
     const rostered = await within(await rosterTable()).findByRole('cell', {
       name: 'V03 (retired) · 1000003',
     })
-    expect(isolated(rostered)).toEqual(['V03', '1000003'])
+    expect(isolatedTexts(rostered)).toEqual(['V03', '1000003'])
     past.unmount()
 
     renderApp({ path: ROSTER })
     const list = await screen.findByRole('table', { name: /not on this date yet/ })
     const [unrostered] = within(list).getAllByRole('cell', { name: 'V03 (retired)' })
-    expect(isolated(unrostered)).toEqual(['V03'])
+    expect(isolatedTexts(unrostered)).toEqual(['V03'])
   })
 
   test('GivenVehiclesNoPlanCanUse_WhenDriversHaveThem_ThenBothTablesWarn', async () => {
@@ -549,14 +549,14 @@ describe('the fill', () => {
     renderApp({ path: ROSTER })
     const user = await pressFill()
     await screen.findByText('Drivers filled from their defaults: 1.')
-    let answer: (response: Response) => void = () => undefined
-    core.answerNext('fillDayRoster', () => new Promise((resolve) => (answer = resolve)))
+    let answerFill: (response: Response) => void = () => undefined
+    core.answerNext('fillDayRoster', () => new Promise((resolve) => (answerFill = resolve)))
 
     await user.click(await fillButton())
 
     await waitFor(() => expect(core.writes).toHaveLength(2))
     expect(screen.getByText('Drivers filled from their defaults: 1.')).toBeDefined()
-    act(() => answer(problem(500, 'UNEXPECTED_ERROR')))
+    act(() => answerFill(problem(500, 'UNEXPECTED_ERROR')))
     await screen.findByRole('alert')
     expect(screen.queryByText('Drivers filled from their defaults: 1.')).toBeNull()
   })
@@ -568,15 +568,15 @@ describe('the fill', () => {
     'GivenAFillOnItsWay_WhenAnotherDateIsOpenedFirst_ThenThePageStillTells%s',
     async (_told, answerOf, isTold) => {
       const core = startFleetCore({ ...FLEET, drivers: [DANA] })
-      let answer: (response: Response) => void = () => undefined
-      core.answerNext('fillDayRoster', () => new Promise((resolve) => (answer = resolve)))
+      let answerFill: (response: Response) => void = () => undefined
+      core.answerNext('fillDayRoster', () => new Promise((resolve) => (answerFill = resolve)))
       const { queryClient } = renderApp({ path: ROSTER })
       const user = await pressFill()
       await waitFor(() => expect(core.writes).toHaveLength(1))
 
       await user.click(screen.getByRole('button', { name: 'Next day' }))
       await screen.findByRole('heading', { level: 1, name: 'Roster for 27/11/2026' })
-      act(() => answer(answerOf()))
+      act(() => answerFill(answerOf()))
 
       await waitFor(() => expect(queryClient.isMutating()).toBe(0))
       const notice = 'A change to the roster for 26/11/2026 may not have been saved.'
@@ -696,15 +696,15 @@ describe('the fill', () => {
 
   test('GivenAFillOnItsWay_WhenPressedAgain_ThenOneIsSentAndTheButtonKeepsFocus', async () => {
     const core = startFleetCore({ ...FLEET, drivers: [DANA] })
-    let answer: (response: Response) => void = () => undefined
-    core.answerNext('fillDayRoster', () => new Promise((resolve) => (answer = resolve)))
+    let answerFill: (response: Response) => void = () => undefined
+    core.answerNext('fillDayRoster', () => new Promise((resolve) => (answerFill = resolve)))
     renderApp({ path: ROSTER })
     const user = await pressFill()
     const button = await fillButton()
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
 
     await user.click(button)
-    act(() => answer(HttpResponse.json({ filled: [], skipped: [] })))
+    act(() => answerFill(HttpResponse.json({ filled: [], skipped: [] })))
 
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
     expect(core.writes).toHaveLength(1)

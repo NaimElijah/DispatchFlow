@@ -92,7 +92,7 @@ class PlaceOrderTest {
         return new PlaceOrder(change, auditLog, clock);
     }
 
-    private Customer saveCustomer(Customer customer) {
+    private Customer keepInRepository(Customer customer) {
         customers.addSaved(customer);
         return customer;
     }
@@ -120,7 +120,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenAnOrderWithNoWindow_WhenPlaced_ThenItTakesTheCustomersDefaultWindow() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
 
         Order stored = placeAndGet(Form.bare(customer.id()));
 
@@ -129,7 +129,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenABareForm_WhenPlaced_ThenItTakesTheDefaultServiceTimeAndPriorityAndNoTextOrRecipient() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
 
         Order stored = placeAndGet(Form.bare(customer.id()));
 
@@ -145,7 +145,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenAValidForm_WhenPlaced_ThenTheOrderJoinsItsDateUnderTheLockAndOneSucceededRecordNamesIt() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
 
         PlacedOrder placed =
                 placeOrder().place(dispatcher, Form.bare(customer.id()).command());
@@ -162,7 +162,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenEveryFieldOfTheForm_WhenPlaced_ThenTheOrderHoldsThemBuilt() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         Form full = Form.bare(customer.id());
         full.window = Optional.of(new ProposedWindow(LocalTime.of(10, 0), LocalTime.of(12, 30)));
         full.weight = new BigDecimal("3.25");
@@ -196,7 +196,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenBlankTextsBesideTheRecipient_WhenPlaced_ThenEachReadsAsLeftOut() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         Form blanks = Form.bare(customer.id());
         blanks.reference = Optional.of("  ");
         blanks.note = Optional.of("  ");
@@ -215,7 +215,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenADateWith200Orders_WhenOneMoreIsPlaced_ThenDateFull() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         orders.withCapacity(dateWithOrders(TOMORROW, DateCapacity.LIMIT));
         DateFull refusal = new DateFull(DeliveryDate.of(TOMORROW), DateCapacity.LIMIT);
 
@@ -228,7 +228,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenADateWith199Orders_WhenOneMoreIsPlaced_ThenThe200thIsPlaced() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         orders.withCapacity(dateWithOrders(TOMORROW, DateCapacity.LIMIT - 1));
 
         placeOrder().place(dispatcher, Form.bare(customer.id()).command());
@@ -238,7 +238,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenAReferenceUsedOnTheDate_WhenPlacedWithIt_ThenDuplicateOrderReference() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         orders.withCapacity(dateWithReference(TOMORROW));
         DuplicateOrderReference refusal = new DuplicateOrderReference(DeliveryDate.of(TOMORROW));
         Form withReference = Form.bare(customer.id());
@@ -252,7 +252,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenAReferenceUsedOnAnotherDate_WhenPlacedWithIt_ThenItIsPlaced() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         orders.withCapacity(dateWithReference(TOMORROW.plusDays(1)));
         Form withReference = Form.bare(customer.id());
         withReference.reference = Optional.of(REFERENCE);
@@ -264,7 +264,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenYesterday_WhenPlaced_ThenDateInPast() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         // 14 June: today in UTC at NOW, yesterday in Israel.
         LocalDate yesterday = TODAY.minusDays(1);
         DateInPast refusal = new DateInPast(DeliveryDate.of(yesterday));
@@ -280,7 +280,7 @@ class PlaceOrderTest {
     /** NOW is 14 June in UTC and 15 June in Israel, whose today the year counts from. */
     @Test
     void GivenAYearAfterTodayInIsraelWhileUtcIsStillYesterday_WhenPlaced_ThenItIsPlaced() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         LocalDate aYearAhead = LocalDate.of(2028, 6, 15);
         Form latestDate = Form.bare(customer.id());
         latestDate.date = aYearAhead;
@@ -290,7 +290,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenADateOverAYearAhead_WhenPlaced_ThenDateTooFarAhead() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         LocalDate tooFar = LocalDate.of(2028, 6, 16);
         DateTooFarAhead refusal =
                 new DateTooFarAhead(DeliveryDate.of(tooFar), DeliveryDate.of(LocalDate.of(2028, 6, 15)));
@@ -305,7 +305,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenTodayInIsraelWhileUtcIsStillYesterday_WhenPlaced_ThenItIsPlacedOnToday() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         Form today = Form.bare(customer.id());
         today.date = TODAY;
 
@@ -342,7 +342,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenARetiredCustomer_WhenPlaced_ThenCustomerRetired() {
-        Customer retired = saveCustomer(aCustomer().retiredAt(RETIRED).build());
+        Customer retired = keepInRepository(aCustomer().retiredAt(RETIRED).build());
         CustomerRetired refusal = new CustomerRetired(retired.id());
 
         assertRefused(
@@ -354,7 +354,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenARetiredCustomerAndAnInvalidPhone_WhenPlaced_ThenCustomerRetired() {
-        Customer retired = saveCustomer(aCustomer().retiredAt(RETIRED).build());
+        Customer retired = keepInRepository(aCustomer().retiredAt(RETIRED).build());
         Form badPhone = Form.bare(retired.id());
         badPhone.recipientPhone = Optional.of("not-a-phone");
 
@@ -365,7 +365,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenAnInvalidRecipientPhone_WhenPlaced_ThenInvalidPhoneNumber() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         Form badPhone = Form.bare(customer.id());
         badPhone.recipientName = Optional.of("דנה לוי");
         badPhone.recipientPhone = Optional.of("not-a-phone");
@@ -379,7 +379,7 @@ class PlaceOrderTest {
     /** One refusal answers a form with several, so it is the first in the form's order. */
     @Test
     void GivenEveryTextAndPhoneRefused_WhenCorrectedOneByOne_ThenEachRefusalNamesTheFirstStillRefused() {
-        Form form = Form.bare(saveCustomer(aCustomer().build()).id());
+        Form form = Form.bare(keepInRepository(aCustomer().build()).id());
         Optional<String> refused = Optional.of("a\u202Eb");
         form.reference = refused;
         form.note = refused;
@@ -416,7 +416,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenABlankRecipientName_WhenPlaced_ThenBlankContactName() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         Form blankName = Form.bare(customer.id());
         blankName.recipientName = Optional.of("  ");
 
@@ -427,7 +427,7 @@ class PlaceOrderTest {
 
     @Test
     void GivenABlankRecipientPhone_WhenPlaced_ThenInvalidPhoneNumber() {
-        Customer customer = saveCustomer(aCustomer().build());
+        Customer customer = keepInRepository(aCustomer().build());
         Form blankPhone = Form.bare(customer.id());
         blankPhone.recipientPhone = Optional.of("  ");
 

@@ -27,7 +27,7 @@ def seed(core: FakeCore, *arguments: str) -> None:
     main(list(arguments), now=lambda: LATE_EVENING_UTC, send=core)
 
 
-def refusal_of(core: FakeCore, *arguments: str) -> str:
+def seed_and_get_refusal(core: FakeCore, *arguments: str) -> str:
     """What the command says on its way out with a failure."""
     with pytest.raises(SystemExit) as stopped:
         seed(core, *arguments)
@@ -60,19 +60,19 @@ def test_given_the_day_when_seeding_then_every_request_carries_its_whole_entry(
 ) -> None:
     seed(core, SEED_DATE)
 
-    def bodies(operation: str) -> list[JsonObject | None]:
+    def bodies_sent_to(operation: str) -> list[JsonObject | None]:
         return [call.body for call in core.calls if call.operation == operation]
 
     depot = {"startDepotId": "depot-1", "endDepotId": "depot-1"}
-    assert bodies("addDepot") == [DAY.depot]
-    assert bodies("addVehicle") == [{**v.vehicle, **depot} for v in DAY.vehicles]
-    assert bodies("registerDriver") == [
+    assert bodies_sent_to("addDepot") == [DAY.depot]
+    assert bodies_sent_to("addVehicle") == [{**v.vehicle, **depot} for v in DAY.vehicles]
+    assert bodies_sent_to("registerDriver") == [
         {**v.driver, "accountId": f"account-{n}", "defaultVehicleId": f"vehicle-{n}"}
         for n, v in enumerate(DAY.vehicles, 1)
     ]
-    assert bodies("registerCustomer") == [c.customer for c in DAY.customers]
-    assert bodies("placeCustomerLocation") == [c.location for c in DAY.customers]
-    assert bodies("placeOrder") == [
+    assert bodies_sent_to("registerCustomer") == [c.customer for c in DAY.customers]
+    assert bodies_sent_to("placeCustomerLocation") == [c.location for c in DAY.customers]
+    assert bodies_sent_to("placeOrder") == [
         {**c.order, "customerId": f"customer-{n}", "date": SEED_DATE}
         for n, c in enumerate(DAY.customers, 1)
     ]
@@ -134,7 +134,7 @@ def test_given_a_refused_call_when_seeding_then_it_stops_and_names_the_operation
 ) -> None:
     core.refusals["registerDriver"] = problem(422, "INVALID_PHONE_NUMBER", field="phone")
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "registerDriver was refused: 422 Unprocessable Content, INVALID_PHONE_NUMBER" in said
     assert '{"field": "phone"}' in said
@@ -149,7 +149,7 @@ def test_given_list_orders_on_date_answers_an_order_when_seeding_then_it_stops_b
 ) -> None:
     core.orders.append({"orderId": "order-0", "date": SEED_DATE})
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "orders on 2026-12-30" in said
     assert "just db-reset" in said
@@ -169,7 +169,7 @@ def test_given_a_driver_record_already_exists_when_seeding_then_it_stops_before_
 ) -> None:
     core.drivers.append({"accountId": "account-1"})
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "drivers" in said
     assert "just db-reset" in said
@@ -182,7 +182,7 @@ def test_given_a_fleet_already_exists_when_seeding_then_it_stops_before_writing_
 ) -> None:
     getattr(core, held).append({"name": "North"})
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "a fleet" in said
     assert "just db-reset" in said
@@ -196,7 +196,7 @@ def test_given_a_seeded_database_when_seeding_again_then_it_stops_without_writin
     seed(core, SEED_DATE)
     written = list(core.writes)
 
-    said = refusal_of(core, second_date)
+    said = seed_and_get_refusal(core, second_date)
 
     assert "Nothing was written" in said
     assert core.writes == written
@@ -207,11 +207,11 @@ def test_given_a_seed_that_stopped_halfway_when_seeding_again_then_it_stops_with
     core: FakeCore, failed: str
 ) -> None:
     core.refusals[failed] = problem(422, "BROKEN")
-    refusal_of(core, SEED_DATE)
+    seed_and_get_refusal(core, SEED_DATE)
     core.refusals.clear()
     written = list(core.writes)
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "Nothing was written" in said
     assert core.writes == written
@@ -222,7 +222,7 @@ def test_given_too_few_driver_accounts_when_seeding_then_it_stops_before_writing
 ) -> None:
     core.driver_accounts = core.driver_accounts[:4]
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "5 drivers" in said
     assert "4 accounts" in said
@@ -244,7 +244,7 @@ def test_given_a_new_record_with_no_version_when_seeding_then_it_stops_naming_th
 ) -> None:
     core.refusals["addDepot"] = Answer(201, None, {"depotId": "depot-1"})
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "addDepot answered no ETag" in said
     assert "just db-reset" in said
@@ -255,7 +255,7 @@ def test_given_a_driver_the_fill_skips_when_seeding_then_it_stops_and_names_the_
 ) -> None:
     core.skipped = [{"accountId": "account-3", "code": "VEHICLE_NOT_ACTIVE", "params": {}}]
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "fillDayRoster" in said
     assert "VEHICLE_NOT_ACTIVE" in said
@@ -292,7 +292,7 @@ def test_given_a_geocoded_customer_that_is_not_flagged_when_seeding_then_it_stop
     core.geocoded_first = {DAY.customers[0].customer["name"]}
     core.flags_what_it_geocodes = False
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "placeCustomerLocation was refused: 412 Precondition Failed, STALE_VERSION" in said
     assert core.orders == []
@@ -304,7 +304,7 @@ def test_given_a_customer_that_keeps_changing_when_seeding_then_it_is_placed_twi
     core.geocoded_first = {DAY.customers[0].customer["name"]}
     core.changes_on_every_read = True
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "placeCustomerLocation was refused: 412" in said
     assert core.writes.count("placeCustomerLocation") == 2
@@ -317,7 +317,7 @@ def test_given_a_location_refused_for_a_rule_when_seeding_then_it_is_not_tried_a
     # The flagged list has a version to try again with, so only the refusal's status holds it back.
     core.geocoded_first = {DAY.customers[0].customer["name"]}
 
-    said = refusal_of(core, SEED_DATE)
+    said = seed_and_get_refusal(core, SEED_DATE)
 
     assert "OUTSIDE_SERVICE_AREA" in said
     assert core.writes.count("placeCustomerLocation") == 1

@@ -169,12 +169,12 @@ describe('the drivers page', () => {
     server.use(http.get(path, () => problem(500, 'UNEXPECTED_ERROR'), { once: true }))
     renderApp({ path: '/fleet/drivers' })
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
-    const add = () => screen.getByRole('button', { name: 'Add driver' })
-    expect(add()).toHaveProperty('disabled', true)
+    const addButton = () => screen.getByRole('button', { name: 'Add driver' })
+    expect(addButton()).toHaveProperty('disabled', true)
 
     await user.click(tryAgain)
 
-    await waitFor(() => expect(add()).toHaveProperty('disabled', false))
+    await waitFor(() => expect(addButton()).toHaveProperty('disabled', false))
     expect(await screen.findByRole('row', { name: /Dana Levi/ })).toBeDefined()
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
   })
@@ -218,8 +218,8 @@ describe('the drivers page', () => {
     const user = userEvent.setup()
     startFleetCore({ ...FLEET, drivers: [driver(1, 'Dana Levi')] })
     renderApp({ path: '/fleet/drivers' })
-    const change = () => screen.findByRole('button', { name: 'Change Dana Levi' })
-    expect(await change()).toHaveProperty('disabled', false)
+    const changeButton = () => screen.findByRole('button', { name: 'Change Dana Levi' })
+    expect(await changeButton()).toHaveProperty('disabled', false)
     server.use(
       http.get('/api/v1/fleet/register', () => problem(500, 'UNEXPECTED_ERROR'), { once: true }),
     )
@@ -229,16 +229,16 @@ describe('the drivers page', () => {
     })
 
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
-    expect(await change()).toHaveProperty('disabled', true)
+    expect(await changeButton()).toHaveProperty('disabled', true)
     await user.click(tryAgain)
-    await waitFor(async () => expect(await change()).toHaveProperty('disabled', false))
+    await waitFor(async () => expect(await changeButton()).toHaveProperty('disabled', false))
   })
 
   test('GivenAVehiclesReadThatIsBeingTriedAgain_WhenTheListShows_ThenNoDriverCanBeChangedYet', async () => {
     startFleetCore({ ...FLEET, drivers: [driver(1, 'Dana Levi')] })
     renderApp({ path: '/fleet/drivers' })
-    const change = () => screen.findByRole('button', { name: 'Change Dana Levi' })
-    expect(await change()).toHaveProperty('disabled', false)
+    const changeButton = () => screen.findByRole('button', { name: 'Change Dana Levi' })
+    expect(await changeButton()).toHaveProperty('disabled', false)
     let answerSecondTry: () => void = () => undefined
     const secondTry = new Promise<void>((resolve) => (answerSecondTry = resolve))
     let tries = 0
@@ -258,10 +258,10 @@ describe('the drivers page', () => {
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
     })
 
-    await waitFor(async () => expect(await change()).toHaveProperty('disabled', true))
+    await waitFor(async () => expect(await changeButton()).toHaveProperty('disabled', true))
     expect(screen.queryByRole('alert')).toBeNull()
     act(answerSecondTry)
-    await waitFor(async () => expect(await change()).toHaveProperty('disabled', false))
+    await waitFor(async () => expect(await changeButton()).toHaveProperty('disabled', false))
   })
 
   test('GivenHebrewAndARetiredVehicleWithALatinName_WhenListed_ThenOnlyItsNameIsIsolated', async () => {

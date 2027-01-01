@@ -22,7 +22,7 @@ import { AddDriver, ChangeDriver } from './OpenDriverForm.tsx'
 /** The register's vehicles, before it is read. */
 const NO_VEHICLES: FleetRegister['vehicles'] = []
 
-const keepVehiclesInUse = (vehicles: FleetRegister['vehicles']) =>
+const listVehiclesInUse = (vehicles: FleetRegister['vehicles']) =>
   vehicles.filter(({ active }) => active)
 
 /** A driver of the list, with their default vehicle when the fleet register has it. */
@@ -37,7 +37,7 @@ function columnsFor(
   t: TFunction<'fleet'>,
   changeButtonId: (accountId: string) => string,
   /** Opens a driver's form, or nothing while a form is open or the vehicles can't be read. */
-  onChange: ((driver: Driver) => void) | undefined,
+  onOpen: ((driver: Driver) => void) | undefined,
 ) {
   return columnHelper.columns([
     columnHelper.accessor(({ driver }) => driver.name, {
@@ -88,8 +88,8 @@ function columnsFor(
             variant="default"
             size="xs"
             aria-label={t('list.changeNamed', { name: driver.name })}
-            disabled={onChange === undefined}
-            onClick={() => onChange?.(driver)}
+            disabled={onOpen === undefined}
+            onClick={() => onOpen?.(driver)}
           >
             {t('list.change')}
           </Button>
@@ -115,7 +115,7 @@ export function DriversPage() {
   const { open, setOpen, close, addButtonId, changeButtonId } = useOpenForm<Driver>()
 
   const vehicles = register.data?.vehicles ?? NO_VEHICLES
-  const activeVehicles = useMemo(() => keepVehiclesInUse(vehicles), [vehicles])
+  const activeVehicles = useMemo(() => listVehiclesInUse(vehicles), [vehicles])
   const isFormOpen = open !== undefined
   // A change made from vehicles that couldn't be read again would offer the old ones.
   const isRegisterBehind = register.isError || register.failureCount > 0
@@ -173,7 +173,7 @@ export function DriversPage() {
             return driversRead.isSuccess && registerRead.isSuccess
               ? {
                   drivers: driversRead.data.drivers,
-                  vehicles: keepVehiclesInUse(registerRead.data.vehicles),
+                  vehicles: listVehiclesInUse(registerRead.data.vehicles),
                 }
               : undefined
           }}

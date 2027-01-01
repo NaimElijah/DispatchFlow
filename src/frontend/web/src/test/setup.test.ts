@@ -3,8 +3,8 @@ import { render } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
 import { createElement, useEffect } from 'react'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { endTest, server, takeUnhandledRequests } from './server.ts'
-import { checkNoStyleElements, removeStyleElements } from './styleCheck.ts'
+import { resetHandlersAndCheckRequests, server, takeUnhandledRequests } from './server.ts'
+import { assertNoStyleElements, removeStyleElements } from './styleCheck.ts'
 
 /** Renders nothing, and sends a request no handler answers when it unmounts. */
 function SendsOnUnmount() {
@@ -18,7 +18,7 @@ function SendsOnUnmount() {
 }
 
 /** Sends a request and returns what it was rejected with, or undefined when it was answered. */
-async function rejectionOf(path: string): Promise<unknown> {
+async function sendAndGetRejection(path: string): Promise<unknown> {
   return fetch(path).then(
     () => undefined,
     (error: unknown) => error,
@@ -32,7 +32,7 @@ const refusedByMsw = { cause: expect.objectContaining({ type: 'error' }) }
 // Each test that sends an unanswered request takes the record itself, or ends the test itself:
 // setup.ts ends every test, and a record left behind fails it.
 test('GivenNoHandlerForARequest_WhenATestSendsIt_ThenItFailsAsANetworkErrorAndIsRecorded', async () => {
-  const rejection = await rejectionOf('/api/v1/no-handler?token=kept-out')
+  const rejection = await sendAndGetRejection('/api/v1/no-handler?token=kept-out')
 
   expect(rejection).toBeInstanceOf(TypeError)
   expect(rejection).toMatchObject(refusedByMsw)
@@ -40,36 +40,38 @@ test('GivenNoHandlerForARequest_WhenATestSendsIt_ThenItFailsAsANetworkErrorAndIs
 })
 
 test('GivenNoHandlerForAnAssetLikePath_WhenATestSendsIt_ThenItIsRefusedToo', async () => {
-  const rejection = await rejectionOf('/api/v1/orders/export.csv')
+  const rejection = await sendAndGetRejection('/api/v1/orders/export.csv')
 
   expect(rejection).toMatchObject(refusedByMsw)
   expect(takeUnhandledRequests()).toEqual(['GET /api/v1/orders/export.csv'])
 })
 
-test('GivenTwoRequestsNoHandlerAnswered_WhenEndTestRuns_ThenItThrowsNamingBoth', async () => {
-  await rejectionOf('/api/v1/first')
-  await rejectionOf('/api/v1/second')
+test('GivenTwoRequestsNoHandlerAnswered_WhenHandlersAreResetAndRequestsChecked_ThenItThrowsNamingBoth', async () => {
+  await sendAndGetRejection('/api/v1/first')
+  await sendAndGetRejection('/api/v1/second')
 
-  expect(endTest).toThrow('No MSW handler answered: GET /api/v1/first, GET /api/v1/second')
+  expect(resetHandlersAndCheckRequests).toThrow(
+    'No MSW handler answered: GET /api/v1/first, GET /api/v1/second',
+  )
 })
 
-test('GivenAnOverride_WhenEndTestRuns_ThenTheOverrideIsDropped', async () => {
+test('GivenAnOverride_WhenHandlersAreResetAndRequestsChecked_ThenTheOverrideIsDropped', async () => {
   server.use(http.get('/api/v1/override', () => HttpResponse.json({ answered: true })))
   expect(await (await fetch('/api/v1/override')).json()).toEqual({ answered: true })
 
-  endTest()
+  resetHandlersAndCheckRequests()
 
-  expect(await rejectionOf('/api/v1/override')).toMatchObject(refusedByMsw)
+  expect(await sendAndGetRejection('/api/v1/override')).toMatchObject(refusedByMsw)
   expect(takeUnhandledRequests()).toEqual(['GET /api/v1/override'])
 })
 
-test('GivenAnOverrideAndAnUnansweredRequest_WhenEndTestRuns_ThenItThrowsAndStillDropsTheOverride', async () => {
+test('GivenAnOverrideAndAnUnansweredRequest_WhenHandlersAreResetAndRequestsChecked_ThenItThrowsAndStillDropsTheOverride', async () => {
   server.use(http.get('/api/v1/override', () => HttpResponse.json({ answered: true })))
-  await rejectionOf('/api/v1/unanswered')
+  await sendAndGetRejection('/api/v1/unanswered')
 
-  expect(endTest).toThrow('No MSW handler answered: GET /api/v1/unanswered')
+  expect(resetHandlersAndCheckRequests).toThrow('No MSW handler answered: GET /api/v1/unanswered')
 
-  expect(await rejectionOf('/api/v1/override')).toMatchObject(refusedByMsw)
+  expect(await sendAndGetRejection('/api/v1/override')).toMatchObject(refusedByMsw)
   expect(takeUnhandledRequests()).toEqual(['GET /api/v1/override'])
 })
 
@@ -79,7 +81,7 @@ test('GivenAnOverride_WhenItsTestEnds_ThenSetupDropsItBeforeTheNextTest', () => 
   server.use(http.get('/api/v1/override', () => HttpResponse.json({ answered: true })))
 
   onTestFinished(async () => {
-    expect(await rejectionOf('/api/v1/override')).toMatchObject(refusedByMsw)
+    expect(await sendAndGetRejection('/api/v1/override')).toMatchObject(refusedByMsw)
     expect(takeUnhandledRequests()).toEqual(['GET /api/v1/override'])
   })
 })
@@ -105,7 +107,7 @@ test('GivenFakeTimersStillOn_WhenItsTestEnds_ThenSetupStillDropsItsOverride', ()
 
   onTestFinished(async () => {
     vi.useRealTimers()
-    expect(await rejectionOf('/api/v1/override')).toMatchObject(refusedByMsw)
+    expect(await sendAndGetRejection('/api/v1/override')).toMatchObject(refusedByMsw)
     expect(takeUnhandledRequests()).toEqual(['GET /api/v1/override'])
   })
 })
@@ -113,7 +115,7 @@ test('GivenFakeTimersStillOn_WhenItsTestEnds_ThenSetupStillDropsItsOverride', ()
 test.fails(
   'GivenAnUnansweredRequestLeftBehind_WhenItsTestEnds_ThenSetupFailsThatTest',
   async () => {
-    await rejectionOf('/api/v1/left-behind')
+    await sendAndGetRejection('/api/v1/left-behind')
   },
 )
 
@@ -130,7 +132,7 @@ test('GivenAStyleElementInTheDocument_WhenTheStyleCheckRuns_ThenItThrowsNamingIt
   style.dataset.mantineStyles = 'inline'
   document.head.append(style)
 
-  expect(checkNoStyleElements).toThrow("1 <style> element(s) (inline), which ADR-069's")
+  expect(assertNoStyleElements).toThrow("1 <style> element(s) (inline), which ADR-069's")
 
   removeStyleElements()
   expect(document.querySelector('style')).toBeNull()
@@ -154,5 +156,5 @@ test('GivenAStyleElementAddedAndRemovedWithinATest_WhenTheStyleCheckRuns_ThenItT
   document.head.append(style)
   style.remove()
 
-  expect(checkNoStyleElements).toThrow("1 <style> element(s) (inline), which ADR-069's")
+  expect(assertNoStyleElements).toThrow("1 <style> element(s) (inline), which ADR-069's")
 })

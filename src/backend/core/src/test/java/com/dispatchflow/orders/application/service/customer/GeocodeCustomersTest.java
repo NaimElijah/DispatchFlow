@@ -285,7 +285,7 @@ class GeocodeCustomersTest {
     @Test
     void Given1000LookupsToday_WhenGeocoding_ThenNothingIsClaimed() {
         addWaitingCustomer();
-        requests.withTriesOn(TODAY, 1_000);
+        requests.setTriesOn(TODAY, 1_000);
 
         assertThat(geocodeDue()).isZero();
         assertThat(geocoder.lookUps).isEmpty();
@@ -297,7 +297,7 @@ class GeocodeCustomersTest {
     void Given999LookupsToday_WhenGeocoding_ThenOneRequestIsClaimed() {
         Customer customer = addWaitingCustomer(CustomerBuilder.aCustomer(), NOW.minusSeconds(60));
         requests.add(customer.id(), address(customer), NOW.minusSeconds(30));
-        requests.withTriesOn(TODAY, 999);
+        requests.setTriesOn(TODAY, 999);
 
         assertThat(geocodeDue()).isEqualTo(1);
         assertThat(geocoder.lookUps).hasSize(1);
@@ -322,7 +322,7 @@ class GeocodeCustomersTest {
     @Test
     void Given1000LookupsToday_WhenGeocoding_ThenTheRunSaysTheDaysCapIsReached() {
         addWaitingCustomer();
-        requests.withTriesOn(TODAY, 1_000);
+        requests.setTriesOn(TODAY, 1_000);
 
         assertThat(run().capReachedOn()).contains(TODAY);
     }
@@ -330,7 +330,7 @@ class GeocodeCustomersTest {
     @Test
     void Given998LookupsToday_WhenOneRequestIsClaimed_ThenTheCapIsNotReached() {
         addWaitingCustomer();
-        requests.withTriesOn(TODAY, 998);
+        requests.setTriesOn(TODAY, 998);
 
         assertThat(run().capReachedOn()).isEmpty();
     }
@@ -340,7 +340,7 @@ class GeocodeCustomersTest {
         // 01:00 on 21 December in Israel is still 20 December in UTC.
         clock = new FixedClock(Instant.parse("2026-12-20T23:00:00Z"), TODAY);
         addWaitingCustomer(CustomerBuilder.aCustomer(), Instant.parse("2026-12-20T22:59:00Z"));
-        requests.withTriesOn(TODAY, 1_000);
+        requests.setTriesOn(TODAY, 1_000);
 
         assertThat(geocodeDue()).isZero();
         assertThat(geocoder.lookUps).isEmpty();
@@ -375,7 +375,7 @@ class GeocodeCustomersTest {
     @Test
     void GivenLookupsYesterdayInIsrael_WhenGeocodingToday_ThenTheyDontCount() {
         addWaitingCustomer();
-        requests.withTriesOn(TODAY.minusDays(1), 1_000);
+        requests.setTriesOn(TODAY.minusDays(1), 1_000);
 
         assertThat(geocodeDue()).isEqualTo(1);
     }

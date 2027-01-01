@@ -56,17 +56,17 @@ class DayBuilder:
     removed_by_dispatcher: set[int] = field(default_factory=set)
     departure_allowance: float = 0.0
 
-    def location(self, at: float, *, reachable: bool = True) -> int:
+    def add_location(self, at: float, *, reachable: bool = True) -> int:
         self.points.append(at)
         if not reachable:
             self.cut_off.add(len(self.points) - 1)
         return len(self.points) - 1
 
-    def no_road(self, origin: int, destination: int) -> None:
+    def remove_road(self, origin: int, destination: int) -> None:
         """Removes the road one way between two locations."""
         self.one_way_gaps.add((origin, destination))
 
-    def order(
+    def add_order(
         self,
         at: float | None,
         *,
@@ -80,7 +80,7 @@ class DayBuilder:
         reachable: bool = True,
         outside: bool = False,
     ) -> int:
-        location = None if at is None else self.location(at, reachable=reachable)
+        location = None if at is None else self.add_location(at, reachable=reachable)
         self.orders.append(
             OrderSpec(
                 location=location,
@@ -97,7 +97,7 @@ class DayBuilder:
         )
         return len(self.orders) - 1
 
-    def depot(
+    def add_depot(
         self,
         at: float | None,
         *,
@@ -105,18 +105,18 @@ class DayBuilder:
         closes: float | None = None,
         reachable: bool = True,
     ) -> int:
-        location = None if at is None else self.location(at, reachable=reachable)
+        location = None if at is None else self.add_location(at, reachable=reachable)
         self.depots.append(DepotSpec(location=location, opens=opens, closes=closes))
         return len(self.depots) - 1
 
-    def depot_hours(self, *, opens: float | None = None, closes: float | None = None) -> None:
+    def set_depot_hours(self, *, opens: float | None = None, closes: float | None = None) -> None:
         self.depots[0] = DepotSpec(location=DEPOT_LOCATION, opens=opens, closes=closes)
 
-    def driver(self, shift: tuple[float, float] = (0.0, DAY)) -> int:
+    def add_driver(self, shift: tuple[float, float] = (0.0, DAY)) -> int:
         self.drivers.append(DriverSpec(shift_start=shift[0], shift_end=shift[1]))
         return len(self.drivers) - 1
 
-    def vehicle(
+    def add_vehicle(
         self,
         *,
         weight: float = 100.0,
@@ -126,7 +126,7 @@ class DayBuilder:
         end_depot: int = 0,
         driver: int | None = None,
     ) -> int:
-        rostered = self.driver(shift) if driver is None else driver
+        rostered = self.add_driver(shift) if driver is None else driver
         self.vehicles.append(
             VehicleSpec(
                 start_depot=start_depot,
@@ -210,13 +210,13 @@ class LiveDay:
     lateness_rate: float = DEFAULT_LATENESS_RATE
     moved_stop_cost: float = DEFAULT_MOVED_STOP_COST
 
-    def route(self, vehicle: int, *stops: StopFact | int) -> None:
+    def set_route(self, vehicle: int, *stops: StopFact | int) -> None:
         """Sets a vehicle's current route; a bare order is a stop with nothing reported."""
         self.stops[vehicle] = [
             stop if isinstance(stop, StopFact) else StopFact(stop) for stop in stops
         ]
 
-    def position_at(
+    def move_vehicle_to(
         self,
         vehicle: int,
         at: float,
@@ -224,7 +224,7 @@ class LiveDay:
         previous: VehiclePosition | None = None,
     ) -> int:
         """Gives a vehicle its latest position, at a point on the line with roads both ways."""
-        location = self.day.location(at)
+        location = self.day.add_location(at)
         self.positions[vehicle] = (latest, location, previous)
         return location
 

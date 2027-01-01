@@ -30,7 +30,7 @@ const DEFAULT_LIMIT_SECONDS = 60
 /** The limit of a solve that was running before the test, unlike the default. */
 const RUNNING_LIMIT_SECONDS = 30
 
-/** The paths of the fake core's operations, for `server.use` and {@link PlanningCore.count}. */
+/** The paths of the fake core's operations, for `server.use` and {@link PlanningCore.countRequests}. */
 export const paths = {
   plans: '/api/v1/plans',
   plan: `/api/v1/plans/${PLAN_ID}`,
@@ -42,7 +42,7 @@ export const paths = {
   shapes: '/api/v1/routes/:routeId/shape',
 } as const
 
-/** The path of one route's shape, for {@link PlanningCore.count}. */
+/** The path of one route's shape, for {@link PlanningCore.countRequests}. */
 export function shapePath(routeId: string): string {
   return `/api/v1/routes/${encodeURIComponent(routeId)}/shape`
 }
@@ -69,8 +69,8 @@ export function planStatus(state: string) {
     element.textContent === `Plan status: ${state}`
 }
 
-/** A refusal as the core sends one, with a 400's items when a test names them. */
-export function refusal(
+/** A problem the core answers with, with a 400's items when a test names them. */
+export function problem(
   status: number,
   code: string,
   params: Record<string, unknown> = {},
@@ -108,7 +108,7 @@ export function holdTheAnswerOf(path: string, body: () => JsonBodyType) {
 }
 
 /** A plan as a date's list names it. */
-export function listed(status: PlanStatus, planId: string = PLAN_ID): Schemas['DatePlan'] {
+export function listedPlan(status: PlanStatus, planId: string = PLAN_ID): Schemas['DatePlan'] {
   return { planId, status, openedAt: REQUESTED_AT }
 }
 
@@ -118,7 +118,7 @@ export function plansOnDate(date: string, plans: readonly Schemas['DatePlan'][])
 }
 
 /** The answer to a solve that is queued as a job. */
-export function queuedAs(jobId: string) {
+export function solveQueuedAs(jobId: string) {
   return HttpResponse.json({ jobId } satisfies Schemas['RequestedSolve'], {
     status: 202,
     headers: { Location: `/api/v1/solve-jobs/${jobId}` },
@@ -218,7 +218,7 @@ export function vehicleNamed(vehicleId: string, name: string): Schemas['VehicleV
 
 /**
  * A driver's record, under their name; a test names what it is about. {@link routeServing} gives a
- * route the driver whose ID {@link driverOf} gives for its vehicle.
+ * route the driver whose ID {@link driverIdOf} gives for its vehicle.
  */
 export function driverNamed(
   accountId: string,
@@ -238,7 +238,7 @@ export function driverNamed(
 }
 
 /** The ID of the driver of a vehicle's route in {@link routeServing}. */
-export function driverOf(vehicleId: string): string {
+export function driverIdOf(vehicleId: string): string {
   return `driver of ${vehicleId}`
 }
 
@@ -257,7 +257,7 @@ export function depotNamed(
 }
 
 /** The ID of the stop that serves an order in {@link routeServing}. */
-export function stopOf(orderId: string): string {
+export function stopIdOf(orderId: string): string {
   return `stop of ${orderId}`
 }
 
@@ -280,14 +280,14 @@ export function routeServing(
     routeId: `route ${index}`,
     index,
     vehicleId,
-    driverId: driverOf(vehicleId),
+    driverId: driverIdOf(vehicleId),
     withdrawn: false,
     leavesAt: '2026-11-26T05:30:00Z',
     returnsAt: '2026-11-26T09:17:00Z',
     distanceMetres: 49_300,
     drivingSeconds: 6_000,
     stops: orderIds.map((orderId, position) => ({
-      stopId: stopOf(orderId),
+      stopId: stopIdOf(orderId),
       orderId,
       attempt: 1,
       plannedArrival: new Date(firstArrival + position * 20 * 60_000).toISOString(),
@@ -328,7 +328,7 @@ export interface PlanningCore {
   /** Every request the screen sent, in order. */
   readonly requests: readonly Request[]
   /** How many requests of a method went to a path. */
-  readonly count: (method: string, path: string) => number
+  readonly countRequests: (method: string, path: string) => number
 }
 
 /**
@@ -356,7 +356,7 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     progress: queued(),
     limitSeconds: RUNNING_LIMIT_SECONDS,
     requests,
-    count: (method, path) =>
+    countRequests: (method, path) =>
       requests.filter((sent) => sent.method === method && new URL(sent.url).pathname === path)
         .length,
   }
@@ -369,13 +369,13 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
       const date = new URL(request.url).searchParams.get('date') ?? ''
       return plansOnDate(
         date,
-        core.status === undefined || date !== PLAN_DATE ? [] : [listed(core.status)],
+        core.status === undefined || date !== PLAN_DATE ? [] : [listedPlan(core.status)],
       )
     }),
     http.post(paths.plans, ({ request }) => {
       record(request)
       if (core.status !== undefined && core.status.kind !== 'CANCELLED') {
-        return refusal(422, 'PLAN_ALREADY_EXISTS', { date: PLAN_DATE, existing: PLAN_ID })
+        return problem(422, 'PLAN_ALREADY_EXISTS', { date: PLAN_DATE, existing: PLAN_ID })
       }
       core.status = { kind: 'DRAFT' }
       return HttpResponse.json({ planId: PLAN_ID } satisfies Schemas['OpenedPlan'], {
@@ -386,7 +386,7 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     http.get(paths.plan, ({ request }) => {
       record(request)
       if (core.status === undefined) {
-        return refusal(404, 'NOT_FOUND')
+        return problem(404, 'NOT_FOUND')
       }
       return HttpResponse.json(
         {
@@ -404,17 +404,17 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
     http.post(paths.solves, async ({ request }) => {
       record(request)
       if (request.headers.get('If-Match') !== etag()) {
-        return refusal(412, 'STALE_VERSION')
+        return problem(412, 'STALE_VERSION')
       }
       if (core.status?.kind !== 'DRAFT' && core.status?.kind !== 'READY') {
-        return refusal(422, 'PLAN_NOT_DRAFT_OR_READY', { plan: PLAN_ID })
+        return problem(422, 'PLAN_NOT_DRAFT_OR_READY', { plan: PLAN_ID })
       }
       const { limitSeconds = DEFAULT_LIMIT_SECONDS } =
         (await request.json()) as Schemas['RequestSolveRequest']
       core.limitSeconds = limitSeconds
       core.status = { kind: 'SOLVING', jobId: JOB_ID }
       core.version += 1
-      return queuedAs(JOB_ID)
+      return solveQueuedAs(JOB_ID)
     }),
     http.get(paths.progress, ({ request }) => {
       record(request)
@@ -444,11 +444,11 @@ export function startPlanningCore(status?: PlanStatus): PlanningCore {
       const routeId = String(params['routeId'])
       const route = core.routes.find((served) => served.routeId === routeId)
       if (route === undefined) {
-        return refusal(404, 'NOT_FOUND')
+        return problem(404, 'NOT_FOUND')
       }
       const shape = core.shapes[routeId] ?? (route.stops.length === 0 ? [] : SOME_LINE)
       if (shape === 'unavailable') {
-        const answer = refusal(503, 'ROAD_NETWORK_UNAVAILABLE')
+        const answer = problem(503, 'ROAD_NETWORK_UNAVAILABLE')
         answer.headers.set('Retry-After', '30')
         return answer
       }

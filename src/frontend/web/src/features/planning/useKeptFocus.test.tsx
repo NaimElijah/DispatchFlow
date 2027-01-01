@@ -22,7 +22,7 @@ function Part() {
 }
 
 /** Changes the part as an answer from the core would: without touching the focus. */
-async function nextStep() {
+async function goToNextStep() {
   fireEvent.click(screen.getByRole('button', { name: 'Next step' }))
   await screen.findByText('Step 1')
 }
@@ -31,7 +31,7 @@ test('GivenFocusOnAButtonThatGoes_WhenThePartChanges_ThenThePartTakesTheFocus', 
   render(<Part />)
   screen.getByRole('button', { name: 'Goes' }).focus()
 
-  await nextStep()
+  await goToNextStep()
 
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group')))
 })
@@ -42,7 +42,7 @@ test('GivenFocusMovedOutOfThePart_WhenThePartChanges_ThenItStaysWhereTheUserPutI
   const outside = screen.getByRole('button', { name: 'Next step' })
   outside.focus()
 
-  await nextStep()
+  await goToNextStep()
 
   expect(document.activeElement).toBe(outside)
 })
@@ -53,7 +53,7 @@ test('GivenFocusInADialogThePartOpened_WhenThePartChanges_ThenTheDialogKeepsIt',
   const inDialog = screen.getByRole('textbox', { name: "In the part's dialog" })
   inDialog.focus()
 
-  await nextStep()
+  await goToNextStep()
 
   expect(document.activeElement).toBe(inDialog)
 })

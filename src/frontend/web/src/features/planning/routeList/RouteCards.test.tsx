@@ -8,13 +8,13 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { LANGUAGE_STORAGE_KEY } from '../../../lib/languageSetting.ts'
 import {
   driverNamed,
-  driverOf,
+  driverIdOf,
   holdTheAnswerOf,
   orderOnDate,
   paths,
   PLAN_DATE,
   PLAN_PATH,
-  refusal,
+  problem,
   routeServing,
   startPlanningCore,
   vehicleNamed,
@@ -57,8 +57,8 @@ describe('the route cards', () => {
     core.vehicles = [vehicleNamed('v1', 'Truck 1'), vehicleNamed('v2', 'Truck 2')]
     // Not in the order of their routes, as the core lists them by when they were registered.
     core.drivers = [
-      driverNamed(driverOf('v2'), 'Rina Shapiro'),
-      driverNamed(driverOf('v1'), 'Eli Ben-David'),
+      driverNamed(driverIdOf('v2'), 'Rina Shapiro'),
+      driverNamed(driverIdOf('v1'), 'Eli Ben-David'),
     ]
     core.routes = [
       routeServing(1, 'v1', ['a', 'b']),
@@ -187,7 +187,7 @@ describe('the route cards', () => {
   test('GivenNothingButThePlanCanBeRead_WhenShown_ThenOneMessageSaysSoAndRetriesEveryRead', async () => {
     const user = userEvent.setup()
     for (const path of [paths.orders, paths.register, paths.drivers]) {
-      server.use(http.get(path, () => refusal(500, 'INTERNAL'), { once: true }))
+      server.use(http.get(path, () => problem(500, 'INTERNAL'), { once: true }))
     }
     renderApp({ path: PLAN_PATH })
     expect(
@@ -206,7 +206,7 @@ describe('the route cards', () => {
   test('GivenTheOrdersAndTheRegisterCouldNotBeRead_WhileTheyAreReadAgain_ThenNothingIsCalledUnknown', async () => {
     const user = userEvent.setup()
     for (const path of [paths.orders, paths.register]) {
-      server.use(http.get(path, () => refusal(500, 'INTERNAL'), { once: true }))
+      server.use(http.get(path, () => problem(500, 'INTERNAL'), { once: true }))
     }
     renderApp({ path: PLAN_PATH })
     await screen.findAllByRole('button', { name: /^Route [14] Vehicle not known$/ })
@@ -267,8 +267,8 @@ describe('the route cards', () => {
     // A plan of last month keeps the names of those who drove it (FR-193).
     test('GivenARetiredDriver_WhenShown_ThenTheCardStillNamesThem', async () => {
       core.drivers = [
-        driverNamed(driverOf('v2'), 'Rina Shapiro'),
-        driverNamed(driverOf('v1'), 'Eli Ben-David', { active: false }),
+        driverNamed(driverIdOf('v2'), 'Rina Shapiro'),
+        driverNamed(driverIdOf('v1'), 'Eli Ben-David', { active: false }),
       ]
       renderApp({ path: PLAN_PATH })
       await screen.findByText('Rina Shapiro')
@@ -277,7 +277,7 @@ describe('the route cards', () => {
     })
 
     test('GivenADriverTheRegisterNoLongerHas_WhenShown_ThenTheCardSaysSo', async () => {
-      core.drivers = [driverNamed(driverOf('v2'), 'Rina Shapiro')]
+      core.drivers = [driverNamed(driverIdOf('v2'), 'Rina Shapiro')]
       renderApp({ path: PLAN_PATH })
       await screen.findByText('Rina Shapiro')
 
@@ -287,8 +287,8 @@ describe('the route cards', () => {
     // The core lists an anonymized driver with no name (BR-98).
     test('GivenADriverWhoseNameWasRemoved_WhenShown_ThenTheCardSaysTheyAreNotKnown', async () => {
       core.drivers = [
-        driverNamed(driverOf('v2'), 'Rina Shapiro'),
-        driverNamed(driverOf('v1'), '', { name: undefined, phone: undefined, active: false }),
+        driverNamed(driverIdOf('v2'), 'Rina Shapiro'),
+        driverNamed(driverIdOf('v1'), '', { name: undefined, phone: undefined, active: false }),
       ]
       renderApp({ path: PLAN_PATH })
       await screen.findByText('Rina Shapiro')
@@ -317,7 +317,7 @@ describe('the route cards', () => {
     // The message goes as the new try starts, so nothing would say why a driver isn't known.
     test('GivenTheDriversCouldNotBeRead_WhileTheyAreReadAgain_ThenTheirLinesAreEmpty', async () => {
       const user = userEvent.setup()
-      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL'), { once: true }))
+      server.use(http.get(paths.drivers, () => problem(500, 'INTERNAL'), { once: true }))
       renderApp({ path: PLAN_PATH })
       await screen.findByText('268 / 400 kg')
       await screen.findAllByText('Driver not known')
@@ -334,7 +334,7 @@ describe('the route cards', () => {
     // The failure stays in the cache, which every plan shares, and this one has no driver to name.
     test('GivenTheDriversCouldNotBeRead_WhenThePlanIsLeftWithNoRoute_ThenNoFailureShows', async () => {
       const user = userEvent.setup()
-      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL')))
+      server.use(http.get(paths.drivers, () => problem(500, 'INTERNAL')))
       renderApp({ path: PLAN_PATH })
       await screen.findByRole('button', { name: 'Try again' })
 
@@ -349,13 +349,13 @@ describe('the route cards', () => {
 
     test('GivenTheDriversCannotBeRead_WhenShown_ThenTheRoutesStillShowAndTheReadCanBeTriedAgain', async () => {
       const user = userEvent.setup()
-      server.use(http.get(paths.drivers, () => refusal(500, 'INTERNAL'), { once: true }))
+      server.use(http.get(paths.drivers, () => problem(500, 'INTERNAL'), { once: true }))
       renderApp({ path: PLAN_PATH })
       await screen.findByText('268 / 400 kg')
       expect(await screen.findAllByText('Driver not known')).toHaveLength(2)
       expect(screen.getByRole('button', { name: 'Route 1 Truck 1' })).toBeDefined()
       expect(screen.getAllByRole('alert')).toHaveLength(1)
-      const orderReads = core.count('GET', paths.orders)
+      const orderReads = core.countRequests('GET', paths.orders)
 
       await user.click(screen.getByRole('button', { name: 'Try again' }))
 
@@ -363,12 +363,12 @@ describe('the route cards', () => {
       expect(screen.queryByText('Driver not known')).toBeNull()
       expect(screen.queryByRole('alert')).toBeNull()
       // Only what failed is read again.
-      expect(core.count('GET', paths.orders)).toBe(orderReads)
+      expect(core.countRequests('GET', paths.orders)).toBe(orderReads)
     })
 
     test('GivenHebrew_WhenShown_ThenTheDriversNameKeepsItsDirection', async () => {
       localStorage.setItem(LANGUAGE_STORAGE_KEY, 'he')
-      core.drivers = [driverNamed(driverOf('v1'), 'Eli Ben-David')]
+      core.drivers = [driverNamed(driverIdOf('v1'), 'Eli Ben-David')]
       renderApp({ path: PLAN_PATH })
 
       const name = await screen.findByText('Eli Ben-David')

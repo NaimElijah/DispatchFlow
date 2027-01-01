@@ -20,9 +20,9 @@ from tests.domain.builders import DayBuilder
 def a_problem() -> Problem:
     # Order 0 is routable at point 100; order 1 has no location.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
-    day.order(None)
+    day.add_vehicle()
+    day.add_order(100)
+    day.add_order(None)
     return day.build()
 
 

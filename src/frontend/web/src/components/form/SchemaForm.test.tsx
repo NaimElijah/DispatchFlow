@@ -142,7 +142,7 @@ function answerSaves(...answers: (() => Response)[]) {
   return requests
 }
 
-const json = (
+const jsonResponse = (
   body: Record<string, unknown>,
   status: number,
   headers: Record<string, string> = {},
@@ -165,7 +165,7 @@ describe('SchemaForm', () => {
   test('GivenAValidationProblemListingTwoFields_WhenTheFormReceivesIt_ThenBothFieldsShowTheirTranslatedText', async () => {
     const user = userEvent.setup()
     answerSaves(() =>
-      json(
+      jsonResponse(
         problem(400, 'INVALID_REQUEST', {
           errors: [
             { code: 'WRONG_SIZE', pointer: '/name', params: { max: 100 } },
@@ -198,7 +198,7 @@ describe('SchemaForm', () => {
 
   test('GivenARuleRefusalTheFormMapsToAField_WhenReceived_ThenTheFieldSaysWhyAndTheSummaryAsksToCorrectIt', async () => {
     const user = userEvent.setup()
-    answerSaves(() => json(problem(422, 'INVALID_PHONE_NUMBER'), 422))
+    answerSaves(() => jsonResponse(problem(422, 'INVALID_PHONE_NUMBER'), 422))
     renderComponent(<ContactForm etag='"3"' />)
 
     await fillAndSave(user)
@@ -218,7 +218,7 @@ describe('SchemaForm', () => {
   test('GivenARuleRefusalThatNamesItsField_WhenReceived_ThenThatFieldSaysWhyAndNoOther', async () => {
     const user = userEvent.setup()
     const params = { field: 'name', kind: 'NAME' }
-    answerSaves(() => json(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
+    answerSaves(() => jsonResponse(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
     renderComponent(<ContactForm etag='"3"' />)
 
     await fillAndSave(user)
@@ -237,7 +237,7 @@ describe('SchemaForm', () => {
   test('GivenTheServersRefusalOnAField_WhenTheLanguageChanges_ThenItTurnsHebrewAndTheInputStays', async () => {
     const user = userEvent.setup()
     const params = { field: 'name', kind: 'NAME' }
-    answerSaves(() => json(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
+    answerSaves(() => jsonResponse(problem(422, 'TEXT_HAS_FORBIDDEN_CHARACTERS', { params }), 422))
     const { i18n } = renderComponent(<ContactForm etag='"3"' />)
     await fillAndSave(user)
     await screen.findByText(/This text has characters that cannot be stored/)
@@ -253,7 +253,7 @@ describe('SchemaForm', () => {
   test('GivenAnItemForAFieldTheFormLacks_WhenReceived_ThenTheSummaryListsIt', async () => {
     const user = userEvent.setup()
     answerSaves(() =>
-      json(
+      jsonResponse(
         problem(400, 'INVALID_REQUEST', { errors: [{ code: 'REQUIRED', pointer: '/address' }] }),
         400,
       ),
@@ -272,7 +272,7 @@ describe('SchemaForm', () => {
     const user = userEvent.setup()
     const onReload = vi.fn()
     const requests = answerSaves(() =>
-      json(problem(412, 'STALE_VERSION', { params: { kind: 'Contact', id: 'c1' } }), 412),
+      jsonResponse(problem(412, 'STALE_VERSION', { params: { kind: 'Contact', id: 'c1' } }), 412),
     )
     renderComponent(<ContactForm etag='"3"' onReload={onReload} />)
 
@@ -291,7 +291,7 @@ describe('SchemaForm', () => {
   test('GivenA503WithRetryAfter_WhenSaving_ThenTheUserIsToldToTryAgainAndTheirInputIsKept', async () => {
     const user = userEvent.setup()
     const requests = answerSaves(
-      () => json(problem(503, 'TRY_AGAIN_LATER'), 503, { 'Retry-After': '2' }),
+      () => jsonResponse(problem(503, 'TRY_AGAIN_LATER'), 503, { 'Retry-After': '2' }),
       () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } }),
     )
     renderComponent(<ContactForm etag='"3"' />)
@@ -329,7 +329,7 @@ describe('SchemaForm', () => {
   test('GivenTheLoadedETag_WhenSaving_ThenTheRequestSendsItAsIfMatch', async () => {
     const user = userEvent.setup()
     const onSaved = vi.fn()
-    const requests = answerSaves(() => json({ id: 'c1' }, 200, { ETag: '"4"' }))
+    const requests = answerSaves(() => jsonResponse({ id: 'c1' }, 200, { ETag: '"4"' }))
     renderComponent(<ContactForm etag='"3"' onSaved={onSaved} />)
 
     await fillAndSave(user)
@@ -342,7 +342,7 @@ describe('SchemaForm', () => {
 
   test('GivenAnUnexpectedError_WhenSaving_ThenTheUserIsToldToReloadAndNothingIsResent', async () => {
     const user = userEvent.setup()
-    const requests = answerSaves(() => json(problem(500, 'UNEXPECTED_ERROR'), 500))
+    const requests = answerSaves(() => jsonResponse(problem(500, 'UNEXPECTED_ERROR'), 500))
     renderComponent(<ContactForm etag='"3"' onReload={() => undefined} />)
 
     await fillAndSave(user)
@@ -380,12 +380,12 @@ describe('SchemaForm', () => {
 
   test('GivenASaveOnItsWay_WhenSavedAgain_ThenOnlyOneRequestIsSent', async () => {
     const user = userEvent.setup()
-    let release: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
-      release = resolve
+      releaseAnswer = resolve
     })
     // Lets the held answer go however the test ends, so a failure reads as itself.
-    onTestFinished(() => release())
+    onTestFinished(() => releaseAnswer())
     const requests: Request[] = []
     server.use(
       http.put(CONTACT_PATH, async ({ request }) => {
@@ -400,7 +400,7 @@ describe('SchemaForm', () => {
     const button = screen.getByRole('button', { name: 'Save' })
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
     await user.click(button)
-    release()
+    releaseAnswer()
 
     expect(await screen.findByText('The contact is saved.')).toBeDefined()
     expect(requests).toHaveLength(1)
@@ -409,11 +409,11 @@ describe('SchemaForm', () => {
 
   test('GivenASaveOnItsWay_WhenTheSaveButtonIsPressedByKeyboard_ThenItKeepsFocusAndNothingMoreIsSent', async () => {
     const user = userEvent.setup()
-    let release: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
-      release = resolve
+      releaseAnswer = resolve
     })
-    onTestFinished(() => release())
+    onTestFinished(() => releaseAnswer())
     const requests: Request[] = []
     server.use(
       http.put(CONTACT_PATH, async ({ request }) => {
@@ -433,7 +433,7 @@ describe('SchemaForm', () => {
     await user.keyboard('{Enter}')
 
     expect(document.activeElement).toBe(button)
-    release()
+    releaseAnswer()
     expect(await screen.findByText('The contact is saved.')).toBeDefined()
     expect(requests).toHaveLength(1)
   })
@@ -456,12 +456,12 @@ describe('SchemaForm', () => {
 
   test('GivenTwoSubmissionsWithNoPauseBetween_WhenSaving_ThenOnlyOneRequestIsSent', async () => {
     const user = userEvent.setup()
-    let release: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
-      release = resolve
+      releaseAnswer = resolve
     })
     // Lets the held answer go however the test ends, so a failure reads as itself.
-    onTestFinished(() => release())
+    onTestFinished(() => releaseAnswer())
     const requests: Request[] = []
     server.use(
       http.put(CONTACT_PATH, async ({ request }) => {
@@ -481,7 +481,7 @@ describe('SchemaForm', () => {
     fireEvent.submit(form)
     fireEvent.submit(form)
     await waitFor(() => expect(requests).toHaveLength(1))
-    release()
+    releaseAnswer()
 
     expect(await screen.findByText('The contact is saved.')).toBeDefined()
     expect(requests).toHaveLength(1)
@@ -509,11 +509,11 @@ describe('SchemaForm', () => {
     const requests = answerSaves(
       () => new HttpResponse(null, { status: 204, headers: { ETag: '"4"' } }),
     )
-    let release: () => void = () => undefined
+    let finishReadingAgain: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
-      release = resolve
+      finishReadingAgain = resolve
     })
-    onTestFinished(() => release())
+    onTestFinished(() => finishReadingAgain())
     const readAgain = vi.fn(() => held)
     renderComponent(<ReadAgainForm readAgain={readAgain} />)
     const button = screen.getByRole('button', { name: 'Save' })
@@ -525,18 +525,18 @@ describe('SchemaForm', () => {
     await user.type(name, 'x')
 
     expect(name).toHaveProperty('value', 'Ada')
-    release()
+    finishReadingAgain()
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
     expect(requests).toHaveLength(1)
   })
 
   test('GivenASaveOnItsWay_WhenItsScreenResetsTheForm_ThenTheFieldsStayLocked', async () => {
     const user = userEvent.setup()
-    let release: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
-      release = resolve
+      releaseAnswer = resolve
     })
-    onTestFinished(() => release())
+    onTestFinished(() => releaseAnswer())
     server.use(
       http.put(CONTACT_PATH, async () => {
         await held
@@ -553,14 +553,14 @@ describe('SchemaForm', () => {
     await user.type(name, 'x')
 
     expect(name).toHaveProperty('value', 'Ada')
-    release()
+    releaseAnswer()
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'))
   })
 
   test('GivenTheServersRefusalOfAWeightWithATrailingZero_WhenTheUserLeavesTheField_ThenTheRefusalStays', async () => {
     const user = userEvent.setup()
     answerSaves(() =>
-      json(
+      jsonResponse(
         problem(400, 'INVALID_REQUEST', { errors: [{ code: 'TOO_LARGE', pointer: '/weightKg' }] }),
         400,
       ),

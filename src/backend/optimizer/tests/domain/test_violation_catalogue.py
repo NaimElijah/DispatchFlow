@@ -44,9 +44,9 @@ def a_day(
     volume: float = 10,
 ) -> DayBuilder:
     day = DayBuilder()
-    day.vehicle(weight=weight, volume=volume, shift=shift)
-    day.order(100, service=10, **(first or {}))  # type: ignore[arg-type]
-    day.order(200, service=10, **(second or {}))  # type: ignore[arg-type]
+    day.add_vehicle(weight=weight, volume=volume, shift=shift)
+    day.add_order(100, service=10, **(first or {}))  # type: ignore[arg-type]
+    day.add_order(200, service=10, **(second or {}))  # type: ignore[arg-type]
     return day
 
 
@@ -131,28 +131,28 @@ def neither_served_nor_dropped() -> tuple[Problem, Solution]:
 
 def no_location_served() -> tuple[Problem, Solution]:
     day = a_day()
-    hidden = day.order(None)
+    hidden = day.add_order(None)
     return day.build(), served_in_order(0, hidden, 1)
 
 
 def unreachable_served() -> tuple[Problem, Solution]:
     day = a_day()
-    island = day.order(150, reachable=False)
+    island = day.add_order(150, reachable=False)
     return day.build(), served_in_order(0, island, 1)
 
 
 def outside_the_service_area_served() -> tuple[Problem, Solution]:
     # ADR-139 decision 6: the road reaches it, so only its exclusion makes serving it wrong.
     day = a_day()
-    outside = day.order(150, outside=True)
+    outside = day.add_order(150, outside=True)
     return day.build(), served_in_order(0, outside, 1)
 
 
 def no_road_from_this_vehicles_depot() -> tuple[Problem, Solution]:
     # The order is routable through vehicle 0; vehicle 1's depot has no road to it.
     day = a_day()
-    island = day.depot(5_000, reachable=False)
-    day.vehicle(start_depot=island, end_depot=island)
+    island = day.add_depot(5_000, reachable=False)
+    day.add_vehicle(start_depot=island, end_depot=island)
     where = day.depots[island].location or 0
     other = route_of(1, 1, 1, start=where, end=where)
     return day.build(), solution_of(route_of(0, 0, 0), other)
@@ -161,15 +161,15 @@ def no_road_from_this_vehicles_depot() -> tuple[Problem, Solution]:
 def no_road_back_to_the_end_depot() -> tuple[Problem, Solution]:
     # Order 1 is routable through the second depot, but has no road back to depot 0.
     day = a_day()
-    other = day.depot(500)
-    day.vehicle(start_depot=other, end_depot=other)
-    day.no_road(day.location_of(1), DEPOT_LOCATION)
+    other = day.add_depot(500)
+    day.add_vehicle(start_depot=other, end_depot=other)
+    day.remove_road(day.location_of(1), DEPOT_LOCATION)
     return day.build(), served_in_order(0, 1)
 
 
 def driver_not_rostered_to_the_vehicle() -> tuple[Problem, Solution]:
     day = a_day()
-    day.vehicle(weight=10, volume=10, shift=SHIFT)
+    day.add_vehicle(weight=10, volume=10, shift=SHIFT)
     return day.build(), solution_of(route_of(0, 1, 0, 1))
 
 
@@ -180,86 +180,86 @@ def vehicle_drives_twice() -> tuple[Problem, Solution]:
 def driver_drives_twice() -> tuple[Problem, Solution]:
     # Two routes share driver 0, so the second drives vehicle 1 without its rostered driver.
     day = a_day()
-    day.vehicle(weight=10, volume=10, shift=SHIFT)
+    day.add_vehicle(weight=10, volume=10, shift=SHIFT)
     return day.build(), solution_of(route_of(0, 0, 0), route_of(1, 0, 1))
 
 
 def starts_away_from_depot() -> tuple[Problem, Solution]:
     day = a_day()
-    other = day.depot(0)
+    other = day.add_depot(0)
     start = day.depots[other].location or 0
     return day.build(), solution_of(route_of(0, 0, 0, 1, start=start))
 
 
 def ends_away_from_depot() -> tuple[Problem, Solution]:
     day = a_day()
-    other = day.depot(0)
+    other = day.add_depot(0)
     end = day.depots[other].location or 0
     return day.build(), solution_of(route_of(0, 0, 0, 1, end=end))
 
 
 def vehicle_without_depot_location() -> tuple[Problem, Solution]:
     day = a_day()
-    nowhere = day.depot(None)
-    day.vehicle(weight=10, volume=10, shift=SHIFT, start_depot=nowhere, end_depot=nowhere)
+    nowhere = day.add_depot(None)
+    day.add_vehicle(weight=10, volume=10, shift=SHIFT, start_depot=nowhere, end_depot=nowhere)
     return day.build(), solution_of(route_of(1, 1, 0, 1))
 
 
 def vehicle_without_road_between_depots() -> tuple[Problem, Solution]:
     day = a_day()
-    island = day.depot(5_000, reachable=False)
-    day.vehicle(start_depot=0, end_depot=island)
+    island = day.add_depot(5_000, reachable=False)
+    day.add_vehicle(start_depot=0, end_depot=island)
     end = day.depots[island].location or 0
     return day.build(), solution_of(route_of(1, 1, end=end), dropped=frozenset({0, 1}))
 
 
 def back_after_depot_closes() -> tuple[Problem, Solution]:
     day = a_day()
-    day.depot_hours(closes=RETURN - 1)
+    day.set_depot_hours(closes=RETURN - 1)
     return day.build(), served_in_order(0, 1)
 
 
 def break_reserve_missed() -> tuple[Problem, Solution]:
     # A 6-hour shift: the route must return by 21,600 - 2,700 = 18,900, and returns at 18,902.
     day = DayBuilder(breaks_reserved=True)
-    day.vehicle(weight=10, volume=10, shift=(0, 21_600))
-    day.order(9_451)
+    day.add_vehicle(weight=10, volume=10, shift=(0, 21_600))
+    day.add_order(9_451)
     return day.build(), served_in_order(0)
 
 
 def back_after_shift_with_breaks() -> tuple[Problem, Solution]:
     # Past the shift end, so past the break reserve too.
     day = DayBuilder(breaks_reserved=True)
-    day.vehicle(weight=10, volume=10, shift=(0, 21_600))
-    day.order(10_801)
+    day.add_vehicle(weight=10, volume=10, shift=(0, 21_600))
+    day.add_order(10_801)
     return day.build(), served_in_order(0)
 
 
 def door_stop_after_shift() -> tuple[Problem, Solution]:
     # The door stop is reached at 100, after the shift ends at 99; so is the return.
     day = DayBuilder()
-    day.vehicle(shift=(0, 99))
-    day.order(100, door=True, window=(0, 50))
+    day.add_vehicle(shift=(0, 99))
+    day.add_order(100, door=True, window=(0, 50))
     return day.build(), served_in_order(0)
 
 
 def door_stop_after_date() -> tuple[Problem, Solution]:
     # The shift ends with the date at 150 (FR-190), so the door stop misses both.
     day = DayBuilder(day_length=150)
-    day.vehicle(shift=(0, 150))
-    day.order(200, door=True, window=(0, 50))
+    day.add_vehicle(shift=(0, 150))
+    day.add_order(200, door=True, window=(0, 50))
     return day.build(), served_in_order(0)
 
 
 def pinned_to_another_vehicle() -> tuple[Problem, Solution]:
     day = a_day(first={"pin": Pin(vehicle=1)})
-    day.vehicle(weight=10, volume=10, shift=SHIFT)
+    day.add_vehicle(weight=10, volume=10, shift=SHIFT)
     return day.build(), served_in_order(0, 1)
 
 
 def pinned_to_another_driver() -> tuple[Problem, Solution]:
     day = a_day(first={"pin": Pin(driver=1)})
-    day.vehicle(weight=10, volume=10, shift=SHIFT)
+    day.add_vehicle(weight=10, volume=10, shift=SHIFT)
     return day.build(), served_in_order(0, 1)
 
 
@@ -277,24 +277,24 @@ def a_live_day(*, second_vehicle: VehicleState | None = None) -> LiveDay:
     # Vehicle 0 delivered order 0 at 100 and has order 1 left. A second vehicle, when asked for,
     # has driver 1, and order 2 at 300 is new to the date.
     day = DayBuilder()
-    day.vehicle(weight=10, volume=10, shift=SHIFT)
-    day.order(100, service=10)
-    day.order(200, service=10)
+    day.add_vehicle(weight=10, volume=10, shift=SHIFT)
+    day.add_order(100, service=10)
+    day.add_order(200, service=10)
     live = LiveDay(day, now=NOW)
-    live.route(0, delivered(0, 100), 1)
+    live.set_route(0, delivered(0, 100), 1)
     if second_vehicle is not None:
-        day.vehicle(weight=10, volume=10, shift=SHIFT)
-        day.order(300, service=10)
+        day.add_vehicle(weight=10, volume=10, shift=SHIFT)
+        day.add_order(300, service=10)
         live.states[1] = second_vehicle
     return live
 
 
-def a_withdrawn_second_vehicle() -> tuple[LiveDay, int]:
+def live_day_with_withdrawn_vehicle() -> tuple[LiveDay, int]:
     # Vehicle 1 delivered order 2 and still had order 3 when it was marked unavailable, so it is
     # withdrawn, ends where it served order 2, and order 3 is an orphan.
     live = a_live_day(second_vehicle=VehicleState.UNAVAILABLE)
-    live.day.order(400, service=10)
-    live.route(1, delivered(2, 120), 3)
+    live.day.add_order(400, service=10)
+    live.set_route(1, delivered(2, 120), 3)
     return live, live.day.location_of(2)
 
 
@@ -337,7 +337,7 @@ def starts_at_the_depot_not_where_the_vehicle_is() -> tuple[Problem, Solution]:
 
 
 def withdrawn_route_ends_at_its_depot() -> tuple[Problem, Solution]:
-    live, last = a_withdrawn_second_vehicle()
+    live, last = live_day_with_withdrawn_vehicle()
     withdrawn = route_of(1, 1, start=last, end=DEPOT_LOCATION)
     return live.build(), solution_of(remaining_route(live, 1), withdrawn, dropped=frozenset({3}))
 
@@ -367,7 +367,7 @@ def stop_added_to_a_finished_route() -> tuple[Problem, Solution]:
 
 
 def stop_added_to_a_withdrawn_route() -> tuple[Problem, Solution]:
-    live, last = a_withdrawn_second_vehicle()
+    live, last = live_day_with_withdrawn_vehicle()
     withdrawn = route_of(1, 1, 3, start=last, end=last)
     return live.build(), solution_of(remaining_route(live, 1), withdrawn)
 
@@ -403,8 +403,8 @@ def one_order_day(
     breaks_reserved: bool = False,
 ) -> DayBuilder:
     day = DayBuilder(travel=travel, breaks_reserved=breaks_reserved)
-    day.vehicle(weight=10, volume=10, shift=shift)
-    day.order(ORDER_POINT, window=window, service=service)
+    day.add_vehicle(weight=10, volume=10, shift=shift)
+    day.add_order(ORDER_POINT, window=window, service=service)
     return day
 
 
@@ -446,7 +446,7 @@ def back_after_depot_closes_on_the_buffered_return(
 ) -> tuple[Problem, Solution]:
     # Back at 38,200 as above, past the depot's closing at 38,100; static, back at 38,000.
     day = one_order_day(travel, shift=(TEN_AM, TEN_AM + LONG_SHIFT))
-    day.depot_hours(closes=38_100)
+    day.set_depot_hours(closes=38_100)
     return day.build(), served_in_order(0)
 
 
@@ -715,7 +715,7 @@ def test_given_too_much_weight_and_volume_when_validated_then_each_excess_report
 def test_given_a_driver_not_rostered_when_validated_then_timed_on_the_rostered_shift() -> None:
     # Driver 1's shift would end before the return; the rostered driver 0's does not.
     day = a_day()
-    day.vehicle(weight=10, volume=10, shift=(0, RETURN - 1))
+    day.add_vehicle(weight=10, volume=10, shift=(0, RETURN - 1))
 
     report = day.build().validate(solution_of(route_of(0, 1, 0, 1)))
 
@@ -735,7 +735,7 @@ def test_given_a_driver_pin_on_a_mismatched_route_when_validated_then_judged_by_
     # The route names driver 1 on vehicle 0, whose rostered driver is 0: the pin is judged by
     # who the roster says drives the vehicle, as every other check is.
     day = a_day(first={"pin": Pin(driver=pinned_driver)})
-    day.vehicle(weight=10, volume=10, shift=SHIFT)
+    day.add_vehicle(weight=10, volume=10, shift=SHIFT)
 
     report = day.build().validate(solution_of(route_of(0, 1, 0, 1)))
 
@@ -771,23 +771,23 @@ def door_at_shift_end(excess: float) -> tuple[Problem, Solution]:
     # The vehicle ends at a second depot at point 100, where the door order is, so the door stop
     # and the return both fall at 100, the shift end less the excess.
     day = DayBuilder()
-    end = day.depot(100)
-    day.vehicle(shift=(0, 100 - excess), end_depot=end)
-    day.order(100, door=True, window=(0, 50))
+    end = day.add_depot(100)
+    day.add_vehicle(shift=(0, 100 - excess), end_depot=end)
+    day.add_order(100, door=True, window=(0, 50))
     end_location = day.depots[end].location or 0
     return day.build(), solution_of(route_of(0, 0, 0, end=end_location))
 
 
 def break_reserve_passed_by(excess: float) -> tuple[Problem, Solution]:
     day = DayBuilder(breaks_reserved=True)
-    day.vehicle(shift=(0, 21_600))
-    day.order(9_450 + excess / 2)
+    day.add_vehicle(shift=(0, 21_600))
+    day.add_order(9_450 + excess / 2)
     return day.build(), served_in_order(0)
 
 
 def depot_closing_passed_by(excess: float) -> tuple[Problem, Solution]:
     day = a_day()
-    day.depot_hours(closes=RETURN - excess)
+    day.set_depot_hours(closes=RETURN - excess)
     return day.build(), served_in_order(0, 1)
 
 
@@ -860,8 +860,8 @@ def test_given_a_limit_met_exactly_when_validated_then_accepted(site: str) -> No
 
 def test_given_a_shift_under_six_hours_when_return_in_last_45_minutes_then_accepted() -> None:
     day = DayBuilder(breaks_reserved=True)
-    day.vehicle(shift=(0, 21_599))
-    day.order(9_451)
+    day.add_vehicle(shift=(0, 21_599))
+    day.add_order(9_451)
 
     assert day.build().validate(served_in_order(0)).is_accepted
 
@@ -872,8 +872,8 @@ def test_given_a_shift_short_of_six_hours_within_the_tolerance_when_validated_th
     # ADR-098: the tolerance only ever relaxes a rule, so a shift a hair short of six hours is
     # under six hours, and no break is reserved.
     day = DayBuilder(breaks_reserved=True)
-    day.vehicle(shift=(0, 21_600 - WITHIN_TOLERANCE))
-    day.order(9_451)
+    day.add_vehicle(shift=(0, 21_600 - WITHIN_TOLERANCE))
+    day.add_order(9_451)
 
     assert day.build().validate(served_in_order(0)).is_accepted
 
@@ -885,16 +885,16 @@ def test_given_a_shift_of_six_hours_or_more_when_return_in_last_45_minutes_then_
     length: float,
 ) -> None:
     day = DayBuilder(breaks_reserved=True)
-    day.vehicle(shift=(0, length))
-    day.order(9_451)
+    day.add_vehicle(shift=(0, length))
+    day.add_order(9_451)
 
     assert day.build().validate(served_in_order(0)).broken_rules() == {RuleId.BR_105}
 
 
 def test_given_breaks_not_reserved_when_return_in_last_45_minutes_then_accepted() -> None:
     day = DayBuilder(breaks_reserved=False)
-    day.vehicle(shift=(0, 21_600))
-    day.order(9_451)
+    day.add_vehicle(shift=(0, 21_600))
+    day.add_order(9_451)
 
     assert day.build().validate(served_in_order(0)).is_accepted
 
@@ -930,7 +930,7 @@ def test_given_a_route_with_no_stops_when_timed_then_accepted_with_nan_times() -
 
 def test_given_a_stop_the_route_cannot_reach_when_timed_then_its_times_are_nan() -> None:
     day = a_day()
-    stray = day.order(5_000, reachable=False)
+    stray = day.add_order(5_000, reachable=False)
     problem = day.build()
 
     report = problem.validate(served_in_order(0, stray, 1))
@@ -957,9 +957,9 @@ def test_given_no_road_from_the_last_stop_to_the_end_when_timed_then_the_return_
 def test_given_a_route_past_the_dates_end_when_timed_then_its_times_pass_the_day_length() -> None:
     # ADR-113: times are never capped; the core carries them as seconds from the date's start.
     day = DayBuilder()
-    day.vehicle(shift=(DAY - 300, DAY))
-    day.order(100, service=10)
-    day.order(200, service=1_000)
+    day.add_vehicle(shift=(DAY - 300, DAY))
+    day.add_order(100, service=10)
+    day.add_order(200, service=1_000)
     problem = day.build()
 
     report = problem.validate(served_in_order(0, 1))
@@ -1003,8 +1003,8 @@ def test_given_a_door_stop_reached_early_when_timed_then_served_on_arrival_witho
     None
 ):
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, door=True, window=(500, 600))
+    day.add_vehicle()
+    day.add_order(100, door=True, window=(500, 600))
     problem = day.build()
 
     report = problem.validate(served_in_order(0))
@@ -1019,8 +1019,8 @@ def test_given_a_solver_planned_wait_at_a_door_stop_when_validated_then_retimed_
 ):
     # FR-403: the solver may plan a wait at a door stop; the validator serves it on arrival.
     day = DayBuilder()
-    day.vehicle()
-    day.order(100, door=True, window=(500, 600))
+    day.add_vehicle()
+    day.add_order(100, door=True, window=(500, 600))
 
     report = day.build().validate(served_in_order(0, planned=(500,)))
 
@@ -1030,9 +1030,9 @@ def test_given_a_solver_planned_wait_at_a_door_stop_when_validated_then_retimed_
 
 def test_given_a_depot_opening_after_shift_start_when_timed_then_route_leaves_at_opening() -> None:
     day = DayBuilder()
-    day.depot_hours(opens=50)
-    day.vehicle()
-    day.order(100)
+    day.set_depot_hours(opens=50)
+    day.add_vehicle()
+    day.add_order(100)
 
     report = day.build().validate(served_in_order(0))
 
@@ -1042,8 +1042,8 @@ def test_given_a_depot_opening_after_shift_start_when_timed_then_route_leaves_at
 
 def test_given_a_departure_allowance_when_timed_then_the_route_leaves_that_late() -> None:
     day = DayBuilder(departure_allowance=600)
-    day.vehicle(shift=(1_000, 20_000))
-    day.order(100)
+    day.add_vehicle(shift=(1_000, 20_000))
+    day.add_order(100)
 
     report = day.build().validate(served_in_order(0))
 
@@ -1055,9 +1055,9 @@ def test_given_an_allowance_ending_before_the_depot_opens_when_timed_then_leaves
     None
 ):
     day = DayBuilder(departure_allowance=60)
-    day.depot_hours(opens=500)
-    day.vehicle()
-    day.order(100)
+    day.set_depot_hours(opens=500)
+    day.add_vehicle()
+    day.add_order(100)
 
     report = day.build().validate(served_in_order(0))
 
@@ -1071,8 +1071,8 @@ def test_given_an_allowance_and_a_six_hour_shift_when_timed_then_the_break_is_st
     # reserves its 45 minutes (BR-105) and a return in them breaks it.
     six_hours = 6 * 3_600.0
     day = DayBuilder(departure_allowance=600, breaks_reserved=True)
-    day.vehicle(shift=(0, six_hours))
-    day.order(six_hours / 2 - 400)
+    day.add_vehicle(shift=(0, six_hours))
+    day.add_order(six_hours / 2 - 400)
 
     report = day.build().validate(served_in_order(0))
 
@@ -1084,9 +1084,9 @@ def test_given_an_allowance_and_a_six_hour_shift_when_timed_then_the_break_is_st
 
 def door_day(*, door_window: tuple[float, float], shift: tuple[float, float] = SHIFT) -> Problem:
     day = DayBuilder()
-    day.vehicle(shift=shift)
-    day.order(100, service=10, window=(100, 110))
-    day.order(200, door=True, window=door_window)
+    day.add_vehicle(shift=shift)
+    day.add_order(100, service=10, window=(100, 110))
+    day.add_order(200, door=True, window=door_window)
     return day.build()
 
 
@@ -1137,8 +1137,8 @@ def test_given_an_order_removed_by_a_dispatcher_served_again_when_validated_then
 
 def test_given_excluded_orders_left_off_the_dropped_list_when_validated_then_accepted() -> None:
     day = a_day()
-    day.order(None)
-    day.order(150, reachable=False)
+    day.add_order(None)
+    day.add_order(150, reachable=False)
 
     assert day.build().validate(served_in_order(0, 1)).is_accepted
 
@@ -1155,7 +1155,7 @@ def test_given_a_route_with_no_stops_when_validated_then_accepted_and_untimed() 
 
 def test_given_an_unroutable_stop_when_timed_then_skipped_and_later_stops_still_checked() -> None:
     day = a_day(second={"window": (0, 150)})
-    hidden = day.order(None)
+    hidden = day.add_order(None)
 
     report = day.build().validate(served_in_order(0, hidden, 1))
 

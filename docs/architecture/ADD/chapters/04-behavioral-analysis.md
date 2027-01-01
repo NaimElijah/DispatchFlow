@@ -47,7 +47,7 @@ download, Excel files or copying an earlier date.
 [Figure 4.4: Driving the route, UC-08](../../../requirements/use-cases.md)
 <!-- figure source="docs/requirements/use-cases.md" heading="UC-08: Drive the route" nth=1 height=172 -->
 
-`StartRoute` will call `RouteRun.start`, `ReportStop` will call `Delivery.arrive`, `deliver` or `fail`, and
+`StartRoute` will call `RouteRun.start`, `ReportStop` will call `Delivery.recordArrival`, `recordOrHoldDelivered` or `recordOrHoldFailed`, and
 `FinishRoute` will call `RouteRun.finish`. These methods are written, not connected yet, and the phone
 app shows only a heading. `Designed, not built yet`
 
@@ -77,7 +77,7 @@ sequenceDiagram
     J->>DB: SolveJob.claim()
     J->>T: between(locations)
     T-->>J: TravelMatrix from OSRM
-    J->>DB: SolveJob.searchStarted()
+    J->>DB: SolveJob.startSearch()
     J->>O: solve(request)
     O-->>J: DailyAnswer
     alt solved
@@ -87,7 +87,7 @@ sequenceDiagram
         Note over DB,A: routes stored, plan ready
     else failed
         J->>DB: SolveJob.fail()
-        Note over DB,A: RecordSolveFailure calls Plan.solveFailed()
+        Note over DB,A: RecordSolveFailure calls Plan.endFailedSolve()
     end
     W->>C: getSolveProgress, every 2 s
     C-->>W: phase
@@ -120,7 +120,7 @@ events.
 | `PlanRevised` | `Plan.accept`, `handOver` and others | Drivers and recipients are told of the change | `Designed, not built yet` |
 | `OrderCancelled` | `Order.cancel` | The stop leaves the plan; the recipient is told | `Designed, not built yet` |
 | `RouteStarted` | `RouteRun.start` | Recipients get an "out for delivery" message | `Designed, not built yet` |
-| `OutcomeRecorded` | `Delivery.deliver`, `fail` and others | The plan is matched to it; the recipient is told | `Designed, not built yet` |
+| `OutcomeRecorded` | `Delivery.recordOrHoldDelivered`, `recordOrHoldFailed` and others | The plan is matched to it; the recipient is told | `Designed, not built yet` |
 | `DriverRetired` | `Driver.retire` | The account loses the Driver role | `Designed, not built yet` |
 
 ### Outside events
@@ -153,7 +153,7 @@ FR-419 asks for is not written. `Built in the Alpha`
 
 ## 4.3 States
 
-Figures 4.6 to 4.8 show the states of the three objects with the longest lives. An arrow names the method, or the cause,
+Figures 4.6 to 4.8 show the states of the three objects with the longest lives. An arrow names the action, or the cause,
 that moves the object on. A method checks the current state first and refuses with a named error. Two smaller states
 matter as well. A user will be signed in or out, and an ended session is refused at the next request. A phone will be
 online or offline: offline, it keeps the route readable and its reports waiting. Both are `Designed, not built yet`.

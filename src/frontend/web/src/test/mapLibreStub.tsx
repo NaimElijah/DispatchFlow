@@ -154,9 +154,9 @@ export function Popup(props: PopupProps) {
     }
   }, [focusAfterOpen])
   useEffect(() => {
-    const closed = () => onClose?.({} as never)
-    map?.on('remove', closed)
-    return () => map?.off('remove', closed)
+    const callOnClose = () => onClose?.({} as never)
+    map?.on('remove', callOnClose)
+    return () => map?.off('remove', callOnClose)
   }, [map, onClose])
   if (!isOpen) {
     return null

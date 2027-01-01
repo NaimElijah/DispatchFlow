@@ -12,11 +12,11 @@ export const server = setupServer(...handlers)
 
 /**
  * Starts the server so that every request no handler answers fails with a network error and is
- * recorded, for `endTest` to fail the test that sent it. A function rather than MSW's `'error'`
- * strategy, which lets requests to asset-like paths (`.json`, `.csv`, `.pdf` and the like) through
- * to the network.
+ * recorded, for `resetHandlersAndCheckRequests` to fail the test that sent it. A function rather
+ * than MSW's `'error'` strategy, which lets requests to asset-like paths (`.json`, `.csv`, `.pdf`
+ * and the like) through to the network.
  */
-export function listen(): void {
+export function startServer(): void {
   server.listen({
     onUnhandledFrame: ({ frame }) => {
       unhandledRequests.push(nameOf(frame))
@@ -37,10 +37,10 @@ export function takeUnhandledRequests(): string[] {
  * unanswered, even one the code under test caught, so a missing or mistyped handler can't let a
  * test pass for the wrong reason. `setup.ts` calls it after every test and after a file's last.
  *
- * @throws Error naming each request no handler answered since the last `endTest` or
+ * @throws Error naming each request no handler answered since the last `resetHandlersAndCheckRequests` or
  *   `takeUnhandledRequests`, an HTTP one by its method and path
  */
-export function endTest(): void {
+export function resetHandlersAndCheckRequests(): void {
   server.resetHandlers()
   const unhandled = takeUnhandledRequests()
   if (unhandled.length > 0) {

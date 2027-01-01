@@ -138,12 +138,12 @@ function fakeTheClock(): void {
 }
 
 /** Moves the clock on, and lets what it started finish rendering. */
-async function pass(milliseconds: number): Promise<void> {
+async function advanceClock(milliseconds: number): Promise<void> {
   await act(() => vi.advanceTimersByTimeAsync(milliseconds))
 }
 
 /** Moves the clock to the next read of the backlog while a lookup may end. */
-const passOneInterval = () => pass(BACKLOG_READ_INTERVAL_MS)
+const advanceClockByOneInterval = () => advanceClock(BACKLOG_READ_INTERVAL_MS)
 
 /** Hides the browser's tab from TanStack Query, or shows it again. */
 function setTabShown(isShown: boolean): void {
@@ -165,7 +165,7 @@ function recordAnnouncements(): readonly string[] {
 }
 
 /** Opens the page and records from before its list and its count are read. */
-async function openRecording(core: ReturnType<typeof startCore>) {
+async function openPageRecordingAnnouncements(core: ReturnType<typeof startCore>) {
   const { gate, open } = closedGate()
   core.listGate = gate
   const { queryClient } = renderApp({ path: PAGE })
@@ -177,7 +177,7 @@ async function openRecording(core: ReturnType<typeof startCore>) {
 }
 
 /** Waits until every read sent so far has its answer, however slow. */
-const allAnswered = (queryClient: QueryClient) =>
+const waitUntilReadsAnswered = (queryClient: QueryClient) =>
   waitFor(() => expect(queryClient.isFetching()).toBe(0))
 
 /** Checks that nothing but a plain line tells of the backlog. */
@@ -206,7 +206,7 @@ describe('the line of lookups waiting', () => {
     await screen.findByRole('note')
 
     core.isBacklogFailing = true
-    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+    await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS)
 
     expect(await screen.findByText(TRYING_AGAIN)).toBeDefined()
     expect(screen.queryByRole('note')).toBeNull()
@@ -283,7 +283,7 @@ describe('what a screen reader hears', () => {
   test('GivenLookupsWaiting_WhenTheyEndOneByOne_ThenOnlyTheStartAndTheEndAreAnnounced', async () => {
     fakeTheClock()
     const core = startCore({ waiting: 4, capReached: false })
-    const { announced } = await openRecording(core)
+    const { announced } = await openPageRecordingAnnouncements(core)
     await screen.findByText(waitingText(4))
 
     for (const [waiting, text] of [
@@ -293,7 +293,7 @@ describe('what a screen reader hears', () => {
       [0, NONE_WAITING],
     ] as const) {
       core.backlog = { waiting, capReached: false }
-      await passOneInterval()
+      await advanceClockByOneInterval()
       await screen.findByText(text)
     }
 
@@ -303,18 +303,18 @@ describe('what a screen reader hears', () => {
   test('GivenLookupsWaiting_WhenTheLimitIsReachedAndTheNextDayBegins_ThenEachIsAnnouncedOnce', async () => {
     fakeTheClock()
     const core = startCore({ waiting: 5, capReached: false })
-    const { announced } = await openRecording(core)
+    const { announced } = await openPageRecordingAnnouncements(core)
     await screen.findByText(waitingText(5))
 
     core.backlog = { waiting: 4, capReached: true }
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await screen.findByText(FOUR_UNTIL_TOMORROW)
     // Another customer is registered at the limit: the notice counts it, and nothing is said.
     core.backlog = { waiting: 6, capReached: true }
-    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+    await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS)
     await screen.findByText(/^6 address lookups waiting\..*until tomorrow/)
     core.backlog = { waiting: 6, capReached: false }
-    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+    await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS)
     await screen.findByText(waitingText(6))
 
     expect(announced).toEqual([SOME_WAITING_ANNOUNCED, LIMIT_ANNOUNCED, SOME_WAITING_ANNOUNCED])
@@ -323,17 +323,17 @@ describe('what a screen reader hears', () => {
   test('GivenLaterReadsThatFail_WhenOneSucceedsAgain_ThenTheFailureIsAnnouncedOnceAndThenTheState', async () => {
     fakeTheClock()
     const core = startCore({ waiting: 3, capReached: false })
-    const { announced, queryClient } = await openRecording(core)
+    const { announced, queryClient } = await openPageRecordingAnnouncements(core)
     await screen.findByText(waitingText(3))
 
     core.isBacklogFailing = true
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await screen.findByText(TRYING_AGAIN)
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await waitFor(() => expect(core.backlogReads).toBe(3))
-    await allAnswered(queryClient)
+    await waitUntilReadsAnswered(queryClient)
     core.isBacklogFailing = false
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await screen.findByText(waitingText(3))
 
     expect(announced).toEqual([SOME_WAITING_ANNOUNCED, TRYING_AGAIN, SOME_WAITING_ANNOUNCED])
@@ -342,7 +342,7 @@ describe('what a screen reader hears', () => {
   test('GivenTheCountFails_WhenTheListLoads_ThenItIsAnnouncedThatTheCountCouldNotBeRead', async () => {
     const core = startCore({ waiting: 2, capReached: false }, [DANA])
     core.isBacklogFailing = true
-    const { announced } = await openRecording(core)
+    const { announced } = await openPageRecordingAnnouncements(core)
 
     await screen.findByText(UNREAD)
 
@@ -352,7 +352,7 @@ describe('what a screen reader hears', () => {
   test('GivenACountThatFailed_WhenTryAgainReadsIt_ThenTheCheckAndTheStateAreAnnounced', async () => {
     const core = startCore({ waiting: 2, capReached: false }, [DANA])
     core.isBacklogFailing = true
-    const { announced } = await openRecording(core)
+    const { announced } = await openPageRecordingAnnouncements(core)
     await screen.findByText(UNREAD)
 
     core.isBacklogFailing = false
@@ -369,11 +369,11 @@ describe('what a screen reader hears', () => {
   test('GivenLookupsWaiting_WhenALaterReadIsRefused_ThenItIsAnnouncedThatTheCountCouldNotBeRead', async () => {
     fakeTheClock()
     const core = startCore({ waiting: 2, capReached: false }, [DANA])
-    const { announced } = await openRecording(core)
+    const { announced } = await openPageRecordingAnnouncements(core)
     await screen.findByText(waitingText(2))
 
     core.isBacklogRefused = true
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await screen.findByText(UNREAD)
 
     expect(announced).toEqual([SOME_WAITING_ANNOUNCED, UNREAD])
@@ -382,7 +382,7 @@ describe('what a screen reader hears', () => {
   test('GivenTheListsFirstReadFails_WhenItIsReadAgain_ThenTheBacklogIsAnnounced', async () => {
     const core = startCore({ waiting: 2, capReached: false }, [DANA])
     core.isListFailing = true
-    const { announced } = await openRecording(core)
+    const { announced } = await openPageRecordingAnnouncements(core)
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
 
     core.isListFailing = false
@@ -396,12 +396,12 @@ describe('what a screen reader hears', () => {
   test('GivenTheLastLookupEnds_WhenTheListFails_ThenNoneWaitsIsAnnouncedOnlyOnceItIsReadAgain', async () => {
     fakeTheClock()
     const core = startCore({ waiting: 1, capReached: false }, [DANA])
-    const { announced } = await openRecording(core)
+    const { announced } = await openPageRecordingAnnouncements(core)
     await screen.findByText(ONE_WAITING)
 
     core.backlog = { waiting: 0, capReached: false }
     core.isListFailing = true
-    await passOneInterval()
+    await advanceClockByOneInterval()
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
     expect(announced).toEqual([SOME_WAITING_ANNOUNCED, ''])
     core.isListFailing = false
@@ -449,7 +449,7 @@ describe('the line and the list together', () => {
     const { gate, open } = closedGate()
     core.listGate = gate
     const listReads = core.listReads
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await waitFor(() => expect(core.listReads).toBe(listReads + 1))
 
     // While the list is still being read, the line doesn't say that none waits.
@@ -466,7 +466,7 @@ describe('the line and the list together', () => {
     await screen.findByText(waitingText(3))
     const listReads = core.listReads
 
-    await passOneInterval()
+    await advanceClockByOneInterval()
 
     await waitFor(() => expect(core.backlogReads).toBe(2))
     expect(core.listReads).toBe(listReads)
@@ -480,9 +480,9 @@ describe('the line and the list together', () => {
 
     // Another dispatcher registers a customer while this page stays open.
     core.backlog = { waiting: 1, capReached: false }
-    await passOneInterval()
+    await advanceClockByOneInterval()
     expect(core.backlogReads).toBe(1)
-    await pass(IDLE_BACKLOG_READ_INTERVAL_MS - BACKLOG_READ_INTERVAL_MS)
+    await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS - BACKLOG_READ_INTERVAL_MS)
 
     expect(await screen.findByText(ONE_WAITING)).toBeDefined()
   })
@@ -495,9 +495,9 @@ describe('the line and the list together', () => {
 
     core.backlog = { waiting: 4, capReached: false }
     // No lookup can end before the next day, so the reads are a minute apart.
-    await passOneInterval()
+    await advanceClockByOneInterval()
     expect(core.backlogReads).toBe(1)
-    await pass(IDLE_BACKLOG_READ_INTERVAL_MS - BACKLOG_READ_INTERVAL_MS)
+    await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS - BACKLOG_READ_INTERVAL_MS)
 
     expect(await screen.findByText(waitingText(4))).toBeDefined()
     expectNoNotice()
@@ -510,7 +510,7 @@ describe('the line and the list together', () => {
     await screen.findByText(waitingText(3))
     setTabShown(false)
 
-    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+    await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS)
 
     expect(core.backlogReads).toBe(1)
     setTabShown(true)
@@ -659,7 +659,7 @@ describe('a count that cannot be read', () => {
     await screen.findByText(waitingText(2))
 
     core.isBacklogFailing = true
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await screen.findByText(TRYING_AGAIN)
     // It mends by itself, so no message with a button comes and goes above the table.
     expect(screen.queryByRole('alert')).toBeNull()
@@ -667,7 +667,7 @@ describe('a count that cannot be read', () => {
 
     core.isBacklogFailing = false
     core.backlog = { waiting: 1, capReached: false }
-    await passOneInterval()
+    await advanceClockByOneInterval()
 
     expect(await screen.findByText(ONE_WAITING)).toBeDefined()
   })
@@ -679,9 +679,9 @@ describe('a count that cannot be read', () => {
     await screen.findByText(waitingText(2))
 
     core.isBacklogRefused = true
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await screen.findByText(UNREAD)
-    await passOneInterval()
+    await advanceClockByOneInterval()
 
     expect(core.backlogReads).toBe(2)
   })
@@ -692,11 +692,11 @@ describe('a count that cannot be read', () => {
     renderApp({ path: PAGE })
     await screen.findByText(NONE_WAITING)
     core.isBacklogFailing = true
-    await pass(IDLE_BACKLOG_READ_INTERVAL_MS)
+    await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS)
     await screen.findByText(TRYING_AGAIN)
 
     core.isBacklogFailing = false
-    await passOneInterval()
+    await advanceClockByOneInterval()
 
     expect(await screen.findByText(NONE_WAITING)).toBeDefined()
   })
@@ -741,12 +741,12 @@ describe('a list that cannot be read again', () => {
     core.backlog = { waiting: 2, capReached: false }
     core.customers = [AVI, DANA]
     core.isListFailing = true
-    await passOneInterval()
+    await advanceClockByOneInterval()
 
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeDefined()
     expect(screen.getByText('Dana Levi')).toBeDefined()
     core.isListFailing = false
-    await passOneInterval()
+    await advanceClockByOneInterval()
 
     expect(await screen.findByText('Avi Cohen')).toBeDefined()
     expect(screen.getByText(waitingText(2))).toBeDefined()
@@ -761,7 +761,7 @@ describe('a list that cannot be read again', () => {
     core.backlog = { waiting: 0, capReached: false }
     core.customers = [AVI, DANA]
     core.isListFailing = true
-    await passOneInterval()
+    await advanceClockByOneInterval()
 
     const tryAgain = await screen.findByRole('button', { name: 'Try again' })
     expect(screen.queryByText(NONE_WAITING)).toBeNull()
@@ -783,11 +783,11 @@ describe('a list that cannot be read again', () => {
 
     open()
     await waitFor(() => expect(core.backlogReads).toBe(1))
-    await allAnswered(queryClient)
+    await waitUntilReadsAnswered(queryClient)
     core.backlog = { waiting: 2, capReached: false }
-    await passOneInterval()
+    await advanceClockByOneInterval()
     await waitFor(() => expect(core.backlogReads).toBe(2))
-    await allAnswered(queryClient)
+    await waitUntilReadsAnswered(queryClient)
 
     // Each new try would take the message away, and the focus on its button with it.
     expect(core.listReads).toBe(1)

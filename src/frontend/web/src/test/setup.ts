@@ -4,8 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { usePlanSelection } from '../features/planning/selectionStore.ts'
 import theme from '../styles/theme.css?raw'
 import { forgetDrawnMaps } from './drawnMaps.ts'
-import { endTest, listen, server } from './server.ts'
-import { checkNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
+import { resetHandlersAndCheckRequests, startServer, server } from './server.ts'
+import { assertNoStyleElements, removeStyleElements, watchForStyleElements } from './styleCheck.ts'
 
 // Taken before any test can install fake timers, which would leave the yield below pending forever.
 const realSetTimeout = globalThis.setTimeout
@@ -51,7 +51,7 @@ vi.mock('react-map-gl/maplibre', async () => ({
 vi.mock('maplibre-gl', () => ({ addProtocol: vi.fn(), setWorkerUrl: vi.fn() }))
 
 beforeAll(() => {
-  listen()
+  startServer()
 })
 
 /**
@@ -72,12 +72,12 @@ beforeEach(() => {
 })
 
 /** Resolves after one turn of the event loop, on the real timer whatever a test faked. */
-function oneEventLoopTurn(): Promise<void> {
+function waitOneEventLoopTurn(): Promise<void> {
   return new Promise((resolve) => realSetTimeout(resolve, 0))
 }
 
 /** Runs a step and records what it threw, so that every step runs and every failure is reported. */
-function recordingFailure(errors: unknown[], step: () => void): void {
+function runAndRecordFailure(errors: unknown[], step: () => void): void {
   try {
     step()
   } catch (error) {
@@ -91,11 +91,11 @@ function recordingFailure(errors: unknown[], step: () => void): void {
 afterEach(async () => {
   const errors: unknown[] = []
   // Before unmounting: what the test left in the document, and what it added and took away.
-  recordingFailure(errors, checkNoStyleElements)
-  recordingFailure(errors, cleanup)
+  runAndRecordFailure(errors, assertNoStyleElements)
+  runAndRecordFailure(errors, cleanup)
   removeStyleElements()
   // Mantine keeps its notifications in one store for the whole page, which unmounting leaves full.
-  recordingFailure(errors, () => {
+  runAndRecordFailure(errors, () => {
     notifications.clean()
     notifications.cleanQueue()
   })
@@ -115,8 +115,8 @@ afterEach(async () => {
   // MSW records an unanswered request a few process.nextTick turns after it is sent, and those
   // run only once this hook yields to the event loop. Without the yield, a request sent on unmount,
   // or one the test didn't await, would fail the next test, or none. One timer turn, not a sleep.
-  await oneEventLoopTurn()
-  recordingFailure(errors, endTest)
+  await waitOneEventLoopTurn()
+  runAndRecordFailure(errors, resetHandlersAndCheckRequests)
   if (errors.length === 1) {
     throw errors[0]
   }
@@ -129,7 +129,7 @@ afterEach(async () => {
 // ends is missed.
 afterAll(() => {
   try {
-    endTest()
+    resetHandlersAndCheckRequests()
   } finally {
     server.close()
   }

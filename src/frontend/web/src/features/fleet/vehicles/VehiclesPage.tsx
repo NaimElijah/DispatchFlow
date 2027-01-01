@@ -42,7 +42,7 @@ function columnsFor(
   language: Language,
   changeButtonId: (vehicleId: string) => string,
   /** Opens a vehicle's form, or nothing while a form is open. */
-  onChange: ((row: VehicleRow) => void) | undefined,
+  onOpen: ((row: VehicleRow) => void) | undefined,
 ) {
   return columnHelper.columns([
     columnHelper.accessor(({ vehicle }) => vehicle.name, {
@@ -89,8 +89,8 @@ function columnsFor(
             variant="default"
             size="xs"
             aria-label={t('list.changeNamed', { name: row.vehicle.name })}
-            disabled={onChange === undefined}
-            onClick={() => onChange?.(row)}
+            disabled={onOpen === undefined}
+            onClick={() => onOpen?.(row)}
           >
             {t('list.change')}
           </Button>

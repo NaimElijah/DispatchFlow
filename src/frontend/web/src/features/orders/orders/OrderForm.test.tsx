@@ -53,18 +53,18 @@ type User = ReturnType<typeof userEvent.setup>
 const containing = (text: string) => (description: string) => description.includes(text)
 
 /** Lists Dana for every search. */
-function answeringSearches() {
+function answerSearchesWithDana() {
   server.use(http.post(SEARCH_PATH, () => HttpResponse.json({ customers: [DANA], more: false })))
 }
 
 /** Records each order the core receives, and answers each with these answers in turn. */
-function answeringOrders(...answers: (() => Response)[]): Request[] {
-  answeringSearches()
+function answerOrders(...answers: (() => Response)[]): Request[] {
+  answerSearchesWithDana()
   const requests: Request[] = []
   server.use(
     http.post(ORDERS_PATH, ({ request }) => {
       requests.push(request.clone())
-      const answer = answers[Math.min(requests.length, answers.length) - 1] ?? placed
+      const answer = answers[Math.min(requests.length, answers.length) - 1] ?? orderPlaced
       return answer()
     }),
   )
@@ -72,7 +72,7 @@ function answeringOrders(...answers: (() => Response)[]): Request[] {
 }
 
 /** The core's answer to an order it stored. */
-function placed(): Response {
+function orderPlaced(): Response {
   return HttpResponse.json(
     { orderId: ORDER_ID },
     { status: 201, headers: { Location: `/api/v1/orders/${ORDER_ID}`, ETag: '"0"' } },
@@ -96,13 +96,13 @@ function problem(status: number, code: string, params: Problem['params'] = {}): 
     })
 }
 
-const customer = () => screen.getByRole('combobox', { name: 'Customer' })
-const weight = () => screen.getByRole('textbox', { name: /^Weight/ })
-const volume = () => screen.getByRole('textbox', { name: /^Volume/ })
+const customerBox = () => screen.getByRole('combobox', { name: 'Customer' })
+const weightBox = () => screen.getByRole('textbox', { name: /^Weight/ })
+const volumeBox = () => screen.getByRole('textbox', { name: /^Volume/ })
 
 /** Finds Dana by her name and chooses her. */
 async function chooseDana(user: User) {
-  await user.type(customer(), 'Dana')
+  await user.type(customerBox(), 'Dana')
   await user.click(await screen.findByText('Dana Levi'))
 }
 
@@ -126,20 +126,20 @@ async function fillInWhatIsOptional(user: User) {
 /** Chooses the customer and fills in the weight and volume, which is all the form requires. */
 async function fillInWhatIsRequired(user: User, kilograms = '12.5', litres = '40') {
   await chooseDana(user)
-  await user.type(weight(), kilograms)
-  await user.type(volume(), litres)
+  await user.type(weightBox(), kilograms)
+  await user.type(volumeBox(), litres)
 }
 
-const save = (user: User) => user.click(screen.getByRole('button', { name: 'Save order' }))
+const pressSave = (user: User) => user.click(screen.getByRole('button', { name: 'Save order' }))
 
 describe('the order form', () => {
   test('GivenNoWindow_WhenSaved_ThenTheBodySendsNoWindow', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(requests[0].headers.get('X-App')).toBe('web')
@@ -155,12 +155,12 @@ describe('the order form', () => {
 
   test('GivenEveryField_WhenSaved_ThenTheBodyCarriesEach', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
     await fillInWhatIsOptional(user)
 
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).toEqual({
@@ -183,12 +183,12 @@ describe('the order form', () => {
 
   test('GivenOnlyAWindowStart_WhenSaved_ThenNothingIsSentAndTheWindowSaysBothOrNeither', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
     await user.type(screen.getByRole('spinbutton', { name: 'From, hours' }), '0800')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -201,41 +201,41 @@ describe('the order form', () => {
 
   test('GivenAWeightWithThreeDecimals_WhenSaved_ThenTwoDecimalsAreKeptAndSent', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
 
     await fillInWhatIsRequired(user, '1.234')
 
     // The box refuses the third decimal as it is typed, so what is sent has two (ADR-061).
-    expect(weight()).toHaveProperty('value', '1.23')
-    await save(user)
+    expect(weightBox()).toHaveProperty('value', '1.23')
+    await pressSave(user)
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).toMatchObject({ weight: 1.23 })
   })
 
   test('GivenAWeightTypedWithAThousandsComma_WhenSaved_ThenTheWholeWeightIsSent', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
 
     await fillInWhatIsRequired(user, '1,200')
 
-    expect(weight()).toHaveProperty('value', '1,200')
-    await save(user)
+    expect(weightBox()).toHaveProperty('value', '1,200')
+    await pressSave(user)
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).toMatchObject({ weight: 1200 })
   })
 
   test('GivenAServiceTimeTypedAsOneAndAHalfMinutes_WhenSaved_ThenNothingIsSentAndTheFieldAsksForAWholeNumber', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
     const serviceTime = screen.getByRole('textbox', { name: /^Service time/ })
     await user.type(serviceTime, '1.5')
 
     expect(serviceTime).toHaveProperty('value', '1.5')
-    await save(user)
+    await pressSave(user)
     expect(
       await screen.findByRole('textbox', {
         name: /^Service time/,
@@ -247,11 +247,11 @@ describe('the order form', () => {
 
   test('GivenTheServerRefusesTheWeight_WhenSaved_ThenTheWeightFieldShowsItsText', async () => {
     const user = userEvent.setup()
-    answeringOrders(problem(422, 'QUANTITY_OUT_OF_RANGE', { measure: 'WEIGHT' }))
+    answerOrders(problem(422, 'QUANTITY_OUT_OF_RANGE', { measure: 'WEIGHT' }))
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('textbox', {
@@ -259,16 +259,16 @@ describe('the order form', () => {
         description: containing('This amount is too large, or has more than two decimals.'),
       }),
     ).toBeDefined()
-    expect(volume().getAttribute('aria-invalid')).not.toBe('true')
+    expect(volumeBox().getAttribute('aria-invalid')).not.toBe('true')
   })
 
   test('GivenTheServerRefusesTheVolume_WhenSaved_ThenTheVolumeFieldShowsItsText', async () => {
     const user = userEvent.setup()
-    answeringOrders(problem(422, 'QUANTITY_OUT_OF_RANGE', { measure: 'VOLUME' }))
+    answerOrders(problem(422, 'QUANTITY_OUT_OF_RANGE', { measure: 'VOLUME' }))
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('textbox', {
@@ -280,11 +280,11 @@ describe('the order form', () => {
 
   test('GivenTheServerAnswersDateFull_WhenSaved_ThenTheSummaryNamesTheLimit', async () => {
     const user = userEvent.setup()
-    answeringOrders(problem(422, 'DATE_FULL', { date: TOMORROW, limit: 200 }))
+    answerOrders(problem(422, 'DATE_FULL', { date: TOMORROW, limit: 200 }))
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     const summary = await screen.findByRole('alert')
     expect(summary.textContent).toContain(
@@ -312,11 +312,11 @@ describe('the order form', () => {
     },
   ])('GivenTheServerAnswers($code)_WhenSaved_ThenTheDateFieldShowsItsText', async (refused) => {
     const user = userEvent.setup()
-    answeringOrders(problem(422, refused.code, refused.params))
+    answerOrders(problem(422, refused.code, refused.params))
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('button', {
@@ -355,11 +355,11 @@ describe('the order form', () => {
     'GivenTheServerAnswers($code)_WhenSaved_ThenItsFieldShowsTheText',
     async ({ code, params, label, text }) => {
       const user = userEvent.setup()
-      answeringOrders(problem(422, code, params))
+      answerOrders(problem(422, code, params))
       renderComponent(<OrderForm today={TODAY} />)
       await fillInWhatIsRequired(user)
 
-      await save(user)
+      await pressSave(user)
 
       expect(
         await screen.findByRole('textbox', { name: label, description: containing(text) }),
@@ -377,11 +377,11 @@ describe('the order form', () => {
     'GivenTheServerAnswers($code)_WhenSaved_ThenTheCustomerFieldShowsTheText',
     async ({ code, text }) => {
       const user = userEvent.setup()
-      answeringOrders(problem(422, code, { customer: DANA.customerId }))
+      answerOrders(problem(422, code, { customer: DANA.customerId }))
       renderComponent(<OrderForm today={TODAY} />)
       await fillInWhatIsRequired(user)
 
-      await save(user)
+      await pressSave(user)
 
       expect(
         await screen.findByRole('combobox', { name: 'Customer', description: containing(text) }),
@@ -391,7 +391,7 @@ describe('the order form', () => {
 
   test('GivenTheServerAnswersInvalidTimeWindow_WhenSaved_ThenTheWindowShowsIt', async () => {
     const user = userEvent.setup()
-    answeringOrders(
+    answerOrders(
       problem(422, 'INVALID_TIME_WINDOW', {
         start: '2026-11-26T08:00:00',
         end: '2026-11-26T08:00:00',
@@ -400,7 +400,7 @@ describe('the order form', () => {
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -412,11 +412,11 @@ describe('the order form', () => {
 
   test('GivenTheCustomersDefaultWindowFallsInASkippedHour_WhenSaved_ThenTheWindowShowsIt', async () => {
     const user = userEvent.setup()
-    answeringOrders(problem(422, 'NONEXISTENT_LOCAL_TIME', { localTime: '2027-03-26T02:30:00' }))
+    answerOrders(problem(422, 'NONEXISTENT_LOCAL_TIME', { localTime: '2027-03-26T02:30:00' }))
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     // The order took the customer's window: a window of its own is how the dispatcher puts it right.
     expect(
@@ -429,13 +429,13 @@ describe('the order form', () => {
 
   test('GivenTheOrdersOwnWindowFallsInASkippedHour_WhenSaved_ThenTheWindowShowsIt', async () => {
     const user = userEvent.setup()
-    answeringOrders(problem(422, 'NONEXISTENT_LOCAL_TIME', { localTime: '2027-03-26T02:30:00' }))
+    answerOrders(problem(422, 'NONEXISTENT_LOCAL_TIME', { localTime: '2027-03-26T02:30:00' }))
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
     await user.type(screen.getByRole('spinbutton', { name: 'From, hours' }), '0230')
     await user.type(screen.getByRole('spinbutton', { name: 'To, hours' }), '0400')
 
-    await save(user)
+    await pressSave(user)
 
     expect(
       await screen.findByRole('group', {
@@ -447,28 +447,28 @@ describe('the order form', () => {
 
   test('GivenAValidOrder_WhenSaved_ThenASuccessIsShownAndTheCustomerAndDateStay', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     const { queryClient } = renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
     await user.type(screen.getByRole('textbox', { name: 'Order reference' }), 'SO-1')
 
-    await save(user)
+    await pressSave(user)
 
     expect(await screen.findByText(SAVED)).toBeDefined()
-    await waitFor(() => expect(document.activeElement).toBe(weight()))
-    expect(customer()).toHaveProperty('value', 'Dana Levi')
+    await waitFor(() => expect(document.activeElement).toBe(weightBox()))
+    expect(customerBox()).toHaveProperty('value', 'Dana Levi')
     expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('26/11/2026')
-    expect(weight()).toHaveProperty('value', '')
-    expect(volume()).toHaveProperty('value', '')
+    expect(weightBox()).toHaveProperty('value', '')
+    expect(volumeBox()).toHaveProperty('value', '')
     expect(screen.getByRole('textbox', { name: 'Order reference' })).toHaveProperty('value', '')
     expect(screen.getByRole('textbox', { name: 'Priority' })).toHaveProperty('value', '3')
     // The saved order is personal data: the mutation forgets it once the form has.
     await waitFor(() => expect(queryClient.getMutationCache().getAll()).toEqual([]))
 
     // The next order of the customer on the date needs only its load.
-    await user.type(weight(), '3')
-    await user.type(volume(), '5')
-    await save(user)
+    await user.type(weightBox(), '3')
+    await user.type(volumeBox(), '5')
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(2))
     expect(await requests[1].json()).toEqual({
@@ -482,20 +482,20 @@ describe('the order form', () => {
 
   test('GivenTwoOrdersSaved_WhenTheThirdStarts_ThenFocusIsOnTheWeightAgain', async () => {
     const user = userEvent.setup()
-    answeringOrders(placed)
+    answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
-    await save(user)
-    await waitFor(() => expect(document.activeElement).toBe(weight()))
-    await user.type(weight(), '3')
-    await user.type(volume(), '5')
+    await pressSave(user)
+    await waitFor(() => expect(document.activeElement).toBe(weightBox()))
+    await user.type(weightBox(), '3')
+    await user.type(volumeBox(), '5')
     // Focus leaves the weight before the second save, so only a second move brings it back.
     await user.click(screen.getByRole('textbox', { name: 'Order reference' }))
 
-    await save(user)
+    await pressSave(user)
 
-    await waitFor(() => expect(weight()).toHaveProperty('value', ''))
-    await waitFor(() => expect(document.activeElement).toBe(weight()))
+    await waitFor(() => expect(weightBox()).toHaveProperty('value', ''))
+    await waitFor(() => expect(document.activeElement).toBe(weightBox()))
   })
 
   test('GivenTheRecipientsFields_WhenRendered_ThenOneHintDescribesBothAndNeitherHasItsOwn', () => {
@@ -515,19 +515,19 @@ describe('the order form', () => {
 
   test('GivenAnOrderWithEveryFieldOnAnotherDate_WhenSaved_ThenTheNextSendsOnlyItsCustomerAndDate', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await user.click(screen.getByRole('button', { name: 'Delivery date' }))
     await user.click(await screen.findByLabelText('30 November 2026'))
     await fillInWhatIsRequired(user)
     await fillInWhatIsOptional(user)
-    await save(user)
+    await pressSave(user)
     await screen.findByText(SAVED)
     expect(screen.getByRole('button', { name: 'Delivery date' }).textContent).toBe('30/11/2026')
 
-    await user.type(weight(), '3')
-    await user.type(volume(), '5')
-    await save(user)
+    await user.type(weightBox(), '3')
+    await user.type(volumeBox(), '5')
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(2))
     expect(await requests[0].json()).toMatchObject({ date: '2026-11-30', reference: 'SO-1042' })
@@ -542,31 +542,31 @@ describe('the order form', () => {
 
   test('GivenASavedOrder_WhenTheNextStarts_ThenTheKeptCustomerIsBroughtIntoView', async () => {
     const user = userEvent.setup()
-    answeringOrders(placed)
+    answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
     onTestFinished(() => scrolled.mockRestore())
 
-    await save(user)
+    await pressSave(user)
 
-    await waitFor(() => expect(document.activeElement).toBe(weight()))
+    await waitFor(() => expect(document.activeElement).toBe(weightBox()))
     expect(scrolled.mock.contexts).toHaveLength(1)
     const [inView] = scrolled.mock.contexts as Element[]
-    expect(inView.contains(customer())).toBe(true)
-    expect(inView.contains(weight())).toBe(false)
+    expect(inView.contains(customerBox())).toBe(true)
+    expect(inView.contains(weightBox())).toBe(false)
   })
 
   test('GivenAmountsWithDecimals_WhenSaved_ThenEachKeepsThemAndSitsUnderItsUnit', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await chooseDana(user)
 
     await user.type(screen.getByRole('textbox', { name: 'Weight (kg)' }), '0.75')
     await user.type(screen.getByRole('textbox', { name: 'Volume (L)' }), '40.25')
     expect(screen.getByRole('textbox', { name: 'Service time (min)' })).toBeDefined()
-    await save(user)
+    await pressSave(user)
 
     await waitFor(() => expect(requests).toHaveLength(1))
     expect(await requests[0].json()).toMatchObject({ weight: 0.75, volume: 40.25 })
@@ -574,10 +574,10 @@ describe('the order form', () => {
 
   test('GivenNoCustomerAndNoAmounts_WhenSaved_ThenEachSaysItIsRequiredAndTheCustomerHasFocus', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(placed)
+    const requests = answerOrders(orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
 
-    await save(user)
+    await pressSave(user)
 
     const box = await screen.findByRole('combobox', {
       name: 'Customer',
@@ -592,43 +592,43 @@ describe('the order form', () => {
 
   test('GivenNoAnswerCame_WhenSaved_ThenTheFormSaysItMayBeStoredAndOffersNoTryAgain', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(() => HttpResponse.error())
+    const requests = answerOrders(() => HttpResponse.error())
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
 
     const summary = await screen.findByRole('alert')
     expect(summary.textContent).toContain('this may already be saved')
     expect(summary.textContent).toContain('Saving again may store it twice.')
     expect(within(summary).queryByRole('button', { name: 'Try again' })).toBeNull()
     expect(requests).toHaveLength(1)
-    expect(weight()).toHaveProperty('value', '12.5')
+    expect(weightBox()).toHaveProperty('value', '12.5')
   })
 
   test('GivenTheBrowserOffline_WhenSaved_ThenTheFormSaysNoAnswerCame', async () => {
     const user = userEvent.setup()
-    answeringOrders(() => HttpResponse.error())
+    answerOrders(() => HttpResponse.error())
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
     onlineManager.setOnline(false)
     onTestFinished(() => onlineManager.setOnline(true))
 
-    await save(user)
+    await pressSave(user)
 
     // Sent all the same, and not held back in silence until the connection returns.
     const summary = await screen.findByRole('alert')
     expect(summary.textContent).toContain('this may already be saved')
-    expect(weight()).toHaveProperty('value', '12.5')
+    expect(weightBox()).toHaveProperty('value', '12.5')
   })
 
   test('GivenTheServerIsBusy_WhenSaved_ThenTryAgainSendsTheOrderOnce', async () => {
     const user = userEvent.setup()
-    const requests = answeringOrders(problem(503, 'TRY_AGAIN_LATER'), placed)
+    const requests = answerOrders(problem(503, 'TRY_AGAIN_LATER'), orderPlaced)
     renderComponent(<OrderForm today={TODAY} />)
     await fillInWhatIsRequired(user)
 
-    await save(user)
+    await pressSave(user)
     const summary = await screen.findByRole('alert')
     await user.click(within(summary).getByRole('button', { name: 'Try again' }))
 
@@ -638,7 +638,7 @@ describe('the order form', () => {
 
   test('GivenTheCalendar_WhenOpened_ThenItOffersTodayToAYearAheadOnly', async () => {
     const user = userEvent.setup()
-    answeringSearches()
+    answerSearchesWithDana()
     renderComponent(<OrderForm today={TODAY} />)
 
     await user.click(screen.getByRole('button', { name: 'Delivery date' }))
@@ -786,7 +786,7 @@ describe('the new order page', () => {
     const link = { name: 'Add a new customer (opens in a new tab)' }
     await user.type(await screen.findByRole('combobox', { name: 'Customer' }), 'Dana')
     await user.click(await screen.findByRole('link', link))
-    await user.click(weight())
+    await user.click(weightBox())
 
     // The dispatcher adds Dana in the other tab and comes back, so the search is read again.
     customers = [DANA]
@@ -799,9 +799,9 @@ describe('the new order page', () => {
     // Typed on, by when a focus moved as the link went would have arrived.
     await user.keyboard('12')
 
-    expect(document.activeElement).toBe(weight())
-    expect(weight()).toHaveProperty('value', '12')
-    expect(customer().getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(weightBox())
+    expect(weightBox()).toHaveProperty('value', '12')
+    expect(customerBox().getAttribute('aria-expanded')).toBe('false')
   })
 
   test.each([

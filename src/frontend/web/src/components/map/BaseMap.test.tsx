@@ -20,7 +20,7 @@ function lastStyle(): StyleSpecification {
 }
 
 /** Whether a style's labels read the Hebrew names. */
-function labelsInHebrew(style: StyleSpecification): boolean {
+function hasHebrewLabels(style: StyleSpecification): boolean {
   return JSON.stringify(style.layers).includes('"name:he"')
 }
 
@@ -120,11 +120,11 @@ describe('BaseMap', () => {
   test('GivenTheLanguageChanges_WhenRendered_ThenANewMapIsDrawnInIt', async () => {
     const { i18n } = renderComponent(<BaseMap />)
     expect(await screen.findByRole('button', { name: 'Zoom in' })).toBeDefined()
-    expect(labelsInHebrew(lastStyle())).toBe(false)
+    expect(hasHebrewLabels(lastStyle())).toBe(false)
 
     await act(() => i18n.changeLanguage('he'))
 
-    expect(labelsInHebrew(lastStyle())).toBe(true)
+    expect(hasHebrewLabels(lastStyle())).toBe(true)
     expect(screen.getByRole('region', { name: 'מפה' })).toBeDefined()
     expect(await screen.findByRole('button', { name: 'התקרבות' })).toBeDefined()
   })
@@ -154,7 +154,7 @@ describe('mapUrlsOn', () => {
 
 describe('loadMapLibre', () => {
   /** A fresh copy of the module and of the recording MapLibre `setup.ts` puts in place. */
-  async function freshModules() {
+  async function importFreshModules() {
     vi.resetModules()
     const maplibre = await import('maplibre-gl')
     const { loadMapLibre } = await import('./loadMapLibre.ts')
@@ -162,7 +162,7 @@ describe('loadMapLibre', () => {
   }
 
   test('GivenTwoCallsAtOnce_WhenMapLibreLoads_ThenItIsLoadedAndSetUpOnce', async () => {
-    const { maplibre, loadMapLibre } = await freshModules()
+    const { maplibre, loadMapLibre } = await importFreshModules()
 
     const [first, second] = await Promise.all([loadMapLibre(), loadMapLibre()])
 

@@ -26,7 +26,7 @@ const GENERAL_TEXT =
   'Something went wrong.Try again. If it keeps happening, tell your administrator.'
 
 /** Left-to-right text set apart in a sentence, as the refusals set a header. */
-const ltr = (text: string) => `\u2066${text}\u2069`
+const isolateLeftToRight = (text: string) => `\u2066${text}\u2069`
 
 /** The step with its upload, which the screen keeps for it. */
 function StepWithUpload({
@@ -66,7 +66,7 @@ async function refusalShown() {
 }
 
 /** A file the browser refuses to read, as it refuses one that changed on disk after it was chosen. */
-async function changedOnDisk(): Promise<File> {
+async function fileChangedOnDisk(): Promise<File> {
   const file = await csvFile()
   Object.defineProperty(file, 'slice', {
     value: () => ({
@@ -204,7 +204,7 @@ describe('the upload step', () => {
     expect(shown).toContain('The header has no Window start column, which every file needs.')
     // The label reads well, but the core refuses it as a header; its own name is the one to type.
     expect(shown).toContain(
-      `Add a column headed ${ltr('window_start')}, with its values, then upload the file again.`,
+      `Add a column headed ${isolateLeftToRight('window_start')}, with its values, then upload the file again.`,
     )
     expect(shown).not.toContain('WINDOW_START')
   })
@@ -217,7 +217,7 @@ describe('the upload step', () => {
     const shown = await refusalShown()
     expect(shown).toContain('Column 4 of the header has a name the import does not know.')
     expect(shown).toContain(
-      `Every file needs: ${ltr('customer_name, address, phone, date, window_start, window_end, weight_kg, volume_l, service_min, priority, leave_at_door, reference')}.`,
+      `Every file needs: ${isolateLeftToRight('customer_name, address, phone, date, window_start, window_end, weight_kg, volume_l, service_min, priority, leave_at_door, reference')}.`,
     )
   })
 
@@ -272,7 +272,7 @@ describe('the upload step', () => {
 
   test('GivenAFileThatChangedAfterItWasChosen_WhenSent_ThenItIsNotSentAndItAsksForTheFileAgain', async () => {
     // No handler answers an upload here, so a request would fail the test.
-    const { onUploaded } = await upload(await changedOnDisk())
+    const { onUploaded } = await upload(await fileChangedOnDisk())
 
     expect(await refusalShown()).toBe(
       'This file changed after it was chosen.Choose it again, then upload it.',
@@ -307,7 +307,7 @@ describe('the upload step', () => {
   test('GivenAChangedFileBesideAPreview_WhenAnotherFileIsChosen_ThenNeitherLineStays', async () => {
     // No handler answers an upload here, so a request would fail the test.
     const { user } = renderStep({ replacing: true })
-    await chooseFile(user, await changedOnDisk())
+    await chooseFile(user, await fileChangedOnDisk())
     await user.click(screen.getByRole('button', { name: 'Upload another file' }))
     await screen.findByText('This file changed after it was chosen.')
     expect(
@@ -351,9 +351,9 @@ describe('the upload step', () => {
   })
 
   test('GivenAnUploadOnItsWay_WhenWaitedFor_ThenItSaysSoAndTheButtonAndTheBoxWait', async () => {
-    let answer: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const answered = new Promise<void>((resolve) => {
-      answer = resolve
+      releaseAnswer = resolve
     })
     server.use(
       http.post('/api/v1/order-imports', async () => {
@@ -374,7 +374,7 @@ describe('the upload step', () => {
     )
     // A new choice now would drop the upload on its way.
     expect(screen.getByLabelText('Orders file')).toHaveProperty('disabled', true)
-    answer()
+    releaseAnswer()
     await screen.findByRole('alert')
     expect(screen.queryByRole('status')).toBeNull()
   })

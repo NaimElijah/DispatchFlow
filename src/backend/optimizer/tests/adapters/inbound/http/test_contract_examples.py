@@ -17,8 +17,8 @@ from pydantic import BaseModel
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
 from tests.adapters.inbound.http.clients import loaded_client
-from tests.adapters.inbound.http.solve_bodies import daily_body, replacing
-from tests.adapters.inbound.worker.targets import clockless_worker
+from tests.adapters.inbound.http.solve_bodies import daily_body, with_value_at
+from tests.adapters.inbound.worker.targets import worker_without_time_limits
 
 REPOSITORY: Final = Path(__file__).resolve().parents[7]
 CONTRACT: Final[dict[str, Any]] = yaml.safe_load(
@@ -77,7 +77,7 @@ def parts_in(node: object, path: tuple[str | int, ...] = ()) -> Iterator[tuple[A
         yield from parts_in(child, (*path, step))
 
 
-def pointer_refused(path: tuple[str | int, ...]) -> str:
+def expected_pointer(path: tuple[str | int, ...]) -> str:
     """Where a 400 points for a bad part; an unknown kind's is the object it should name."""
     steps = path[:-1] if path[-1] == "kind" else path
     return "/" + "/".join(str(step) for step in steps)
@@ -91,7 +91,7 @@ PROBLEMS: Final = [answer for answer in ANSWERS if answer.media_type == PROBLEM_
 
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
-    with loaded_client(clockless_worker) as loaded:
+    with loaded_client(worker_without_time_limits) as loaded:
         yield loaded
 
 
@@ -148,10 +148,10 @@ def test_given_a_value_of_the_request_example_sent_as_another_type_when_posted_t
     # which a lenient reader converts back.
     other_type = 0 if isinstance(value, str) else json.dumps(value)
 
-    response = client.post("/v1/solve", json=replacing(body, path, other_type))
+    response = client.post("/v1/solve", json=with_value_at(body, path, other_type))
 
     assert response.status_code == 400, response.text
-    assert [item["pointer"] for item in response.json()["errors"]] == [pointer_refused(path)]
+    assert [item["pointer"] for item in response.json()["errors"]] == [expected_pointer(path)]
 
 
 @pytest.mark.parametrize(
@@ -167,10 +167,10 @@ def test_given_a_value_of_the_request_example_sent_as_another_type_when_posted_t
 def test_given_a_part_of_the_request_example_sent_as_null_when_posted_then_400_at_it(
     client: TestClient, body: dict[str, Any], path: tuple[str | int, ...]
 ) -> None:
-    response = client.post("/v1/solve", json=replacing(body, path, None))
+    response = client.post("/v1/solve", json=with_value_at(body, path, None))
 
     assert response.status_code == 400, response.text
-    assert [item["pointer"] for item in response.json()["errors"]] == [pointer_refused(path)]
+    assert [item["pointer"] for item in response.json()["errors"]] == [expected_pointer(path)]
 
 
 @pytest.mark.parametrize(

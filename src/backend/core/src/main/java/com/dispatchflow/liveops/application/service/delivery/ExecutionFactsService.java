@@ -60,7 +60,7 @@ public class ExecutionFactsService implements ExecutionFacts {
      * <p>To Be Implemented.
      */
     @Override
-    public List<StopId> stopsReportedSince(List<StopId> stops, Instant since) {
+    public List<StopId> listStopsReportedSince(List<StopId> stops, Instant since) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

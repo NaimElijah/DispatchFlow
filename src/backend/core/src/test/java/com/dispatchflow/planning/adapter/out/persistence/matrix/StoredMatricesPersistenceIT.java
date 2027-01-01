@@ -75,7 +75,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenAStoredMatrix_WhenOf_ThenTheSameLocationsSecondsAndMetres() {
-        PlanId plan = storeDraftPlan(1);
+        PlanId plan = saveDraftPlan(1);
 
         transactions.inTransaction(() -> matrices.store(plan, jobId(1), THREE));
 
@@ -84,7 +84,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenAPlanNeverSolved_WhenOf_ThenEmpty() {
-        PlanId plan = storeDraftPlan(2);
+        PlanId plan = saveDraftPlan(2);
 
         assertThat(matrices.of(plan)).isEmpty();
         assertThat(matrices.findMatching(plan, THREE.locations())).isEmpty();
@@ -92,7 +92,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenTheSameLocationsInTheSameOrder_WhenAMatchIsLookedUp_ThenTheStoredMatrix() {
-        PlanId plan = storeDraftPlan(3);
+        PlanId plan = saveDraftPlan(3);
         transactions.inTransaction(() -> matrices.store(plan, jobId(3), THREE));
 
         assertThat(matrices.findMatching(plan, List.of(DEPOT, NORTH, EAST))).contains(THREE);
@@ -100,7 +100,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenTheSameLocationsInAnotherOrder_WhenAMatchIsLookedUp_ThenEmpty() {
-        PlanId plan = storeDraftPlan(4);
+        PlanId plan = saveDraftPlan(4);
         transactions.inTransaction(() -> matrices.store(plan, jobId(4), THREE));
 
         assertThat(matrices.findMatching(plan, List.of(NORTH, DEPOT, EAST))).isEmpty();
@@ -109,7 +109,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenASecondStoreOverAnotherList_WhenOf_ThenTheNewMatrix() {
-        PlanId plan = storeDraftPlan(5);
+        PlanId plan = saveDraftPlan(5);
         TravelMatrix two = new TravelMatrix(List.of(DEPOT, EAST), List.of(0, 267, 256, 0), List.of(0, 2_444, 2_578, 0));
         transactions.inTransaction(() -> matrices.store(plan, jobId(5), THREE));
 
@@ -122,7 +122,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenASecondStoreOverTheSameList_WhenStored_ThenTheRowIsUnchanged() {
-        PlanId plan = storeDraftPlan(6);
+        PlanId plan = saveDraftPlan(6);
         transactions.inTransaction(() -> matrices.store(plan, jobId(6), THREE));
         Map<String, Object> first = readStoredRow(plan);
         TravelMatrix slower =
@@ -136,7 +136,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenNoRouteEntries_WhenRoundTripped_ThenMinusOneKept() {
-        PlanId plan = storeDraftPlan(7);
+        PlanId plan = saveDraftPlan(7);
         int none = TravelMatrix.NO_ROUTE;
         TravelMatrix cut = new TravelMatrix(
                 THREE.locations(),
@@ -151,7 +151,7 @@ class StoredMatricesPersistenceIT {
 
     @Test
     void GivenADroppedList_WhenRead_ThenOfIsEmptyAndMatchingStillGivesTheMatrix() {
-        PlanId plan = storeDraftPlan(8);
+        PlanId plan = saveDraftPlan(8);
         transactions.inTransaction(() -> matrices.store(plan, jobId(8), THREE));
 
         // As retention will leave it (ADR-121 decision 8).
@@ -166,7 +166,7 @@ class StoredMatricesPersistenceIT {
             quoteCharacter = '"',
             value = {"9, seconds = 'not deflate'", "10, metres = substring(metres FOR 5)"})
     void GivenDamagedNumbers_WhenAMatchIsLookedUp_ThenNoMatchAndAnErrorNamesThePlan(int n, String damage) {
-        PlanId plan = storeDraftPlan(n);
+        PlanId plan = saveDraftPlan(n);
         transactions.inTransaction(() -> matrices.store(plan, jobId(n), THREE));
         changeStoredRow(plan, damage);
 
@@ -187,7 +187,7 @@ class StoredMatricesPersistenceIT {
                 "13, metres = '', plan_matrix_parts_are_not_empty"
             })
     void GivenARowNoMatrixHas_WhenWritten_ThenTheTableRefusesIt(int n, String assignment, String constraint) {
-        PlanId plan = storeDraftPlan(n);
+        PlanId plan = saveDraftPlan(n);
         transactions.inTransaction(() -> matrices.store(plan, jobId(n), THREE));
 
         assertThatThrownBy(() -> changeStoredRow(plan, assignment))
@@ -214,7 +214,7 @@ class StoredMatricesPersistenceIT {
      * A plan stored as a draft, on a date of its own, since a matrix's row needs its plan's (the
      * table's foreign key).
      */
-    private PlanId storeDraftPlan(int n) {
+    private PlanId saveDraftPlan(int n) {
         PlanId plan = PlanId.of(new UUID(KEY_PREFIX, n));
         DeliveryDate date = DeliveryDate.of(FIRST_DATE.plusDays(n));
         transactions.inTransaction(() -> plans.add(Plan.open(plan, date, PlansOnDate.none(), date.value(), OPENED)));

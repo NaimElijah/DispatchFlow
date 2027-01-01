@@ -142,7 +142,7 @@ describe('the depots page', () => {
     renderApp({ path: '/fleet/depots' })
     const change = await screen.findByRole('button', { name: 'Change North depot' })
     change.focus()
-    core.changeElsewhere((depots) => [
+    core.changeDepotsElsewhere((depots) => [
       ...depots,
       { depotId: depotIdOf(2), name: 'South depot', active: true },
     ])

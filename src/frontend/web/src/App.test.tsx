@@ -10,7 +10,7 @@ function navigation(name = 'Main'): Promise<HTMLElement> {
 }
 
 /** The names of the items the menu marks as current, whichever of its two marks they carry. */
-function markedItems(items: HTMLElement): (string | null)[] {
+function itemsMarkedCurrent(items: HTMLElement): (string | null)[] {
   return within(items)
     .getAllByRole('link')
     .filter((link) => link.hasAttribute('aria-current'))
@@ -90,7 +90,7 @@ test('GivenTheMenu_WhenAnAreaIsFollowed_ThenItsFirstPageShowsAndOnlyItsItemIsCur
     fireEvent.click(within(items).getByRole('link', { name: link }))
 
     expect(await screen.findByRole('heading', { level: 1, name: heading }), link).toBeDefined()
-    expect(markedItems(items), link).toEqual([link])
+    expect(itemsMarkedCurrent(items), link).toEqual([link])
   }
 })
 
@@ -122,7 +122,7 @@ test('GivenAnAreaWithSeveralPages_WhenOpened_ThenItsRowListsEachAndMarksTheCurre
   expect(screen.getByText('Orders › Import')).toBeDefined()
   // The area is where the user is, though its own link opens another page.
   expect(areaItem.getAttribute('aria-current')).toBe('true')
-  expect(markedItems(await navigation())).toEqual(['Orders'])
+  expect(itemsMarkedCurrent(await navigation())).toEqual(['Orders'])
 })
 
 test('GivenTheMenuOpenOnAPhone_WhenAPageIsFollowed_ThenItCloses', async () => {

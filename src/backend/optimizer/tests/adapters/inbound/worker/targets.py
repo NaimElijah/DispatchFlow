@@ -39,9 +39,9 @@ PERSONAL = "customer at 31.25, 34.79"
 CONSOLE_FILE = "DISPATCHFLOW_TEST_CONSOLE_FILE"
 """Where `warning_worker` writes: another process's console is out of a test's reach."""
 LOADS_FOLDER = "DISPATCHFLOW_TEST_LOADS_FOLDER"
-"""Where `stumbling_worker` counts its loads: each is a new process, so it counts in files."""
+"""Where `worker_failing_one_load` counts its loads. Each is a new process, so it uses files."""
 FAILING_LOAD = "DISPATCHFLOW_TEST_FAILING_LOAD"
-"""Which of its loads `stumbling_worker` fails, counted from 1."""
+"""Which of its loads `worker_failing_one_load` fails, counted from 1."""
 
 
 def _failing_with_the_trace_id(problem: Problem) -> Solution:
@@ -49,7 +49,7 @@ def _failing_with_the_trace_id(problem: Problem) -> Solution:
     raise SearchFailedError(SearchFailure.SOLVER_FAILED, str(bound_trace_id()))
 
 
-def _interrupted(problem: Problem) -> Solution:
+def _interrupting_itself(problem: Problem) -> Solution:
     signal.raise_signal(signal.SIGINT)
     raise SearchFailedError(SearchFailure.SOLVER_FAILED, "still running")
 
@@ -64,7 +64,7 @@ def _crashing(problem: Problem) -> Solution:
     os._exit(3)
 
 
-def _idling(problem: Problem) -> Solution:
+def _leaving_second_vehicle_empty(problem: Problem) -> Solution:
     """The order on the first vehicle, and an empty route on the second."""
     busy, idle = (
         Route(vehicle=vehicle, driver=vehicle, start=0, end=0, stops=stops)
@@ -77,17 +77,17 @@ def _wait_for_ever() -> None:
     threading.Event().wait()
 
 
-def _fakes() -> Sequence[Solver]:
+def _fake_solvers() -> Sequence[Solver]:
     return [
         FakeSolver(raising(RuntimeError(PERSONAL)), name=BROKEN),
         FakeSolver(_failing_with_the_trace_id, name=TRACED),
-        FakeSolver(_interrupted, name=INTERRUPTED),
+        FakeSolver(_interrupting_itself, name=INTERRUPTED),
         FakeSolver(_hanging, name=HANGING),
         FakeSolver(_crashing, name=CRASHING),
         FakeSolver(serving(0), name=FAKE),
         FakeSolver(serving(0, 1), name=OVERLOADING),
         FakeSolver(serving(0, dropped=frozenset({1})), name=DROPPING),
-        FakeSolver(_idling, name=IDLING),
+        FakeSolver(_leaving_second_vehicle_empty, name=IDLING),
         FakeSolver(
             raising(SearchFailedError(SearchFailure.NO_SOLUTION_WITHIN_BUDGET, NOTHING_FOUND)),
             name=FINDING_NOTHING,
@@ -99,7 +99,7 @@ def _fakes() -> Sequence[Solver]:
 def _every_solver() -> Sequence[Solver]:
     from dispatchflow_optimizer.adapters.outbound.solvers.ortools.solver import OrToolsSolver
 
-    return [OrToolsSolver(), *_fakes()]
+    return [OrToolsSolver(), *_fake_solvers()]
 
 
 def _product_solver_without_the_clock() -> Sequence[Solver]:
@@ -116,38 +116,40 @@ def _product_solver_without_the_clock() -> Sequence[Solver]:
     return [ClocklessOrTools()]
 
 
-def _unloadable() -> Sequence[Solver]:
+def _fail_to_load() -> Sequence[Solver]:
     raise ImportError("a solver's library is missing")
 
 
-def _stumbling() -> Sequence[Solver]:
+def _fail_one_load() -> Sequence[Solver]:
     folder = Path(os.environ[LOADS_FOLDER])
     load = len(list(folder.iterdir())) + 1
     (folder / str(load)).touch()
     if load == int(os.environ[FAILING_LOAD]):
         raise ImportError("a library that will be there next time")
-    return _fakes()
+    return _fake_solvers()
 
 
-def _warning() -> Sequence[Solver]:
+def _load_with_a_warning() -> Sequence[Solver]:
     warnings.warn("a library is out of date", stacklevel=1)
-    return _fakes()
+    return _fake_solvers()
 
 
 def warning_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
     """Warns as its solvers load, and writes its console to a file the test can read."""
     with Path(os.environ[CONSOLE_FILE]).open("w", encoding="utf-8") as console:
         sys.stdout = console
-        serve_jobs(connection, log_format, log_level, _warning)
+        serve_jobs(connection, log_format, log_level, _load_with_a_warning)
 
 
-def stumbling_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+def worker_failing_one_load(
+    connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel
+) -> None:
     """Fails one of its loads, and no other."""
-    serve_jobs(connection, log_format, log_level, _stumbling)
+    serve_jobs(connection, log_format, log_level, _fail_one_load)
 
 
-def fake_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
-    serve_jobs(connection, log_format, log_level, _fakes)
+def fake_solvers_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+    serve_jobs(connection, log_format, log_level, _fake_solvers)
 
 
 def every_solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
@@ -155,7 +157,9 @@ def every_solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level
     serve_jobs(connection, log_format, log_level, _every_solver)
 
 
-def clockless_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+def worker_without_time_limits(
+    connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel
+) -> None:
     """The product's solver, which searches for ten solutions where a request sets a time limit.
 
     A test can then post such a request as it stands, and never wait on the clock.
@@ -164,21 +168,25 @@ def clockless_worker(connection: WorkerPipe, log_format: LogFormat, log_level: L
 
 
 def unloadable_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
-    serve_jobs(connection, log_format, log_level, _unloadable)
+    serve_jobs(connection, log_format, log_level, _fail_to_load)
 
 
-def loading_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+def never_loaded_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
     """Never finishes loading."""
     _wait_for_ever()
 
 
-def deaf_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+def never_reading_worker(
+    connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel
+) -> None:
     """Reports ready, then never reads its pipe."""
     connection.send(Ready())
     _wait_for_ever()
 
 
-def leaving_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+def worker_ending_once_ready(
+    connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel
+) -> None:
     """Reports ready, then ends while it is idle."""
     connection.send(Ready())
 
@@ -194,14 +202,18 @@ def _refuse_to_rebuild() -> object:
     raise ValueError(PERSONAL)
 
 
-def unreadable_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+def unreadable_answer_worker(
+    connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel
+) -> None:
     connection.send(Ready())
     connection.recv()
     connection.send(_Unreadable())
     _wait_for_ever()
 
 
-def nonsense_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
+def wrong_outcome_worker(
+    connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel
+) -> None:
     """Answers with an outcome that is none, so the HTTP process fails on it."""
     connection.send(Ready())
     connection.recv()

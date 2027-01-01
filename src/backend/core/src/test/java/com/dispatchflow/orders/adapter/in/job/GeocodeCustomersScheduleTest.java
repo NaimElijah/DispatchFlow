@@ -105,7 +105,7 @@ class GeocodeCustomersScheduleTest {
     @Test
     void GivenTheDaysCapAlreadyReached_WhenTheScheduleRunsTwice_ThenItWarnsOnce() {
         addWaitingCustomer();
-        requests.withTriesOn(TODAY, 1_000);
+        requests.setTriesOn(TODAY, 1_000);
         GeocodeCustomersSchedule schedule = scheduleWithLookUp(address -> Optional.empty());
 
         schedule.geocodeDue();
@@ -120,7 +120,7 @@ class GeocodeCustomersScheduleTest {
     @Test
     void GivenARunThatUsesTheDaysLastLookup_WhenTheScheduleRuns_ThenItWarns() {
         addWaitingCustomer();
-        requests.withTriesOn(TODAY, 999);
+        requests.setTriesOn(TODAY, 999);
 
         scheduleWithLookUp(address -> Optional.empty()).geocodeDue();
 

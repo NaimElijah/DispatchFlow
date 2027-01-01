@@ -8,7 +8,7 @@ import { isProblemCode, problemText } from './problemText.ts'
 const echo = ((key: string, options: { replace: Record<string, unknown> }) =>
   JSON.stringify({ key, replace: options.replace })) as unknown as TFunction<'problems'>
 
-function replaceOf(params: Record<string, unknown>): unknown {
+function valuesFilledIn(params: Record<string, unknown>): unknown {
   return JSON.parse(problemText(echo, 'TEXT_TOO_LONG', params).text).replace
 }
 
@@ -22,7 +22,7 @@ describe('problemText', () => {
 
   test('GivenParamsWithAnIsraelDateATimeAndAnInstant_WhenFilledIn_ThenEachIsShownAsTheScreensShowIt', () => {
     expect(
-      replaceOf({
+      valuesFilledIn({
         date: '2026-11-26',
         time: '08:30:00',
         at: '2026-03-31T22:30:00Z',
@@ -36,12 +36,12 @@ describe('problemText', () => {
 
   // The core names an hour the clock skips as a local date and time, with no offset (ADR-201).
   test('GivenASkippedHourAsALocalDateAndTime_WhenFilledIn_ThenOnlyItsTimeIsShown', () => {
-    expect(replaceOf({ localTime: '2027-03-26T02:30:00' })).toEqual({ localTime: '02:30' })
-    expect(replaceOf({ localTime: '2027-03-26T02:30' })).toEqual({ localTime: '02:30' })
+    expect(valuesFilledIn({ localTime: '2027-03-26T02:30:00' })).toEqual({ localTime: '02:30' })
+    expect(valuesFilledIn({ localTime: '2027-03-26T02:30' })).toEqual({ localTime: '02:30' })
   })
 
   test('GivenAnInstantParamNoCalendarHas_WhenFilledIn_ThenItIsShownAsSentRatherThanFailing', () => {
-    expect(replaceOf({ at: '2026-13-01T10:00Z' })).toEqual({ at: '2026-13-01T10:00Z' })
+    expect(valuesFilledIn({ at: '2026-13-01T10:00Z' })).toEqual({ at: '2026-13-01T10:00Z' })
   })
 
   test('GivenAParamNamedLikeAnI18nextOption_WhenFilledIn_ThenTheCodesOwnTextIsShown', () => {

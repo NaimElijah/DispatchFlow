@@ -32,8 +32,8 @@ def test_given_a_removed_order_outside_int64_when_built_then_refused_without_for
     order: int,
 ) -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     day.removed_by_dispatcher.add(order)
 
     with pytest.raises(
@@ -46,8 +46,8 @@ def test_given_a_removed_order_outside_int64_in_a_built_problem_when_replaced_th
     None
 ):
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     problem = day.build()
 
     with pytest.raises(InvalidProblemError, match="outside the int64 range"):
@@ -57,8 +57,8 @@ def test_given_a_removed_order_outside_int64_in_a_built_problem_when_replaced_th
 @pytest.mark.parametrize("order", [True, 0.0, "0"], ids=["bool", "float", "text"])
 def test_given_a_removed_order_that_is_no_int_when_built_then_refused(order: object) -> None:
     day = DayBuilder()
-    day.vehicle()
-    day.order(100)
+    day.add_vehicle()
+    day.add_order(100)
     day.removed_by_dispatcher.add(order)  # type: ignore[arg-type]
 
     with pytest.raises(InvalidProblemError, match=r"removed_by_dispatcher\[\] must be an int"):

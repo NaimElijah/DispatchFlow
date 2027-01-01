@@ -22,7 +22,7 @@ import {
   SECOND_IMPORT_ID,
   startDecisionCore,
   startImportCore,
-  startImportRead,
+  answerImportReads,
 } from '../../../test/importCore.ts'
 import { renderApp, TEST_NOW } from '../../../test/renderApp.tsx'
 import { server } from '../../../test/server.ts'
@@ -70,13 +70,13 @@ async function uploadAFile({ language = 'en' }: { readonly language?: 'en' | 'he
 }
 
 /** Opens another page, which the import screen is gone from. */
-async function leave({ router }: App): Promise<void> {
+async function leaveImportScreen({ router }: App): Promise<void> {
   await act(() => router.navigate({ to: '/customers/new' }))
   await waitFor(() => expect(screen.queryByRole('list', { name: /Import steps|שלבי/ })).toBeNull())
 }
 
 /** Opens *Import orders* again. */
-async function comeBack({ router }: App): Promise<void> {
+async function returnToImportScreen({ router }: App): Promise<void> {
   await act(() => router.navigate({ to: '/orders/import' }))
   await screen.findByRole('list', { name: /Import steps|שלבי הייבוא/ })
 }
@@ -87,11 +87,11 @@ const pressConfirm = async (user: UserEvent) =>
 const pressTryAgain = async (user: UserEvent) =>
   user.click(await screen.findByRole('button', { name: 'Try again' }))
 
-/** The core holds the confirmation's answer until `answer` is called, and counts what it received. */
-function heldConfirmation(response: () => Response) {
-  let answer: () => void = () => undefined
+/** The core holds the confirmation's answer until `releaseAnswer` is called, and counts what it received. */
+function holdConfirmation(response: () => Response) {
+  let releaseAnswer: () => void = () => undefined
   const released = new Promise<void>((resolve) => {
-    answer = resolve
+    releaseAnswer = resolve
   })
   let received = 0
   server.use(
@@ -101,20 +101,20 @@ function heldConfirmation(response: () => Response) {
       return response()
     }),
   )
-  return { answer: () => answer(), received: () => received }
+  return { releaseAnswer: () => releaseAnswer(), countRequests: () => received }
 }
 
 /** Leaves while a confirmation is on its way, which the core then answers as given. */
-async function answeredWhileAway(
+async function answerConfirmationWhileAway(
   response: () => Response,
   { minutesAway = 0 }: { readonly minutesAway?: number } = {},
 ): Promise<App> {
   const app = await uploadAFile()
-  const core = heldConfirmation(response)
+  const core = holdConfirmation(response)
   await pressConfirm(app.user)
-  await waitFor(() => expect(core.received()).toBe(1))
-  await leave(app)
-  core.answer()
+  await waitFor(() => expect(core.countRequests()).toBe(1))
+  await leaveImportScreen(app)
+  core.releaseAnswer()
   await waitFor(() => expect(app.queryClient.isMutating()).toBe(0))
   if (minutesAway > 0) {
     await act(() => vi.advanceTimersByTimeAsync(minutesAway * MINUTE_MS))
@@ -123,9 +123,9 @@ async function answeredWhileAway(
 }
 
 /** `getOrderImport` answers with `response`, and counts how many times it was asked. */
-function countedReads(response: () => Response): () => number {
+function answerAndCountReads(response: () => Response): () => number {
   let reads = 0
-  startImportRead(() => {
+  answerImportReads(() => {
     reads += 1
     return response()
   })
@@ -135,11 +135,11 @@ function countedReads(response: () => Response): () => number {
 const theDemosAnswer = () =>
   HttpResponse.json(outcomeOf({ orders: 59, newCustomers: 2, rejected: [leftOutForItsWindow(17)] }))
 
-const lost = () => HttpResponse.error()
+const lostAnswer = () => HttpResponse.error()
 
-const busy = () => problem(503, 'TRY_AGAIN_LATER')
+const coreBusy = () => problem(503, 'TRY_AGAIN_LATER')
 
-const importedAlready = () =>
+const importedAlreadyAlert = () =>
   screen.findByRole('alert', { name: 'This preview was confirmed already: its orders are in.' })
 
 /** The rows a card lists, by their number. */
@@ -165,31 +165,31 @@ const adviceToUploadAgain = () =>
 function textsInMemory(queryClient: QueryClient): string[] {
   const texts: string[] = []
   const seen = new Set<unknown>()
-  const visit = (value: unknown) => {
+  const collectTexts = (value: unknown) => {
     if (typeof value === 'string') {
       texts.push(value)
     } else if (typeof value === 'object' && value !== null && !seen.has(value)) {
       seen.add(value)
       // An error's message and cause are not enumerable, and a file's name is its class's getter.
       for (const key of [...Reflect.ownKeys(value), 'name', 'message', 'cause']) {
-        visit(Reflect.get(value, key))
+        collectTexts(Reflect.get(value, key))
       }
     }
   }
   const queries = queryClient.getQueryCache().getAll()
   const mutations = queryClient.getMutationCache().getAll()
-  visit(queries.map(({ queryKey, state }) => [queryKey, state]))
-  visit(mutations.map(({ state, options }) => [state, options]))
+  collectTexts(queries.map(({ queryKey, state }) => [queryKey, state]))
+  collectTexts(mutations.map(({ state, options }) => [state, options]))
   return texts
 }
 
 describe('coming back to a confirmation', () => {
   test('GivenAConfirmationOnItsWay_WhenTheDispatcherLeavesAndComesBackAfterItsAnswer_ThenItsResultShows', async () => {
     startImportCore()
-    const app = await answeredWhileAway(theDemosAnswer)
-    const reads = countedReads(noSuchImport)
+    const app = await answerConfirmationWhileAway(theDemosAnswer)
+    const reads = answerAndCountReads(noSuchImport)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const heading = screen.getByRole('heading', { level: 2, name: '59 orders are imported' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
@@ -213,12 +213,12 @@ describe('coming back to a confirmation', () => {
   test('GivenAConfirmationOnItsWay_WhenTheDispatcherComesBackBeforeItsAnswer_ThenTheScreenWaitsForItAndNothingElseCanBeSent', async () => {
     startImportCore()
     const app = await uploadAFile()
-    const core = heldConfirmation(theDemosAnswer)
+    const core = holdConfirmation(theDemosAnswer)
     await pressConfirm(app.user)
-    await waitFor(() => expect(core.received()).toBe(1))
-    await leave(app)
+    await waitFor(() => expect(core.countRequests()).toBe(1))
+    await leaveImportScreen(app)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expect(screen.getByRole('status').textContent).toBe('Checking every row again and importing…')
     const waiting = screen.getByRole('region', { name: 'The import is still being confirmed' })
@@ -230,24 +230,24 @@ describe('coming back to a confirmation', () => {
     )
 
     // Leaving again changes nothing: its end is unseen still.
-    await leave(app)
-    await comeBack(app)
+    await leaveImportScreen(app)
+    await returnToImportScreen(app)
     expect(screen.getByRole('status')).toBeDefined()
-    core.answer()
+    core.releaseAnswer()
     const heading = await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
     await waitFor(() => expect(document.activeElement).toBe(heading))
     expect(screen.queryByRole('status')).toBeNull()
-    expect(core.received()).toBe(1)
+    expect(core.countRequests()).toBe(1)
   })
 
   test('GivenAConfirmationRefusedWhileAway_WhenTheDispatcherComesBack_ThenTheRefusalShows', async () => {
     startImportCore()
-    const app = await answeredWhileAway(
+    const app = await answerConfirmationWhileAway(
       nothingToImport(leftOutForPastDate(2), leftOutForPastDate(3)),
     )
-    const reads = countedReads(noSuchImport)
+    const reads = answerAndCountReads(noSuchImport)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const card = screen.getByRole('region', { name: 'Nothing was imported' })
     expect(listedRows(card)).toEqual(['Row 2', 'Row 3'])
@@ -275,9 +275,9 @@ describe('coming back to a confirmation', () => {
     'GivenAConfirmationRefusedWith%sWhileAway_WhenTheDispatcherComesBack_ThenItSaysHowThePreviewEnded',
     async (code, text) => {
       startImportCore()
-      const app = await answeredWhileAway(() => problem(422, code))
+      const app = await answerConfirmationWhileAway(() => problem(422, code))
 
-      await comeBack(app)
+      await returnToImportScreen(app)
 
       const message = screen.getByRole('alert', { name: text })
       await waitFor(() => expect(document.activeElement).toBe(message))
@@ -286,17 +286,17 @@ describe('coming back to a confirmation', () => {
   )
 
   test.each([
-    ['ALostAnswer', lost],
+    ['ALostAnswer', lostAnswer],
     ['AnAnswerWithNoBody', () => new HttpResponse(null, { status: 200 })],
     ['AStaleVersion', () => problem(412, 'STALE_VERSION')],
   ])(
     'Given%sWhileAway_WhenTheDispatcherComesBack_ThenTheCoreIsAskedWhatBecameOfTheImport',
     async (_, answer) => {
       startImportCore()
-      const app = await answeredWhileAway(answer)
-      let release: () => void = () => undefined
+      const app = await answerConfirmationWhileAway(answer)
+      let releaseAnswer: () => void = () => undefined
       const released = new Promise<void>((resolve) => {
-        release = resolve
+        releaseAnswer = resolve
       })
       let reads = 0
       server.use(
@@ -307,14 +307,14 @@ describe('coming back to a confirmation', () => {
         }),
       )
 
-      await comeBack(app)
+      await returnToImportScreen(app)
 
       expect((await screen.findByRole('status')).textContent).toBe(
         'Checking whether the orders are in already…',
       )
       expect(document.querySelector('input[type="file"]')).toBeNull()
-      release()
-      const message = await importedAlready()
+      releaseAnswer()
+      const message = await importedAlreadyAlert()
       expect(message.textContent).toContain('Do not upload its file again')
       expect(message.textContent).toContain('One row is left out. It is listed below.')
       await waitFor(() => expect(document.activeElement).toBe(message))
@@ -332,10 +332,10 @@ describe('coming back to a confirmation', () => {
     'GivenTheResultWith%s_WhenANewUploadIsRefused_ThenTheResultStaysAndOnlyRowsThatShowAreSpokenOf',
     async (_, rejected, mentions) => {
       startImportCore()
-      const app = await answeredWhileAway(() =>
+      const app = await answerConfirmationWhileAway(() =>
         HttpResponse.json(outcomeOf({ orders: 59, rejected })),
       )
-      await comeBack(app)
+      await returnToImportScreen(app)
       startImportCore({ answer: () => problem(422, 'IMPORT_FILE_EMPTY') })
 
       await chooseFile(app.user, await csvFile('a,b\n', 'empty.csv'))
@@ -358,12 +358,12 @@ describe('coming back to a confirmation', () => {
     'GivenALostAnswer_WhenTheDispatcherComesBackAndTheCore%s_ThenNoFileCanBeUploaded',
     async (_, read) => {
       startImportCore()
-      const app = await answeredWhileAway(lost)
+      const app = await answerConfirmationWhileAway(lostAnswer)
       if (read !== undefined) {
-        startImportRead(read)
+        answerImportReads(read)
       }
 
-      await comeBack(app)
+      await returnToImportScreen(app)
 
       await screen.findByText(MAY_BE_IN)
       expect(screen.getByLabelText<HTMLButtonElement>('Orders file').disabled).toBe(true)
@@ -374,11 +374,11 @@ describe('coming back to a confirmation', () => {
   test('GivenManyRowsLeftOut_WhenTheDispatcherComesBack_ThenEveryOneIsListedSinceNoTableIsThere', async () => {
     startImportCore()
     const rows = Array.from({ length: 8 }, (_, index) => index + 2)
-    const app = await answeredWhileAway(() =>
+    const app = await answerConfirmationWhileAway(() =>
       HttpResponse.json(outcomeOf({ orders: 52, rejected: rows.map(leftOutForPastDate) })),
     )
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const card = screen.getByRole('region', { name: '8 rows are left out' })
     expect(listedRows(card)).toEqual(rows.map((row) => `Row ${row}`))
@@ -388,7 +388,7 @@ describe('coming back to a confirmation', () => {
   test('GivenARowOfASharedAddress_WhenTheDispatcherComesBack_ThenItsWordsAreWholeWithNoCustomerListed', async () => {
     startImportCore()
     const params = { customers: [IMPORT_ID, SECOND_IMPORT_ID] }
-    const app = await answeredWhileAway(() =>
+    const app = await answerConfirmationWhileAway(() =>
       HttpResponse.json(
         outcomeOf({
           orders: 59,
@@ -397,7 +397,7 @@ describe('coming back to a confirmation', () => {
       ),
     )
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expect(document.querySelector('main')?.textContent).toContain(
       'Several customers have this address. Add this order in New order',
@@ -406,8 +406,8 @@ describe('coming back to a confirmation', () => {
 
   test('GivenAResultAfterComingBack_WhenAnotherFileIsUploaded_ThenItsPreviewSaysNothingOfTheEarlierImport', async () => {
     startImportCore({ previews: [demoPreview(), previewOf([cleanRow(2)], SECOND_IMPORT_ID)] })
-    const app = await answeredWhileAway(theDemosAnswer)
-    await comeBack(app)
+    const app = await answerConfirmationWhileAway(theDemosAnswer)
+    await returnToImportScreen(app)
     expect(screen.getByText(OF_EARLIER_VISIT)).toBeDefined()
 
     await chooseFile(app.user, await csvFile('a,b\n', 'another.csv'))
@@ -420,15 +420,15 @@ describe('coming back to a confirmation', () => {
   test('GivenHebrew_WhenTheDispatcherComesBackBeforeTheAnswer_ThenTheWaitAndTheResultAreInHebrew', async () => {
     startImportCore()
     const app = await uploadAFile({ language: 'he' })
-    const core = heldConfirmation(theDemosAnswer)
+    const core = holdConfirmation(theDemosAnswer)
     await pressConfirm(app.user)
-    await waitFor(() => expect(core.received()).toBe(1))
-    await leave(app)
+    await waitFor(() => expect(core.countRequests()).toBe(1))
+    await leaveImportScreen(app)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expect(screen.getByRole('region', { name: 'הייבוא עדיין בתהליך אישור' })).toBeDefined()
-    core.answer()
+    core.releaseAnswer()
     expect(await screen.findByRole('region', { name: '59 הזמנות יובאו' })).toBeDefined()
     expect(document.documentElement.dir).toBe('rtl')
   })
@@ -441,9 +441,9 @@ describe('how long an unseen end is kept', () => {
     const app = await uploadAFile()
     await pressConfirm(app.user)
     await screen.findByRole('heading', { level: 2, name: '59 orders are imported' })
-    await leave(app)
+    await leaveImportScreen(app)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expectTheUploadStep()
   })
@@ -456,7 +456,7 @@ describe('how long an unseen end is kept', () => {
       'Nothing was imported',
     ],
     ['AnEndedPreview', () => problem(422, 'IMPORT_EXPIRED'), 'alert', /has expired/],
-    ['ABusyCore', busy, 'alert', /The server is busy/],
+    ['ABusyCore', coreBusy, 'alert', /The server is busy/],
     ['ARuleRefusal', () => problem(422, 'ENCODING_NOT_CONFIRMED'), 'alert', /not saved as UTF-8/],
   ] as const)(
     'Given%sAlreadySeen_WhenTheScreenOpensAgain_ThenItStartsAtTheUpload',
@@ -466,9 +466,9 @@ describe('how long an unseen end is kept', () => {
       const app = await uploadAFile()
       await pressConfirm(app.user)
       await screen.findByRole(role, { name })
-      await leave(app)
+      await leaveImportScreen(app)
 
-      await comeBack(app)
+      await returnToImportScreen(app)
 
       expectTheUploadStep()
     },
@@ -476,21 +476,21 @@ describe('how long an unseen end is kept', () => {
 
   test.each([
     ['TheResult', theDemosAnswer, 'heading', '59 orders are imported'],
-    ['ABusyAnswer', busy, 'alert', /The server is busy/],
-    ['TheCoresAnswer', lost, 'alert', /This preview was confirmed already/],
+    ['ABusyAnswer', coreBusy, 'alert', /The server is busy/],
+    ['TheCoresAnswer', lostAnswer, 'alert', /This preview was confirmed already/],
   ] as const)(
     'Given%sSeenOnComingBack_WhenTheScreenOpensAThirdTime_ThenItStartsAtTheUpload',
     async (_, confirm, role, name) => {
       startImportCore()
-      const app = await answeredWhileAway(confirm)
-      if (confirm === lost) {
-        startImportRead(() => HttpResponse.json(confirmedImport()))
+      const app = await answerConfirmationWhileAway(confirm)
+      if (confirm === lostAnswer) {
+        answerImportReads(() => HttpResponse.json(confirmedImport()))
       }
-      await comeBack(app)
+      await returnToImportScreen(app)
       await screen.findByRole(role, { name })
-      await leave(app)
+      await leaveImportScreen(app)
 
-      await comeBack(app)
+      await returnToImportScreen(app)
 
       expectTheUploadStep()
     },
@@ -498,42 +498,42 @@ describe('how long an unseen end is kept', () => {
 
   test('GivenAResultUnseen_WhenTheDispatcherComesBackTwoHoursLater_ThenItStillShows', async () => {
     startImportCore()
-    const app = await answeredWhileAway(theDemosAnswer, { minutesAway: 120 })
+    const app = await answerConfirmationWhileAway(theDemosAnswer, { minutesAway: 120 })
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expect(screen.getByRole('heading', { level: 2, name: '59 orders are imported' })).toBeDefined()
   })
 
   test('GivenAnAnswerLostOnTheScreenAndACoreThatCannotBeAsked_WhenTheDispatcherLeavesTwice_ThenItIsAskedEachTime', async () => {
     startImportCore()
-    startDecisionCore({ confirm: lost })
-    startImportRead(() => problem(500, 'UNEXPECTED_ERROR'))
+    startDecisionCore({ confirm: lostAnswer })
+    answerImportReads(() => problem(500, 'UNEXPECTED_ERROR'))
     const app = await uploadAFile()
     await pressConfirm(app.user)
     await screen.findByRole('alert', { name: 'Something went wrong.' })
-    await leave(app)
+    await leaveImportScreen(app)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const failure = await screen.findByRole('alert', { name: 'Something went wrong.' })
     expect(failure.textContent).toContain(MAY_BE_IN)
     await waitFor(() => expect(document.activeElement).toBe(failure))
     expect(adviceToUploadAgain()).toBeUndefined()
 
-    await leave(app)
-    startImportRead(() => HttpResponse.json(confirmedImport()))
-    await comeBack(app)
-    expect(await importedAlready()).toBeDefined()
+    await leaveImportScreen(app)
+    answerImportReads(() => HttpResponse.json(confirmedImport()))
+    await returnToImportScreen(app)
+    expect(await importedAlreadyAlert()).toBeDefined()
   })
 
   test('GivenAnUnseenResult_WhenTheAppClearsItsMemory_ThenItIsGone', async () => {
     startImportCore()
-    const app = await answeredWhileAway(theDemosAnswer)
+    const app = await answerConfirmationWhileAway(theDemosAnswer)
 
     // As the end of a session will (NFR-269).
     act(() => app.queryClient.clear())
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expectTheUploadStep()
   })
@@ -541,15 +541,15 @@ describe('how long an unseen end is kept', () => {
   test('GivenAConfirmationOnItsWay_WhenTheAppClearsItsMemoryBeforeTheAnswer_ThenTheAnswerDoesNotComeBack', async () => {
     startImportCore()
     const app = await uploadAFile()
-    const core = heldConfirmation(theDemosAnswer)
+    const core = holdConfirmation(theDemosAnswer)
     await pressConfirm(app.user)
-    await waitFor(() => expect(core.received()).toBe(1))
-    await leave(app)
+    await waitFor(() => expect(core.countRequests()).toBe(1))
+    await leaveImportScreen(app)
     act(() => app.queryClient.clear())
 
-    core.answer()
+    core.releaseAnswer()
     await act(() => vi.advanceTimersByTimeAsync(1_000))
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expectTheUploadStep()
     expect(app.queryClient.getMutationCache().getAll()).toEqual([])
@@ -557,12 +557,12 @@ describe('how long an unseen end is kept', () => {
 
   test('GivenRowsReadAgainOnComingBack_WhenTheScreenIsLeftOnceMore_ThenNoneStaysInMemory', async () => {
     startImportCore()
-    const app = await answeredWhileAway(lost)
-    await comeBack(app)
+    const app = await answerConfirmationWhileAway(lostAnswer)
+    await returnToImportScreen(app)
     await screen.findByRole('table', { name: "The file's rows" })
     expect(textsInMemory(app.queryClient)).toContain('Liat Levi')
 
-    await leave(app)
+    await leaveImportScreen(app)
 
     expect(textsInMemory(app.queryClient).join('\n')).not.toMatch(/Customer \d|Herzl|Liat/)
   })
@@ -571,7 +571,7 @@ describe('how long an unseen end is kept', () => {
     ['ConfirmationOnItsWay', undefined],
     ['Result', theDemosAnswer],
     ['Refusal', nothingToImport(leftOutForPastDate(2))],
-    ['LostAnswer', lost],
+    ['LostAnswer', lostAnswer],
   ])(
     'GivenA%s_WhenTheScreenIsLeft_ThenNoCellOfTheFileNorItsNameStaysInMemory',
     async (_, answer) => {
@@ -581,13 +581,13 @@ describe('how long an unseen end is kept', () => {
       expect(textsInMemory(app.queryClient)).toEqual(
         expect.arrayContaining(['Customer 2', "Herzl 2, Be'er Sheva", 'Liat Levi']),
       )
-      const core = heldConfirmation(answer ?? theDemosAnswer)
-      onTestFinished(() => core.answer())
+      const core = holdConfirmation(answer ?? theDemosAnswer)
+      onTestFinished(() => core.releaseAnswer())
       await pressConfirm(app.user)
-      await waitFor(() => expect(core.received()).toBe(1))
-      await leave(app)
+      await waitFor(() => expect(core.countRequests()).toBe(1))
+      await leaveImportScreen(app)
       if (answer !== undefined) {
-        core.answer()
+        core.releaseAnswer()
         await waitFor(() => expect(app.queryClient.isMutating()).toBe(0))
       }
 
@@ -607,10 +607,10 @@ describe('how long an unseen end is kept', () => {
 describe('coming back to a preview the core holds still', () => {
   test('GivenALostAnswer_WhenTheCoreStillHasThePreview_ThenItsRowsAreBackAndTryAgainConfirmsThem', async () => {
     startImportCore()
-    const app = await answeredWhileAway(lost, { minutesAway: 10 })
+    const app = await answerConfirmationWhileAway(lostAnswer, { minutesAway: 10 })
     const core = startDecisionCore()
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
     expect(failure.textContent).toContain(MAY_BE_IN)
@@ -642,14 +642,14 @@ describe('coming back to a preview the core holds still', () => {
 
   test('GivenALostAnswerReadOnTheScreen_WhenTheDispatcherLeavesAndComesBack_ThenTheOrdersMayStillBeIn', async () => {
     startImportCore()
-    startDecisionCore({ confirm: lost })
+    startDecisionCore({ confirm: lostAnswer })
     const app = await uploadAFile()
     await pressConfirm(app.user)
     // The core holds the preview still, so nobody knows yet how the confirmation ended.
     await screen.findByRole('button', { name: 'Try again' })
-    await leave(app)
+    await leaveImportScreen(app)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
     expect(failure.textContent).toContain(MAY_BE_IN)
@@ -658,25 +658,25 @@ describe('coming back to a preview the core holds still', () => {
 
   test('GivenALostAnswerThenABusyCoreSeen_WhenTheDispatcherLeavesAndComesBack_ThenTheOrdersMayStillBeIn', async () => {
     startImportCore()
-    startDecisionCore({ confirm: lost })
+    startDecisionCore({ confirm: lostAnswer })
     const app = await uploadAFile()
     await pressConfirm(app.user)
     await screen.findByRole('button', { name: 'Try again' })
-    startDecisionCore({ confirm: busy })
+    startDecisionCore({ confirm: coreBusy })
     await pressTryAgain(app.user)
     await screen.findByRole('alert', { name: /The server is busy/ })
-    await leave(app)
+    await leaveImportScreen(app)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expect((await screen.findByRole('alert')).textContent).toContain(MAY_BE_IN)
   })
 
   test('GivenACoreTooBusyWhileAway_WhenTheDispatcherComesBack_ThenItSaysSoBesideThePreviewAndNothingMayBeIn', async () => {
     startImportCore()
-    const app = await answeredWhileAway(busy)
+    const app = await answerConfirmationWhileAway(coreBusy)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const failure = await screen.findByRole('alert', { name: /The server is busy/ })
     await waitFor(() => expect(document.activeElement).toBe(failure))
@@ -686,18 +686,18 @@ describe('coming back to a preview the core holds still', () => {
 
   test('GivenALostAnswerThenABusyCoreWhileAway_WhenTheDispatcherComesBack_ThenTheOrdersMayStillBeIn', async () => {
     startImportCore()
-    startDecisionCore({ confirm: lost })
+    startDecisionCore({ confirm: lostAnswer })
     const app = await uploadAFile()
     await pressConfirm(app.user)
     await screen.findByRole('button', { name: 'Try again' })
-    const core = heldConfirmation(busy)
+    const core = holdConfirmation(coreBusy)
     await pressTryAgain(app.user)
-    await waitFor(() => expect(core.received()).toBe(1))
-    await leave(app)
-    core.answer()
+    await waitFor(() => expect(core.countRequests()).toBe(1))
+    await leaveImportScreen(app)
+    core.releaseAnswer()
     await waitFor(() => expect(app.queryClient.isMutating()).toBe(0))
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const failure = await screen.findByRole('alert', { name: /The server is busy/ })
     expect(failure.textContent).toContain(MAY_BE_IN)
@@ -732,11 +732,11 @@ describe('coming back after the hour', () => {
     'GivenALostAnswerAndAPreviewTheCoreCallsGone_WhenTryAgainFinds%s_ThenOnlyThenItSaysWhatToDo',
     async (_, confirm, read, text, advice) => {
       startImportCore()
-      const app = await answeredWhileAway(lost, { minutesAway: 61 })
+      const app = await answerConfirmationWhileAway(lostAnswer, { minutesAway: 61 })
       // The confirmation may be running still, and until it is stored the core says this.
-      startImportRead(noSuchImport)
+      answerImportReads(noSuchImport)
 
-      await comeBack(app)
+      await returnToImportScreen(app)
 
       const failure = await screen.findByRole('alert', { name: 'The server could not be reached.' })
       expect(failure.textContent).toContain(MAY_BE_IN)
@@ -744,7 +744,7 @@ describe('coming back after the hour', () => {
       expect(adviceToUploadAgain()).toBeUndefined()
 
       const core = startDecisionCore({ confirm })
-      startImportRead(read)
+      answerImportReads(read)
       await pressTryAgain(app.user)
 
       expect(await screen.findByRole('alert', { name: text })).toBeDefined()
@@ -757,15 +757,15 @@ describe('coming back after the hour', () => {
 
   test('GivenAVersionThatMoved_WhenTheDispatcherLeavesBeforeTheRead_ThenTheCoreIsAskedAgainOnComingBack', async () => {
     startImportCore()
-    startDecisionCore({ confirm: lost })
-    startImportRead(noSuchImport)
+    startDecisionCore({ confirm: lostAnswer })
+    answerImportReads(noSuchImport)
     const app = await uploadAFile()
     await pressConfirm(app.user)
     await screen.findByRole('alert', { name: 'The server could not be reached.' })
     startDecisionCore({ confirm: () => problem(412, 'STALE_VERSION') })
-    let release: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const released = new Promise<void>((resolve) => {
-      release = resolve
+      releaseAnswer = resolve
     })
     let reads = 0
     server.use(
@@ -778,12 +778,12 @@ describe('coming back after the hour', () => {
     await pressTryAgain(app.user)
     await waitFor(() => expect(reads).toBe(1))
     await act(() => vi.advanceTimersByTimeAsync(1_000))
-    await leave(app)
-    release()
+    await leaveImportScreen(app)
+    releaseAnswer()
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
-    expect(await importedAlready()).toBeDefined()
+    expect(await importedAlreadyAlert()).toBeDefined()
     expect(reads).toBe(2)
   })
 
@@ -791,9 +791,9 @@ describe('coming back after the hour', () => {
   // would lead on.
   test('GivenAnUnprovenEnd_WhenTheCoreRefusesTryAgainOutright_ThenItIsOfferedStillNowAndOnTheNextVisit', async () => {
     startImportCore()
-    const app = await answeredWhileAway(lost)
-    startImportRead(noSuchImport)
-    await comeBack(app)
+    const app = await answerConfirmationWhileAway(lostAnswer)
+    answerImportReads(noSuchImport)
+    await returnToImportScreen(app)
     startDecisionCore({ confirm: () => problem(401, 'ACCESS_TOKEN_REFUSED') })
 
     await pressTryAgain(app.user)
@@ -802,8 +802,8 @@ describe('coming back after the hour', () => {
     expect(refused.textContent).toContain(MAY_BE_IN)
     expect(within(refused).getByRole('button', { name: 'Try again' })).toBeDefined()
     await waitFor(() => expect(document.activeElement).toBe(refused))
-    await leave(app)
-    await comeBack(app)
+    await leaveImportScreen(app)
+    await returnToImportScreen(app)
     startDecisionCore({ confirm: () => problem(422, 'IMPORT_EXPIRED') })
     await pressTryAgain(app.user)
     expect(await screen.findByRole('alert', { name: /This preview has expired/ })).toBeDefined()
@@ -811,23 +811,23 @@ describe('coming back after the hour', () => {
 
   test('GivenAReadTheCoreRefusesOutright_WhenTheDispatcherComesBack_ThenTryAgainAsksOnceMore', async () => {
     startImportCore()
-    const app = await answeredWhileAway(lost)
-    startImportRead(() => problem(403, 'FORBIDDEN'))
+    const app = await answerConfirmationWhileAway(lostAnswer)
+    answerImportReads(() => problem(403, 'FORBIDDEN'))
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     const refused = await screen.findByRole('alert', { name: 'Something went wrong.' })
     expect(refused.textContent).toContain(MAY_BE_IN)
     await waitFor(() => expect(document.activeElement).toBe(refused))
-    startImportRead(() => HttpResponse.json(confirmedImport()))
+    answerImportReads(() => HttpResponse.json(confirmedImport()))
     await pressTryAgain(app.user)
-    expect(await importedAlready()).toBeDefined()
+    expect(await importedAlreadyAlert()).toBeDefined()
   })
 
   test('GivenAReadWithNoBody_WhenTheDispatcherComesBack_ThenTheErrorPageShowsRatherThanACheckWithoutEnd', async () => {
     startImportCore()
-    const app = await answeredWhileAway(lost)
-    startImportRead(() => new HttpResponse(null, { status: 200 }))
+    const app = await answerConfirmationWhileAway(lostAnswer)
+    answerImportReads(() => new HttpResponse(null, { status: 200 }))
 
     await act(() => app.router.navigate({ to: '/orders/import' }))
 
@@ -839,23 +839,23 @@ describe('coming back after the hour', () => {
 
   test('GivenAnUnprovenEnd_WhenTheCoreIsTooBusyForTryAgain_ThenItSaysSoAndIsUnseenStill', async () => {
     startImportCore()
-    const app = await answeredWhileAway(lost, { minutesAway: 61 })
-    startImportRead(noSuchImport)
-    await comeBack(app)
-    const core = heldConfirmation(busy)
+    const app = await answerConfirmationWhileAway(lostAnswer, { minutesAway: 61 })
+    answerImportReads(noSuchImport)
+    await returnToImportScreen(app)
+    const core = holdConfirmation(coreBusy)
 
     await pressTryAgain(app.user)
 
-    await waitFor(() => expect(core.received()).toBe(1))
+    await waitFor(() => expect(core.countRequests()).toBe(1))
     expect(screen.getByRole('status').textContent).toBe(
       'Checking whether the orders are in already…',
     )
-    core.answer()
+    core.releaseAnswer()
     const failure = await screen.findByRole('alert', { name: /The server is busy/ })
     expect(failure.textContent).toContain(MAY_BE_IN)
     await waitFor(() => expect(document.activeElement).toBe(failure))
-    await leave(app)
-    await comeBack(app)
+    await leaveImportScreen(app)
+    await returnToImportScreen(app)
     expect((await screen.findByRole('alert')).textContent).toContain(MAY_BE_IN)
     expect(adviceToUploadAgain()).toBeUndefined()
   })
@@ -863,10 +863,10 @@ describe('coming back after the hour', () => {
   test('GivenACoreTooBusyWhileAway_WhenThePreviewIsGoneByNow_ThenItSaysToUploadItAgain', async () => {
     startImportCore()
     // The core's own answer: it stored nothing.
-    const app = await answeredWhileAway(busy, { minutesAway: 61 })
-    startImportRead(noSuchImport)
+    const app = await answerConfirmationWhileAway(coreBusy, { minutesAway: 61 })
+    answerImportReads(noSuchImport)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expect(
       await screen.findByRole('alert', { name: /This preview no longer exists/ }),
@@ -881,9 +881,9 @@ describe('leaving during another call', () => {
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) })
     const app = { user, ...renderApp({ path: '/orders/import' }) }
     await screen.findByRole('heading', { level: 1, name: 'Import orders' })
-    let answer: () => void = () => undefined
+    let releaseAnswer: () => void = () => undefined
     const released = new Promise<void>((resolve) => {
-      answer = resolve
+      releaseAnswer = resolve
     })
     server.use(
       http.post('/api/v1/order-imports', async () => {
@@ -894,11 +894,11 @@ describe('leaving during another call', () => {
     await chooseFile(user, await csvFile('a,b\n', FILE_NAME))
     await user.click(screen.getByRole('button', { name: 'Upload and check' }))
     await waitFor(() => expect(app.queryClient.isMutating()).toBe(1))
-    await leave(app)
-    answer()
+    await leaveImportScreen(app)
+    releaseAnswer()
     await waitFor(() => expect(app.queryClient.getMutationCache().getAll()).toEqual([]))
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expectTheUploadStep()
     expect(textsInMemory(app.queryClient).join('\n')).not.toMatch(/Customer \d|Liat|\.csv/)
@@ -910,10 +910,10 @@ describe('leaving during another call', () => {
     const app = await uploadAFile()
     await app.user.click(screen.getByRole('button', { name: 'Discard' }))
     await app.user.click(screen.getByRole('button', { name: 'Discard the preview' }))
-    await leave(app)
+    await leaveImportScreen(app)
     await waitFor(() => expect(app.queryClient.isMutating()).toBe(0))
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expectTheUploadStep()
   })
@@ -927,23 +927,23 @@ describe("in React's development mode, which mounts twice", () => {
 
   test('GivenAResultUnseen_WhenTheScreenOpensTwice_ThenItShowsTheFirstTimeOnly', async () => {
     startImportCore()
-    const app = await answeredWhileAway(theDemosAnswer)
+    const app = await answerConfirmationWhileAway(theDemosAnswer)
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
     expect(screen.getByRole('heading', { level: 2, name: '59 orders are imported' })).toBeDefined()
-    await leave(app)
-    await comeBack(app)
+    await leaveImportScreen(app)
+    await returnToImportScreen(app)
     expectTheUploadStep()
   })
 
   test('GivenALostAnswer_WhenTheDispatcherComesBack_ThenTheCoresAnswerShows', async () => {
     startImportCore()
-    const app = await answeredWhileAway(lost)
-    startImportRead(() => HttpResponse.json(confirmedImport()))
+    const app = await answerConfirmationWhileAway(lostAnswer)
+    answerImportReads(() => HttpResponse.json(confirmedImport()))
 
-    await comeBack(app)
+    await returnToImportScreen(app)
 
-    expect(await importedAlready()).toBeDefined()
+    expect(await importedAlreadyAlert()).toBeDefined()
   })
 })

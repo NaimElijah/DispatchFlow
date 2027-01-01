@@ -427,7 +427,7 @@ class ProblemFactory:
         locations = _to_int_array("orders.location", [_order_location(order) for order in orders])
         service = _to_float_array("orders.service_s", [order.service_s for order in orders])
         placements = [
-            _find_vehicle_start(live, now, locations, service, depots, driver_struct)
+            _build_placement(live, now, locations, service, depots, driver_struct)
             for live in vehicles
         ]
         vehicle_struct = _build_placed_vehicles(vehicles, depots, placements, duration_matrix)
@@ -519,7 +519,7 @@ _OUT_BEFORE_A_STOP: Final = {
 """The states that put a vehicle out, as its exclusion while it has made no stop (BR-106)."""
 
 
-def _find_vehicle_start(
+def _build_placement(
     live: LiveVehicleSpec,
     now: float,
     locations: npt.NDArray[np.int64],

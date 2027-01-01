@@ -11,7 +11,7 @@ import {
   PLAN_PATH,
   planStatus,
   queued,
-  refusal,
+  problem,
   searchingFor,
   startPlanningCore,
   succeeded,
@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 /** Moves the clock on, and lets what it started finish rendering. */
-async function pass(ms: number) {
+async function advanceClock(ms: number) {
   await act(() => vi.advanceTimersByTimeAsync(ms))
 }
 
@@ -58,7 +58,7 @@ test('GivenAJobWaitingOrBuildingItsMatrix_WhenProgressArrives_ThenThePhaseIsAnno
   expect(screen.queryByRole('progressbar')).toBeNull()
 
   core.progress = buildingMatrix()
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
 
   await waitFor(() => expect(status.textContent).toContain('Working out the travel times'))
 })
@@ -87,12 +87,12 @@ test('GivenAComputersClockThatIsWrong_WhenProgressArrives_ThenTheElapsedTimeIsTh
 test('GivenARunningJob_WhenSecondsPassBetweenAnswers_ThenTheElapsedTimeCountsOn', async () => {
   const core = openWhileSolving(searchingFor(18))
   await screen.findByText('18 sec of 30 sec')
-  const reads = core.count('GET', paths.progress)
+  const reads = core.countRequests('GET', paths.progress)
 
-  await pass(SECOND_MS)
+  await advanceClock(SECOND_MS)
 
   expect(screen.getByText('19 sec of 30 sec')).toBeDefined()
-  expect(core.count('GET', paths.progress)).toBe(reads)
+  expect(core.countRequests('GET', paths.progress)).toBe(reads)
 })
 
 test('GivenAJobPastItsLimit_WhenProgressArrives_ThenTheOverrunShows', async () => {
@@ -107,13 +107,13 @@ test('GivenAJobPastItsLimit_WhenProgressArrives_ThenTheOverrunShows', async () =
 test('GivenARunningJob_WhenTheIntervalPasses_ThenItsProgressIsReadAgain', async () => {
   const core = openWhileSolving(searchingFor(10))
   await screen.findByText('10 sec of 30 sec')
-  const reads = core.count('GET', paths.progress)
+  const reads = core.countRequests('GET', paths.progress)
   core.progress = searchingFor(25)
 
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
 
   expect(await screen.findByText('25 sec of 30 sec')).toBeDefined()
-  expect(core.count('GET', paths.progress)).toBe(reads + 1)
+  expect(core.countRequests('GET', paths.progress)).toBe(reads + 1)
 })
 
 test('GivenAJobThatIsFinishedOrFailed_WhenItsProgressArrives_ThenPollingStops', async () => {
@@ -125,15 +125,15 @@ test('GivenAJobThatIsFinishedOrFailed_WhenItsProgressArrives_ThenPollingStops', 
 
     core.status = { kind: 'READY' }
     core.progress = ended
-    await pass(SOLVE_READ_INTERVAL_MS)
+    await advanceClock(SOLVE_READ_INTERVAL_MS)
     await screen.findByText(planStatus('Ready'))
-    const progressReads = core.count('GET', paths.progress)
-    const planReads = core.count('GET', paths.plan)
+    const progressReads = core.countRequests('GET', paths.progress)
+    const planReads = core.countRequests('GET', paths.plan)
 
-    await pass(5 * SOLVE_READ_INTERVAL_MS)
+    await advanceClock(5 * SOLVE_READ_INTERVAL_MS)
 
-    expect(core.count('GET', paths.progress), ended.phase.kind).toBe(progressReads)
-    expect(core.count('GET', paths.plan), ended.phase.kind).toBe(planReads)
+    expect(core.countRequests('GET', paths.progress), ended.phase.kind).toBe(progressReads)
+    expect(core.countRequests('GET', paths.plan), ended.phase.kind).toBe(planReads)
     unmount()
   }
 })
@@ -144,20 +144,20 @@ test('GivenAJobThatEnded_WhenPollingStops_ThenThePlanIsReadUntilItTakesTheResult
 
   // The job has ended, and the plan hasn't taken its result yet.
   core.progress = succeeded()
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
   await waitFor(() =>
     expect(screen.getByRole('status').textContent).toBe('Plan status: Planning routesFinishing'),
   )
-  const reads = core.count('GET', paths.plan)
-  await pass(SOLVE_READ_INTERVAL_MS)
-  expect(core.count('GET', paths.plan)).toBeGreaterThan(reads)
+  const reads = core.countRequests('GET', paths.plan)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
+  expect(core.countRequests('GET', paths.plan)).toBeGreaterThan(reads)
   expect(screen.queryByRole('button', { name: /^Plan routes/ })).toBeNull()
   // Nothing says the plan is ready until it is.
   expect(screen.queryByRole('alert')).toBeNull()
 
   core.status = { kind: 'READY' }
   core.version += 1
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
 
   expect(await screen.findByText(planStatus('Ready'))).toBeDefined()
   expect(screen.getByText('The routes are planned.')).toBeDefined()
@@ -170,15 +170,15 @@ test('GivenTheConnectionLostWhileAJobRuns_WhenItComesBack_ThenTheScreenFollowsTh
   let reachable = false
   server.use(http.get(paths.progress, () => (reachable ? undefined : HttpResponse.error())))
 
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
   expect(await screen.findByText('The server could not be reached.')).toBeDefined()
   // What was last known stays, and the time never passes the limit on the browser's word alone.
-  await pass(60 * SECOND_MS)
+  await advanceClock(60 * SECOND_MS)
   expect(screen.getByText('30 sec of 30 sec')).toBeDefined()
 
   reachable = true
   core.progress = searchingFor(22)
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
 
   expect(await screen.findByText('22 sec of 30 sec')).toBeDefined()
   expect(screen.queryByText('The server could not be reached.')).toBeNull()
@@ -191,15 +191,15 @@ test('GivenAPlanTheCoreStopsShowing_WhenItsJobHasEnded_ThenItIsNotAskedForOverAn
   server.use(
     http.get(paths.plan, () => {
       asked += 1
-      return refusal(404, 'NOT_FOUND')
+      return problem(404, 'NOT_FOUND')
     }),
   )
   core.progress = succeeded()
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
   await screen.findByText('This record no longer exists.')
   const askedByThen = asked
 
-  await pass(5 * SOLVE_READ_INTERVAL_MS)
+  await advanceClock(5 * SOLVE_READ_INTERVAL_MS)
 
   expect(asked).toBe(askedByThen)
 })
@@ -208,11 +208,11 @@ test('GivenTheFirstReadOfAJobFails_WhenTimePasses_ThenItsMessageStaysStillUntilT
   const core = startPlanningCore({ kind: 'SOLVING', jobId: JOB_ID })
   core.progress = searchingFor(10)
   let works = false
-  server.use(http.get(paths.progress, () => (works ? undefined : refusal(500, 'UNEXPECTED_ERROR'))))
+  server.use(http.get(paths.progress, () => (works ? undefined : problem(500, 'UNEXPECTED_ERROR'))))
   renderApp({ path: PLAN_PATH })
   const message = await screen.findByRole('alert')
 
-  await pass(5 * SOLVE_READ_INTERVAL_MS)
+  await advanceClock(5 * SOLVE_READ_INTERVAL_MS)
 
   // The same element, so a screen reader hears it once and its button stays under the pointer.
   expect(screen.getByRole('alert')).toBe(message)
@@ -228,7 +228,7 @@ test('GivenABrowserThatGoesOffline_WhenAJobRuns_ThenTheDispatcherIsTold', async 
   onTestFinished(() => onlineManager.setOnline(true))
   act(() => onlineManager.setOnline(false))
 
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
 
   expect(await screen.findByText('The server could not be reached.')).toBeDefined()
 })
@@ -238,10 +238,10 @@ test('GivenAHiddenTab_WhenTimePasses_ThenNothingIsReadUntilItShowsAgain', async 
   await screen.findByText('10 sec of 30 sec')
   onTestFinished(() => focusManager.setFocused(undefined))
   act(() => focusManager.setFocused(false))
-  const reads = core.count('GET', paths.progress)
+  const reads = core.countRequests('GET', paths.progress)
 
-  await pass(5 * SOLVE_READ_INTERVAL_MS)
-  expect(core.count('GET', paths.progress)).toBe(reads)
+  await advanceClock(5 * SOLVE_READ_INTERVAL_MS)
+  expect(core.countRequests('GET', paths.progress)).toBe(reads)
 
   core.progress = searchingFor(25)
   act(() => focusManager.setFocused(true))
@@ -263,7 +263,7 @@ test('GivenAPlanAnotherDispatcherIsSolving_WhenThatSolveEnds_ThenOnlyItsEndShows
   core.version = 8
   core.status = { kind: 'READY' }
   core.progress = succeeded()
-  await pass(SOLVE_READ_INTERVAL_MS)
+  await advanceClock(SOLVE_READ_INTERVAL_MS)
 
   expect(await screen.findByText('The routes are planned.')).toBeDefined()
   expect(screen.queryByText(/^The plan changed after it was opened here/)).toBeNull()
@@ -275,16 +275,16 @@ test('GivenAJobTheCoreRefusesToShow_WhenItIsRead_ThenItIsNotAskedForOverAndOver'
   server.use(
     http.get(paths.progress, () => {
       asked += 1
-      return refusal(404, 'NOT_FOUND')
+      return problem(404, 'NOT_FOUND')
     }),
   )
   renderApp({ path: PLAN_PATH })
   await screen.findByText('This record no longer exists.')
 
-  await pass(5 * SOLVE_READ_INTERVAL_MS)
+  await advanceClock(5 * SOLVE_READ_INTERVAL_MS)
 
   expect(asked).toBe(1)
-  expect(core.count('GET', paths.plan)).toBe(1)
+  expect(core.countRequests('GET', paths.plan)).toBe(1)
 })
 
 test('GivenARunningJob_WhenShownInHebrew_ThenTheTimesAndThePhaseAreInHebrew', async () => {

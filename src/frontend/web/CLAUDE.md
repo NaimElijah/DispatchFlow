@@ -66,10 +66,10 @@ React 19, TypeScript 6.0, Vite 8, pnpm; TanStack Router and Query, Mantine 9, i1
 - Open the whole app with `renderApp({ path, now })`, or one component in its providers with
   `renderComponent(ui, { language })`, both in `src/test/`, and query with `findBy…`: the router
   renders asynchronously. `setup.ts` resets storage and notifications, and stubs what jsdom lacks.
-- A request no handler answers, asset-like paths included, fails with a network error, and the
-  test that sent it fails, one sent on unmount included (`endTest` in `server.ts`, called by
-  `setup.ts`). Happy paths go in `handlers.ts`; a test overrides an answer with `server.use()`,
-  and nothing else calls `setupServer`. Import `http` and `HttpResponse` from `msw/http`.
+- A request no handler answers, asset-like paths included, fails with a network error, and the test
+  that sent it fails, one sent on unmount included (`resetHandlersAndCheckRequests` in `server.ts`).
+  Happy paths go in `handlers.ts`; a test overrides an answer with `server.use()`, and nothing else
+  calls `setupServer`. Import `http` and `HttpResponse` from `msw/http`.
 - jsdom runs no CSS transition, so query a select's options and a calendar's days by text or label.
 - A lint test at a path no file has lints through `src/test/lint/lintAs.ts`: typed ESLint can't read it.
 - Tests see `react-map-gl/maplibre` as `src/test/mapLibreStub.tsx`, and its hook as `useMapStub.ts`:

@@ -7,7 +7,7 @@ from osmium.osm.mutable import Node
 
 from dispatchflow_research.generator.__main__ import main
 from dispatchflow_research.generator.addresses import BEER_SHEVA_BOX
-from tests.generator.extracts import BOX, OUTSIDE, tagged, write_extract
+from tests.generator.extracts import BOX, OUTSIDE, address_tags, write_extract
 
 REGION = Path(__file__).parents[4] / "infra" / "osrm" / "beer-sheva.geojson"
 ORDERS = 5
@@ -18,10 +18,10 @@ HOUSES_IN_THE_BOX = 12
 def extract(tmp_path: Path) -> Path:
     """Twelve houses inside BOX and one far outside it."""
     houses = [
-        Node(id=n, location=(34.70 + n / 100, 31.25), tags=tagged("ארז", str(n), "להב"))
+        Node(id=n, location=(34.70 + n / 100, 31.25), tags=address_tags("ארז", str(n), "להב"))
         for n in range(1, HOUSES_IN_THE_BOX + 1)
     ]
-    far = Node(id=100, location=OUTSIDE, tags=tagged("יפו", "1", "ירושלים"))
+    far = Node(id=100, location=OUTSIDE, tags=address_tags("יפו", "1", "ירושלים"))
     return write_extract(tmp_path / "day.osm.pbf", nodes=[*houses, far])
 
 
