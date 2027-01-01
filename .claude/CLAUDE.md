@@ -23,7 +23,7 @@ relevant parts before proposing work. Documentation says which document wins.
 
 ## Where rules live
 
-A folder's `CLAUDE.md` loads once you read, write or edit a file in it or below ([ADR-018],
+A folder's `CLAUDE.md` loads once you read, write or edit a file in it or below (ADR-018,
 [ADR-124]).
 
 - A rule goes in the narrowest `CLAUDE.md` whose folder holds every file it governs, and nowhere
@@ -83,18 +83,25 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - Never claim something works without running it. Say which checks ran and what they printed.
 - Say "I don't know" instead of guessing. Never invent APIs, flags, config keys or library
   behaviour: check the lockfile, the installed version or the docs.
-- Name functions, variables, types and files in plain words that say what they do or hold, so that
-  anyone on the team can explain the code when presenting it: `isActiveDriver`, not `standingOf`
-  (ADR-174). If a name needs a comment to explain it, rename it.
-- Comments explain why, never what. Every public type, function and module gets a doc comment:
-  purpose, contract, errors, and any non-obvious precondition or side effect.
+- Names say what a function, type, variable or file does or holds, in plain everyday words, so that
+  anyone on the team can explain the code from a line that uses it: `isActiveDriver`, not
+  `standingOf` (ADR-174). An action starts with a verb, the same verb wherever the action is the
+  same; a yes/no answer reads as a question. If a name needs a comment to explain it, rename it.
+- Comments are true and clear. Every public type, function and module has a doc comment: purpose,
+  contract, errors, and any non-obvious precondition or side effect. Its first sentence says what
+  the thing does, without opening another file; an FR or ADR number only supports it. Inside the
+  code, comments say why, never what.
+- A change fixes every comment it makes untrue, in other files too: search for what it renames,
+  builds or removes. No comment waits for a finished ticket. Where comment and code disagree, the
+  requirement or ADR says which is right: never reword a comment to fit a bug.
+- Older code breaks these three rules until #546 and #545 reach it: don't copy its style.
 - No dead code, no commented-out code, no debug prints, no magic values. `TODO` only with an owner
   and an issue reference.
 - Fail fast and loudly. Never swallow an error; every catch handles, enriches or rethrows. Validate
   at the boundary; inside it, trust the types.
 - The formatter and linter are authoritative. Never disable a rule inline without a comment
   saying why.
-- A folder of more than 20 source files splits wherever a group of 4 or more can move ([ADR-125]);
+- A folder of more than 20 source files splits wherever a group of 4 or more can move (ADR-125);
   `src/backend/core/CLAUDE.md` has the Java rules.
 
 ## Testing
@@ -111,14 +118,14 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 
 - Build the simplest thing that satisfies the actual requirement. Complexity must be pulled by a
   real constraint, never added in anticipation of one.
-- DispatchFlow serves one delivery company, with no multi-tenancy ([ADR-024]). The capabilities that
+- DispatchFlow serves one delivery company, with no multi-tenancy (ADR-024). The capabilities that
   [ADR-090] cuts are not built: building one reopens that ADR first.
 - Every date, time window, shift and schedule is Israel local time, `Asia/Jerusalem`. No person or
-  device has a zone of its own ([ADR-088]).
+  device has a zone of its own (ADR-088).
 - Record every architectural decision, including a decision not to adopt something, as an ADR in
   `docs/ADRs/`, with the trigger to revisit it.
 - Dependencies point one way: domain logic never imports frameworks, I/O or transport types, but
-  for the persistence annotations [ADR-126] allows.
+  for the persistence annotations ADR-126 allows.
   Adapters depend on the core, never the reverse. No cyclic dependencies.
 - Every new third-party dependency needs a justification: what it replaces, its maintenance
   status, its licence, why the standard library or an existing dependency is not enough, and the
@@ -148,7 +155,7 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - `main` is production. `dev` is development: branch off it for new work, and open every pull
   request back into it. `dev` reaches `main` through a merge commit (`gh pr merge <N> --merge
   --admin`), never a squash or a rebase: GitHub's contribution graphs count only commits on
-  `main`, and only a merge commit brings every author's commits there unchanged ([ADR-191]).
+  `main`, and only a merge commit brings every author's commits there unchanged (ADR-191).
 - Branch names: `type/short-kebab-description`, for example `feat/order-csv-import`.
 - Conventional Commits: `type(scope): imperative subject`, under 72 characters (commitlint).
   The body explains why and references the issue or ADR.
@@ -165,7 +172,7 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - Precedence: `requirements.md`, then the domain document, then the tech stack. An accepted ADR
   stands until a new ADR supersedes it: where it and a design document disagree, build from the
   ADR and correct the document. On when a tool is adopted, [TS §20][TS-20] wins over the roadmap; on
-  milestones and dates, the roadmap wins ([ADR-093]). A change to a decision comes with a new ADR;
+  milestones and dates, the roadmap wins (ADR-093). A change to a decision comes with a new ADR;
   pointer and wording fixes need none. The retired implementation plan, reached by permalink, is
   history: it binds only where an accepted ADR or a CLAUDE.md states the rule itself. New code
   follows the requirements, both design documents and the accepted ADRs.
@@ -185,15 +192,8 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 [DL-17]: ../docs/architecture/domain_layer/domain_layer_design.md#17-ubiquitous-language
 [RM]: ../docs/roadmap.md
 [ADRS]: ../docs/ADRs/README.md
-[ADR-018]: ../docs/ADRs/ADR-018-ai-assistant-context-in-the-repository.md
-[ADR-024]: ../docs/ADRs/ADR-024-one-delivery-company-no-multi-tenancy.md
-[ADR-088]: ../docs/ADRs/ADR-088-israel-local-time-for-every-date-and-schedule.md
 [ADR-090]: ../docs/ADRs/ADR-090-scope-cuts-for-the-first-release.md
-[ADR-093]: ../docs/ADRs/ADR-093-the-implementation-plan-is-retired-and-a-roadmap-holds-the-dates.md
 [ADR-124]: ../docs/ADRs/ADR-124-a-claude-md-holds-only-what-a-session-would-otherwise-get-wrong.md
-[ADR-125]: ../docs/ADRs/ADR-125-a-folder-above-20-files-splits-wherever-a-group-of-four-can-move.md
-[ADR-126]: ../docs/ADRs/ADR-126-jpa-replaces-jooq-and-the-domain-carries-its-mapping.md
-[ADR-191]: ../docs/ADRs/ADR-191-dev-reaches-main-by-a-merge-commit-and-the-root-claude-md-holds-12500-characters.md
 [PUSH]: skills/finished-work-on-branch-and-making-pr-to-dev/checks-before-a-push.md
 [NFR-209]: ../docs/requirements/requirements.md#nfr-209
 [NFR-262]: ../docs/requirements/requirements.md#nfr-262
