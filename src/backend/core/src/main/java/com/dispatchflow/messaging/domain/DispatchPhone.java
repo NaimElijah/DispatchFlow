@@ -47,7 +47,7 @@ public final class DispatchPhone {
      *     {@link DispatchPhoneTooLong} when its national form is longer than 11 characters
      */
     public static DispatchPhone of(PhoneNumber phone) {
-        Phonenumber.PhoneNumber number = read(Objects.requireNonNull(phone, "phone"));
+        Phonenumber.PhoneNumber number = parseNumber(Objects.requireNonNull(phone, "phone"));
         if (!ISRAEL.equals(PHONE_NUMBERS.getRegionCodeForNumber(number))) {
             throw new RuleViolation(new DispatchPhoneNotIsraeli());
         }
@@ -69,7 +69,7 @@ public final class DispatchPhone {
      */
     public static DispatchPhone ofStored(String e164) {
         PhoneNumber phone = PhoneNumber.ofStored(e164);
-        return StoredStateInvalid.whileRestoring(DispatchPhone.class, () -> of(phone));
+        return StoredStateInvalid.restoreOrThrow(DispatchPhone.class, () -> of(phone));
     }
 
     /**
@@ -86,7 +86,7 @@ public final class DispatchPhone {
      *
      * @return the national form, digits only, such as {@code 0523456789}
      */
-    public String national() {
+    public String nationalNumber() {
         return national;
     }
 
@@ -105,7 +105,7 @@ public final class DispatchPhone {
         return "DispatchPhone[" + phone + "]";
     }
 
-    private static Phonenumber.PhoneNumber read(PhoneNumber phone) {
+    private static Phonenumber.PhoneNumber parseNumber(PhoneNumber phone) {
         try {
             return PHONE_NUMBERS.parse(phone.e164(), ISRAEL);
         } catch (NumberParseException unreadable) {

@@ -49,7 +49,7 @@ public final class Apartment implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses it, or nothing visible is left
      */
     public static Apartment ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(Apartment.class, () -> of(stored))
+        return StoredStateInvalid.restoreOrThrow(Apartment.class, () -> of(stored))
                 .orElseThrow(() -> new StoredStateInvalid(Apartment.class, "a stored apartment is blank"));
     }
 

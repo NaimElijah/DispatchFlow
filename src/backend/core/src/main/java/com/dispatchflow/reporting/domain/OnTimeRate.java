@@ -42,7 +42,7 @@ public sealed interface OnTimeRate {
          *     or {@code onTime} is negative or above it
          */
         public Measured {
-            OnTimeCounts.requireShare(onTime, delivered);
+            OnTimeCounts.requireValidCounts(onTime, delivered);
         }
     }
 
@@ -71,7 +71,7 @@ public sealed interface OnTimeRate {
             if (stop.outcome() instanceof StopOutcome.Delivered(Instant deliveredAt)
                     && !cancelled.contains(stop.order())) {
                 delivered++;
-                if (reachedOnTime(stop, stop.arrivedAt().orElse(deliveredAt))) {
+                if (isOnTime(stop, stop.arrivedAt().orElse(deliveredAt))) {
                     onTime++;
                 }
             }
@@ -79,7 +79,7 @@ public sealed interface OnTimeRate {
         return delivered == 0 ? new Unavailable() : new Measured(onTime, delivered);
     }
 
-    private static boolean reachedOnTime(StopResult stop, Instant reachedAt) {
+    private static boolean isOnTime(StopResult stop, Instant reachedAt) {
         boolean byTheEnd = !reachedAt.isAfter(stop.window().end().toInstant());
         boolean notBeforeTheStart = !reachedAt.isBefore(stop.window().start().toInstant());
         return stop.leaveAtDoor() ? byTheEnd && notBeforeTheStart : byTheEnd;

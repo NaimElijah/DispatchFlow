@@ -79,7 +79,7 @@ enum Race {
      * @param request the request
      * @return {@code true} when it carries {@code If-Match} or {@code If-None-Match}
      */
-    static boolean preconditionSent(HttpServletRequest request) {
+    static boolean hasPreconditionHeader(HttpServletRequest request) {
         return request.getHeader(HttpHeaders.IF_MATCH) != null || request.getHeader(HttpHeaders.IF_NONE_MATCH) != null;
     }
 

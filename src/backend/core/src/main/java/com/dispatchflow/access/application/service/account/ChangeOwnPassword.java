@@ -16,7 +16,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  * token issued before is refused at once (NFR-90, NFR-177); the use case evicts the account from
  * the revocation cache after its commit (ADR-045). Every active Admin is emailed when it is an
  * Admin's password (FR-389): the use case reads them through {@code
- * UserAccountRepository.activeAdminRecipients} and sends {@code EmailSender.sendAdminNotice}.
+ * UserAccountRepository.listActiveAdminRecipients} and sends {@code EmailSender.sendAdminNotice}.
  *
  * <p>A wrong current password counts toward the sign-in limits, in the rate-limit adapter (FR-177,
  * ADR-071). Access's domain has no error for a wrong password yet; it comes with {@code SignIn}.

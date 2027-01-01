@@ -14,7 +14,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  * and raises {@code SessionsRevoked}, so every token issued before is refused at once (NFR-90,
  * NFR-177); the use case evicts the account from the revocation cache after its commit (ADR-045).
  * Every active Admin is emailed when it is an Admin's new email (FR-389): the use case reads them
- * through {@code UserAccountRepository.activeAdminRecipients} and sends {@code
+ * through {@code UserAccountRepository.listActiveAdminRecipients} and sends {@code
  * EmailSender.sendAdminNotice}.
  *
  * <p><b>Refusals answered as a voided link.</b> The holder of the new mailbox may not be the

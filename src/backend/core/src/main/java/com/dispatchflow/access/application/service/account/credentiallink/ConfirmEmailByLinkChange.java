@@ -21,9 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The transaction of {@link ConfirmEmailByLink} (ADR-129): it finds the account by the link's token
  * hash, confirms the new address through {@code UserAccount.confirmEmailByLink}, answering the
  * refusals {@code ConfirmEmailByLink} names as a voided link, saves the account, reads the Admins'
- * addresses through {@code UserAccountRepository.activeAdminRecipients} when it is an Admin's new
- * email (FR-389), and writes the audit record (NFR-23). The use case evicts the account and sends
- * the emails after the commit.
+ * addresses through {@code UserAccountRepository.listActiveAdminRecipients} when it is an Admin's
+ * new email (FR-389), and writes the audit record (NFR-23). The use case evicts the account and
+ * sends the emails after the commit.
  *
  * <p>To Be Implemented.
  */
@@ -77,19 +77,19 @@ public class ConfirmEmailByLinkChange {
      * <p>To Be Implemented.
      *
      * @param account the account whose email changed, evicted from the revocation cache
-     * @param oldAddress the address the account no longer signs in with, which is told (FR-388)
+     * @param oldEmail the address the account no longer signs in with, which is told (FR-388)
      * @param language the language the account's user reads
      * @param adminNotice the notice every active Admin gets when it is an Admin's new email;
      *     otherwise empty
      */
     public record Confirmed(
-            AccountId account, EmailAddress oldAddress, Language language, Optional<AdminNotice> adminNotice)
+            AccountId account, EmailAddress oldEmail, Language language, Optional<AdminNotice> adminNotice)
             implements PersonalData {
 
         /** Checks every part is present, possibly empty. */
         public Confirmed {
             Objects.requireNonNull(account, "account");
-            Objects.requireNonNull(oldAddress, "oldAddress");
+            Objects.requireNonNull(oldEmail, "oldEmail");
             Objects.requireNonNull(language, "language");
             Objects.requireNonNull(adminNotice, "adminNotice");
         }

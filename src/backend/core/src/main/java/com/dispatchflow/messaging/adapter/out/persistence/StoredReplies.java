@@ -23,7 +23,7 @@ interface StoredReplies extends Repository<StoredReply, String> {
             VALUES (:providerId, :phone, :text, :receivedAt)
             ON CONFLICT (provider_id) DO NOTHING
             """, nativeQuery = true)
-    int append(String providerId, String phone, String text, Instant receivedAt);
+    int appendIfNew(String providerId, String phone, String text, Instant receivedAt);
 
     /**
      * Deletes every reply received before a cutoff.

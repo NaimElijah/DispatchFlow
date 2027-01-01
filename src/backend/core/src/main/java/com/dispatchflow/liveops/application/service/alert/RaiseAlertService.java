@@ -46,7 +46,7 @@ public final class RaiseAlertService implements RaiseAlert {
      * <p>To Be Implemented.
      */
     @Override
-    public void lowRating(StopId stop, RatingRequestId request, CallContext call) {
+    public void raiseLowRatingAlert(StopId stop, RatingRequestId request, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

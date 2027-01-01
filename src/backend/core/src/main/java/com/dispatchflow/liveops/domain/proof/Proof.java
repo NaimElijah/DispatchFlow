@@ -20,7 +20,8 @@ public record Proof(ProofKind kind, Optional<ProofId> file, Optional<ProofNote> 
     /**
      * Checks the parts.
      *
-     * @throws StoredStateInvalid when a note outlives its file, which {@link #erased()} never leaves
+     * @throws StoredStateInvalid when a note outlives its file, which {@link
+     *     #withFileAndNoteErased()} never leaves
      */
     public Proof {
         Objects.requireNonNull(kind, "kind");
@@ -48,7 +49,7 @@ public record Proof(ProofKind kind, Optional<ProofId> file, Optional<ProofNote> 
      *
      * @return the proof with its kind only
      */
-    public Proof erased() {
+    public Proof withFileAndNoteErased() {
         return new Proof(kind, Optional.empty(), Optional.empty());
     }
 

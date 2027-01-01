@@ -61,9 +61,9 @@ public final class ChangeVehicle {
      *     save (BR-76)
      */
     public Version change(Actor actor, VehicleId vehicle, ProposedVehicle proposed, Version expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(vehicle)),
                 () -> change.apply(actor, vehicle, proposed.toDetails(), expected));

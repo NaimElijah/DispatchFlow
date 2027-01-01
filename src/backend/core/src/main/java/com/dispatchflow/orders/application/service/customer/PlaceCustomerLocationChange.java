@@ -65,7 +65,7 @@ public class PlaceCustomerLocationChange {
         StaleVersion.requireCurrent(KIND, customer.value(), loaded.version(), expected);
         loaded.placeLocation(point, serviceAreas.getCurrent());
         customers.save(loaded);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(customer)));
+        auditLog.recordSuccess(actor.callContext(), clock.now(), List.of(AuditedRecord.of(customer)));
         return loaded.version();
     }
 }

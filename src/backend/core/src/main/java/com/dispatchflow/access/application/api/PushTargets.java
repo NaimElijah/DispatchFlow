@@ -8,7 +8,7 @@ import java.util.List;
  * The push addresses of live sessions, which Access keeps (placement P1): Live Operations' {@code
  * PushNotifier} adapter sends a driver's notice to an account's addresses, and an alert to the
  * staff's (FR-405, ADR-026, ADR-083). Sign-out and revocation remove an address, and so does the
- * adapter through {@link #forget} when the push service reports the device gone (NFR-263).
+ * adapter through {@link #removeAddress} when the push service reports the device gone (NFR-263).
  *
  * <p>To Be Implemented.
  */
@@ -22,7 +22,7 @@ public interface PushTargets {
      * @param account the account
      * @return its addresses, one per live session that registered one; empty when there is none
      */
-    List<PushAddress> of(AccountId account);
+    List<PushAddress> listForAccount(AccountId account);
 
     /**
      * The push addresses of the staff's phones, which an alert goes to while the app is in the
@@ -33,7 +33,7 @@ public interface PushTargets {
      *
      * @return the addresses, each once; empty when no such session registered one
      */
-    List<PushAddress> ofStaff();
+    List<PushAddress> listForActiveStaff();
 
     /**
      * Removes an address the push service reported gone, from every session that registered it,
@@ -45,5 +45,5 @@ public interface PushTargets {
      * @param address the address the push service reported gone
      * @param call the adapter's server step
      */
-    void forget(PushAddress address, CallContext call);
+    void removeAddress(PushAddress address, CallContext call);
 }

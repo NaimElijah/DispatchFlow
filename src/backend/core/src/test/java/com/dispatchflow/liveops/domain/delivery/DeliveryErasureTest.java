@@ -28,16 +28,16 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link Delivery#eraseExpired} keeps every record and erases the personal data whose retention has
- * ended, 90 Israel days after it reached the server (NFR-31, NFR-184, ADR-107): a proof's file and
- * note, an <em>other</em> reason's text and a correction reason's text.
+ * {@link Delivery#eraseExpiredData} keeps every record and erases the personal data whose retention
+ * has ended, 90 Israel days after it reached the server (NFR-31, NFR-184, ADR-107): a proof's file
+ * and note, an <em>other</em> reason's text and a correction reason's text.
  */
 class DeliveryErasureTest {
 
     @Test
     void GivenProofsReceivedExactlyNinetyDaysAgoInIsraelTime_WhenErased_ThenFileAndNoteGoAndTheKindStays() {
         Delivery delivery = aDelivery().fresh();
-        delivery.deliver(
+        delivery.recordOrHoldDelivered(
                 byA(ONLINE),
                 Optional.of(PHOTO),
                 true,
@@ -48,7 +48,7 @@ class DeliveryErasureTest {
                 NOW);
         Instant ninetyDaysOn = Instant.parse("2027-05-30T07:00:00Z"); // 10:00 local after the spring change
 
-        delivery.eraseExpired(ninetyDaysOn);
+        delivery.eraseExpiredData(ninetyDaysOn);
 
         Outcome.Delivered outcome =
                 (Outcome.Delivered) delivery.effectiveOutcome().orElseThrow();
@@ -59,7 +59,7 @@ class DeliveryErasureTest {
     @Test
     void GivenProofsReceivedOneSecondShortOfNinetyDays_WhenErased_ThenTheyStay() {
         Delivery delivery = aDelivery().fresh();
-        delivery.deliver(
+        delivery.recordOrHoldDelivered(
                 byA(ONLINE),
                 Optional.of(PHOTO),
                 true,
@@ -69,7 +69,7 @@ class DeliveryErasureTest {
                 HELD_1,
                 NOW);
 
-        delivery.eraseExpired(Instant.parse("2027-05-30T06:59:59Z"));
+        delivery.eraseExpiredData(Instant.parse("2027-05-30T06:59:59Z"));
 
         assertThat(delivery.effectiveOutcome()).contains(Outcome.Delivered.withProof(PHOTO, true));
     }
@@ -77,7 +77,7 @@ class DeliveryErasureTest {
     @Test
     void GivenAnOtherReasonAndACorrectionReasonNinetyDaysOld_WhenErased_ThenTheirTextsGoAndTheKindsStay() {
         Delivery delivery = aDelivery().fresh();
-        delivery.fail(
+        delivery.recordOrHoldFailed(
                 byA(ONLINE),
                 FailureReason.other("gate locked"),
                 new Entitlement.OnRoute(REV_1, DRIVER_A, DRIVER_A),
@@ -94,19 +94,19 @@ class DeliveryErasureTest {
                 NOW);
 
         // 90 days after the correction at 12:00 local, which is 12:00 local after the spring change.
-        delivery.eraseExpired(Instant.parse("2027-05-30T09:00:00Z"));
+        delivery.eraseExpiredData(Instant.parse("2027-05-30T09:00:00Z"));
 
         List<OutcomeRecord> outcomes = delivery.outcomes();
         FailureReason original = ((Outcome.Failed) outcomes.get(0).outcome()).reason();
         assertThat(original.kind()).isEqualTo(FailureReasonKind.OTHER);
         assertThat(original.isErased()).isTrue();
-        assertThat(outcomes.get(1).origin()).isEqualTo(new Origin.Correction(TYPO.erased(), NOW));
+        assertThat(outcomes.get(1).origin()).isEqualTo(new Origin.Correction(TYPO.withTextErased(), NOW));
     }
 
     @Test
     void GivenReasonsOneSecondShortOfNinetyDays_WhenErased_ThenTheirTextsStay() {
         Delivery delivery = aDelivery().fresh();
-        delivery.fail(
+        delivery.recordOrHoldFailed(
                 byA(ONLINE),
                 FailureReason.other("gate locked"),
                 new Entitlement.OnRoute(REV_1, DRIVER_A, DRIVER_A),
@@ -114,7 +114,7 @@ class DeliveryErasureTest {
                 HELD_1,
                 NOW);
 
-        delivery.eraseExpired(Instant.parse("2027-05-30T06:59:59Z"));
+        delivery.eraseExpiredData(Instant.parse("2027-05-30T06:59:59Z"));
 
         assertThat(delivery.effectiveOutcome()).contains(new Outcome.Failed(FailureReason.other("gate locked")));
     }
@@ -122,7 +122,7 @@ class DeliveryErasureTest {
     @Test
     void GivenACorrectionReasonOneSecondShortOfNinetyDays_WhenErased_ThenItsTextStaysWhileTheOriginalsGoes() {
         Delivery delivery = aDelivery().fresh();
-        delivery.fail(
+        delivery.recordOrHoldFailed(
                 byA(ONLINE),
                 FailureReason.other("gate locked"),
                 new Entitlement.OnRoute(REV_1, DRIVER_A, DRIVER_A),
@@ -139,7 +139,7 @@ class DeliveryErasureTest {
                 NOW);
 
         // The correction at 12:00 local is due at 12:00 local on 30 May, 09:00Z after the spring change.
-        delivery.eraseExpired(Instant.parse("2027-05-30T08:59:59Z"));
+        delivery.eraseExpiredData(Instant.parse("2027-05-30T08:59:59Z"));
 
         List<OutcomeRecord> outcomes = delivery.outcomes();
         assertThat(((Outcome.Failed) outcomes.get(0).outcome()).reason().isErased())
@@ -150,9 +150,9 @@ class DeliveryErasureTest {
     @Test
     void GivenAConfirmedHeldReportsProof_WhenErased_ThenBothCopiesGo() {
         Delivery delivery = aDelivery().held();
-        delivery.confirmHeld(HELD_1, DISPATCHER, LATER);
+        delivery.confirmHeldReport(HELD_1, DISPATCHER, LATER);
 
-        delivery.eraseExpired(Instant.parse("2027-05-30T10:00:00Z"));
+        delivery.eraseExpiredData(Instant.parse("2027-05-30T10:00:00Z"));
 
         Proof erased = new Proof(ProofKind.SIGNATURE, Optional.empty(), Optional.empty());
         assertThat(delivery.effectiveOutcome()).contains(new Outcome.Delivered(Optional.of(erased), false));

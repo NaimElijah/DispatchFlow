@@ -31,7 +31,7 @@ public interface LiveOpsViews {
      * @param stops the stops, each once
      * @return one row per stop that has a delivery; a pending stop is left out
      */
-    List<StopRow> stops(List<StopId> stops);
+    List<StopRow> listStopStatuses(List<StopId> stops);
 
     /**
      * Where several routes' runs stand.
@@ -41,7 +41,7 @@ public interface LiveOpsViews {
      * @param routes the routes, each once
      * @return one row per route that has a run; a route left out has not started
      */
-    List<RunRow> runs(List<RouteId> routes);
+    List<RunRow> listRuns(List<RouteId> routes);
 
     /**
      * Each route's latest kept position (FR-33, FR-74).
@@ -51,7 +51,7 @@ public interface LiveOpsViews {
      * @param routes the routes, each once
      * @return one position per route that kept any
      */
-    List<LatestPosition> latestPositions(List<RouteId> routes);
+    List<LatestPosition> listLatestPositions(List<RouteId> routes);
 
     /**
      * Every unacknowledged alert the dispatcher's list shows on a day, whatever its plan's date
@@ -67,7 +67,7 @@ public interface LiveOpsViews {
      * @return the alerts, the newest first; one whose plan's date is today or later, or one raised
      *     at or after the midnight that ended its plan's date
      */
-    List<OpenAlertsView.OpenAlert> unacknowledgedAt(DeliveryDate today);
+    List<OpenAlertsView.OpenAlert> listOpenAlertsAsOf(DeliveryDate today);
 
     /**
      * Every open held report, whatever its stop's date: a held report is a late one, so it waits
@@ -77,7 +77,7 @@ public interface LiveOpsViews {
      *
      * @return the reports, in the order they were held
      */
-    List<HeldReportsView.HeldEntry> openHeld();
+    List<HeldReportsView.HeldEntry> listOpenHeldReports();
 
     /**
      * One stop's history (FR-333).
@@ -87,7 +87,7 @@ public interface LiveOpsViews {
      * @param stop the stop
      * @return the history, or empty when nothing is recorded for the stop
      */
-    Optional<StopHistoryView> historyOf(StopId stop);
+    Optional<StopHistoryView> findHistory(StopId stop);
 
     /**
      * The stop whose delivery names a proof, so a query can check whose route the proof is on
@@ -99,7 +99,7 @@ public interface LiveOpsViews {
      * @param proof the proof's ID
      * @return the stop, or empty when no delivery names the proof
      */
-    Optional<StopId> stopOfProof(ProofId proof);
+    Optional<StopId> findStopOfProof(ProofId proof);
 
     /**
      * Where one stop stands.
@@ -128,7 +128,7 @@ public interface LiveOpsViews {
      * @param route the route
      * @param state in progress or finished
      * @param startedAt when it started, corrected for the device's clock (BR-114)
-     * @param confirmed the last revision the driver confirmed, or empty when none (FR-97)
+     * @param confirmedRevision the last revision the driver confirmed, or empty when none (FR-97)
      * @param lastReportAt when the latest report on the route happened, or empty when none arrived
      *     (FR-158)
      */
@@ -136,7 +136,7 @@ public interface LiveOpsViews {
             RouteId route,
             RunState state,
             Instant startedAt,
-            Optional<RevisionNo> confirmed,
+            Optional<RevisionNo> confirmedRevision,
             Optional<Instant> lastReportAt) {
 
         /** Checks every part is present, possibly empty. */
@@ -144,7 +144,7 @@ public interface LiveOpsViews {
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(startedAt, "startedAt");
-            Objects.requireNonNull(confirmed, "confirmed");
+            Objects.requireNonNull(confirmedRevision, "confirmedRevision");
             Objects.requireNonNull(lastReportAt, "lastReportAt");
         }
     }
@@ -155,15 +155,15 @@ public interface LiveOpsViews {
      * <p>To Be Implemented.
      *
      * @param route the route
-     * @param at where the device was
+     * @param coordinates where the device was
      * @param receivedAt when the server received it (FR-74)
      */
-    record LatestPosition(RouteId route, GeoPoint at, Instant receivedAt) implements PersonalData {
+    record LatestPosition(RouteId route, GeoPoint coordinates, Instant receivedAt) implements PersonalData {
 
         /** Checks every part is present. */
         public LatestPosition {
             Objects.requireNonNull(route, "route");
-            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(coordinates, "coordinates");
             Objects.requireNonNull(receivedAt, "receivedAt");
         }
 

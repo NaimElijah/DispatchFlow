@@ -14,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link CreateAdminOnWrittenRequest} (ADR-129): it reads the company's default
  * language, creates the Admin's account with its set-password link, adds it, reads the Admins'
- * addresses through {@code UserAccountRepository.activeAdminRecipients} (FR-389), and writes the
- * audit record, which holds the account ID only (FR-409). The step sends the emails after the
+ * addresses through {@code UserAccountRepository.listActiveAdminRecipients} (FR-389), and writes
+ * the audit record, which holds the account ID only (FR-409). The step sends the emails after the
  * commit.
  *
  * <p>To Be Implemented.

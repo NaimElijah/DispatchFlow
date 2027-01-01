@@ -76,11 +76,11 @@ class KernelErrorHandler {
     @ExceptionHandler(RuleViolation.class)
     ResponseEntity<ProblemDetail> refused(Exception thrown, RuleViolation violation) {
         if (thrown != violation) {
-            return unexpected(thrown);
+            return logAndAnswerUnexpectedError(thrown);
         }
         String code = violation.error().code();
         if (ANSWERED_AS_A_REFUSED_TOKEN.contains(code)) {
-            return refusedToken(code);
+            return logAndAnswerRefusedToken(code);
         }
         HttpStatus status = OVERRIDES.getOrDefault(code, REFUSED);
         logRefusal(status, code);
@@ -93,11 +93,11 @@ class KernelErrorHandler {
     @ExceptionHandler(RuleViolations.class)
     ResponseEntity<ProblemDetail> refused(Exception thrown, RuleViolations violations) {
         if (thrown != violations) {
-            return unexpected(thrown);
+            return logAndAnswerUnexpectedError(thrown);
         }
         String code = violations.summary().code();
         if (ANSWERED_AS_A_REFUSED_TOKEN.contains(code)) {
-            return refusedToken(code);
+            return logAndAnswerRefusedToken(code);
         }
         HttpStatus status = OVERRIDES.getOrDefault(code, REFUSED);
         logRefusal(status, code);
@@ -110,7 +110,7 @@ class KernelErrorHandler {
     @ExceptionHandler(NotFound.class)
     ResponseEntity<ProblemDetail> notFound(Exception thrown, NotFound missing) {
         if (thrown != missing) {
-            return unexpected(thrown);
+            return logAndAnswerUnexpectedError(thrown);
         }
         logRefusal(HttpStatus.NOT_FOUND, missing.code());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -132,9 +132,9 @@ class KernelErrorHandler {
         LockTimeoutException.class
     })
     ResponseEntity<ProblemDetail> race(Exception thrown, HttpServletRequest request) {
-        Race race = Race.of(thrown, Race.preconditionSent(request));
+        Race race = Race.of(thrown, Race.hasPreconditionHeader(request));
         return switch (race) {
-            case NONE -> unexpected(thrown);
+            case NONE -> logAndAnswerUnexpectedError(thrown);
             case RETRY -> {
                 log.atWarn().addKeyValue(CODE, race.code()).log("A call lost every try to a race or a lock wait");
                 yield ResponseEntity.status(race.status())
@@ -166,13 +166,13 @@ class KernelErrorHandler {
                 .body(Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR));
     }
 
-    private ResponseEntity<ProblemDetail> unexpected(Exception thrown) {
+    private ResponseEntity<ProblemDetail> logAndAnswerUnexpectedError(Exception thrown) {
         log.error("Unhandled exception while serving a request", thrown);
         return ResponseEntity.internalServerError()
                 .body(Problems.of(HttpStatus.INTERNAL_SERVER_ERROR, WebCodes.UNEXPECTED_ERROR));
     }
 
-    private static ResponseEntity<ProblemDetail> refusedToken(String code) {
+    private static ResponseEntity<ProblemDetail> logAndAnswerRefusedToken(String code) {
         logRefusal(HttpStatus.UNAUTHORIZED, code);
         return Problems.unauthorized(Problems.ACCESS_TOKEN_REFUSED);
     }

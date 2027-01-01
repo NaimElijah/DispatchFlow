@@ -24,7 +24,7 @@ public interface PositionLog {
      * @param route the route
      * @return the positions, the latest by recorded time last; fewer than two when fewer were kept
      */
-    List<KeptPosition> lastTwo(RouteId route);
+    List<KeptPosition> listLastTwo(RouteId route);
 
     /**
      * Deletes every position received at or before the cutoff (NFR-31, ADR-075).

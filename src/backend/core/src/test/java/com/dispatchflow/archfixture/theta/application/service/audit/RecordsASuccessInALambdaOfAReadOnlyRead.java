@@ -20,7 +20,7 @@ public class RecordsASuccessInALambdaOfAReadOnlyRead {
     /** Reads, and records, through a lambda, a success the read-only transaction loses. */
     @Transactional(readOnly = true)
     public void read() {
-        Runnable record = () -> auditLog.succeeded();
+        Runnable record = () -> auditLog.recordSuccess();
         record.run();
     }
 }

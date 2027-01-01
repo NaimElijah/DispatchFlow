@@ -9,12 +9,12 @@ import java.util.Objects;
  * positions are refused, so are those of a driver marked unavailable, and the current driver's
  * shift end, or the confirmed return time, sets the cut-off (ADR-107).
  *
- * @param currentDriver whether the sender drives the route now (Planning)
- * @param available whether the driver is available today (Fleet)
+ * @param isCurrentDriver whether the sender drives the route now (Planning)
+ * @param isAvailable whether the driver is available today (Fleet)
  * @param shiftEnd the current driver's shift end that day, or the confirmed return time of FR-394
  *     (Fleet, Planning)
  */
-public record PositionSender(boolean currentDriver, boolean available, IsraelDateTime shiftEnd) {
+public record PositionSender(boolean isCurrentDriver, boolean isAvailable, IsraelDateTime shiftEnd) {
 
     /** Checks the shift end is present. */
     public PositionSender {

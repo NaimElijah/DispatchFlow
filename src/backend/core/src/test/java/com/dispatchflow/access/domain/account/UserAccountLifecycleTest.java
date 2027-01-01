@@ -91,7 +91,7 @@ class UserAccountLifecycleTest {
     }
 
     private static final Command SIGN_IN =
-            new Command("checkSignInAllowed", UserAccount::checkSignInAllowed, (before, after) -> {
+            new Command("requireSignInAllowed", UserAccount::requireSignInAllowed, (before, after) -> {
                 assertThat(AccountDescription.of(after)).isEqualTo(before);
                 nothingRaised(before, after);
             });

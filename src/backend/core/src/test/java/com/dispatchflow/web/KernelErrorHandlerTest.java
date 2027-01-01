@@ -393,7 +393,7 @@ class KernelErrorHandlerTest {
             throw switch (failure) {
                 case "date-in-past" -> new RuleViolation(new OrdersError.DateInPast(DATE));
                 case "text-too-long-in-a-field" ->
-                    thrown(() -> RuleViolation.inField(
+                    thrown(() -> RuleViolation.buildOrRefuseField(
                             "floor",
                             () -> PlainText.of(TextKind.NAME, REFUSED_TEXT.repeat(TextKind.NAME.maxLength()))));
                 case "nothing-to-import" -> violations();
@@ -428,7 +428,7 @@ class KernelErrorHandlerTest {
                 case "wrapped-not-found" -> new IllegalStateException("a bug", new NotFound("Plan", ID));
                 case "audit-refuses-a-part" ->
                     thrown(() -> new AuditLogService(new AppendedAuditRecords())
-                            .refused(
+                            .recordRefusal(
                                     CallContext.serverStep("kernelErrorHandlerTest", TestActors.TRACE_ID),
                                     AT,
                                     List.of(),

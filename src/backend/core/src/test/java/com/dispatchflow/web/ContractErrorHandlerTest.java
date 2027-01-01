@@ -107,7 +107,7 @@ class ContractErrorHandlerTest {
 
     private final MockMvcTester mvc = MockMvcTester.create(MockMvcBuilders.standaloneSetup(new ContractController())
             .setMessageConverters(new JacksonJsonHttpMessageConverter(
-                    ServedJson.strict(JsonMapper.builder().build())))
+                    ServedJson.toStrictBuilder(JsonMapper.builder().build())))
             .setConversionService(refusingDays())
             .setControllerAdvice(
                     new ContractErrorHandler(new NeverWrittenAuditLog(), CallRetryTest.fixedClock()),

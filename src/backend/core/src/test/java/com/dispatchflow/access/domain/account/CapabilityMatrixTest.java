@@ -157,8 +157,10 @@ class CapabilityMatrixTest {
         for (MatrixRow row : matrix) {
             Capability capability = byRow.get(row.capability());
             Grant expected = row.cells().get(role);
-            assertThat(capability.grantTo(role)).as(capability + " for " + role).isEqualTo(expected);
-            assertThat(RoleSet.of(role).grant(capability))
+            assertThat(capability.grantFor(role))
+                    .as(capability + " for " + role)
+                    .isEqualTo(expected);
+            assertThat(RoleSet.of(role).grantFor(capability))
                     .as(capability + " for " + role)
                     .isEqualTo(expected);
             assertThat(RoleSet.of(role).can(capability))
@@ -175,7 +177,7 @@ class CapabilityMatrixTest {
             for (MatrixRow row : matrix) {
                 Capability capability = byRow.get(row.capability());
                 Grant expected = unionOfCells(row, combination);
-                assertThat(roles.grant(capability))
+                assertThat(roles.grantFor(capability))
                         .as(capability + " for " + combination)
                         .isEqualTo(expected);
                 assertThat(roles.can(capability))
@@ -197,7 +199,7 @@ class CapabilityMatrixTest {
 
     @Test
     void GivenADispatcherWhoDrives_WhenAskedToReadTheCompanyAndItsUsers_ThenTheDispatchersFullGrantWins() {
-        assertThat(RoleSet.of(Role.DISPATCHER, Role.DRIVER).grant(Capability.READ_COMPANY_AND_USERS))
+        assertThat(RoleSet.of(Role.DISPATCHER, Role.DRIVER).grantFor(Capability.READ_COMPANY_AND_USERS))
                 .isEqualTo(Grant.FULL);
     }
 
@@ -267,7 +269,7 @@ class CapabilityMatrixTest {
     void GivenNoRole_WhenAskedAboutEveryCapability_ThenNothingIsAllowed() {
         for (Capability capability : Capability.values()) {
             assertThat(RoleSet.of().can(capability)).as(capability.name()).isFalse();
-            assertThat(RoleSet.of().grant(capability)).as(capability.name()).isEqualTo(Grant.NONE);
+            assertThat(RoleSet.of().grantFor(capability)).as(capability.name()).isEqualTo(Grant.NONE);
         }
     }
 

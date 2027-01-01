@@ -187,16 +187,17 @@ public sealed interface AlertSubject {
      * DL §8).
      *
      * @param plan the plan
-     * @param servedOn the route that served the stop
+     * @param routeServedOn the route that served the stop
      * @param stop the stop
      * @param leftRoute the route the stop left, when it was on another driver's route
      */
-    record LateReport(PlanId plan, RouteId servedOn, StopId stop, Optional<RouteId> leftRoute) implements AlertSubject {
+    record LateReport(PlanId plan, RouteId routeServedOn, StopId stop, Optional<RouteId> leftRoute)
+            implements AlertSubject {
 
         /** Checks every part is present. */
         public LateReport {
             Objects.requireNonNull(plan, "plan");
-            Objects.requireNonNull(servedOn, "servedOn");
+            Objects.requireNonNull(routeServedOn, "routeServedOn");
             Objects.requireNonNull(stop, "stop");
             Objects.requireNonNull(leftRoute, "leftRoute");
         }
@@ -251,9 +252,9 @@ public sealed interface AlertSubject {
      * @param route the route the report came from
      * @param stop the stop
      * @param driver the driver who sent the report
-     * @param refused what the report stated: an arrival or an outcome
+     * @param refusedFact what the report stated: an arrival or an outcome
      */
-    record ReportRefused(PlanId plan, RouteId route, StopId stop, AccountId driver, RefusedFact refused)
+    record ReportRefused(PlanId plan, RouteId route, StopId stop, AccountId driver, RefusedFact refusedFact)
             implements AlertSubject {
 
         /** Checks every part is present. */
@@ -262,7 +263,7 @@ public sealed interface AlertSubject {
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(stop, "stop");
             Objects.requireNonNull(driver, "driver");
-            Objects.requireNonNull(refused, "refused");
+            Objects.requireNonNull(refusedFact, "refusedFact");
         }
 
         @Override
@@ -273,7 +274,7 @@ public sealed interface AlertSubject {
         @Override
         public DedupeKey dedupeKey(AlertId alert) {
             return DedupeKey.of(
-                    kind(), List.of(stop.value(), route.value(), driver.value()), List.of(), List.of(refused));
+                    kind(), List.of(stop.value(), route.value(), driver.value()), List.of(), List.of(refusedFact));
         }
     }
 

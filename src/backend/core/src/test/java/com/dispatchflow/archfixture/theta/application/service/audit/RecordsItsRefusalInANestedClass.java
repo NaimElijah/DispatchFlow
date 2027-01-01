@@ -34,7 +34,7 @@ public class RecordsItsRefusalInANestedClass {
 
         /** Records a refusal. */
         void refuse() {
-            auditLog.refused();
+            auditLog.recordRefusal();
         }
     }
 }

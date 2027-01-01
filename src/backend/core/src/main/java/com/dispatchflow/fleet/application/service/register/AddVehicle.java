@@ -60,9 +60,9 @@ public final class AddVehicle {
      *     save (BR-76)
      */
     public AddedVehicle add(Actor actor, ProposedVehicle vehicle, Optional<Version> expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(),
                 () -> change.apply(actor, vehicle.toDetails(), expected));

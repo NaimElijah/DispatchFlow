@@ -15,14 +15,14 @@ import com.dispatchflow.audit.application.api.CallContext;
  * whether the address has an account or why nothing was sent:
  *
  * <ul>
- *   <li>an address no account holds, for which its {@code Change} writes {@code AuditLog.refused}
- *       naming no account, with the code {@code SignIn} adds to {@code AccessError} for an
- *       address no account holds ({@code SignIn}'s domain gap);
+ *   <li>an address no account holds, for which its {@code Change} writes {@code
+ *       AuditLog.recordRefusal} naming no account, with the code {@code SignIn} adds to {@code
+ *       AccessError} for an address no account holds ({@code SignIn}'s domain gap);
  *   <li>a refusal of {@code UserAccount.issueLink} for a recovery link: {@code AccountDeactivated},
  *       {@code AccountAnonymized} or {@code AccountHasNoRole} (BR-123). Its {@code Change} catches
- *       the {@code RuleViolation} itself, and writes {@code AuditLog.refused} with the domain's
- *       specific code, naming the account. No {@code RuleViolation} leaves it, so its transaction
- *       commits with the record and changes nothing else (ADR-110);
+ *       the {@code RuleViolation} itself, and writes {@code AuditLog.recordRefusal} with the
+ *       domain's specific code, naming the account. No {@code RuleViolation} leaves it, so its
+ *       transaction commits with the record and changes nothing else (ADR-110);
  *   <li>NFR-215's cap of 100 recovery emails a day, reached;
  *   <li>a version conflict on the save, where a concurrent request for the same account won and is
  *       issuing the link, so no {@code StaleVersion} leaves the use case.
@@ -47,7 +47,7 @@ import com.dispatchflow.audit.application.api.CallContext;
  *   <li>It checks, without changing the account, that it may be sent a recovery link: the same
  *       refusals {@code UserAccount.issueLink} makes. The domain gains that check when the email
  *       links are built.
- *   <li>It calls {@link RecoveryEmailCap#take}.
+ *   <li>It calls {@link RecoveryEmailCap#takeOneIfLeft}.
  *   <li>Only then does it issue the link and save.
  * </ol>
  * <p>On a refused check or take the account is left as it was, so its earlier open link, if it has

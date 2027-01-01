@@ -29,5 +29,5 @@ public interface IdGenerator {
      * @throws IllegalArgumentException when count is negative: a programming error, not a refusal,
      *     so no {@code DomainError} describes it
      */
-    FreshIds fresh(int count);
+    FreshIds nextIds(int count);
 }

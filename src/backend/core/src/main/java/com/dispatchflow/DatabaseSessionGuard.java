@@ -83,7 +83,7 @@ class DatabaseSessionGuard {
      *     refusal applies
      */
     DatabaseSessionGuard(JdbcClient jdbc) {
-        check(jdbc);
+        requireSafeSession(jdbc);
     }
 
     /**
@@ -93,9 +93,9 @@ class DatabaseSessionGuard {
      * @throws IllegalStateException naming the role and what is wrong with its session, when any
      *     refusal applies
      */
-    static void check(JdbcClient jdbc) {
+    static void requireSafeSession(JdbcClient jdbc) {
         Session session = jdbc.sql(SESSION_ROLE).query(Session.class).single();
-        Optional<String> refusal = session.refusal();
+        Optional<String> refusal = session.findReasonToRefuse();
         if (refusal.isPresent()) {
             throw new IllegalStateException(refusal.get());
         }
@@ -146,7 +146,7 @@ class DatabaseSessionGuard {
          *
          * @return the refusal's message, which names the role and the setting and nothing secret
          */
-        Optional<String> refusal() {
+        Optional<String> findReasonToRefuse() {
             if (loginRole == null) {
                 return Optional.of("The database server shows no login for the core's connection as " + role
                         + ", so the guard can't tell whether it switched role (ADR-151, ADR-152)");
@@ -155,7 +155,7 @@ class DatabaseSessionGuard {
                 return Optional.of("The core's database connection logs in as " + loginRole + " and switches to " + role
                         + ": it must log in as its own role, which can't switch back (ADR-145, ADR-151)");
             }
-            List<String> attributes = attributesThatPassTheGrants();
+            List<String> attributes = attributesThatBypassGrants();
             if (!attributes.isEmpty()) {
                 return Optional.of("The core's database role " + role + " has " + String.join(", ", attributes)
                         + ": it must have none of them (ADR-145, ADR-151)");
@@ -175,7 +175,7 @@ class DatabaseSessionGuard {
             return Optional.empty();
         }
 
-        private List<String> attributesThatPassTheGrants() {
+        private List<String> attributesThatBypassGrants() {
             List<String> attributes = new ArrayList<>();
             if (superuser) {
                 attributes.add("SUPERUSER");

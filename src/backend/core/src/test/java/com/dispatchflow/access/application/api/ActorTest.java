@@ -36,7 +36,7 @@ class ActorTest {
 
         assertThat(actor.account()).isEqualTo(ACCOUNT);
         assertThat(actor.roles()).containsExactly(ActorRole.DISPATCHER);
-        assertThat(actor.call()).isEqualTo(own);
+        assertThat(actor.callContext()).isEqualTo(own);
     }
 
     @Test

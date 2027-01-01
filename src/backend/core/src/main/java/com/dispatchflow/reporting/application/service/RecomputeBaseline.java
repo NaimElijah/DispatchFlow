@@ -19,7 +19,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  * is mapped one to one into Reporting's {@code WithdrawalCause}, and the added orders are the
  * event's. Before the transaction that stores it, it asks {@code Baseline.withdrawnFleetAfter}
  * which vehicles the solve leaves out and which it gives their whole shift (FR-271), reads the
- * plan's {@code BaselineInputs} through {@link ReportingViews#baselineInputsOf}, from the views
+ * plan's {@code BaselineInputs} through {@link ReportingViews#findBaselineInputs}, from the views
  * Planning and Customers &amp; Orders publish (ADR-041, ADR-109), builds the {@code
  * BaselineRequest} from both with {@code BaselineSolve}'s seed and budget, the publication's own
  * (NFR-13), and asks the {@link BaselinePlanner} for the solve (DL §6.3); then {@code
@@ -30,9 +30,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * ProcessedEvents} in the transaction that stores it, and a repeated delivery changes nothing.
  *
  * <p>For a plan whose publication baseline was refused, which {@link
- * BaselineRepository#refusalOf} answers, there is nothing to recompute, and the use case completes.
- * With neither a baseline nor a refusal recorded, the publication's listener hasn't run yet, so the
- * use case throws {@link NotFound} and the delivery is resubmitted until it has.
+ * BaselineRepository#findRefusal} answers, there is nothing to recompute, and the use case
+ * completes. With neither a baseline nor a refusal recorded, the publication's listener hasn't run
+ * yet, so the use case throws {@link NotFound} and the delivery is resubmitted until it has.
  *
  * <p>When the planner answers {@link BaselineAnswer.Refused}, the use case stores no new baseline
  * and completes, so the delivery isn't resubmitted 5 times and then alerted (ADR-064) for a refusal

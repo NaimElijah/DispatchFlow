@@ -168,7 +168,7 @@ class DeliveryPersistenceIT {
                 case HELD_OVER_A_CANCELLATION -> heldOverACancellation(n);
                 case PENDING_AFTER_REFUSAL -> {
                     Delivery refused = held(n);
-                    refused.refuseHeld(held(n, 1), DISPATCHER, LATER);
+                    refused.refuseHeldReport(held(n, 1), DISPATCHER, LATER);
                     yield refused;
                 }
                 case FAILED_THEN_CORRECTED -> failedThenCorrected(n);
@@ -178,7 +178,7 @@ class DeliveryPersistenceIT {
                 case SERVED_AFTER_CANCELLATION -> servedAfterCancellation(n);
                 case ERASED -> {
                     Delivery erased = confirmedOverAnother(n);
-                    erased.eraseExpired(NINETY_DAYS_AFTER_NOW);
+                    erased.eraseExpiredData(NINETY_DAYS_AFTER_NOW);
                     yield erased;
                 }
                 case DELIVERED_THEN_CORRECTED_TO_THE_DOOR -> {
@@ -196,7 +196,7 @@ class DeliveryPersistenceIT {
                 case OTHER_REASON_CORRECTED_TO_ANOTHER_TEXT -> correctedToAnotherText(n);
                 case REASONS_ERASED -> {
                     Delivery erased = correctedToAnotherText(n);
-                    erased.eraseExpired(NINETY_DAYS_AFTER_NOW.plus(Duration.ofHours(1)));
+                    erased.eraseExpiredData(NINETY_DAYS_AFTER_NOW.plus(Duration.ofHours(1)));
                     yield erased;
                 }
             };
@@ -205,7 +205,7 @@ class DeliveryPersistenceIT {
         });
 
         Delivery loaded =
-                transactions.inTransaction(() -> repository.get(stop(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(stop(n)).orElseThrow());
 
         assertThat(DeliveryDescription.of(loaded)).isEqualTo(DeliveryDescription.of(added));
         assertThat(loaded.stop()).isEqualTo(stop(n));
@@ -232,7 +232,7 @@ class DeliveryPersistenceIT {
                         17,
                         (Builder) s -> {
                             Delivery delivery = arrived(s);
-                            delivery.deliver(
+                            delivery.recordOrHoldDelivered(
                                     byA(ONLINE),
                                     Optional.of(PHOTO),
                                     true,
@@ -332,7 +332,7 @@ class DeliveryPersistenceIT {
                         22,
                         (Builder) s -> {
                             Delivery delivery = held(s);
-                            delivery.refuseHeld(held(s, 1), DISPATCHER, LATER);
+                            delivery.refuseHeldReport(held(s, 1), DISPATCHER, LATER);
                             return delivery;
                         },
                         Optional.empty(),
@@ -371,7 +371,7 @@ class DeliveryPersistenceIT {
         transactions.inTransaction(() -> repository.add(builder.build(n)));
 
         Delivery loaded =
-                transactions.inTransaction(() -> repository.get(stop(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(stop(n)).orElseThrow());
 
         assertThat(DeliveryDescription.of(loaded))
                 .isEqualTo(new DeliveryDescription(stop(n), order(n), FIRST, arrival, outcomes, heldReports));
@@ -414,7 +414,7 @@ class DeliveryPersistenceIT {
 
         transactions.inTransaction(() -> repository.add(failedForAnotherReason(n, time)));
         Delivery loaded =
-                transactions.inTransaction(() -> repository.get(stop(n))).orElseThrow();
+                transactions.inTransaction(() -> repository.find(stop(n))).orElseThrow();
 
         assertThat(time.corrected()).isEqualTo(Instant.parse("2027-03-01T07:59:58.469135Z"));
         assertThat(loaded.outcomes().getFirst().factTime()).isEqualTo(time.corrected());
@@ -422,7 +422,7 @@ class DeliveryPersistenceIT {
 
     @Test
     void GivenNoFactForAStop_WhenItsDeliveryIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(stop(30)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(stop(30)))).isEmpty();
     }
 
     // --- versions and conflicts
@@ -435,13 +435,13 @@ class DeliveryPersistenceIT {
 
         // Only the held report's row changes, so the save forces the version up.
         transactions.inTransaction(() -> {
-            Delivery delivery = repository.get(stop(n)).orElseThrow();
-            delivery.refuseHeld(held(n, 1), DISPATCHER, LATER);
+            Delivery delivery = repository.find(stop(n)).orElseThrow();
+            delivery.refuseHeldReport(held(n, 1), DISPATCHER, LATER);
             repository.save(delivery);
         });
         long refused = storedVersion(n);
         transactions.inTransaction(() -> {
-            Delivery delivery = repository.get(stop(n)).orElseThrow();
+            Delivery delivery = repository.find(stop(n)).orElseThrow();
             deliverOnRouteA(delivery, n);
             repository.save(delivery);
         });
@@ -455,10 +455,10 @@ class DeliveryPersistenceIT {
         transactions.inTransaction(() -> repository.add(arrived(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Delivery mine = repository.get(stop(n)).orElseThrow();
+                    Delivery mine = repository.find(stop(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Delivery theirs = repository.get(stop(n)).orElseThrow();
-                        theirs.fail(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, held(n, 1), NOW);
+                        Delivery theirs = repository.find(stop(n)).orElseThrow();
+                        theirs.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, held(n, 1), NOW);
                         repository.save(theirs);
                     });
                     deliverOnRouteA(mine, n);
@@ -471,7 +471,7 @@ class DeliveryPersistenceIT {
 
         assertThat(storedVersion(n)).isEqualTo(1L);
         assertThat(transactions
-                        .inTransaction(() -> repository.get(stop(n)).orElseThrow())
+                        .inTransaction(() -> repository.find(stop(n)).orElseThrow())
                         .status())
                 .isEqualTo(DeliveryStatus.FAILED);
     }
@@ -491,7 +491,7 @@ class DeliveryPersistenceIT {
                 });
 
         Delivery stored =
-                transactions.inTransaction(() -> repository.get(stop(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(stop(n)).orElseThrow());
         assertThat(stored.status()).isEqualTo(DeliveryStatus.FAILED);
         assertThat(stored.hasArrival()).isFalse();
     }
@@ -506,8 +506,8 @@ class DeliveryPersistenceIT {
             repository.add(failedThenCorrected(100 + n));
         });
 
-        List<Delivery> found =
-                transactions.inTransaction(() -> repository.ofStops(List.of(stop(n), stop(100 + n), stop(200 + n))));
+        List<Delivery> found = transactions.inTransaction(
+                () -> repository.listForStops(List.of(stop(n), stop(100 + n), stop(200 + n))));
 
         assertThat(found).extracting(Delivery::stop).containsExactlyInAnyOrder(stop(n), stop(100 + n));
         Delivery heldOne = found.stream()
@@ -537,7 +537,7 @@ class DeliveryPersistenceIT {
 
     @Test
     void GivenNoStops_WhenTheirDeliveriesAreRead_ThenThereAreNone() {
-        assertThat(transactions.inTransaction(() -> repository.ofStops(List.of())))
+        assertThat(transactions.inTransaction(() -> repository.listForStops(List.of())))
                 .isEmpty();
     }
 
@@ -546,9 +546,10 @@ class DeliveryPersistenceIT {
         int n = 35;
         transactions.inTransaction(() -> repository.add(held(n)));
 
-        Optional<Delivery> first = transactions.inTransaction(() -> repository.ofAttempt(order(n), FIRST));
-        Optional<Delivery> second = transactions.inTransaction(() -> repository.ofAttempt(order(n), SECOND));
-        Optional<Delivery> otherOrder = transactions.inTransaction(() -> repository.ofAttempt(order(100 + n), FIRST));
+        Optional<Delivery> first = transactions.inTransaction(() -> repository.findForAttempt(order(n), FIRST));
+        Optional<Delivery> second = transactions.inTransaction(() -> repository.findForAttempt(order(n), SECOND));
+        Optional<Delivery> otherOrder =
+                transactions.inTransaction(() -> repository.findForAttempt(order(100 + n), FIRST));
 
         assertThat(first).map(Delivery::stop).contains(stop(n));
         assertThat(first.orElseThrow().heldReports()).hasSize(1);
@@ -573,7 +574,7 @@ class DeliveryPersistenceIT {
             repository.add(onBehalf(600 + n, aMinuteLate));
             repository.add(failed(700 + n));
             Delivery erased = delivered(800 + n);
-            erased.eraseExpired(NINETY_DAYS_AFTER_NOW);
+            erased.eraseExpiredData(NINETY_DAYS_AFTER_NOW);
             repository.add(erased);
         });
         Set<StopId> due = Set.of(stop(n), stop(100 + n), stop(200 + n), stop(300 + n), stop(400 + n));
@@ -595,19 +596,19 @@ class DeliveryPersistenceIT {
     void GivenAListedDelivery_WhenItIsErasedAndSaved_ThenItIsNoLongerListed() {
         int n = 37;
         transactions.inTransaction(() -> repository.add(confirmedOverAnother(n)));
-        assertThat(transactions.inTransaction(() -> repository.withExpiredData(NINETY_DAYS_AFTER_NOW)))
+        assertThat(transactions.inTransaction(() -> repository.listStopsWithExpiredData(NINETY_DAYS_AFTER_NOW)))
                 .contains(stop(n));
 
         transactions.inTransaction(() -> {
-            Delivery delivery = repository.get(stop(n)).orElseThrow();
-            delivery.eraseExpired(NINETY_DAYS_AFTER_NOW);
+            Delivery delivery = repository.find(stop(n)).orElseThrow();
+            delivery.eraseExpiredData(NINETY_DAYS_AFTER_NOW);
             repository.save(delivery);
         });
 
-        assertThat(transactions.inTransaction(() -> repository.withExpiredData(NINETY_DAYS_AFTER_NOW)))
+        assertThat(transactions.inTransaction(() -> repository.listStopsWithExpiredData(NINETY_DAYS_AFTER_NOW)))
                 .doesNotContain(stop(n));
         Outcome.Delivered stated = (Outcome.Delivered) transactions
-                .inTransaction(() -> repository.get(stop(n)).orElseThrow())
+                .inTransaction(() -> repository.find(stop(n)).orElseThrow())
                 .effectiveOutcome()
                 .orElseThrow();
         assertThat(stated.proof()).map(Proof::isErased).contains(true);
@@ -725,7 +726,7 @@ class DeliveryPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(stop(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stop(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Delivery");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -754,7 +755,7 @@ class DeliveryPersistenceIT {
         Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(stop(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(stop(n)))).isPresent();
     }
 
     static Stream<Arguments> damagedValues() {
@@ -781,7 +782,7 @@ class DeliveryPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(stop(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stop(n))))
                 .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown)).satisfies(invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -884,12 +885,12 @@ class DeliveryPersistenceIT {
     // --- states, reached through the domain's commands
 
     private static Delivery fresh(int s) {
-        return Delivery.firstFact(stop(s), order(s), FIRST);
+        return Delivery.createEmpty(stop(s), order(s), FIRST);
     }
 
     private static Delivery arrived(int s) {
         Delivery delivery = fresh(s);
-        delivery.arrive(byA(ONLINE), ON_ROUTE, SERVING);
+        delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
         return delivery;
     }
 
@@ -900,7 +901,7 @@ class DeliveryPersistenceIT {
         statistics.clear();
         statistics.setStatisticsEnabled(true);
         try {
-            transactions.inTransaction(() -> repository.ofStops(stops));
+            transactions.inTransaction(() -> repository.listForStops(stops));
             return statistics.getPrepareStatementCount();
         } finally {
             statistics.setStatisticsEnabled(false);
@@ -916,20 +917,20 @@ class DeliveryPersistenceIT {
     /** Left at the door with a photo and its note, by an order that allows it (FR-366, FR-368). */
     private static Delivery deliveredAtTheDoor(int s) {
         Delivery delivery = fresh(s);
-        delivery.deliver(
+        delivery.recordOrHoldDelivered(
                 byA(ONLINE), Optional.of(PHOTO), true, LeaveAtDoor.ALLOWED, ON_ROUTE, NO_HOLD, held(s, 1), NOW);
         return delivery;
     }
 
     private static Delivery failed(int s) {
         Delivery delivery = fresh(s);
-        delivery.fail(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, held(s, 1), NOW);
+        delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, held(s, 1), NOW);
         return delivery;
     }
 
     private static Delivery failedForAnotherReason(int s, CorrectedTime time) {
         Delivery delivery = fresh(s);
-        delivery.fail(byA(time), FailureReason.other("gate locked"), ON_ROUTE, NO_HOLD, held(s, 1), NOW);
+        delivery.recordOrHoldFailed(byA(time), FailureReason.other("gate locked"), ON_ROUTE, NO_HOLD, held(s, 1), NOW);
         return delivery;
     }
 
@@ -959,7 +960,7 @@ class DeliveryPersistenceIT {
         Delivery delivery = fresh(s);
         HoldCheck cancelledAtNine =
                 HoldCheck.of(new StopWhereabouts.Cancelled(CancellationKind.ORDER_CANCELLED, T_0900), List.of(T_0900));
-        delivery.deliver(
+        delivery.recordOrHoldDelivered(
                 byA(LATE),
                 Optional.of(SIGNATURE),
                 false,
@@ -987,8 +988,8 @@ class DeliveryPersistenceIT {
     /** Held reports from B and from C, then B's confirmed, which overtakes C's (BR-132). */
     private static Delivery confirmedOverAnother(int s) {
         Delivery delivery = held(s);
-        delivery.fail(byC(LATE), ABSENT, ON_ROUTE_C, MOVED_TO_A_WITH_CONTACT, held(s, 2), NOW);
-        delivery.confirmHeld(held(s, 1), DISPATCHER, LATER);
+        delivery.recordOrHoldFailed(byC(LATE), ABSENT, ON_ROUTE_C, MOVED_TO_A_WITH_CONTACT, held(s, 2), NOW);
+        delivery.confirmHeldReport(held(s, 1), DISPATCHER, LATER);
         return delivery;
     }
 
@@ -1015,7 +1016,7 @@ class DeliveryPersistenceIT {
         Delivery delivery = fresh(s);
         HoldCheck cancelledAtNine =
                 HoldCheck.of(new StopWhereabouts.Cancelled(CancellationKind.ORDER_CANCELLED, T_0900), List.of());
-        delivery.deliver(
+        delivery.recordOrHoldDelivered(
                 byA(ONLINE),
                 Optional.of(SIGNATURE),
                 false,
@@ -1029,7 +1030,7 @@ class DeliveryPersistenceIT {
 
     private static void holdLate(Delivery delivery, int s, int k) {
         DriverReport late = byB(LATE);
-        delivery.deliver(
+        delivery.recordOrHoldDelivered(
                 late,
                 Optional.of(SIGNATURE),
                 false,
@@ -1041,7 +1042,7 @@ class DeliveryPersistenceIT {
     }
 
     private static void deliverOnRouteA(Delivery delivery, int s) {
-        delivery.deliver(
+        delivery.recordOrHoldDelivered(
                 byA(ONLINE),
                 Optional.of(SIGNATURE),
                 false,
@@ -1082,7 +1083,7 @@ class DeliveryPersistenceIT {
      */
     private List<StopId> withExpiredDataInAUtcSession(Instant now) {
         jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
-        return repository.withExpiredData(now);
+        return repository.listStopsWithExpiredData(now);
     }
 
     private long storedVersion(int s) {

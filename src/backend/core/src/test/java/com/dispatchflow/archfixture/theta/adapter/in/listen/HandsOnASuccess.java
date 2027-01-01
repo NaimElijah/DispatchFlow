@@ -18,6 +18,6 @@ public class HandsOnASuccess {
      * @return the callback, which records a success no change commits with
      */
     public Runnable later() {
-        return auditLog::succeeded;
+        return auditLog::recordSuccess;
     }
 }

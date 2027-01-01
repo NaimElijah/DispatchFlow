@@ -77,9 +77,9 @@ class AuditLogServiceIT {
                 trace(n));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    auditLog.succeeded(aSignedInCall(n), AT, List.of());
+                    auditLog.recordSuccess(aSignedInCall(n), AT, List.of());
                     try {
-                        auditLog.succeeded(malformed, AT, List.of());
+                        auditLog.recordSuccess(malformed, AT, List.of());
                     } catch (IllegalStateException swallowed) {
                         // The change goes on as if nothing failed; the transaction is rollback-only.
                     }
@@ -93,12 +93,12 @@ class AuditLogServiceIT {
     void GivenAChangeThatRolledBack_WhenItsRefusalIsRecordedAfterwards_ThenTheRecordStays() {
         int n = 1;
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    auditLog.succeeded(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))));
+                    auditLog.recordSuccess(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))));
                     throw new RolledBack();
                 }))
                 .isInstanceOf(RolledBack.class);
 
-        auditLog.refused(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))), PLAN_HAS_VIOLATIONS);
+        auditLog.recordRefusal(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))), PLAN_HAS_VIOLATIONS);
 
         assertThat(storedRows(n))
                 .containsExactly(new StoredRow(
@@ -120,7 +120,7 @@ class AuditLogServiceIT {
         // lost with it.
         int n = 2;
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    auditLog.refused(aSignedInCall(n), AT, List.of(), PLAN_HAS_VIOLATIONS);
+                    auditLog.recordRefusal(aSignedInCall(n), AT, List.of(), PLAN_HAS_VIOLATIONS);
                     throw new RolledBack();
                 }))
                 .isInstanceOf(RolledBack.class);
@@ -131,7 +131,7 @@ class AuditLogServiceIT {
     @Test
     void GivenASuccessRecordedInAChange_WhenTheChangeCommits_ThenItsRowHoldsEveryField() {
         int n = 3;
-        transactions.inTransaction(() -> auditLog.succeeded(
+        transactions.inTransaction(() -> auditLog.recordSuccess(
                 aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n)), AuditedRecord.of(OrderId.of(key(n, 4))))));
 
         assertThat(storedRows(n))
@@ -145,7 +145,7 @@ class AuditLogServiceIT {
     void GivenASuccessRecordedInAChange_WhenTheChangeRollsBack_ThenTheRecordGoesWithIt() {
         int n = 4;
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    auditLog.succeeded(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))));
+                    auditLog.recordSuccess(aSignedInCall(n), AT, List.of(AuditedRecord.of(plan(n))));
                     throw new RolledBack();
                 }))
                 .isInstanceOf(RolledBack.class);
@@ -163,7 +163,7 @@ class AuditLogServiceIT {
                 "signIn",
                 trace(n));
 
-        auditLog.refused(call, AT, List.of(), "ACCOUNT_DEACTIVATED");
+        auditLog.recordRefusal(call, AT, List.of(), "ACCOUNT_DEACTIVATED");
 
         assertThat(storedRows(n))
                 .containsExactly(new StoredRow(
@@ -178,10 +178,10 @@ class AuditLogServiceIT {
         readOnly.setReadOnly(true);
 
         assertThatThrownBy(() -> readOnly.executeWithoutResult(
-                        status -> auditLog.refused(aSignedInCall(n), AT, List.of(), PLAN_HAS_VIOLATIONS)))
+                        status -> auditLog.recordRefusal(aSignedInCall(n), AT, List.of(), PLAN_HAS_VIOLATIONS)))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() ->
-                        readOnly.executeWithoutResult(status -> auditLog.succeeded(aSignedInCall(n), AT, List.of())))
+        assertThatThrownBy(() -> readOnly.executeWithoutResult(
+                        status -> auditLog.recordSuccess(aSignedInCall(n), AT, List.of())))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(storedRows(n)).isEmpty();
     }

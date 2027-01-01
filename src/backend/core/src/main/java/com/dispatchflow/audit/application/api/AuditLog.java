@@ -33,7 +33,7 @@ public interface AuditLog {
      * @throws RuntimeException when called inside a read-only transaction, which would never write
      *     the record, so it fails rather than lose it (ADR-149 decision 3)
      */
-    void succeeded(CallContext call, Instant at, List<AuditedRecord> records);
+    void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records);
 
     /**
      * Records a refused attempt in a transaction of its own, so the refusal's rollback doesn't lose
@@ -57,5 +57,5 @@ public interface AuditLog {
      * @throws RuntimeException when called inside a read-only transaction, which would never write
      *     the record, so it fails rather than lose it (ADR-149 decision 3)
      */
-    void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode);
+    void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode);
 }

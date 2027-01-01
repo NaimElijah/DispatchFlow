@@ -42,7 +42,7 @@ public class DispatchFlowApplication {
             SchemaDraftCommand.run(Arrays.copyOfRange(args, 1, args.length));
             return;
         }
-        if (Arrays.stream(args).anyMatch(DispatchFlowApplication::isNoOptionOfTheCore)) {
+        if (Arrays.stream(args).anyMatch(DispatchFlowApplication::isBareWordOrCommandOption)) {
             // The arguments stay out of the message: one of them may be a password.
             throw new IllegalArgumentException("The core takes only --options, and " + MigrateCommand.NAME + " or "
                     + SchemaDraftCommand.NAME + " only as the first argument, spelt so");
@@ -51,7 +51,7 @@ public class DispatchFlowApplication {
     }
 
     /** A bare word, which the core never reads, or a command written as an option. */
-    private static boolean isNoOptionOfTheCore(String argument) {
+    private static boolean isBareWordOrCommandOption(String argument) {
         if (!argument.startsWith(OPTION_PREFIX)) {
             return true;
         }

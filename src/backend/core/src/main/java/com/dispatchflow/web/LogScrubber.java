@@ -186,10 +186,10 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
     public void customize(JsonWriter.Members<Object> members) {
         // A lambda, not a named class: Spring checks a named ValueProcessor's type argument against
         // the member's path rather than its value, and would skip a ValueProcessor<String>.
-        members.applyingValueProcessor((path, value) -> masks(path) ? MASK : withinJson(value));
+        members.applyingValueProcessor((path, value) -> needsMasking(path) ? MASK : toJsonSafeValue(value));
     }
 
-    private static @Nullable Object withinJson(@Nullable Object value) {
+    private static @Nullable Object toJsonSafeValue(@Nullable Object value) {
         if (value instanceof Double number && !Double.isFinite(number)) {
             return number.toString();
         }
@@ -199,10 +199,10 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
         return value;
     }
 
-    private static boolean masks(MemberPath path) {
+    private static boolean needsMasking(MemberPath path) {
         String name = path.name();
         // An array element has no name of its own; a list under a masked name was masked whole.
-        if (name == null || isFormattersOwn(path)) {
+        if (name == null || isWrittenByFormatter(path)) {
             return false;
         }
         // A flat format such as Logstash writes a dotted key as one member, named phone.number.
@@ -224,7 +224,7 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
         return NAMES.contains(name) || STEMS.stream().anyMatch(name::endsWith);
     }
 
-    private static boolean isFormattersOwn(MemberPath path) {
+    private static boolean isWrittenByFormatter(MemberPath path) {
         // A top-level member's parent is the root, the one path with no parent of its own.
         MemberPath parent = path.parent();
         boolean nested = parent != null && parent.parent() != null;

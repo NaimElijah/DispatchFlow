@@ -86,9 +86,9 @@ class SeedAccountsAtStartup implements ApplicationRunner {
      */
     @Override
     public void run(ApplicationArguments arguments) {
-        String traceId = TraceIds.fresh();
+        String traceId = TraceIds.generate();
         try (MDC.MDCCloseable ignored = MDC.putCloseable(Problems.TRACE_ID, traceId)) {
-            List<SeedAccounts.Entry> entries = listed();
+            List<SeedAccounts.Entry> entries = requireListedEntries();
             List<AccountId> stored = seedAccounts.seed(entries, CallContext.serverStep(STEP, traceId));
             // Counts only: the entries hold addresses, which never enter a log (NFR-19).
             log.atInfo()
@@ -104,14 +104,14 @@ class SeedAccountsAtStartup implements ApplicationRunner {
     }
 
     /** Both profiles that run the trigger import the list, so finding none means the import was lost. */
-    private List<SeedAccounts.Entry> listed() {
+    private List<SeedAccounts.Entry> requireListedEntries() {
         Map<String, ListedEntry> byName = Binder.get(environment)
                 .bind(StandInProfiles.SEEDED_ACCOUNTS, Bindable.mapOf(String.class, ListedEntry.class))
                 .orElseThrow(() -> new IllegalStateException("No seeded account is listed under "
                         + StandInProfiles.SEEDED_ACCOUNTS + ", though the active profile imports the list"));
         return new TreeMap<>(byName)
                 .entrySet().stream()
-                        .map(named -> named.getValue().entry(named.getKey()))
+                        .map(named -> named.getValue().toSeedEntry(named.getKey()))
                         .toList();
     }
 
@@ -143,7 +143,7 @@ class SeedAccountsAtStartup implements ApplicationRunner {
          * @throws IllegalStateException when its address doesn't parse, naming the entry and its ID
          *     but not the address, which is personal (NFR-19); the domain's refusal is its cause
          */
-        SeedAccounts.Entry entry(String name) {
+        SeedAccounts.Entry toSeedEntry(String name) {
             EmailAddress parsed;
             try {
                 parsed = EmailAddress.parse(address);

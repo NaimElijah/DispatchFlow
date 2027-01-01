@@ -46,14 +46,14 @@ class MessagingValuesTest {
 
     @Test
     void GivenAnIsraeliMobile_WhenTakenAsTheDispatchPhone_ThenMessagesWriteItAsNationalDigits() {
-        assertThat(DispatchPhone.of(MOBILE).national()).isEqualTo("0523456789");
-        assertThat(DispatchPhone.of(LANDLINE).national()).isEqualTo("031234567");
+        assertThat(DispatchPhone.of(MOBILE).nationalNumber()).isEqualTo("0523456789");
+        assertThat(DispatchPhone.of(LANDLINE).nationalNumber()).isEqualTo("031234567");
     }
 
     @Test
     void GivenAnIsraeliNumberWhoseNationalFormIs11Characters_WhenTakenAsTheDispatchPhone_ThenItIsAccepted() {
         // An Israeli voicemail number, 151-1 234-0000.
-        assertThat(DispatchPhone.of(PhoneNumber.parse("+97215112340000")).national())
+        assertThat(DispatchPhone.of(PhoneNumber.parse("+97215112340000")).nationalNumber())
                 .isEqualTo("15112340000");
     }
 
@@ -70,7 +70,7 @@ class MessagingValuesTest {
 
     @Test
     void GivenAStoredDispatchPhone_WhenRestored_ThenItIsCheckedAgain() {
-        assertThat(DispatchPhone.ofStored("+97235551234").national()).isEqualTo("035551234");
+        assertThat(DispatchPhone.ofStored("+97235551234").nationalNumber()).isEqualTo("035551234");
         assertThatThrownBy(() -> DispatchPhone.ofStored("+972151234567890")).isInstanceOf(StoredStateInvalid.class);
         assertThatThrownBy(() -> DispatchPhone.ofStored("+493012345678")).isInstanceOf(StoredStateInvalid.class);
         assertThatThrownBy(() -> DispatchPhone.ofStored("035551234")).isInstanceOf(StoredStateInvalid.class);

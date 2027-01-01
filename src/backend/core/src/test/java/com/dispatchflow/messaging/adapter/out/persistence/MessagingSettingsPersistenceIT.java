@@ -55,21 +55,21 @@ class MessagingSettingsPersistenceIT {
 
     @Test
     void GivenNoAdminSetTheSettings_WhenTheyAreLoaded_ThenThereAreNone() {
-        assertThat(transactions.inTransaction(() -> repository.get())).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find())).isEmpty();
     }
 
     @Test
     void GivenChangedSettings_WhenAddedAndLoadedInAnotherTransaction_ThenEveryValueComesBackUnderTheConstantKey() {
         transactions.inTransaction(() -> {
             MessagingSettings settings = MessagingSettings.create(DISPATCH);
-            settings.changeMessages(Switch.ON);
-            settings.changeRatingQuestion(Switch.ON);
+            settings.turnMessages(Switch.ON);
+            settings.turnRatingQuestion(Switch.ON);
             settings.changeDispatchPhone(MOBILE);
             repository.add(settings);
         });
 
         MessagingSettings loaded =
-                transactions.inTransaction(() -> repository.get().orElseThrow());
+                transactions.inTransaction(() -> repository.find().orElseThrow());
 
         assertThat(stored(loaded)).isEqualTo(new Stored(Version.of(0), Switch.ON, Switch.ON, MOBILE));
         assertThat(jdbc.sql("SELECT id FROM messaging.messaging_settings")
@@ -84,12 +84,12 @@ class MessagingSettingsPersistenceIT {
         long added = storedVersion();
 
         transactions.inTransaction(() -> {
-            MessagingSettings settings = repository.get().orElseThrow();
-            settings.changeMessages(Switch.ON);
+            MessagingSettings settings = repository.find().orElseThrow();
+            settings.turnMessages(Switch.ON);
             repository.save(settings);
         });
         long changed = storedVersion();
-        transactions.inTransaction(() -> repository.save(repository.get().orElseThrow()));
+        transactions.inTransaction(() -> repository.save(repository.find().orElseThrow()));
 
         assertThat(List.of(added, changed, storedVersion())).containsExactly(0L, 1L, 2L);
     }
@@ -99,13 +99,13 @@ class MessagingSettingsPersistenceIT {
         transactions.inTransaction(() -> repository.add(MessagingSettings.create(DISPATCH)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    MessagingSettings mine = repository.get().orElseThrow();
+                    MessagingSettings mine = repository.find().orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        MessagingSettings theirs = repository.get().orElseThrow();
-                        theirs.changeMessages(Switch.ON);
+                        MessagingSettings theirs = repository.find().orElseThrow();
+                        theirs.turnMessages(Switch.ON);
                         repository.save(theirs);
                     });
-                    mine.changeRatingQuestion(Switch.ON);
+                    mine.turnRatingQuestion(Switch.ON);
                     repository.save(mine);
                 }))
                 .isInstanceOfSatisfying(StaleVersion.class, stale -> {
@@ -113,7 +113,7 @@ class MessagingSettingsPersistenceIT {
                     assertThat(stale.id()).isEqualTo(MessagingSettings.KEY);
                 });
 
-        assertThat(transactions.inTransaction(() -> stored(repository.get().orElseThrow())))
+        assertThat(transactions.inTransaction(() -> stored(repository.find().orElseThrow())))
                 .isEqualTo(new Stored(Version.of(1), Switch.ON, Switch.OFF, DISPATCH));
     }
 
@@ -129,7 +129,7 @@ class MessagingSettingsPersistenceIT {
                     assertThat(stale.id()).isEqualTo(MessagingSettings.KEY);
                 });
 
-        assertThat(transactions.inTransaction(() -> stored(repository.get().orElseThrow())))
+        assertThat(transactions.inTransaction(() -> stored(repository.find().orElseThrow())))
                 .isEqualTo(new Stored(Version.of(0), Switch.OFF, Switch.OFF, MOBILE));
     }
 

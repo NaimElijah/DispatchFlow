@@ -69,8 +69,8 @@ class RequestBodyTypesTest {
         new ApplicationContextRunner()
                 .withInitializer(new ConfigDataApplicationContextInitializer())
                 .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class))
-                .run(context -> served =
-                        ServedJson.strict(context.getBean(JsonMapper.class)).build());
+                .run(context -> served = ServedJson.toStrictBuilder(context.getBean(JsonMapper.class))
+                        .build());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -91,9 +91,9 @@ class RequestBodyTypesTest {
                 catchThrowableOfType(DatabindException.class, () -> served.readValue(body, bodyType));
 
         assertThat(refusal).as("the refusal of %s", body).isNotNull();
-        assertThat(ContractBreaks.unreadable(new HttpMessageNotReadableException(
+        assertThat(ContractBreaks.toUnreadableBodyItems(new HttpMessageNotReadableException(
                         "unreadable", refusal, new MockHttpInputMessage(new byte[0]))))
-                .containsExactly(ProblemItem.pointer(WebCodes.WRONG_TYPE, pointer));
+                .containsExactly(ProblemItem.atPointer(WebCodes.WRONG_TYPE, pointer));
     }
 
     private static Stream<Class<?>> bodyTypes() {

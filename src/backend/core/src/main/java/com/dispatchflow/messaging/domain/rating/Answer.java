@@ -7,10 +7,10 @@ import java.util.Optional;
 /**
  * What a reply counted for, and which answer is due (FR-357 to FR-360, FR-379).
  *
- * @param counted what the reply counted for
- * @param due the message to send back, if one is due and may go
+ * @param countedAs what the reply counted for
+ * @param messageToSendBack the message to send back, if one is due and may go
  */
-public record Answer(Counted counted, Optional<ReplyMessage> due) {
+public record Answer(Counted countedAs, Optional<ReplyMessage> messageToSendBack) {
 
     /** What a reply counted for. */
     public enum Counted {
@@ -28,7 +28,7 @@ public record Answer(Counted counted, Optional<ReplyMessage> due) {
 
     /** Checks every part is present. */
     public Answer {
-        Objects.requireNonNull(counted, "counted");
-        Objects.requireNonNull(due, "due");
+        Objects.requireNonNull(countedAs, "countedAs");
+        Objects.requireNonNull(messageToSendBack, "messageToSendBack");
     }
 }

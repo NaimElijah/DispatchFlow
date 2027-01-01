@@ -6,7 +6,7 @@ import java.time.Instant;
 import org.hibernate.metamodel.spi.ValueAccess;
 
 /**
- * Rebuilds a stored {@link CorrectedTime} through {@code StoredStateInvalid.whileRestoring}, so a
+ * Rebuilds a stored {@link CorrectedTime} through {@code StoredStateInvalid.restoreOrThrow}, so a
  * device instant its range now refuses is an incident, not a refusal (ADR-127).
  */
 public final class CorrectedTimeInstantiator extends StoredEmbeddableInstantiator<CorrectedTime> {

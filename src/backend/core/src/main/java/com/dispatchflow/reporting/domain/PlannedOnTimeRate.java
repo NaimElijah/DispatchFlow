@@ -34,7 +34,7 @@ public sealed interface PlannedOnTimeRate {
          *     {@code onTime} is negative or above it
          */
         public Measured {
-            OnTimeCounts.requireShare(onTime, orders);
+            OnTimeCounts.requireValidCounts(onTime, orders);
         }
     }
 
@@ -59,14 +59,15 @@ public sealed interface PlannedOnTimeRate {
                 continue;
             }
             counted++;
-            if (order.service() instanceof PlannedService.Served(DaySeconds start) && insideWindow(order, start)) {
+            if (order.service() instanceof PlannedService.Served(DaySeconds start)
+                    && startsInsideWindow(order, start)) {
                 onTime++;
             }
         }
         return counted == 0 ? new Unavailable() : new Measured(onTime, counted);
     }
 
-    private static boolean insideWindow(PlannedOrder order, DaySeconds start) {
+    private static boolean startsInsideWindow(PlannedOrder order, DaySeconds start) {
         Instant startsAt = start.toInstant();
         return !startsAt.isBefore(order.window().start().toInstant())
                 && !startsAt.isAfter(order.window().end().toInstant());

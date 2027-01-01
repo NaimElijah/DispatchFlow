@@ -15,9 +15,10 @@ import java.util.Objects;
  * @param legFromPrevious the buffered travel from the depot or the stop before it
  * @param service the service time at the stop
  * @param window the stop's window
- * @param door whether it is a leave-at-door stop
+ * @param isDoorStop whether it is a leave-at-door stop
  */
-public record PlannedStopLeg(StopId stop, Duration legFromPrevious, Duration service, TimeWindow window, boolean door) {
+public record PlannedStopLeg(
+        StopId stop, Duration legFromPrevious, Duration service, TimeWindow window, boolean isDoorStop) {
 
     /**
      * Checks the parts.

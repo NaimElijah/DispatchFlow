@@ -58,7 +58,7 @@ public record DriverName(String value) implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses the stored name, or it is blank
      */
     public static DriverName ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(DriverName.class, () -> new DriverName(stored));
+        return StoredStateInvalid.restoreOrThrow(DriverName.class, () -> new DriverName(stored));
     }
 
     /**

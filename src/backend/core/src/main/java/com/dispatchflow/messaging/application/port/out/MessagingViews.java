@@ -21,7 +21,7 @@ public interface MessagingViews {
      * @param stops the stops, each once
      * @return one row per stop that had a rating request; the others are left out
      */
-    List<RatingsView.RatedStop> ratingsOf(List<StopId> stops);
+    List<RatingsView.RatedStop> listRatings(List<StopId> stops);
 
     /**
      * The messaging settings as the settings page shows them.
@@ -30,5 +30,5 @@ public interface MessagingViews {
      *
      * @return the settings, or empty before an Admin first set them
      */
-    Optional<MessagingSettingsView> settings();
+    Optional<MessagingSettingsView> findSettings();
 }

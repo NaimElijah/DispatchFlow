@@ -23,6 +23,6 @@ public class SolvesLedgersChange {
     /** Changes the ledgers and audits it. */
     public void apply() {
         ledgers.count();
-        auditLog.succeeded();
+        auditLog.recordSuccess();
     }
 }

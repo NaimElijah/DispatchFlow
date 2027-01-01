@@ -201,7 +201,7 @@ class UserAccountTest {
                         EMAIL,
                         RoleSet.of(Role.DRIVER),
                         Language.HEBREW,
-                        EmailHolder.account(EMAIL, ACCOUNT)),
+                        EmailHolder.heldBy(EMAIL, ACCOUNT)),
                 new EmailInUse());
     }
 
@@ -229,7 +229,7 @@ class UserAccountTest {
     void GivenNoActiveAdminButAHeldAddress_WhenTheFirstAdminIsOpened_ThenEmailInUse() {
         assertRefused(
                 () -> UserAccount.openFirstAdmin(
-                        NEW_ACCOUNT, EMAIL, Language.HEBREW, NO_ADMINS, EmailHolder.account(EMAIL, ACCOUNT)),
+                        NEW_ACCOUNT, EMAIL, Language.HEBREW, NO_ADMINS, EmailHolder.heldBy(EMAIL, ACCOUNT)),
                 new EmailInUse());
     }
 
@@ -239,7 +239,7 @@ class UserAccountTest {
     void GivenAnActiveAccountWithARole_WhenSignInIsChecked_ThenItIsAllowed() {
         UserAccount account = anAccount().build();
 
-        account.checkSignInAllowed();
+        account.requireSignInAllowed();
 
         assertThat(account.pendingEvents()).isEmpty();
     }
@@ -248,14 +248,14 @@ class UserAccountTest {
     void GivenAnActiveAccountWithNoRole_WhenSignInIsChecked_ThenAccountHasNoRole() {
         UserAccount account = anAccount().withRoles().build();
 
-        assertRefusedUnchanged(account, account::checkSignInAllowed, new AccountHasNoRole());
+        assertRefusedUnchanged(account, account::requireSignInAllowed, new AccountHasNoRole());
     }
 
     @Test
     void GivenAnActiveAccountWithNoPasswordYet_WhenSignInIsChecked_ThenPasswordNotSet() {
         UserAccount account = anAccount().withoutPassword().build();
 
-        assertRefusedUnchanged(account, account::checkSignInAllowed, new PasswordNotSet());
+        assertRefusedUnchanged(account, account::requireSignInAllowed, new PasswordNotSet());
     }
 
     @Test
@@ -263,14 +263,14 @@ class UserAccountTest {
         UserAccount account =
                 anAccount().withState(new AccountState.Deactivated(SENT)).build();
 
-        assertRefusedUnchanged(account, account::checkSignInAllowed, new AccountDeactivated());
+        assertRefusedUnchanged(account, account::requireSignInAllowed, new AccountDeactivated());
     }
 
     @Test
     void GivenAnAnonymizedAccount_WhenSignInIsChecked_ThenAccountAnonymized() {
         UserAccount account = anAnonymizedAccount(SENT, A_YEAR_AFTER_SENT).build();
 
-        assertRefusedUnchanged(account, account::checkSignInAllowed, new AccountAnonymized());
+        assertRefusedUnchanged(account, account::requireSignInAllowed, new AccountAnonymized());
     }
 
     // Roles
@@ -365,7 +365,7 @@ class UserAccountTest {
 
         assertThat(account.roles().isEmpty()).isTrue();
         assertRevokedOnce(account, before);
-        assertRefused(account::checkSignInAllowed, new AccountHasNoRole());
+        assertRefused(account::requireSignInAllowed, new AccountHasNoRole());
     }
 
     @Test
@@ -951,7 +951,7 @@ class UserAccountTest {
 
         assertRefusedUnchanged(
                 account,
-                () -> account.confirmEmailByLink(EMAIL_TOKEN, EmailHolder.account(NEW_EMAIL, OTHER_ADMIN), NOW),
+                () -> account.confirmEmailByLink(EMAIL_TOKEN, EmailHolder.heldBy(NEW_EMAIL, OTHER_ADMIN), NOW),
                 new EmailInUse());
     }
 

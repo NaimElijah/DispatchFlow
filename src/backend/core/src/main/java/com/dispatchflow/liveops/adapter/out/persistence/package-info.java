@@ -9,7 +9,7 @@
  * {@code LiveOpsViews} and {@code ReportReceipts}.
  *
  * <p>Hibernate reads the registration below when it scans this package, so a stored {@code
- * CorrectedTime} is rebuilt through {@code StoredStateInvalid.whileRestoring}: a device instant its
+ * CorrectedTime} is rebuilt through {@code StoredStateInvalid.restoreOrThrow}: a device instant its
  * range now refuses is an incident, not a refusal.
  */
 @NullMarked

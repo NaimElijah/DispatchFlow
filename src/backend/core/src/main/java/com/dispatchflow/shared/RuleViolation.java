@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A refusal of a text or a phone names no field by itself, because several fields of one form can
  * hold the same kind of value. The use case that builds the value knows which field it is, and names
- * it through {@link #inField} (ADR-215).
+ * it through {@link #buildOrRefuseField} (ADR-215).
  */
 public final class RuleViolation extends RuntimeException {
 
@@ -50,7 +50,7 @@ public final class RuleViolation extends RuntimeException {
      * @throws RuleViolation when {@code build} throws one: the same error, naming the field, with the
      *     refusal as its cause
      */
-    public static <T> T inField(String field, Supplier<T> build) {
+    public static <T> T buildOrRefuseField(String field, Supplier<T> build) {
         Objects.requireNonNull(field, "field");
         try {
             return build.get();
@@ -71,7 +71,8 @@ public final class RuleViolation extends RuntimeException {
     /**
      * The field whose value was refused.
      *
-     * @return the name given to {@link #inField}, or empty when the refusal names no field
+     * @return the name given to {@link #buildOrRefuseField}, or empty when the refusal names no
+     *     field
      */
     public Optional<String> field() {
         return Optional.ofNullable(field);

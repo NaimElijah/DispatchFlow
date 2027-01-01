@@ -7,7 +7,7 @@ package com.dispatchflow.messaging.application.service.message;
  *
  * <p>To Be Implemented.
  *
- * @param accepted how many messages the provider accepted in the run, 0 or more
- * @param dropped how many messages the run dropped as stale, 0 or more
+ * @param acceptedCount how many messages the provider accepted in the run, 0 or more
+ * @param droppedCount how many messages the run dropped as stale, 0 or more
  */
-public record SendRun(int accepted, int dropped) {}
+public record SendRun(int acceptedCount, int droppedCount) {}

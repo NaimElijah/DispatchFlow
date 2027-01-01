@@ -18,16 +18,16 @@ class MdcTaskDecorator implements TaskDecorator {
         @Nullable Map<String, String> callers = MDC.getCopyOfContextMap();
         return () -> {
             @Nullable Map<String, String> workers = MDC.getCopyOfContextMap();
-            setOrClear(callers);
+            replaceMdc(callers);
             try {
                 task.run();
             } finally {
-                setOrClear(workers);
+                replaceMdc(workers);
             }
         };
     }
 
-    private static void setOrClear(@Nullable Map<String, String> context) {
+    private static void replaceMdc(@Nullable Map<String, String> context) {
         if (context == null) {
             MDC.clear();
         } else {

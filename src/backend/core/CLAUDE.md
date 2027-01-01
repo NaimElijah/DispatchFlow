@@ -68,13 +68,13 @@ only client (`contracts/optimization-api/v1`): Java 25, Spring Boot 4.1, JPA, Fl
   thing), and every error has a refusal test: `ErrorCodeUniquenessTest`, `EventNameUniquenessTest`
   and `ErrorRefusalTestsTest`. An adapter package missing from `DECLARED_ADAPTERS` fails
   `ApplicationTest`.
-- A value rebuilt from storage goes through `StoredStateInvalid.whileRestoring`, and a stored phone
+- A value rebuilt from storage goes through `StoredStateInvalid.restoreOrThrow`, and a stored phone
   number through `PhoneNumber.ofStored`. So a damaged or since-refused value is an incident, never a
   user-facing refusal. No test checks this; review does.
 - A controller in `adapter/in/web` implements its module's generated `<Tag>Api`, one each
   (`ApplicationRules` 22), and builds only values the contract fully checks: one only the domain can
   refuse goes plain to the use case, which builds it in its `Refusals` attempt (ADR-160), a text or
-  phone in `RuleViolation.inField` with its property's name (ADR-215). It passes `CurrentActor`'s
+  phone in `RuleViolation.buildOrRefuseField` with its property's name (ADR-215). It passes `CurrentActor`'s
   `Actor` or `CurrentCall`'s `CallContext` (`ApplicationRules` 14, 17, 18, 21; tests use
   `TestActors`). `just core-gen` writes these and the optimizer client to `target/`. Changing use
   cases call their port's `save` or `add`, which publish events; fakes call `SaveEvents.publish`.

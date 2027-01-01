@@ -9,7 +9,7 @@ import com.dispatchflow.shared.SharedKernelError.InvalidAttempt;
  * {@code int}.
  *
  * <p>No user types an attempt's number. It comes from stored state, which the persistence adapter
- * rebuilds through {@link StoredStateInvalid#whileRestoring}, or from an event's {@code int}.
+ * rebuilds through {@link StoredStateInvalid#restoreOrThrow}, or from an event's {@code int}.
  *
  * @param number the attempt's number, 1 or more
  */

@@ -184,7 +184,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         if (roles.isEmpty()) {
             throw new RuleViolation(new NoRoleGiven());
         }
-        requireFree(id, email, holder);
+        requireEmailNotInUse(id, email, holder);
         return new UserAccount(id, email, roles, language);
     }
 
@@ -204,15 +204,15 @@ public class UserAccount extends AggregateRoot implements PersonalData {
      */
     public static UserAccount openFirstAdmin(
             AccountId id, EmailAddress email, Language language, ActiveAdmins activeAdmins, EmailHolder holder) {
-        activeAdmins.checkNoneActive();
-        requireFree(id, email, holder);
+        activeAdmins.requireNoneActive();
+        requireEmailNotInUse(id, email, holder);
         return new UserAccount(id, email, RoleSet.of(Role.ADMIN), language);
     }
 
-    private static void requireFree(AccountId id, EmailAddress email, EmailHolder holder) {
+    private static void requireEmailNotInUse(AccountId id, EmailAddress email, EmailHolder holder) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(email, "email");
-        holder.checkIsFor(email);
+        holder.requireSameEmail(email);
         if (holder.isHeldByAnotherThan(id)) {
             throw new RuleViolation(new EmailInUse());
         }
@@ -306,7 +306,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
      *     AccountDeactivated} when it is not active; with {@link AccountHasNoRole} when it holds no
      *     role; or with {@link PasswordNotSet} when it has no password yet
      */
-    public void checkSignInAllowed() {
+    public void requireSignInAllowed() {
         requireActive();
         if (roles.isEmpty()) {
             throw new RuleViolation(new AccountHasNoRole());
@@ -349,7 +349,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
             return;
         }
         if (roles.contains(Role.ADMIN) && !newRoles.contains(Role.ADMIN)) {
-            activeAdmins.checkCanLose(id());
+            activeAdmins.requireEnoughWithout(id());
         }
         boolean promoted = !roles.contains(Role.ADMIN) && newRoles.contains(Role.ADMIN);
         if (promoted
@@ -400,9 +400,9 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(now, "now");
         requireActive();
         if (roles.contains(Role.ADMIN)) {
-            activeAdmins.checkCanLose(id());
+            activeAdmins.requireEnoughWithout(id());
         }
-        deactivated(now);
+        deactivateAndEndSessions(now);
     }
 
     /**
@@ -421,10 +421,10 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         if (!roles.contains(Role.ADMIN)) {
             throw new RuleViolation(new NotAnAdmin());
         }
-        deactivated(now);
+        deactivateAndEndSessions(now);
     }
 
-    private void deactivated(Instant now) {
+    private void deactivateAndEndSessions(Instant now) {
         moveTo(new AccountState.Deactivated(now));
         voidOpenLinks();
         requireInvariants();
@@ -514,7 +514,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         links.removeIf(link -> !worksAt(link, now) && link.issuedAt().isBefore(keptSince));
         links.stream()
                 .filter(link -> link.isOpen() && link.kind() == purpose.kind())
-                .forEach(CredentialLink::voidIt);
+                .forEach(CredentialLink::markVoided);
         links.add(new CredentialLink(
                 linkId, purpose, tokenHash, now, now.plus(purpose.kind().lifetime()), LinkStatus.OPEN));
         requireInvariants();
@@ -549,9 +549,9 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(newHash, "newHash");
         Objects.requireNonNull(now, "now");
         requireActive();
-        CredentialLink link = spendable(presented, PASSWORD_LINKS, now);
-        link.spend();
-        passwordChanged(newHash, now);
+        CredentialLink link = requireUsableLink(presented, PASSWORD_LINKS, now);
+        link.markSpent();
+        changePasswordAndEndSessions(newHash, now);
     }
 
     /**
@@ -584,14 +584,14 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(holder, "holder");
         Objects.requireNonNull(now, "now");
         requireActive();
-        CredentialLink link = spendable(presented, EMAIL_LINKS, now);
+        CredentialLink link = requireUsableLink(presented, EMAIL_LINKS, now);
         requireOwnEmailChangeForAnAdmin(link.purpose());
         LinkPurpose.EmailChange change = (LinkPurpose.EmailChange) link.purpose();
-        holder.checkIsFor(change.newEmail());
+        holder.requireSameEmail(change.newEmail());
         if (holder.isHeldByAnotherThan(id())) {
             throw new RuleViolation(new EmailInUse());
         }
-        link.spend();
+        link.markSpent();
         email = change.newEmail();
         if (!change.requestedBy().equals(id())) {
             emailSetByAnother = new EmailSetByAnother(change.requestedBy(), now);
@@ -614,7 +614,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(newHash, "newHash");
         Objects.requireNonNull(now, "now");
         requireActive();
-        passwordChanged(newHash, now);
+        changePasswordAndEndSessions(newHash, now);
     }
 
     /**
@@ -693,7 +693,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /** The open link of one of the kinds with the presented token, checked to still work. */
-    private CredentialLink spendable(TokenHash presented, Set<LinkKind> kinds, Instant now) {
+    private CredentialLink requireUsableLink(TokenHash presented, Set<LinkKind> kinds, Instant now) {
         CredentialLink link = links.stream()
                 .filter(candidate -> kinds.contains(candidate.kind())
                         && candidate.tokenHash().equals(presented))
@@ -711,7 +711,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         return link;
     }
 
-    private void passwordChanged(PasswordHash newHash, Instant now) {
+    private void changePasswordAndEndSessions(PasswordHash newHash, Instant now) {
         passwordHash = newHash;
         voidOpenLinks();
         requireInvariants();
@@ -719,7 +719,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     private void voidOpenLinks() {
-        links.stream().filter(CredentialLink::isOpen).forEach(CredentialLink::voidIt);
+        links.stream().filter(CredentialLink::isOpen).forEach(CredentialLink::markVoided);
     }
 
     private void revokeEverySession(Instant now) {

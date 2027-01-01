@@ -49,7 +49,7 @@ public final class EntranceCode implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses it, or nothing visible is left
      */
     public static EntranceCode ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(EntranceCode.class, () -> of(stored))
+        return StoredStateInvalid.restoreOrThrow(EntranceCode.class, () -> of(stored))
                 .orElseThrow(() -> new StoredStateInvalid(EntranceCode.class, "a stored entrance code is blank"));
     }
 

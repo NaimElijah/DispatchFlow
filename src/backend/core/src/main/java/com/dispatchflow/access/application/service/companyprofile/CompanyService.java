@@ -37,22 +37,22 @@ public class CompanyService implements Company {
      *     its absence is damaged state, not a refusal
      */
     @Override
-    public CompanyFacts profile() {
+    public CompanyFacts getProfile() {
         CompanyProfile profile = companyProfiles
-                .get()
+                .find()
                 .orElseThrow(() -> new IllegalStateException(
                         "the company profile row is missing; migration V16 inserts it under CompanyProfile.KEY"));
         DefaultWindow window = profile.defaultWindow();
         return new CompanyFacts(
                 profile.name().value(),
-                companyLanguageOf(profile.language()),
+                toCompanyLanguage(profile.language()),
                 window.opens(),
                 window.closes(),
                 profile.defaultServiceTime().map(serviceTime -> Duration.ofSeconds(serviceTime.seconds())));
     }
 
     /** Maps the domain's language to the one other modules read, so a new constant fails to compile. */
-    private static CompanyLanguage companyLanguageOf(Language language) {
+    private static CompanyLanguage toCompanyLanguage(Language language) {
         return switch (language) {
             case HEBREW -> CompanyLanguage.HEBREW;
             case ENGLISH -> CompanyLanguage.ENGLISH;

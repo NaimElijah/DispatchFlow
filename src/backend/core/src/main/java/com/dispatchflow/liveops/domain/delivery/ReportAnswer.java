@@ -13,14 +13,14 @@ public sealed interface ReportAnswer {
     /**
      * The outcome was recorded.
      *
-     * @param overtaken the held reports it refused, which are shown to the dispatcher (BR-134,
-     *     BR-90), in the order they were held
+     * @param overtakenReports the held reports it refused, which are shown to the dispatcher
+     *     (BR-134, BR-90), in the order they were held
      */
-    record Recorded(List<HeldReportId> overtaken) implements ReportAnswer {
+    record Recorded(List<HeldReportId> overtakenReports) implements ReportAnswer {
 
         /** Copies the list. */
         public Recorded {
-            overtaken = List.copyOf(overtaken);
+            overtakenReports = List.copyOf(overtakenReports);
         }
     }
 

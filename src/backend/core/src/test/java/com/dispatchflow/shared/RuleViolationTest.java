@@ -10,12 +10,13 @@ class RuleViolationTest {
 
     @Test
     void GivenAValueItsRuleAccepts_WhenBuiltInAField_ThenTheValueIsReturned() {
-        assertThat(RuleViolation.inField("priority", () -> Priority.of(2))).isEqualTo(Priority.of(2));
+        assertThat(RuleViolation.buildOrRefuseField("priority", () -> Priority.of(2)))
+                .isEqualTo(Priority.of(2));
     }
 
     @Test
     void GivenAValueItsRuleRefuses_WhenBuiltInAField_ThenTheSameErrorNamesTheField() {
-        assertThatThrownBy(() -> RuleViolation.inField("priority", () -> Priority.of(9)))
+        assertThatThrownBy(() -> RuleViolation.buildOrRefuseField("priority", () -> Priority.of(9)))
                 .isInstanceOfSatisfying(RuleViolation.class, refused -> {
                     assertThat(refused.error()).isEqualTo(new PriorityOutOfRange(9));
                     assertThat(refused.field()).contains("priority");
@@ -37,7 +38,7 @@ class RuleViolationTest {
     void GivenAFailureThatIsNotARefusal_WhenBuiltInAField_ThenItPassesThroughUnchanged() {
         StoredStateInvalid damaged = new StoredStateInvalid(Version.class, "a version is never below zero");
 
-        assertThatThrownBy(() -> RuleViolation.inField("version", () -> {
+        assertThatThrownBy(() -> RuleViolation.buildOrRefuseField("version", () -> {
                     throw damaged;
                 }))
                 .isSameAs(damaged);

@@ -67,18 +67,19 @@ class PlannedOnTimeRateTest {
 
     @Test
     void GivenThePlansFigures_WhenTheirRateIsAsked_ThenItIsOneOfThree() {
-        assertThat(PLAN_FIGURES.plannedOnTime(CancelledOrders.none())).isEqualTo(new PlannedOnTimeRate.Measured(1, 3));
+        assertThat(PLAN_FIGURES.plannedOnTimeRate(CancelledOrders.none()))
+                .isEqualTo(new PlannedOnTimeRate.Measured(1, 3));
     }
 
     @Test
     void GivenACancelledOrder_WhenTheRateIsComputed_ThenItIsLeftOut() {
-        assertThat(PLAN_FIGURES.plannedOnTime(CancelledOrders.of(List.of(ORDER_C))))
+        assertThat(PLAN_FIGURES.plannedOnTimeRate(CancelledOrders.of(List.of(ORDER_C))))
                 .isEqualTo(new PlannedOnTimeRate.Measured(1, 2));
     }
 
     @Test
     void GivenEveryOrderCancelled_WhenTheRateIsComputed_ThenItIsUnavailable() {
-        assertThat(PLAN_FIGURES.plannedOnTime(CancelledOrders.of(List.of(ORDER_A, ORDER_B, ORDER_C))))
+        assertThat(PLAN_FIGURES.plannedOnTimeRate(CancelledOrders.of(List.of(ORDER_A, ORDER_B, ORDER_C))))
                 .isEqualTo(new PlannedOnTimeRate.Unavailable());
     }
 

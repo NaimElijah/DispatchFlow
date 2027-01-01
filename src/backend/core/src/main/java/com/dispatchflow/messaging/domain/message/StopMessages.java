@@ -127,7 +127,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      */
     @PostLoad
     void checkStored() {
-        StopMessagesInvariants.brokenBy(messages).ifPresent(broken -> {
+        StopMessagesInvariants.ruleBrokenBy(messages).ifPresent(broken -> {
             throw new StoredStateInvalid(StopMessages.class, broken);
         });
     }
@@ -154,7 +154,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
             StopProgress progress,
             ProjectedArrival arrival,
             Instant now) {
-        outForDelivery(id, to, conditions, progress, arrival, now);
+        addOutForDelivery(id, to, conditions, progress, arrival, now);
     }
 
     /**
@@ -176,7 +176,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
             StopProgress progress,
             ProjectedArrival arrival,
             Instant now) {
-        outForDelivery(id, to, conditions, progress, arrival, now);
+        addOutForDelivery(id, to, conditions, progress, arrival, now);
     }
 
     /**
@@ -210,21 +210,21 @@ public class StopMessages extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(conditions, "conditions");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(now, "now");
-        Optional<PhoneNumber> phone = phoneToMessage(to, conditions);
+        Optional<PhoneNumber> phone = findPhoneToMessage(to, conditions);
         if (phone.isEmpty()
-                || !facts.stop().awaitsDelivery()
+                || !facts.stopProgress().awaitsDelivery()
                 || !facts.arrival().isCarriedForward()) {
             return;
         }
-        boolean soon = arrivingSoon(facts, now) && countOf(MessageType.ARRIVING_SOON) == 0;
+        boolean soon = isArrivingSoon(facts, now) && countOf(MessageType.ARRIVING_SOON) == 0;
         Optional<QuarterHour> lastSent = lastArrivalSent();
         boolean moved = lastSent.filter(sent -> sent.distanceTo(facts.arrival()).compareTo(TIME_CHANGE_THRESHOLD) >= 0)
                 .isPresent();
-        boolean changed = facts.route().hasStarted()
+        boolean changed = facts.routeProgress().hasStarted()
                 && moved
                 && countOf(MessageType.TIME_CHANGED) < MessageType.TIME_CHANGED.mostPerStop();
         if (soon) {
-            messages.add(pending(
+            messages.add(buildPendingMessage(
                     OutgoingMessageId.of(ids.next()),
                     phone.get(),
                     MessageType.ARRIVING_SOON,
@@ -235,7 +235,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
         }
         if (changed) {
             QuarterHour arrival = QuarterHour.nearest(facts.arrival());
-            messages.add(pending(
+            messages.add(buildPendingMessage(
                     OutgoingMessageId.of(ids.next()),
                     phone.get(),
                     MessageType.TIME_CHANGED,
@@ -270,11 +270,11 @@ public class StopMessages extends AggregateRoot implements PersonalData {
             Instant now) {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(progress, "progress");
-        requireTrigger(id, to, conditions, now);
+        requireTriggerArguments(id, to, conditions, now);
         if (!route.hasStarted() || !progress.awaitsDelivery()) {
             return;
         }
-        addOnce(
+        addIfAllowed(
                 id,
                 to,
                 conditions,
@@ -304,14 +304,14 @@ public class StopMessages extends AggregateRoot implements PersonalData {
             ReportedOutcome outcome,
             Instant now) {
         Objects.requireNonNull(outcome, "outcome");
-        requireTrigger(id, to, conditions, now);
+        requireTriggerArguments(id, to, conditions, now);
         if (countOf(MessageType.DELIVERED) + countOf(MessageType.MISSED_YOU) > 0) {
             return;
         }
         switch (outcome) {
             case ReportedOutcome.Delivered(boolean leftAtDoor) -> {
                 boolean asks = conditions.ratingQuestion() == Switch.ON;
-                addOnce(
+                addIfAllowed(
                         id,
                         to,
                         conditions,
@@ -322,7 +322,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
                         now);
             }
             case ReportedOutcome.Failed failed ->
-                addOnce(
+                addIfAllowed(
                         id,
                         to,
                         conditions,
@@ -356,16 +356,16 @@ public class StopMessages extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(cap, "cap");
         Objects.requireNonNull(consent, "consent");
         Objects.requireNonNull(now, "now");
-        OutgoingMessage message = find(id);
+        OutgoingMessage message = requireMessage(id);
         if (!(message.state() instanceof MessageState.Pending || message.state() instanceof MessageState.Unknown)) {
             throw new RuleViolation(new MessageNotClaimable(id));
         }
         if (isStale(message, now)) {
-            move(message, staleDrop(message.state(), now));
+            move(message, stateAfterStaleDrop(message.state(), now));
             return Claim.DROPPED;
         }
         if (consent == PhoneConsent.OPTED_OUT) {
-            move(message, optedOutDrop(message.state(), now));
+            move(message, stateAfterOptedOutDrop(message.state(), now));
             return Claim.DROPPED;
         }
         if (!cap.hasRoom()) {
@@ -388,10 +388,10 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      * @throws RuleViolation with {@link UnknownMessage}, or {@link MessageNotSending} for a message
      *     neither sending nor dropped as stale while sending
      */
-    public Optional<RatingQuestion> accepted(OutgoingMessageId id, ProviderReference reference, Instant now) {
+    public Optional<RatingQuestion> markAccepted(OutgoingMessageId id, ProviderReference reference, Instant now) {
         Objects.requireNonNull(reference, "reference");
         Objects.requireNonNull(now, "now");
-        OutgoingMessage message = find(id);
+        OutgoingMessage message = requireMessage(id);
         boolean leftLate = message.state() instanceof MessageState.Dropped(Instant at, DropCause cause)
                 && cause == DropCause.STALE_WHILE_SENDING;
         if (!(message.state() instanceof MessageState.Sending) && !leftLate) {
@@ -411,7 +411,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      * @param now when the provider answered
      * @throws RuleViolation with {@link UnknownMessage} or {@link MessageNotSending}
      */
-    public void refused(OutgoingMessageId id, Instant now) {
+    public void dropRefused(OutgoingMessageId id, Instant now) {
         Objects.requireNonNull(now, "now");
         OutgoingMessage message = requireSending(id);
         move(message, new MessageState.Dropped(now, DropCause.REFUSED));
@@ -426,7 +426,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      * @param now when the outcome became unknown
      * @throws RuleViolation with {@link UnknownMessage} or {@link MessageNotSending}
      */
-    public void outcomeUnknown(OutgoingMessageId id, ProviderRepeats repeats, Instant now) {
+    public void markOutcomeUnknown(OutgoingMessageId id, ProviderRepeats repeats, Instant now) {
         Objects.requireNonNull(repeats, "repeats");
         Objects.requireNonNull(now, "now");
         OutgoingMessage message = requireSending(id);
@@ -450,7 +450,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
         int dropped = 0;
         for (OutgoingMessage message : messages) {
             if (!message.state().hasEnded() && isStale(message, now)) {
-                message.moveTo(staleDrop(message.state(), now));
+                message.moveTo(stateAfterStaleDrop(message.state(), now));
                 dropped++;
             }
         }
@@ -506,7 +506,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
 
     // --- helpers
 
-    private void outForDelivery(
+    private void addOutForDelivery(
             OutgoingMessageId id,
             RecipientPhone to,
             SendingConditions conditions,
@@ -515,12 +515,12 @@ public class StopMessages extends AggregateRoot implements PersonalData {
             Instant now) {
         Objects.requireNonNull(progress, "progress");
         Objects.requireNonNull(projected, "projected");
-        requireTrigger(id, to, conditions, now);
+        requireTriggerArguments(id, to, conditions, now);
         if (!progress.awaitsDelivery()) {
             return;
         }
         QuarterHour arrival = QuarterHour.nearest(projected);
-        addOnce(
+        addIfAllowed(
                 id,
                 to,
                 conditions,
@@ -531,7 +531,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
                 now);
     }
 
-    private static void requireTrigger(
+    private static void requireTriggerArguments(
             OutgoingMessageId id, RecipientPhone to, SendingConditions conditions, Instant now) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(to, "to");
@@ -539,7 +539,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(now, "now");
     }
 
-    private void addOnce(
+    private void addIfAllowed(
             OutgoingMessageId id,
             RecipientPhone to,
             SendingConditions conditions,
@@ -548,23 +548,24 @@ public class StopMessages extends AggregateRoot implements PersonalData {
             Optional<QuarterHour> arrival,
             boolean asksForRating,
             Instant now) {
-        Optional<PhoneNumber> phone = phoneToMessage(to, conditions);
+        Optional<PhoneNumber> phone = findPhoneToMessage(to, conditions);
         if (phone.isEmpty() || countOf(type) >= type.mostPerStop()) {
             return;
         }
-        messages.add(pending(id, phone.get(), type, conditions.write(wording), arrival, asksForRating, now));
+        messages.add(
+                buildPendingMessage(id, phone.get(), type, conditions.write(wording), arrival, asksForRating, now));
         requireInvariants();
     }
 
     /** The phone a new message goes to, while messages may go to it (FR-350, FR-363, FR-378). */
-    private static Optional<PhoneNumber> phoneToMessage(RecipientPhone to, SendingConditions conditions) {
+    private static Optional<PhoneNumber> findPhoneToMessage(RecipientPhone to, SendingConditions conditions) {
         if (conditions.mayMessage() && to.takesMessages() && to instanceof RecipientPhone.Known(PhoneNumber phone)) {
             return Optional.of(phone);
         }
         return Optional.empty();
     }
 
-    private OutgoingMessage pending(
+    private OutgoingMessage buildPendingMessage(
             OutgoingMessageId id,
             PhoneNumber phone,
             MessageType type,
@@ -579,8 +580,8 @@ public class StopMessages extends AggregateRoot implements PersonalData {
                 id, type, countOf(type) + 1, phone, text, arrival, asksForRating, now, new MessageState.Pending(now));
     }
 
-    private static boolean arrivingSoon(ArrivalFacts facts, Instant now) {
-        return facts.route() == RouteProgress.IN_PROGRESS
+    private static boolean isArrivingSoon(ArrivalFacts facts, Instant now) {
+        return facts.routeProgress() == RouteProgress.IN_PROGRESS
                 && facts.previousStop() != ArrivalFacts.PreviousStop.NO_OUTCOME
                 && Duration.between(now, facts.arrival().at()).compareTo(ARRIVING_SOON_WITHIN) <= 0;
     }
@@ -600,7 +601,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /** A pending message never left; a sending one may have; an unknown one's outcome stays unknown. */
-    private static MessageState staleDrop(MessageState state, Instant now) {
+    private static MessageState stateAfterStaleDrop(MessageState state, Instant now) {
         DropCause cause = switch (state) {
             case MessageState.Sending sending -> DropCause.STALE_WHILE_SENDING;
             case MessageState.Unknown unknown -> DropCause.OUTCOME_UNKNOWN;
@@ -613,7 +614,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      * An unknown message was claimed once, so it may have left and keeps counting toward the daily
      * cap (NFR-196, ADR-108); only a pending one is dropped as opted out.
      */
-    private static MessageState optedOutDrop(MessageState state, Instant now) {
+    private static MessageState stateAfterOptedOutDrop(MessageState state, Instant now) {
         DropCause cause = state instanceof MessageState.Unknown ? DropCause.OUTCOME_UNKNOWN : DropCause.OPTED_OUT;
         return new MessageState.Dropped(now, cause);
     }
@@ -622,7 +623,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
         return now.isAfter(message.triggeredAt().plus(STALE_AFTER));
     }
 
-    private OutgoingMessage find(OutgoingMessageId id) {
+    private OutgoingMessage requireMessage(OutgoingMessageId id) {
         Objects.requireNonNull(id, "id");
         return messages.stream()
                 .filter(message -> message.id().equals(id))
@@ -631,7 +632,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     private OutgoingMessage requireSending(OutgoingMessageId id) {
-        OutgoingMessage message = find(id);
+        OutgoingMessage message = requireMessage(id);
         if (!(message.state() instanceof MessageState.Sending)) {
             throw new RuleViolation(new MessageNotSending(id));
         }
@@ -650,7 +651,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
      * back.
      */
     private void requireInvariants() {
-        StopMessagesInvariants.brokenBy(messages).ifPresent(broken -> {
+        StopMessagesInvariants.ruleBrokenBy(messages).ifPresent(broken -> {
             throw new AssertionError("a stop messages command left a state that breaks: " + broken);
         });
     }

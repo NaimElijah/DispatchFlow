@@ -11,8 +11,8 @@ import com.dispatchflow.audit.application.api.CallContext;
  * end its session.
  *
  * <p>The use case hashes the presented token through {@code SecretTokens.hashOf} and finds the
- * session through {@code SessionRepository.withRefreshToken}, which answers for any token the chain
- * keeps, current or not. It revokes that session through {@code Session.revoke}, whatever the
+ * session through {@code SessionRepository.findByRefreshToken}, which answers for any token the
+ * chain keeps, current or not. It revokes that session through {@code Session.revoke}, whatever the
  * token's place in the chain, and stores it through {@code SessionRepository.saveRevocation}: a
  * session only ever moves from live to revoked, so the save needs no version check, and no
  * concurrent change can make a sign-out fail. It removes the session's push address (NFR-263),

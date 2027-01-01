@@ -111,7 +111,7 @@ public class RunSolveJobChange {
         Instant now = clock.now();
         job.claim(now);
         jobs.save(job);
-        auditLog.succeeded(call, now, List.of(AuditedRecord.of(job.id())));
+        auditLog.recordSuccess(call, now, List.of(AuditedRecord.of(job.id())));
         return Optional.of(new Claimed(job.id(), job.plan(), date));
     }
 
@@ -132,7 +132,7 @@ public class RunSolveJobChange {
         Instant now = clock.now();
         solveJob.startSearch(now);
         jobs.save(solveJob);
-        auditLog.succeeded(call, now, List.of(AuditedRecord.of(job)));
+        auditLog.recordSuccess(call, now, List.of(AuditedRecord.of(job)));
     }
 
     /**
@@ -166,7 +166,7 @@ public class RunSolveJobChange {
         if (solveJob.result().isPresent()) {
             storedMatrices.store(solveJob.plan(), job, request.facts().matrix());
         }
-        auditLog.succeeded(call, now, List.of(AuditedRecord.of(job)));
+        auditLog.recordSuccess(call, now, List.of(AuditedRecord.of(job)));
     }
 
     /**
@@ -247,7 +247,7 @@ public class RunSolveJobChange {
         Instant now = clock.now();
         solveJob.fail(failure, now);
         jobs.save(solveJob);
-        auditLog.succeeded(call, now, List.of(AuditedRecord.of(job)));
+        auditLog.recordSuccess(call, now, List.of(AuditedRecord.of(job)));
     }
 
     /**

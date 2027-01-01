@@ -382,7 +382,7 @@ public class SolveJob extends AggregateRoot {
             if ((reachedCounted == null) != (reachedCount == null)) {
                 throw new StoredStateInvalid(SolveStats.class, "a replay count is stored whole or not at all");
             }
-            return StoredStateInvalid.whileRestoring(SolveStats.class, () -> {
+            return StoredStateInvalid.restoreOrThrow(SolveStats.class, () -> {
                 Optional<SolveStats.Reached> reached = reachedCounted == null || reachedCount == null
                         ? Optional.empty()
                         : Optional.of(new SolveStats.Reached(reachedCounted, reachedCount));

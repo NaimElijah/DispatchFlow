@@ -69,12 +69,12 @@ class AccessInterceptor implements HandlerInterceptor {
         }
         Caller caller = Caller.build(request, principal, method.getMethod().getName());
         if (principal.isEmpty()) {
-            if (Caller.mayChange(request)) {
-                auditLog.refused(caller.call(), clock.now(), List.of(), Problems.ACCESS_TOKEN_REFUSED);
+            if (Caller.canRequestChangeData(request)) {
+                auditLog.recordRefusal(caller.call(), clock.now(), List.of(), Problems.ACCESS_TOKEN_REFUSED);
             }
             throw new NotSignedIn();
         }
-        caller.keepFor(request);
+        caller.storeInRequestAndMdc(request);
         return true;
     }
 }

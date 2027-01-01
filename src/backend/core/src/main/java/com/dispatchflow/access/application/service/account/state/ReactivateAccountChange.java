@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link ReactivateAccount} (ADR-129): it checks the acting session's step-up,
  * reactivates the account, saves it, reads the Admins' addresses through {@code
- * UserAccountRepository.activeAdminRecipients} when it is an Admin account (FR-389), and writes the
- * audit record (NFR-23). The use case sends the notice after the commit.
+ * UserAccountRepository.listActiveAdminRecipients} when it is an Admin account (FR-389), and writes
+ * the audit record (NFR-23). The use case sends the notice after the commit.
  *
  * <p>To Be Implemented.
  */

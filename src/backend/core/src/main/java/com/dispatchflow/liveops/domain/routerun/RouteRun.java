@@ -225,7 +225,7 @@ public class RouteRun extends AggregateRoot {
      *
      * @return the revision, or empty when none was confirmed
      */
-    public Optional<RevisionNo> confirmed() {
+    public Optional<RevisionNo> confirmedRevision() {
         return Optional.ofNullable(confirmed);
     }
 
@@ -240,7 +240,7 @@ public class RouteRun extends AggregateRoot {
      *     routeDriver} and {@code currentDriver} (BR-02, ADR-114), else {@link RouteAlreadyFinished}
      *     when the run has finished, else {@link RunAlreadyStarted}
      */
-    public void start(DriverReport report, AccountId routeDriver, AccountId currentDriver, Instant now) {
+    public void refuseSecondStart(DriverReport report, AccountId routeDriver, AccountId currentDriver, Instant now) {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(routeDriver, "routeDriver");
         Objects.requireNonNull(currentDriver, "currentDriver");
@@ -271,7 +271,7 @@ public class RouteRun extends AggregateRoot {
         Objects.requireNonNull(pending, "pending");
         refuseUnlessDrivingThenAndNow(route(), report, routeDriver, currentDriver);
         refuseIfFinished();
-        finishAs(new RunStatus.Finished(report.time().corrected(), report.driver(), pending));
+        markFinished(new RunStatus.Finished(report.time().corrected(), report.driver(), pending));
         requireInvariants();
     }
 
@@ -289,7 +289,7 @@ public class RouteRun extends AggregateRoot {
      *     currentDriver} (BR-02, ADR-114), else {@link UnknownRevision} when {@code seen} is past
      *     {@code current} (ADR-107)
      */
-    public void acknowledge(AccountId driver, AccountId currentDriver, RevisionNo seen, RevisionNo current) {
+    public void confirmRevision(AccountId driver, AccountId currentDriver, RevisionNo seen, RevisionNo current) {
         Objects.requireNonNull(driver, "driver");
         Objects.requireNonNull(currentDriver, "currentDriver");
         Objects.requireNonNull(seen, "seen");
@@ -298,7 +298,7 @@ public class RouteRun extends AggregateRoot {
         if (seen.isAfter(current)) {
             throw new RuleViolation(new UnknownRevision(route(), seen, current));
         }
-        if (confirmed().filter(stored -> !seen.isAfter(stored)).isPresent()) {
+        if (confirmedRevision().filter(stored -> !seen.isAfter(stored)).isPresent()) {
             return;
         }
         confirmed = seen;
@@ -323,7 +323,9 @@ public class RouteRun extends AggregateRoot {
         Objects.requireNonNull(now, "now");
         return status == StatusKind.STARTED
                 && !changedAt.isBefore(startedAt)
-                && confirmed().filter(stored -> !changedIn.isAfter(stored)).isEmpty()
+                && confirmedRevision()
+                        .filter(stored -> !changedIn.isAfter(stored))
+                        .isEmpty()
                 && ConfirmationDeadline.after(changedAt).isPassed(now);
     }
 
@@ -337,7 +339,7 @@ public class RouteRun extends AggregateRoot {
      *     TrackingRefusal#NOT_THE_CURRENT_DRIVER}, {@link TrackingRefusal#DRIVER_UNAVAILABLE} or
      *     {@link TrackingRefusal#OUTSIDE_WINDOW}
      */
-    public void checkPositionAt(Instant at, PositionSender sender) {
+    public void requirePositionAccepted(Instant at, PositionSender sender) {
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(sender, "sender");
         refusalAt(at, sender).ifPresent(reason -> {
@@ -346,8 +348,8 @@ public class RouteRun extends AggregateRoot {
     }
 
     /**
-     * The same rule as {@link #checkPositionAt}, as a query for filtering a batch of positions (DL
-     * §3.2, §3.10).
+     * The same rule as {@link #requirePositionAccepted}, as a query for filtering a batch of
+     * positions (DL §3.2, §3.10).
      *
      * @param at the position's time
      * @param sender whether the sender drives the route now, and is available
@@ -360,14 +362,14 @@ public class RouteRun extends AggregateRoot {
     }
 
     private Optional<TrackingRefusal> refusalAt(Instant at, PositionSender sender) {
-        if (!sender.currentDriver()) {
+        if (!sender.isCurrentDriver()) {
             return Optional.of(TrackingRefusal.NOT_THE_CURRENT_DRIVER);
         }
-        if (!sender.available()) {
+        if (!sender.isAvailable()) {
             return Optional.of(TrackingRefusal.DRIVER_UNAVAILABLE);
         }
         return TrackingWindow.of(startedAt, Optional.ofNullable(finishedAt), sender.shiftEnd())
-                        .admits(at)
+                        .contains(at)
                 ? Optional.empty()
                 : Optional.of(TrackingRefusal.OUTSIDE_WINDOW);
     }
@@ -422,10 +424,10 @@ public class RouteRun extends AggregateRoot {
     }
 
     /** Finishes the run in place: a run finishes once, so a started run's columns are empty. */
-    private void finishAs(RunStatus.Finished finished) {
+    private void markFinished(RunStatus.Finished finished) {
         status = StatusKind.FINISHED;
         finishedAt = finished.at();
         finishedBy = finished.by();
-        pendingStops.addAll(finished.pending());
+        pendingStops.addAll(finished.pendingStops());
     }
 }

@@ -22,7 +22,7 @@ public interface DeliveryRepository {
      * @param stop the stop
      * @return the delivery, or empty when nothing is recorded for the stop
      */
-    Optional<Delivery> get(StopId stop);
+    Optional<Delivery> find(StopId stop);
 
     /**
      * Stores a stop's first delivery, in the caller's transaction.
@@ -48,7 +48,7 @@ public interface DeliveryRepository {
      * @param stops the stops, each once
      * @return the stops' deliveries, each once; a pending stop has none, so it is left out
      */
-    List<Delivery> ofStops(List<StopId> stops);
+    List<Delivery> listForStops(List<StopId> stops);
 
     /**
      * The delivery of one attempt of an order, which Customers &amp; Orders' {@code StopProgress}
@@ -58,7 +58,7 @@ public interface DeliveryRepository {
      * @param attempt the attempt
      * @return the attempt's delivery, or empty when nothing is recorded for its stop
      */
-    Optional<Delivery> ofAttempt(OrderId order, Attempt attempt);
+    Optional<Delivery> findForAttempt(OrderId order, Attempt attempt);
 
     /**
      * The stops whose delivery holds personal data past its retention: a proof's file or note, or
@@ -68,5 +68,5 @@ public interface DeliveryRepository {
      * @param now when the retention job runs
      * @return the stops, each once, for the job to erase one delivery at a time
      */
-    List<StopId> withExpiredData(Instant now);
+    List<StopId> listStopsWithExpiredData(Instant now);
 }

@@ -11,10 +11,10 @@ import java.util.Objects;
  * <p>To Be Implemented.
  *
  * @param answer what the report did
- * @param replayed whether the answer was stored by an earlier send of the same request, so nothing
- *     changed this time (NFR-65)
+ * @param isReplayed whether the answer was stored by an earlier send of the same request, so
+ *     nothing changed this time (NFR-65)
  */
-public record ReportReceipt(RecordedReport answer, boolean replayed) {
+public record ReportReceipt(RecordedReport answer, boolean isReplayed) {
 
     /** Checks the answer is present. */
     public ReportReceipt {

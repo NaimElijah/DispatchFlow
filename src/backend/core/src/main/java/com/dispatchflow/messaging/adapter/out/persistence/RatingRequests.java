@@ -46,7 +46,7 @@ interface RatingRequests extends Repository<RatingRequest, UUID> {
             order by r.acceptedAt desc, r.id desc
             limit 1
             """)
-    Optional<UUID> latestAcceptedBetween(PhoneNumber phone, Instant from, Instant until);
+    Optional<UUID> findLatestAcceptedId(PhoneNumber phone, Instant from, Instant until);
 
     /**
      * The requests whose phone, or one of whose comments, has passed its retention. Each end is the
@@ -69,5 +69,5 @@ interface RatingRequests extends Repository<RatingRequest, UUID> {
                    WHERE c.rating_request_id = r.id
                      AND (c.received_at AT TIME ZONE :zone + CAST(:retention AS interval)) AT TIME ZONE :zone <= :now)
             """, nativeQuery = true)
-    List<UUID> withPersonalDataDue(Instant now, String zone, String retention);
+    List<UUID> listIdsWithExpiredData(Instant now, String zone, String retention);
 }

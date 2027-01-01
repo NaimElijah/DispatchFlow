@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
  * within a span, which Live Operations' {@code HoldCheck} reads (BR-132, BR-133, ADR-107, placement
  * P8).
  *
- * <p>It reads {@code SessionRepository.contactsOf}, which covers every session of the account,
- * revoked ones included.
+ * <p>It reads {@code SessionRepository.listContactTimes}, which covers every session of the
+ * account, revoked ones included.
  *
  * <p>To Be Implemented.
  */
@@ -37,7 +37,7 @@ public class SessionContactsService implements SessionContacts {
      * <p>To Be Implemented.
      */
     @Override
-    public List<Instant> contactsOf(AccountId account, Instant from, Instant to) {
+    public List<Instant> listContactTimes(AccountId account, Instant from, Instant to) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

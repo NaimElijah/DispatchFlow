@@ -23,9 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
  * domain's {@code ArrivalProjection}, then translates its answer into {@link StopArrivalFact}s (DL
  * §2.3 rule 1).
  *
- * <p>{@link #of(StopId, Instant)} finds the stop's route through {@code
- * PublishedRoutes.findRouteOfStop}, and answers empty when it finds none. {@link #progressOf} reads
- * only the route's run and the stop's delivery, and never asks Planning.
+ * <p>{@link #findStopArrival(StopId, Instant)} finds the stop's route through {@code
+ * PublishedRoutes.findRouteOfStop}, and answers empty when it finds none. {@link #getProgress}
+ * reads only the route's run and the stop's delivery, and never asks Planning.
  *
  * <p>To Be Implemented.
  */
@@ -57,7 +57,7 @@ public class ArrivalProjectionsService implements ArrivalProjections {
      * <p>To Be Implemented.
      */
     @Override
-    public List<StopArrivalFact> projectedOn(DeliveryDate date, Instant now) {
+    public List<StopArrivalFact> listStopArrivals(DeliveryDate date, Instant now) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -67,7 +67,7 @@ public class ArrivalProjectionsService implements ArrivalProjections {
      * <p>To Be Implemented.
      */
     @Override
-    public Optional<StopArrivalFact> of(StopId stop, Instant now) {
+    public Optional<StopArrivalFact> findStopArrival(StopId stop, Instant now) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -77,7 +77,7 @@ public class ArrivalProjectionsService implements ArrivalProjections {
      * <p>To Be Implemented.
      */
     @Override
-    public ProgressFact progressOf(RouteId route, StopId stop) {
+    public ProgressFact getProgress(RouteId route, StopId stop) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

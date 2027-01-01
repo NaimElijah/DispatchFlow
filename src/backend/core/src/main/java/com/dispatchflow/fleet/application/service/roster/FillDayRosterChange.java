@@ -114,7 +114,7 @@ public class FillDayRosterChange {
         if (!fill.filledDrivers().isEmpty()) {
             RosterStore.addOrSave(rosters, roster);
         }
-        auditLog.succeeded(actor.call(), now, buildAuditedRecords(roster, fill));
+        auditLog.recordSuccess(actor.callContext(), now, buildAuditedRecords(roster, fill));
         return new FilledRoster(fill, roster.savedVersion());
     }
 

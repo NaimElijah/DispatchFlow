@@ -25,7 +25,7 @@ interface BaselineOutcomes extends Repository<StoredBaselineOutcome, UUID> {
             VALUES (:plan, 'COMPUTED')
             ON CONFLICT (plan_id) DO NOTHING
             """, nativeQuery = true)
-    int settleAsComputed(UUID plan);
+    int storeComputedIfAbsent(UUID plan);
 
     /**
      * Settles a plan as refused by the optimizer, unless it is settled already.
@@ -40,7 +40,7 @@ interface BaselineOutcomes extends Repository<StoredBaselineOutcome, UUID> {
             VALUES (:plan, 'REFUSED', :cause)
             ON CONFLICT (plan_id) DO NOTHING
             """, nativeQuery = true)
-    int settleAsRefused(UUID plan, String cause);
+    int storeRefusalIfAbsent(UUID plan, String cause);
 
     /**
      * Loads how a plan was settled.

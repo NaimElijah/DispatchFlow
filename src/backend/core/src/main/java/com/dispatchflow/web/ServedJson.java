@@ -63,7 +63,7 @@ class ServedJson {
     @Bean
     @Order(1)
     ServerHttpMessageConvertersCustomizer servedJsonIsStrict(JsonMapper shared) {
-        return builder -> builder.withJsonConverter(new JacksonJsonHttpMessageConverter(strict(shared)));
+        return builder -> builder.withJsonConverter(new JacksonJsonHttpMessageConverter(toStrictBuilder(shared)));
     }
 
     /**
@@ -76,7 +76,7 @@ class ServedJson {
      *     form than the contract's, leaving absent values out of what it writes, and writing each
      *     instant in the contract's form
      */
-    static JsonMapper.Builder strict(JsonMapper shared) {
+    static JsonMapper.Builder toStrictBuilder(JsonMapper shared) {
         return shared.rebuild()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -91,8 +91,9 @@ class ServedJson {
                                 .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
                 .addModule(new SimpleModule("contract-forms")
                         .addDeserializer(
-                                LocalDate.class, new ContractTextDeserializer<>(LocalDate.class, ContractForms::date))
-                        .addDeserializer(UUID.class, new ContractTextDeserializer<>(UUID.class, ContractForms::id))
+                                LocalDate.class,
+                                new ContractTextDeserializer<>(LocalDate.class, ContractForms::parseDate))
+                        .addDeserializer(UUID.class, new ContractTextDeserializer<>(UUID.class, ContractForms::parseId))
                         .addSerializer(OffsetDateTime.class, new ContractInstantSerializer()));
     }
 

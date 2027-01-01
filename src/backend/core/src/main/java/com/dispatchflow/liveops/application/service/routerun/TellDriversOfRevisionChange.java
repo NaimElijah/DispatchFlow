@@ -36,7 +36,7 @@ public class TellDriversOfRevisionChange {
      * @return each changed route with its current driver; none for a route the revision left with
      *     no driver
      */
-    public Map<RouteId, AccountId> driversOf(PlanRevised event) {
+    public Map<RouteId, AccountId> listDriversOfChangedRoutes(PlanRevised event) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

@@ -47,7 +47,7 @@ class StandInGuard {
      * @throws IllegalStateException naming the profiles or the keys, when either refusal applies
      */
     StandInGuard(Environment environment) {
-        check(environment);
+        requireSafeEnvironment(environment);
     }
 
     /**
@@ -58,7 +58,7 @@ class StandInGuard {
      * @param environment the environment the core boots with
      * @throws IllegalStateException naming the profiles or the keys, when either refusal applies
      */
-    static void check(Environment environment) {
+    static void requireSafeEnvironment(Environment environment) {
         List<String> active = Arrays.asList(environment.getActiveProfiles());
         boolean standInMayRun = StandInProfiles.isActive(environment);
         if (!standInMayRun && (isSet(environment, STAND_IN) || isSet(environment, StandInProfiles.SEEDED_ACCOUNTS))) {

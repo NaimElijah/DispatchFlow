@@ -56,7 +56,7 @@ class JpaStopMessagesRepository implements StopMessagesRepository {
     }
 
     @Override
-    public Optional<StopMessages> get(StopId stop) {
+    public Optional<StopMessages> find(StopId stop) {
         return stopMessages.findById(stop.value());
     }
 
@@ -86,7 +86,7 @@ class JpaStopMessagesRepository implements StopMessagesRepository {
         try {
             versionedSave.save(messages, stopMessages::save);
         } catch (ConstraintViolationException | DataIntegrityViolationException violation) {
-            if (breaksMessageOnce(violation)) {
+            if (violatesMessageUniqueness(violation)) {
                 throw new StaleVersion(KIND, messages.stop().value(), violation);
             }
             throw violation;
@@ -94,34 +94,36 @@ class JpaStopMessagesRepository implements StopMessagesRepository {
     }
 
     @Override
-    public List<StopId> withPendingMessages() {
-        return stopMessages.withClaimableMessages().stream().map(StopId::of).toList();
+    public List<StopId> listStopsWithMessagesToSend() {
+        return stopMessages.listStopsWithMessagesToSend().stream()
+                .map(StopId::of)
+                .toList();
     }
 
     @Override
-    public DailySendCap capOn(LocalDate day) {
-        OpenTransaction.require("capOn");
-        stopMessages.lockDay(day.toString());
-        return counted(day);
+    public DailySendCap readDailyCapUnderLock(LocalDate day) {
+        OpenTransaction.require("readDailyCapUnderLock");
+        stopMessages.lockDailyCap(day.toString());
+        return readDailyCap(day);
     }
 
     @Override
-    public boolean countAnswer(OutgoingMessageId answer, LocalDate day) {
-        OpenTransaction.require("countAnswer");
-        stopMessages.lockDay(day.toString());
+    public boolean addAnswerIfCapHasRoom(OutgoingMessageId answer, LocalDate day) {
+        OpenTransaction.require("addAnswerIfCapHasRoom");
+        stopMessages.lockDailyCap(day.toString());
         if (stopMessages.isAnswerCounted(answer.value())) {
             return true;
         }
-        if (!counted(day).hasRoom()) {
+        if (!readDailyCap(day).hasRoom()) {
             return false;
         }
-        stopMessages.countAnswer(answer.value(), day);
+        stopMessages.storeAnswerTowardDailyCap(answer.value(), day);
         return true;
     }
 
     @Override
-    public Optional<Instant> lastAcceptedTo(PhoneNumber phone) {
-        return stopMessages.lastAcceptedTo(phone);
+    public Optional<Instant> findLastAcceptedTime(PhoneNumber phone) {
+        return stopMessages.findLastAcceptedTime(phone);
     }
 
     @Override
@@ -130,7 +132,7 @@ class JpaStopMessagesRepository implements StopMessagesRepository {
                 now, IsraelDateTime.ZONE.getId(), MessagingRetention.MESSAGES_AND_REPLIES.toString());
     }
 
-    private static boolean breaksMessageOnce(RuntimeException violation) {
+    private static boolean violatesMessageUniqueness(RuntimeException violation) {
         for (Throwable cause = violation; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException constraint
                     && MESSAGE_ONCE.equals(constraint.getConstraintName())) {
@@ -141,12 +143,12 @@ class JpaStopMessagesRepository implements StopMessagesRepository {
     }
 
     /** The day's cap as stored; the caller holds the day's lock. */
-    private DailySendCap counted(LocalDate day) {
+    private DailySendCap readDailyCap(LocalDate day) {
         Instant from = day.atStartOfDay(IsraelDateTime.ZONE).toInstant();
         Instant until = day.plusDays(1).atStartOfDay(IsraelDateTime.ZONE).toInstant();
-        DailySendCap messages = DailySendCap.counting(stopMessages.reachingTheirStateBetween(from, until).stream()
+        DailySendCap messages = DailySendCap.counting(stopMessages.listMessagesChangedBetween(from, until).stream()
                 .map(OutgoingMessage::state)
                 .toList());
-        return new DailySendCap(messages.claimedToday() + Math.toIntExact(stopMessages.answersCountedOn(day)));
+        return new DailySendCap(messages.claimedToday() + Math.toIntExact(stopMessages.countReplyAnswersOn(day)));
     }
 }

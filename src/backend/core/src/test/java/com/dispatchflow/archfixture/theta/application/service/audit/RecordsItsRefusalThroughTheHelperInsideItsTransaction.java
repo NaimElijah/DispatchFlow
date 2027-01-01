@@ -26,6 +26,6 @@ public class RecordsItsRefusalThroughTheHelperInsideItsTransaction {
 
     /** Changes, and loses its refusal's record with the rollback. */
     public void apply() {
-        Refusals.recordedBy(auditLog, () -> ledgers.count());
+        Refusals.runAndRecordAnyRefusal(auditLog, () -> ledgers.count());
     }
 }

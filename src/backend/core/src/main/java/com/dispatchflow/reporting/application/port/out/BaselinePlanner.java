@@ -31,5 +31,5 @@ public interface BaselinePlanner {
      * @throws BaselineOptimizerUnavailable when the optimizer can't be reached, doesn't answer in
      *     time, or answers what the adapter doesn't know
      */
-    BaselineAnswer planFor(BaselineRequest request);
+    BaselineAnswer solve(BaselineRequest request);
 }

@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link ForgetUnusedGeocodes}: after the geocoder's adapter has deleted the
- * unused cache entries, it records the run through {@link AuditLog#succeeded}, naming no record
+ * unused cache entries, it records the run through {@link AuditLog#recordSuccess}, naming no record
  * (NFR-93, ADR-110, ADR-129 decision 3).
  *
  * <p>To Be Implemented. It comes with the whole nightly retention run (ADR-121).

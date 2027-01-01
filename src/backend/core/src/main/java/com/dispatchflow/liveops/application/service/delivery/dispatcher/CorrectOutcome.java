@@ -72,17 +72,17 @@ public final class CorrectOutcome {
      *
      * <p>To Be Implemented.
      *
-     * @param corrected the outcome the stop now has, which carries no proof (FR-367)
+     * @param correctedOutcome the outcome the stop now has, which carries no proof (FR-367)
      * @param reason why (FR-333)
      * @param statedTime when the corrected outcome happened, if the dispatcher states it, no later
      *     than now; else it counts from the original's time (ADR-107)
      */
-    public record Command(DispatcherOutcome corrected, CorrectionReason reason, Optional<Instant> statedTime)
+    public record Command(DispatcherOutcome correctedOutcome, CorrectionReason reason, Optional<Instant> statedTime)
             implements PersonalData {
 
         /** Checks every part is present, possibly empty. */
         public Command {
-            Objects.requireNonNull(corrected, "corrected");
+            Objects.requireNonNull(correctedOutcome, "correctedOutcome");
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(statedTime, "statedTime");
         }

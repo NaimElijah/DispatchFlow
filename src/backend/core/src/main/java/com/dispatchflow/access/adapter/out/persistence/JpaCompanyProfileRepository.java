@@ -29,7 +29,7 @@ class JpaCompanyProfileRepository implements CompanyProfileRepository {
     }
 
     @Override
-    public Optional<CompanyProfile> get() {
+    public Optional<CompanyProfile> find() {
         return profiles.findById(CompanyProfile.KEY);
     }
 

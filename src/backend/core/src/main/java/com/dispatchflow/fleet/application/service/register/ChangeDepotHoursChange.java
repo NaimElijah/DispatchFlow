@@ -60,7 +60,7 @@ public class ChangeDepotHoursChange {
         StaleVersion.requireCurrent(KIND, FleetRegister.KEY, register.version(), expected);
         register.changeDepotHours(depot, hours);
         registers.save(register);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(depot)));
+        auditLog.recordSuccess(actor.callContext(), clock.now(), List.of(AuditedRecord.of(depot)));
         return register.version();
     }
 }

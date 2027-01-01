@@ -22,7 +22,7 @@ import java.util.Optional;
  * @param roles its roles, perhaps none (BR-123)
  * @param state active, deactivated or anonymized, with when (FR-53, FR-297)
  * @param language its interface language (FR-124)
- * @param passwordSet whether its password is set, so an Admin sees who still needs a set-password
+ * @param hasPassword whether its password is set, so an Admin sees who still needs a set-password
  *     link (FR-294)
  * @param version the account's version, which an Admin's change of the account sends back as
  *     {@code If-Match} (BR-76)
@@ -33,7 +33,7 @@ public record AccountView(
         RoleSet roles,
         AccountState state,
         Language language,
-        boolean passwordSet,
+        boolean hasPassword,
         Version version)
         implements PersonalData {
 

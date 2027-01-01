@@ -83,7 +83,7 @@ public class MessagingSettings extends AggregateRoot {
      *
      * @param to the new position
      */
-    public void changeMessages(Switch to) {
+    public void turnMessages(Switch to) {
         messages = Objects.requireNonNull(to, "to");
     }
 
@@ -92,7 +92,7 @@ public class MessagingSettings extends AggregateRoot {
      *
      * @param to the new position
      */
-    public void changeRatingQuestion(Switch to) {
+    public void turnRatingQuestion(Switch to) {
         ratingQuestion = Objects.requireNonNull(to, "to");
     }
 
@@ -113,7 +113,8 @@ public class MessagingSettings extends AggregateRoot {
      * @param consent the phone's opt-out status by its history
      * @return the conditions
      */
-    public SendingConditions conditions(CompanyName company, MessageLanguage language, PhoneConsent consent) {
+    public SendingConditions buildSendingConditions(
+            CompanyName company, MessageLanguage language, PhoneConsent consent) {
         return new SendingConditions(messages, ratingQuestion, dispatchPhone, company, language, consent);
     }
 

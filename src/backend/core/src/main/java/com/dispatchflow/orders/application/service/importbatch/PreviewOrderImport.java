@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Like every changing call it writes its audit record (NFR-23). A file the reader refuses never
  * reaches this use case, so the web adapter's file reader writes that refusal's record itself,
- * through {@code AuditLog.refused} with the refusal's code (NFR-23).
+ * through {@code AuditLog.recordRefusal} with the refusal's code (NFR-23).
  */
 @Transactional
 public class PreviewOrderImport {
@@ -93,7 +93,7 @@ public class PreviewOrderImport {
         ImportBatch batch =
                 ImportBatch.preview(ImportBatchId.of(ids.next()), hash, encoding, rows, context, clock.today(), now);
         imports.add(batch);
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(batch.id())));
+        auditLog.recordSuccess(actor.callContext(), now, List.of(AuditedRecord.of(batch.id())));
         return batch.id();
     }
 }

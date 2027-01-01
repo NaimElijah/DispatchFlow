@@ -54,7 +54,7 @@ interface RouteRuns extends Repository<RouteRun, UUID> {
     @Query(
             value = "UPDATE liveops.route_run SET delivery_date = :date WHERE id = :route AND delivery_date IS NULL",
             nativeQuery = true)
-    int keepDate(UUID route, LocalDate date);
+    int storeDeliveryDate(UUID route, LocalDate date);
 
     /**
      * The runs of a date's routes.
@@ -63,5 +63,5 @@ interface RouteRuns extends Repository<RouteRun, UUID> {
      * @return the runs' route UUIDs, in no order
      */
     @Query(value = "SELECT id FROM liveops.route_run WHERE delivery_date = :date", nativeQuery = true)
-    List<UUID> startedOn(LocalDate date);
+    List<UUID> listStartedRouteIdsForDate(LocalDate date);
 }

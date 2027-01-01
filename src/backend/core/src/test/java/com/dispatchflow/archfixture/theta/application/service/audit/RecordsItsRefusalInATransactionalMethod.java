@@ -19,6 +19,6 @@ public class RecordsItsRefusalInATransactionalMethod {
     /** Changes, and records its refusal inside the method's transaction. */
     @Transactional
     public void apply() {
-        auditLog.refused();
+        auditLog.recordRefusal();
     }
 }

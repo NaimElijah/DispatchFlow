@@ -49,7 +49,7 @@ public final class Floor implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses it, or nothing visible is left
      */
     public static Floor ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(Floor.class, () -> of(stored))
+        return StoredStateInvalid.restoreOrThrow(Floor.class, () -> of(stored))
                 .orElseThrow(() -> new StoredStateInvalid(Floor.class, "a stored floor is blank"));
     }
 

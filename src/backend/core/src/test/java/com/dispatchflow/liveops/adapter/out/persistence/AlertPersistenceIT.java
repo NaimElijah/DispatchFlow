@@ -84,7 +84,8 @@ class AlertPersistenceIT {
 
         assertThat(transactions.inTransaction(() -> repository.addUnlessKeyTaken(added, dateOf(n))))
                 .isTrue();
-        Alert loaded = transactions.inTransaction(() -> repository.get(alert(n)).orElseThrow());
+        Alert loaded =
+                transactions.inTransaction(() -> repository.find(alert(n)).orElseThrow());
 
         // The subject raised, not the added instance's, which keeps whatever its columns kept.
         assertThat(AlertDescription.of(loaded)).isEqualTo(written(n, subjectOf(kind, n), OPEN));
@@ -105,7 +106,7 @@ class AlertPersistenceIT {
                 () -> repository.addUnlessKeyTaken(Alert.raise(alert(n), noRouteLeft, NOW), dateOf(n)));
 
         assertThat(AlertDescription.of(transactions.inTransaction(
-                        () -> repository.get(alert(n)).orElseThrow())))
+                        () -> repository.find(alert(n)).orElseThrow())))
                 .isEqualTo(written(n, noRouteLeft, OPEN));
     }
 
@@ -114,12 +115,13 @@ class AlertPersistenceIT {
         int n = 21;
         transactions.inTransaction(() -> repository.addUnlessKeyTaken(stopFailed(n, n), dateOf(n)));
         transactions.inTransaction(() -> {
-            Alert alert = repository.get(alert(n)).orElseThrow();
+            Alert alert = repository.find(alert(n)).orElseThrow();
             alert.acknowledge(DISPATCHER, LATER);
             repository.save(alert);
         });
 
-        Alert loaded = transactions.inTransaction(() -> repository.get(alert(n)).orElseThrow());
+        Alert loaded =
+                transactions.inTransaction(() -> repository.find(alert(n)).orElseThrow());
 
         assertThat(AlertDescription.of(loaded))
                 .isEqualTo(written(
@@ -132,12 +134,12 @@ class AlertPersistenceIT {
 
     @Test
     void GivenNoAlertWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(alert(22)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(alert(22)))).isEmpty();
     }
 
     /**
-     * A save would skip the key's lock and store the alert with no date, so {@code unacknowledgedAt}
-     * would never find it (ADR-127 decision 12).
+     * A save would skip the key's lock and store the alert with no date, so {@code
+     * listOpenAlertsAsOf} would never find it (ADR-127 decision 12).
      */
     @Test
     void GivenAnAlertNeverStored_WhenItIsSavedInsteadOfAdded_ThenAssertionErrorAndNothingIsStored() {
@@ -146,7 +148,7 @@ class AlertPersistenceIT {
         assertThatThrownBy(() -> transactions.inTransaction(() -> repository.save(stopFailed(n, n))))
                 .isInstanceOf(AssertionError.class)
                 .hasMessage("a new alert is added under its key, never saved");
-        assertThat(transactions.inTransaction(() -> repository.get(alert(n)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(alert(n)))).isEmpty();
     }
 
     /** A dedupe key's lock taken in a transaction of the call's own would be gone before the insert. */
@@ -154,7 +156,8 @@ class AlertPersistenceIT {
     void GivenNoTransaction_WhenAnAlertIsAddedUnlessItsKeyIsTaken_ThenTheCallIsRefused() {
         assertThatThrownBy(() -> repository.addUnlessKeyTaken(stopFailed(301, 301), dateOf(301)))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(alert(301)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(alert(301))))
+                .isEmpty();
     }
 
     // --- versions and conflicts
@@ -166,7 +169,7 @@ class AlertPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            Alert alert = repository.get(alert(n)).orElseThrow();
+            Alert alert = repository.find(alert(n)).orElseThrow();
             alert.acknowledge(DISPATCHER, LATER);
             repository.save(alert);
         });
@@ -180,9 +183,9 @@ class AlertPersistenceIT {
         transactions.inTransaction(() -> repository.addUnlessKeyTaken(stopFailed(n, n), dateOf(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Alert mine = repository.get(alert(n)).orElseThrow();
+                    Alert mine = repository.find(alert(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Alert theirs = repository.get(alert(n)).orElseThrow();
+                        Alert theirs = repository.find(alert(n)).orElseThrow();
                         theirs.acknowledge(DISPATCHER, NOW);
                         repository.save(theirs);
                     });
@@ -218,9 +221,9 @@ class AlertPersistenceIT {
 
         assertThat(answers).containsExactly(false, true);
         assertThat(again.savedVersion()).isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.get(alert(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(alert(100 + n))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.get(alert(200 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(alert(200 + n))))
                 .isPresent();
         assertThat(alertsWithKey(again)).isEqualTo(1L);
     }
@@ -230,14 +233,14 @@ class AlertPersistenceIT {
         int n = 26;
         transactions.inTransaction(() -> repository.addUnlessKeyTaken(stopFailed(n, n), dateOf(n)));
         transactions.inTransaction(() -> {
-            Alert alert = repository.get(alert(n)).orElseThrow();
+            Alert alert = repository.find(alert(n)).orElseThrow();
             alert.acknowledge(DISPATCHER, LATER);
             repository.save(alert);
         });
 
         assertThat(transactions.inTransaction(() -> repository.addUnlessKeyTaken(stopFailed(100 + n, n), dateOf(n))))
                 .isFalse();
-        assertThat(transactions.inTransaction(() -> repository.get(alert(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(alert(100 + n))))
                 .isEmpty();
     }
 
@@ -251,7 +254,7 @@ class AlertPersistenceIT {
         });
 
         assertThat(answers).containsExactly(true, false);
-        assertThat(transactions.inTransaction(() -> repository.get(alert(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(alert(100 + n))))
                 .isEmpty();
     }
 
@@ -273,8 +276,8 @@ class AlertPersistenceIT {
             });
         });
 
-        assertThat(transactions.inTransaction(() -> repository.get(alert(n)))).isPresent();
-        assertThat(transactions.inTransaction(() -> repository.get(alert(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(alert(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(alert(100 + n))))
                 .isEmpty();
     }
 
@@ -307,7 +310,7 @@ class AlertPersistenceIT {
                 .param(alert(n).value())
                 .update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(alert(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(alert(n))))
                 .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown)).satisfies(invalid -> {
                     assertThat(invalid.subject()).isEqualTo("RevisionNo");
                     assertThat(invalid.detail()).isEqualTo("a stored value is refused with INVALID_REVISION");
@@ -333,7 +336,7 @@ class AlertPersistenceIT {
                 .param(alert(n).value())
                 .update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(alert(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(alert(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Alert");
                     assertThat(invalid.detail()).isEqualTo("the dedupe key is the one its subject defines");
@@ -350,7 +353,7 @@ class AlertPersistenceIT {
                         .param(alert(n).value())
                         .update())
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(alert(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(alert(n)))).isPresent();
     }
 
     // --- subjects, keys and stored values

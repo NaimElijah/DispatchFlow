@@ -65,7 +65,7 @@ public class LiveQueries {
      * @param date the date
      * @return the map; with no routes when the date has no plan in force
      */
-    public LiveMapView liveMap(Actor actor, DeliveryDate date) {
+    public LiveMapView getLiveMap(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -81,7 +81,7 @@ public class LiveQueries {
      * @return one entry per route of the date's plan in force, in the plan's order; empty when the
      *     date has no plan in force
      */
-    public List<RouteProgressView> routeProgress(Actor actor, DeliveryDate date) {
+    public List<RouteProgressView> listRouteProgress(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -95,7 +95,7 @@ public class LiveQueries {
      * @param date the date
      * @return the stops at risk now
      */
-    public AtRiskView atRisk(Actor actor, DeliveryDate date) {
+    public AtRiskView listStopsAtRisk(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -108,7 +108,7 @@ public class LiveQueries {
      * @param date the date
      * @return the unconfirmed routes
      */
-    public UnconfirmedView unconfirmed(Actor actor, DeliveryDate date) {
+    public UnconfirmedView listRoutesWithUnconfirmedChange(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -123,7 +123,7 @@ public class LiveQueries {
      * @return the history
      * @throws NotFound when nothing is recorded for the stop
      */
-    public StopHistoryView stopHistory(Actor actor, StopId stop) {
+    public StopHistoryView getStopHistory(Actor actor, StopId stop) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

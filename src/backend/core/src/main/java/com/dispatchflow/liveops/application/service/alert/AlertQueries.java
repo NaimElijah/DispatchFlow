@@ -43,7 +43,7 @@ public class AlertQueries {
      * @param actor the dispatcher or Admin
      * @return the alerts, the newest first; none when no alert is open
      */
-    public OpenAlertsView open(Actor actor) {
+    public OpenAlertsView listOpenAlerts(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -55,7 +55,7 @@ public class AlertQueries {
      * @param actor the dispatcher
      * @return the open held reports; none when no report is held
      */
-    public HeldReportsView held(Actor actor) {
+    public HeldReportsView listOpenHeldReports(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

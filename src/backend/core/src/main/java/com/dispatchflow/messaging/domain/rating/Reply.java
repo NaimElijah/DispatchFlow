@@ -11,7 +11,7 @@ import java.util.Optional;
  * A recipient's SMS reply, read by fixed rules (FR-363, FR-376, FR-360; ADR-108). It is one of an
  * opt-out word, a rating with or without a comment, a comment that is not a rating, or a reply
  * with nothing visible. What the reply then counts for is decided by the opt-out history ({@link
- * OptOutStatus}) and by the rating request it answers ({@link RatingRequest#answer}).
+ * OptOutStatus}) and by the rating request it answers ({@link RatingRequest#receiveReply}).
  */
 public sealed interface Reply {
 

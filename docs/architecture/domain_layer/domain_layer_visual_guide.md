@@ -210,7 +210,7 @@ There are 20 roots in Java (`extends AggregateRoot`). Audit has none, and the Py
 | `SolveJob` (Planning) | `JobId` | `queue`, package-private | 918 |
 | `ReoptimizationProposal` (Planning) | `ProposalId` | `create`, package-private | 581 |
 | `PlanningSettings` (Planning) | none: one per company | `startingValues` | 224 |
-| `Delivery` (Live Operations) | `StopId` | `firstFact` | 823 |
+| `Delivery` (Live Operations) | `StopId` | `createEmpty` | 823 |
 | `RouteRun` (Live Operations) | `RouteId` | `start` | 431 |
 | `Alert` (Live Operations) | `AlertId` | `raise` | 329 |
 | `StopMessages` (Messaging) | `StopId` | `open` | 657 |
@@ -278,7 +278,7 @@ classDiagram
     <<exception>>
     DomainError error
     Optional field
-    inField(field, build)
+    buildOrRefuseField(field, build)
   }
   class RuleViolations {
     <<exception>>
@@ -604,7 +604,7 @@ classDiagram
   UserAccount --> RoleSet
   UserAccount ..> ActiveAdmins : changeRoles and deactivate require it
   Session ..> AccountId : holds the ID
-  Session ..> UserAccount : open calls checkSignInAllowed
+  Session ..> UserAccount : open calls requireSignInAllowed
 ```
 
 - **Packages** (`core/access/domain/`): the root holds `AccessError`, `AccountGeneration`,
@@ -1060,15 +1060,15 @@ classDiagram
     List outcomes
     List heldReports
     status() DeliveryStatus
-    firstFact(stop, order, attempt)
-    arrive(report, entitlement, where)
-    deliver(...) ReportAnswer
-    fail(...) ReportAnswer
+    createEmpty(stop, order, attempt)
+    recordArrival(report, entitlement, where)
+    recordOrHoldDelivered(...) ReportAnswer
+    recordOrHoldFailed(...) ReportAnswer
     recordOnBehalf(...) ReportAnswer
     correct(...)
-    confirmHeld(...) ReportAnswer
-    refuseHeld(...)
-    eraseExpired(now)
+    confirmHeldReport(...) ReportAnswer
+    refuseHeldReport(...)
+    eraseExpiredData(now)
   }
   class OutcomeRecord {
     <<entity>>
@@ -1120,9 +1120,9 @@ classDiagram
   OutcomeRecord --> Outcome
   OutcomeRecord --> Origin
   HeldReport --> HeldState
-  Delivery ..> Entitlement : arrive, deliver, fail
-  Delivery ..> HoldCheck : deliver and fail
-  Delivery ..> StopWhereabouts : arrive, deliver, fail
+  Delivery ..> Entitlement : recordArrival, recordOrHoldDelivered, recordOrHoldFailed
+  Delivery ..> HoldCheck : recordOrHoldDelivered and recordOrHoldFailed
+  Delivery ..> StopWhereabouts : recordArrival, recordOrHoldDelivered, recordOrHoldFailed
 ```
 
 The other two aggregates are smaller.
@@ -1140,15 +1140,15 @@ classDiagram
     RevisionNo confirmed
     start(...) RouteRun
     finish(...)
-    acknowledge(...)
-    checkPositionAt(...)
+    confirmRevision(...)
+    requirePositionAccepted(...)
     acceptsPositionAt(...) boolean
     isConfirmationOverdue(...) boolean
   }
   class RunStatus {
     <<sealed>>
     Started
-    Finished(Instant at, AccountId by, List pending)
+    Finished(Instant at, AccountId by, List pendingStops)
   }
   class Alert {
     <<root>>
@@ -1227,9 +1227,9 @@ classDiagram
     onDeliveryChanged(...)
     onOutcome(...)
     claim(...)
-    accepted(...)
-    refused(...)
-    outcomeUnknown(...)
+    markAccepted(...)
+    dropRefused(...)
+    markOutcomeUnknown(...)
     dropStale(now)
   }
   class OutgoingMessage {
@@ -1263,8 +1263,8 @@ classDiagram
     OneTimeReply reminder
     OneTimeReply thankYou
     open(id, question)
-    answer(...) Answer
-    removePersonalData(now)
+    receiveReply(...) Answer
+    eraseExpiredData(now)
     statusAt(now) Status
   }
   class ReceivedComment {
@@ -1278,7 +1278,7 @@ classDiagram
     Switch ratingQuestion
     DispatchPhone dispatchPhone
     create(dispatchPhone)
-    conditions(...) SendingConditions
+    buildSendingConditions(...) SendingConditions
   }
   class Wording {
     <<sealed>>
@@ -1308,7 +1308,7 @@ classDiagram
   [§9.5](domain_layer_design.md#95-a-message-to-a-recipient).
 - **`RatingRequest` has a status that is not stored.** `statusAt(now)` returns `OPEN`, `RATED` or
   `CLOSED`, and it is closed once 48 hours have passed (`ANSWER_WINDOW`).
-- **Event:** `RatingReceived`, raised by `RatingRequest.answer` (`core/messaging/events/`).
+- **Event:** `RatingReceived`, raised by `RatingRequest.receiveReply` (`core/messaging/events/`).
 - **Start reading:** `MessagingSettings.java` (146), `RatingRequest.java` (446), then `StopMessages.java`
   (657). Tests: `core-test/messaging/domain/message/` (`StopMessagesTriggersTest`,
   `StopMessagesSendingTest`), `rating/` (`RatingRequestTest`, `ReplyTest`), `settings/`, and the root
@@ -1496,7 +1496,7 @@ These revoke the session: a `Replaced` token presented again, an `Exchanged` one
 and an `Exchanged` one within them whose successor is no longer current (for example, because it was
 exchanged too). A `Superseded` token is refused and revokes nothing, and so is an `Exchanged` one,
 within its 30 seconds, whose successor a password confirmation superseded (`Session.exchange` and its
-private `repeated`). `Session.exchange` answers with a `RefreshOutcome`
+private `answerRepeatedToken`). `Session.exchange` answers with a `RefreshOutcome`
 (`Issued` or `Refused`) instead of throwing, so the caller can save the revocation.
 
 ### Driver (`DriverStatus`)
@@ -1555,9 +1555,9 @@ stateDiagram-v2
   Finished --> [*]
 ```
 
-`acknowledge` records the revision the driver confirmed and changes no state. A second `start` on an
-existing run is the instance overload `RouteRun.start(report, routeDriver, currentDriver, now)`, which
-only refuses.
+`confirmRevision` records the revision the driver confirmed and changes no state. A second start on an
+existing run is `RouteRun.refuseSecondStart(report, routeDriver, currentDriver, now)`, which only
+refuses.
 
 ### Alert (`AlertState`)
 
@@ -1580,13 +1580,13 @@ stored; what is stored is a rating and, separately, when the phone number was re
 ```mermaid
 stateDiagram-v2
   [*] --> OPEN : open, when the question is accepted
-  OPEN --> RATED : answer, with the first rating
+  OPEN --> RATED : receiveReply, with the first rating
   OPEN --> CLOSED : 48 hours pass
   RATED --> CLOSED : 48 hours pass
   CLOSED --> [*]
 ```
 
-`removePersonalData` takes the phone away 90 days after the question was accepted, and each comment 90
+`eraseExpiredData` takes the phone away 90 days after the question was accepted, and each comment 90
 days after its own reply, without changing the status.
 
 ### ReoptimizationProposal (`State`)
@@ -1653,9 +1653,9 @@ flowchart LR
 | `OrderRescheduled` | `Order.reschedule` | `plan/reaction/RemoveStopOfOrder` (Planning); `message/MessageDeliveryChanged` (Messaging) |
 | `OrderPutBack` | `Order.putBack`, on another date only | `plan/reaction/RemovePutBackOrder` (Planning) |
 | `RouteStarted` | `RouteRun.start` | `message/MessageRouteStarted` (Messaging) |
-| `OutcomeRecorded` | `Delivery.deliver`, `fail`, `recordOnBehalf`, `confirmHeld` | `delivery/ReconcileOutcome` (Live Operations); `message/MessageOutcome` (Messaging) |
+| `OutcomeRecorded` | `Delivery.recordOrHoldDelivered`, `recordOrHoldFailed`, `recordOnBehalf`, `confirmHeldReport` | `delivery/ReconcileOutcome` (Live Operations); `message/MessageOutcome` (Messaging) |
 | `PutBackSuperseded` | `Delivery.correct` | `delivery/RemoveSupersededStop` (Live Operations) |
-| `RatingReceived` | `RatingRequest.answer` | `AlertLowRating` (Messaging) |
+| `RatingReceived` | `RatingRequest.receiveReply` | `AlertLowRating` (Messaging) |
 | `DriverRetired` | `Driver.retire` | `driver/RemoveRoleOfRetiredDriver` (Fleet) |
 | `SessionsRevoked` | `UserAccount` methods that revoke every session | `session/RevokeSessionsWithAccount` (Access) |
 | `AccountAnonymized` | `UserAccount.anonymize` | `driver/AnonymizeDriverWithAccount` (Fleet) |

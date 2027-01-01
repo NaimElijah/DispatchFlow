@@ -7,7 +7,7 @@ import com.dispatchflow.planning.application.api.PublishedRoutes;
 import com.dispatchflow.shared.application.Clock;
 
 /**
- * Messaging's minute job: it asks Live Operations' {@link ArrivalProjections#projectedOn} for
+ * Messaging's minute job: it asks Live Operations' {@link ArrivalProjections#listStopArrivals} for
  * today's stops, because projections change as time passes and raise no event (DL §7.4, §10.3), and
  * calls {@code StopMessages.onArrivalProjected} for each stop that awaits delivery, which may add
  * <em>arriving soon</em> and <em>time changed</em> (FR-352, FR-353, FR-384). Each answer becomes the
@@ -16,8 +16,9 @@ import com.dispatchflow.shared.application.Clock;
  * for the day's orders. Each stop changes in a transaction of its own, with the audit record.
  *
  * <p>It makes no outside call and opens no transaction of its own: {@link
- * ProjectArrivalsChange#stopsOn} reads the projections, the routes and the phones in a read-only
- * one, and {@link ProjectArrivalsChange#apply} judges each stop in one of its own (ADR-129).
+ * ProjectArrivalsChange#listTodaysStops} reads the projections, the routes and the phones in a
+ * read-only one, and {@link ProjectArrivalsChange#apply} judges each stop in one of its own
+ * (ADR-129).
  *
  * <p>To Be Implemented. Rows: FR-352, FR-353, FR-384.
  */
@@ -46,7 +47,7 @@ public final class ProjectArrivals {
      * @param call the job's server step
      * @return how many messages it added
      */
-    public int projectDue(CallContext call) {
+    public int addDueMessages(CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

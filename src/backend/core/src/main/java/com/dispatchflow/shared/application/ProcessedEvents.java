@@ -24,5 +24,5 @@ public interface ProcessedEvents {
      * @param event the delivered event's ID
      * @return {@code true} the first time the pair is recorded, {@code false} on a repeat
      */
-    boolean firstDelivery(String listener, EventId event);
+    boolean recordDeliveryIfFirst(String listener, EventId event);
 }

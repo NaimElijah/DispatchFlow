@@ -13,5 +13,5 @@ public interface Company {
      *
      * @return the name, the language, the default window and the default service time
      */
-    CompanyFacts profile();
+    CompanyFacts getProfile();
 }

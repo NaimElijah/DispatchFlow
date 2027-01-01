@@ -7,7 +7,7 @@
  *
  * <p>Hibernate reads the registrations below when it scans this package, so {@code TimeWindow},
  * {@code GeoPoint} and {@code DaySeconds} are rebuilt through {@code
- * StoredStateInvalid.whileRestoring}: a stored value a since-tightened rule refuses is an incident,
+ * StoredStateInvalid.restoreOrThrow}: a stored value a since-tightened rule refuses is an incident,
  * not a user's refusal.
  */
 @NullMarked

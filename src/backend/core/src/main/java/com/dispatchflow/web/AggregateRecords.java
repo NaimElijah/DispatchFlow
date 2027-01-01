@@ -26,7 +26,7 @@ import java.util.stream.Stream;
  * Driver} its account. Only the singletons are keyed by no record the audit trail names. {@code
  * AggregateRecordsTest} fails when a root is in neither list, so a new aggregate can't drop its
  * record without a decision; a name in neither list at run time, such as a hand-written check's
- * misspelling, is {@link #lists unlisted}.
+ * misspelling, is {@link #listsAggregateName unlisted}.
  */
 final class AggregateRecords {
 
@@ -67,9 +67,9 @@ final class AggregateRecords {
      * @param aggregate the aggregate root's entity name, such as {@code Plan}
      * @param key the aggregate's key
      * @return the record, or empty for an aggregate the table lists as naming nothing, or doesn't
-     *     list at all, which {@link #lists} tells apart
+     *     list at all, which {@link #listsAggregateName} tells apart
      */
-    static Optional<AuditedRecord> of(String aggregate, UUID key) {
+    static Optional<AuditedRecord> findRecordToAudit(String aggregate, UUID key) {
         Objects.requireNonNull(key, "key");
         return Optional.ofNullable(NAMED.get(Objects.requireNonNull(aggregate, "aggregate")))
                 .map(kind -> new AuditedRecord(kind, key));
@@ -82,7 +82,7 @@ final class AggregateRecords {
      * @return false for a name in neither list, a bug that {@code AggregateRecordsTest} catches for
      *     every entity root
      */
-    static boolean lists(String aggregate) {
+    static boolean listsAggregateName(String aggregate) {
         return NAMED.containsKey(aggregate) || NAMING_NOTHING.contains(aggregate);
     }
 

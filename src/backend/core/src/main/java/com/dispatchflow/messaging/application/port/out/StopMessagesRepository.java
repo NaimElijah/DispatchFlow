@@ -23,7 +23,7 @@ public interface StopMessagesRepository {
      * @param stop the stop
      * @return the messages, or empty when the stop has had no trigger
      */
-    Optional<StopMessages> get(StopId stop);
+    Optional<StopMessages> find(StopId stop);
 
     /**
      * Stores a stop's messages on its first trigger, in the caller's transaction.
@@ -49,43 +49,45 @@ public interface StopMessagesRepository {
      *
      * @return the stops, each once, the oldest trigger first
      */
-    List<StopId> withPendingMessages();
+    List<StopId> listStopsWithMessagesToSend();
 
     /**
      * The messages that count toward an Israel day's cap of 1,000 (NFR-196, ADR-088, ADR-108): the
      * stops' messages claimed that day that count ({@code MessageState.countsTowardTheDailyCap}),
-     * and the reply answers counted that day through {@link #countAnswer}, each of which may have
-     * left.
+     * and the reply answers counted that day through {@link #addAnswerIfCapHasRoom}, each of which
+     * may have left.
      *
      * <p>It takes the day's lock in the caller's transaction, held until that transaction ends, so
-     * the sender's claim and {@link #countAnswer} on the same day run one at a time, and never both
-     * take the cap's last place. It is refused when no transaction is open, because a lock taken
-     * and released within the call would guard nothing. It writes what the transaction holds
-     * unwritten before it locks, so called between a change and its save it would write the change
-     * there: the save may then fail, or what this reads may include the unsaved change (ADR-128).
+     * the sender's claim and {@link #addAnswerIfCapHasRoom} on the same day run one at a time, and
+     * never both take the cap's last place. It is refused when no transaction is open, because a
+     * lock taken and released within the call would guard nothing. It writes what the transaction
+     * holds unwritten before it locks, so called between a change and its save it would write the
+     * change there: the save may then fail, or what this reads may include the unsaved change
+     * (ADR-128).
      *
      * @param day the day, in {@code Asia/Jerusalem}
      * @return the cap as it stands
      */
-    DailySendCap capOn(LocalDate day);
+    DailySendCap readDailyCapUnderLock(LocalDate day);
 
     /**
      * Counts a reply's answer, a thank-you, a format reminder or an opt-out confirmation, toward an
      * Israel day's cap, in the caller's transaction, before it is sent (NFR-196, ADR-108), but only
      * while the cap has room: below {@code DailySendCap.LIMIT}. It takes the same day's lock as
-     * {@link #capOn}, which the sender's claim reads under, so the check and the count are one
-     * atomic step. An answer keeps no state of its own and belongs to no stop, so this records only
-     * that it was sent that day, for {@link #capOn} to count; counting the same answer twice
-     * changes nothing, and answers as the first count did. It writes what the transaction holds
-     * unwritten before it locks, so called between a change and its save it would write the change
-     * there: the save may then fail, or what this reads may include the unsaved change (ADR-128).
+     * {@link #readDailyCapUnderLock}, which the sender's claim reads under, so the check and the
+     * count are one atomic step. An answer keeps no state of its own and belongs to no stop, so
+     * this records only that it was sent that day, for {@link #readDailyCapUnderLock} to count;
+     * counting the same answer twice changes nothing, and answers as the first count did. It writes
+     * what the transaction holds unwritten before it locks, so called between a change and its save
+     * it would write the change there: the save may then fail, or what this reads may include the
+     * unsaved change (ADR-128).
      *
      * @param answer the answer's own ID, the reference the provider is given
      * @param day the day it is sent, in {@code Asia/Jerusalem}
      * @return {@code true} when the answer counts and may be sent, {@code false} when the cap was
      *     full and nothing was counted
      */
-    boolean countAnswer(OutgoingMessageId answer, LocalDate day);
+    boolean addAnswerIfCapHasRoom(OutgoingMessageId answer, LocalDate day);
 
     /**
      * When a message to a phone was last accepted by the provider, which decides whether an opt-out
@@ -94,7 +96,7 @@ public interface StopMessagesRepository {
      * @param phone the phone
      * @return the latest acceptance, or empty when no message to it was ever accepted
      */
-    Optional<Instant> lastAcceptedTo(PhoneNumber phone);
+    Optional<Instant> findLastAcceptedTime(PhoneNumber phone);
 
     /**
      * Deletes every stop's messages whose retention has ended: 90 days after the last of them

@@ -17,6 +17,6 @@ public class RecordsASuccessInAReadOnlyRead {
     /** Reads, and records a success the read-only transaction loses. */
     @Transactional(readOnly = true)
     public void read() {
-        auditLog.succeeded();
+        auditLog.recordSuccess();
     }
 }

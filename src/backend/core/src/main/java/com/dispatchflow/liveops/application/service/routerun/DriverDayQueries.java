@@ -74,20 +74,20 @@ public class DriverDayQueries {
      * @param date the date, today or a later one (FR-324)
      * @return the driver's routes; none when the date has no plan in force or the driver no route
      */
-    public DriverDayView myDay(Actor actor, DeliveryDate date) {
+    public DriverDayView getMyDay(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
      * The acting driver's routes from today on, each with its date, which the driver opens one date
-     * at a time through {@link #myDay} (FR-324).
+     * at a time through {@link #getMyDay} (FR-324).
      *
      * <p>To Be Implemented.
      *
      * @param actor the driver
      * @return the routes, by date; none when the driver has no route in a plan in force from today
      */
-    public DriverRoutesAheadView myRoutesAhead(Actor actor) {
+    public DriverRoutesAheadView getMyRoutesAhead(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

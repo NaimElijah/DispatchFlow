@@ -16,7 +16,7 @@ public interface MessagingSettingsRepository {
      *
      * @return the settings, or empty before an Admin first set them
      */
-    Optional<MessagingSettings> get();
+    Optional<MessagingSettings> find();
 
     /**
      * Stores the first settings, in the caller's transaction.

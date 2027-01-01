@@ -26,7 +26,7 @@ class CompanyServiceIT {
 
     @Test
     void GivenTheMigratedProfile_WhenReadThroughTheWiredCompany_ThenV16sDefaultsComeBack() {
-        assertThat(company.profile())
+        assertThat(company.getProfile())
                 .isEqualTo(new CompanyFacts(
                         "DispatchFlow",
                         CompanyLanguage.HEBREW,

@@ -12,11 +12,11 @@ import java.time.Instant;
 /**
  * The SMS provider's callback with a recipient's reply (FR-357 to FR-360, FR-363, FR-371, FR-376,
  * FR-379). {@code Reply.parse} reads it by fixed rules. An opt-out word opts the phone out at once
- * through {@code OptOutStatus.optOutByReply}, which needs the last accepted message to the phone
- * (FR-363); any other reply answers the latest rating request sent to the phone within 48 hours
- * through {@code RatingRequest.answer}, and a reply with no such request is discarded and not kept
- * (FR-379). The {@code SendingConditions} come from Access's {@link Company}, the {@code
- * MessagingSettings} and the phone's opt-out history.
+ * through {@code OptOutStatus.createOptOutByReply}, which needs the last accepted message to the
+ * phone (FR-363); any other reply answers the latest rating request sent to the phone within 48
+ * hours through {@code RatingRequest.receiveReply}, and a reply with no such request is discarded
+ * and not kept (FR-379). The {@code SendingConditions} come from Access's {@link Company}, the
+ * {@code MessagingSettings} and the phone's opt-out history.
  *
  * <p>The reply is kept, unique by the provider's identifier, in the transaction of its effect, so a
  * call received twice takes effect once (NFR-199), and the callback is answered only after that
@@ -26,12 +26,12 @@ import java.time.Instant;
  *
  * <p>Each answer counts toward the day's cap of 1,000 messages (NFR-196, ADR-108 Risk). In the
  * transaction of the reply's effect, it counts the answer through {@link
- * StopMessagesRepository#countAnswer} for today's Israel date from the {@link Clock}, before
- * sending it, and after it saves what the reply changed, because the count writes whatever the
- * transaction holds unwritten. The count is conditional and atomic: it counts only while the cap
- * has room, under the same per-day lock as the sender's claim, and answers whether it counted. An
- * answer not counted is skipped for good, as an answer due when messages can't go to the phone is
- * (ADR-108), since each is sent once.
+ * StopMessagesRepository#addAnswerIfCapHasRoom} for today's Israel date from the {@link Clock},
+ * before sending it, and after it saves what the reply changed, because the count writes whatever
+ * the transaction holds unwritten. The count is conditional and atomic: it counts only while the
+ * cap has room, under the same per-day lock as the sender's claim, and answers whether it counted.
+ * An answer not counted is skipped for good, as an answer due when messages can't go to the phone
+ * is (ADR-108), since each is sent once.
  *
  * <p><b>Precondition.</b> The callback's adapter has accepted the call only with the provider's
  * signature or header secret, one of two while one is rotated, compared in constant time, before it

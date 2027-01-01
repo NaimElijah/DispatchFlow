@@ -57,9 +57,9 @@ public final class RegisterDriver {
      *     runs the call again, which then answers {@code DriverAlreadyRegistered} (ADR-140)
      */
     public RegisteredDriver register(Actor actor, AccountId account, ProposedDriver driver) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(account)),
                 () -> change.apply(

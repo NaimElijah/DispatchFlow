@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
  * settings, which may have messages on, and the opt-outs made since the backup are not in it until
  * the runbook re-applies them (NFR-253), so a message must not go before an Admin has checked.
  *
- * <p>One transaction calls {@code MessagingSettings.changeMessages} with {@code Switch.OFF}, with
+ * <p>One transaction calls {@code MessagingSettings.turnMessages} with {@code Switch.OFF}, with
  * the audit record. Settings no Admin has set yet already mean messages are off, so it changes
  * nothing then. It runs beside Access's {@code SecureAfterRestore} in the restore runbook.
  *

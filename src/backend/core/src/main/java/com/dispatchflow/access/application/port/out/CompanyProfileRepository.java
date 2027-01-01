@@ -16,7 +16,7 @@ public interface CompanyProfileRepository {
      *
      * @return the one profile, or empty when no row is stored under its key
      */
-    Optional<CompanyProfile> get();
+    Optional<CompanyProfile> find();
 
     /**
      * Stores a profile under the one key, as a first save. The migration creates the one profile

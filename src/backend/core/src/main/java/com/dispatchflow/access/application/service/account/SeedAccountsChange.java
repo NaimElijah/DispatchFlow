@@ -49,21 +49,21 @@ public class SeedAccountsChange {
      *     names no role, or {@code EmailInUse} when another account took the address after it was
      *     read
      */
-    public boolean store(SeedAccounts.Entry entry, CallContext call) {
+    public boolean storeIfNew(SeedAccounts.Entry entry, CallContext call) {
         accounts.lockSeed();
-        if (accounts.get(entry.id()).isPresent()) {
+        if (accounts.find(entry.id()).isPresent()) {
             return false;
         }
-        EmailHolder holder = accounts.holderOf(entry.address());
+        EmailHolder holder = accounts.findEmailHolder(entry.email());
         if (holder instanceof EmailHolder.HeldBy heldBy) {
             // The address stays out of the message: it is personal (NFR-19). The IDs find the rows.
             throw new IllegalStateException("The seeded account " + entry.id().value()
                     + " can't be stored: account " + heldBy.account().value()
                     + " holds its address, so the seeded list is wrong");
         }
-        UserAccount account = UserAccount.open(entry.id(), entry.address(), entry.roles(), entry.language(), holder);
+        UserAccount account = UserAccount.open(entry.id(), entry.email(), entry.roles(), entry.language(), holder);
         accounts.add(account);
-        auditLog.succeeded(call, clock.now(), List.of(AuditedRecord.of(entry.id())));
+        auditLog.recordSuccess(call, clock.now(), List.of(AuditedRecord.of(entry.id())));
         return true;
     }
 }

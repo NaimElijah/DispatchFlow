@@ -70,9 +70,9 @@ public final class ConfirmOrderImport {
      *     row is valid; nothing is imported and the preview stays as it was (FR-203, FR-413)
      */
     public ImportOutcome confirm(Actor actor, ImportBatchId batch, boolean encodingConfirmed, Version expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(batch)),
                 () -> change.apply(actor, batch, encodingConfirmed, expected));

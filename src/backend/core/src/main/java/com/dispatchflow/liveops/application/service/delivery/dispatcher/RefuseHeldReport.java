@@ -12,9 +12,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * A dispatcher refuses a report held for their decision, as BR-90 refuses a contradicting report
  * (BR-132, BR-135). The stop goes back to <em>arrived</em> or <em>pending</em>, or stays
  * <em>held</em> while another report is. {@link RefuseHeldReportChange} holds the one transaction,
- * which calls {@code Delivery.refuseHeld} with the audit record. Like every changing call it writes
- * its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). After the commit,
- * it tells the open screens through {@link LiveUpdates}.
+ * which calls {@code Delivery.refuseHeldReport} with the audit record. Like every changing call it
+ * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). After the
+ * commit, it tells the open screens through {@link LiveUpdates}.
  *
  * <p>To Be Implemented. Rows: BR-132, BR-135.
  */

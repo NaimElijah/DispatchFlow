@@ -64,7 +64,7 @@ class SeedAccountsChangeIT {
         try (ExecutorService cores = Executors.newFixedThreadPool(2)) {
             CompletableFuture<Boolean> first = CompletableFuture.supplyAsync(
                     () -> transactions.inTransaction(() -> {
-                        boolean storedNow = change.store(ENTRY, CALL);
+                        boolean storedNow = change.storeIfNew(ENTRY, CALL);
                         stored.countDown();
                         await(release);
                         return storedNow;
@@ -75,7 +75,7 @@ class SeedAccountsChangeIT {
                     () -> transactions.inTransaction(() -> {
                         // RACE_WAIT's 10 seconds, written out: SET takes no bound value.
                         jdbc.sql("SET LOCAL lock_timeout = '10s'").update();
-                        return change.store(ENTRY, CALL);
+                        return change.storeIfNew(ENTRY, CALL);
                     }),
                     cores);
             awaitOneSessionWaitingOnTheSeedsLock();

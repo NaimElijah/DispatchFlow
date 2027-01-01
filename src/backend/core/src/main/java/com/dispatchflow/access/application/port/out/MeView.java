@@ -20,10 +20,10 @@ import java.util.Objects;
  * @param email the address the user signs in with
  * @param roles the roles the account holds (FR-03, FR-293)
  * @param language the interface language, which follows the user to every device (FR-181)
- * @param adminsBelowMinimum whether to warn the user, an Admin, that the company has fewer than two
+ * @param hasTooFewAdmins whether to warn the user, an Admin, that the company has fewer than two
  *     active Admins; {@code false} for any other user (FR-299, BR-19)
- * @param termsAccepted whether the user has accepted the terms and the privacy notice, so the apps
- *     ask for it only while it is {@code false}, and never during a route (FR-77)
+ * @param hasAcceptedTerms whether the user has accepted the terms and the privacy notice, so the
+ *     apps ask for it only while it is {@code false}, and never during a route (FR-77)
  * @param version the account's version, which {@code RequestEmailChange} alone sends back as
  *     {@code If-Match} when the user changes their own email (BR-76); the user's other changes of
  *     their own account, such as their language or the terms, send none
@@ -33,8 +33,8 @@ public record MeView(
         EmailAddress email,
         RoleSet roles,
         Language language,
-        boolean adminsBelowMinimum,
-        boolean termsAccepted,
+        boolean hasTooFewAdmins,
+        boolean hasAcceptedTerms,
         Version version)
         implements PersonalData {
 

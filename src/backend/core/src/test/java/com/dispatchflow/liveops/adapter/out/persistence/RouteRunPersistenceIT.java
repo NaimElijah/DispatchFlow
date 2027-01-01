@@ -94,7 +94,7 @@ class RouteRunPersistenceIT {
                 case STARTED -> started(n);
                 case CONFIRMED -> {
                     RouteRun confirmed = started(n);
-                    confirmed.acknowledge(DRIVER_A, DRIVER_A, REV_2, REV_2);
+                    confirmed.confirmRevision(DRIVER_A, DRIVER_A, REV_2, REV_2);
                     yield confirmed;
                 }
                 case FINISHED_WITH_PENDING_STOPS -> finished(n, List.of(stop(n, 1), stop(n, 2)));
@@ -105,7 +105,7 @@ class RouteRunPersistenceIT {
         });
 
         RouteRun loaded =
-                transactions.inTransaction(() -> repository.get(route(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(route(n)).orElseThrow());
 
         // Written out by hand, since the added instance keeps whatever its columns kept.
         RunStatus status = switch (scenario) {
@@ -121,7 +121,7 @@ class RouteRunPersistenceIT {
         assertThat(RouteRunDescription.of(loaded)).isEqualTo(RouteRunDescription.of(added));
         assertThat(loaded.route()).isEqualTo(route(n));
         assertThat(loaded.isFinished()).isEqualTo(added.isFinished());
-        assertThat(loaded.confirmed()).isEqualTo(added.confirmed());
+        assertThat(loaded.confirmedRevision()).isEqualTo(added.confirmedRevision());
         assertThat(loaded.version()).isEqualTo(Version.of(0));
         assertThat(loaded.pendingEvents()).isEmpty();
     }
@@ -145,7 +145,7 @@ class RouteRunPersistenceIT {
 
     @Test
     void GivenARouteThatHasNotStarted_WhenItsRunIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(route(6)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(route(6)))).isEmpty();
     }
 
     // --- versions and conflicts
@@ -157,13 +157,13 @@ class RouteRunPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            RouteRun run = repository.get(route(n)).orElseThrow();
-            run.acknowledge(DRIVER_A, DRIVER_A, REV_1, REV_2);
+            RouteRun run = repository.find(route(n)).orElseThrow();
+            run.confirmRevision(DRIVER_A, DRIVER_A, REV_1, REV_2);
             repository.save(run);
         });
         long confirmed = storedVersion(n);
         transactions.inTransaction(() -> {
-            RouteRun run = repository.get(route(n)).orElseThrow();
+            RouteRun run = repository.find(route(n)).orElseThrow();
             run.finish(byA(FINISH_1300), DRIVER_A, DRIVER_A, List.of(stop(n, 1)));
             repository.save(run);
         });
@@ -177,10 +177,10 @@ class RouteRunPersistenceIT {
         transactions.inTransaction(() -> repository.add(started(n), dateOf(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    RouteRun mine = repository.get(route(n)).orElseThrow();
+                    RouteRun mine = repository.find(route(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        RouteRun theirs = repository.get(route(n)).orElseThrow();
-                        theirs.acknowledge(DRIVER_A, DRIVER_A, REV_2, REV_2);
+                        RouteRun theirs = repository.find(route(n)).orElseThrow();
+                        theirs.confirmRevision(DRIVER_A, DRIVER_A, REV_2, REV_2);
                         repository.save(theirs);
                     });
                     mine.finish(byA(FINISH_1300), DRIVER_A, DRIVER_A, List.of());
@@ -192,10 +192,10 @@ class RouteRunPersistenceIT {
                 });
 
         RouteRun stored =
-                transactions.inTransaction(() -> repository.get(route(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(route(n)).orElseThrow());
         assertThat(storedVersion(n)).isEqualTo(1L);
         assertThat(stored.isFinished()).isFalse();
-        assertThat(stored.confirmed()).contains(REV_2);
+        assertThat(stored.confirmedRevision()).contains(REV_2);
     }
 
     @Test
@@ -214,7 +214,7 @@ class RouteRunPersistenceIT {
                 });
 
         assertThat(transactions
-                        .inTransaction(() -> repository.get(route(n)).orElseThrow())
+                        .inTransaction(() -> repository.find(route(n)).orElseThrow())
                         .cause())
                 .isEqualTo(RunStartCause.FIRST_REPORT);
         assertThat(storedDate(n)).isEqualTo(dateOf(n).value());
@@ -231,7 +231,7 @@ class RouteRunPersistenceIT {
             repository.add(started(200 + n), dateOf(100 + n));
         });
 
-        List<RouteRun> runs = transactions.inTransaction(() -> repository.startedOn(dateOf(n)));
+        List<RouteRun> runs = transactions.inTransaction(() -> repository.listForDate(dateOf(n)));
 
         assertThat(runs).extracting(RouteRun::route).containsExactlyInAnyOrder(route(n), route(100 + n));
         assertThat(runs)
@@ -243,7 +243,7 @@ class RouteRunPersistenceIT {
 
     @Test
     void GivenADateWithNoRun_WhenItsRunsAreRead_ThenThereAreNone() {
-        assertThat(transactions.inTransaction(() -> repository.startedOn(dateOf(11))))
+        assertThat(transactions.inTransaction(() -> repository.listForDate(dateOf(11))))
                 .isEmpty();
     }
 
@@ -253,13 +253,16 @@ class RouteRunPersistenceIT {
         transactions.inTransaction(() -> repository.add(started(n), dateOf(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(
-                        () -> repository.add(repository.get(route(n)).orElseThrow(), dateOf(100 + n))))
+                        () -> repository.add(repository.find(route(n)).orElseThrow(), dateOf(100 + n))))
                 .isInstanceOf(AssertionError.class)
                 .hasMessage("a route run is added once, and its date kept with it");
         assertThat(storedDate(n)).isEqualTo(dateOf(n).value());
     }
 
-    /** A save would store the run with no date, so {@code startedOn} would never find it (ADR-127 decision 12). */
+    /**
+     * A save would store the run with no date, so {@code listForDate} would never find it (ADR-127
+     * decision 12).
+     */
     @Test
     void GivenARunNeverStored_WhenItIsSavedInsteadOfAdded_ThenAssertionErrorAndNothingIsStored() {
         int n = 17;
@@ -267,7 +270,7 @@ class RouteRunPersistenceIT {
         assertThatThrownBy(() -> transactions.inTransaction(() -> repository.save(started(n))))
                 .isInstanceOf(AssertionError.class)
                 .hasMessage("a new route run is added with its date, never saved");
-        assertThat(transactions.inTransaction(() -> repository.get(route(n)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(route(n)))).isEmpty();
     }
 
     // --- the load check (ADR-127 decision 1)
@@ -281,7 +284,7 @@ class RouteRunPersistenceIT {
                 .params(stop(n, 1).value(), route(n).value())
                 .update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(route(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(route(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("RouteRun");
                     assertThat(invalid.detail()).isEqualTo("a finished run names each pending stop once (FR-329)");
@@ -297,7 +300,7 @@ class RouteRunPersistenceIT {
                 .param(route(n).value())
                 .update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(route(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(route(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("RouteRun");
                     assertThat(invalid.detail()).isEqualTo(StoredLists.GAP);
@@ -313,7 +316,7 @@ class RouteRunPersistenceIT {
                 .params(route(n).value(), stop(n, 1).value())
                 .update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(route(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(route(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("RouteRun");
                     assertThat(invalid.detail()).isEqualTo("only a finished run has pending stops (FR-329)");
@@ -329,21 +332,21 @@ class RouteRunPersistenceIT {
                         .param(route(n).value())
                         .update())
                 .isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(route(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(route(n)))).isPresent();
     }
 
     @Test
     void GivenAStoredConfirmedRevisionBelowOne_WhenTheRunIsLoaded_ThenStoredStateInvalidNamesTheRevision() {
         int n = 14;
         RouteRun confirmed = started(n);
-        confirmed.acknowledge(DRIVER_A, DRIVER_A, REV_1, REV_1);
+        confirmed.confirmRevision(DRIVER_A, DRIVER_A, REV_1, REV_1);
         transactions.inTransaction(() -> repository.add(confirmed, dateOf(n)));
 
         owner.sql("UPDATE liveops.route_run SET confirmed = 0 WHERE id = ?")
                 .param(route(n).value())
                 .update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(route(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(route(n))))
                 .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown)).satisfies(invalid -> {
                     assertThat(invalid.subject()).isEqualTo(RevisionNo.class.getSimpleName());
                     assertThat(invalid.detail()).isEqualTo("a stored value is refused with INVALID_REVISION");

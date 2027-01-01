@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The read-only transaction of {@link ProofQueries} (FR-105, BR-02): it checks that the actor may
  * see the proof. A Dispatcher or an Admin sees every proof; through the Driver role alone, {@link
- * LiveOpsViews#stopOfProof} gives the proof's stop, and Planning's {@link
+ * LiveOpsViews#findStopOfProof} gives the proof's stop, and Planning's {@link
  * PublishedRoutes#findRouteOfStop} that stop's route in force and its driver now.
  *
  * <p>To Be Implemented.

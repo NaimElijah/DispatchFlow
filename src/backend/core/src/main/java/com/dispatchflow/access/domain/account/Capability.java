@@ -138,7 +138,7 @@ public enum Capability {
      * @param role the role
      * @return how far that role alone may use this capability
      */
-    public Grant grantTo(Role role) {
+    public Grant grantFor(Role role) {
         return switch (Objects.requireNonNull(role, "role")) {
             case ADMIN -> admin;
             case DISPATCHER -> dispatcher;

@@ -108,7 +108,8 @@ class PlanQueriesTest {
     void GivenADispatcherWhoAlsoDrives_WhenTheWorkspaceIsRead_ThenTheyReadThePlanAsADispatcher() {
         PlanWorkspaceView ready = workspace(READY, driver.account(), O1);
         views.add(ready, OPENED);
-        Actor both = new Actor(dispatcher.account(), Set.of(ActorRole.DISPATCHER, ActorRole.DRIVER), dispatcher.call());
+        Actor both = new Actor(
+                dispatcher.account(), Set.of(ActorRole.DISPATCHER, ActorRole.DRIVER), dispatcher.callContext());
 
         assertThat(queries.getWorkspace(both, PLAN)).isEqualTo(ready);
     }
@@ -142,7 +143,7 @@ class PlanQueriesTest {
     void GivenAnAccountWithNoRole_WhenTheWorkspaceIsRead_ThenNotFound() {
         views.add(workspace(READY, driver.account(), O1), OPENED);
 
-        assertNotFound(new Actor(driver.account(), Set.of(), driver.call()), PLAN);
+        assertNotFound(new Actor(driver.account(), Set.of(), driver.callContext()), PLAN);
     }
 
     private void assertNotFound(Actor actor, PlanId plan) {

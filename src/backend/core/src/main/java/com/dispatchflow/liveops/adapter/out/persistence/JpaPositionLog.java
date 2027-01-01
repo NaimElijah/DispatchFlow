@@ -34,15 +34,15 @@ class JpaPositionLog implements PositionLog {
     }
 
     @Override
-    public List<KeptPosition> lastTwo(RouteId route) {
+    public List<KeptPosition> listLastTwo(RouteId route) {
         List<KeptPosition> latestFirst = positions.findFirst2ByRouteOrderByRecordedAtDescReceivedAtDesc(route).stream()
-                .map(StoredPosition::toRecord)
+                .map(StoredPosition::toKeptPosition)
                 .toList();
         return latestFirst.reversed();
     }
 
     @Override
     public int deleteOlderThan(Instant cutoff) {
-        return positions.deleteReceivedBy(cutoff);
+        return positions.deleteReceivedUpTo(cutoff);
     }
 }

@@ -23,7 +23,7 @@ public interface SessionRepository {
      * @param id the session's ID
      * @return the session, or empty when no session has the ID
      */
-    Optional<Session> get(SessionId id);
+    Optional<Session> find(SessionId id);
 
     /**
      * A session's state and generation in one answer, which the token check compares with a token's
@@ -36,7 +36,7 @@ public interface SessionRepository {
      * @return the session's generation while it is live, or empty when no session has the ID or it
      *     is revoked
      */
-    Optional<SessionGeneration> liveGenerationOf(SessionId session);
+    Optional<SessionGeneration> findLiveGeneration(SessionId session);
 
     /**
      * The session whose chain holds a refresh token with the hash, current or not, which {@code
@@ -45,7 +45,7 @@ public interface SessionRepository {
      * @param token the hash of the presented refresh token
      * @return the session, or empty when no chain keeps the token
      */
-    Optional<Session> withRefreshToken(TokenHash token);
+    Optional<Session> findByRefreshToken(TokenHash token);
 
     /**
      * The sessions an account's revocation ended, which the listener on {@code SessionsRevoked}
@@ -60,7 +60,7 @@ public interface SessionRepository {
      * @param revokedAt when the account's sessions were revoked
      * @return those sessions, possibly none
      */
-    List<Session> endedByRevocation(AccountId account, AccountGeneration revokedTo, Instant revokedAt);
+    List<Session> listEndedByRevocation(AccountId account, AccountGeneration revokedTo, Instant revokedAt);
 
     /**
      * Every live session of every account, which the restore's server step revokes (NFR-252). It
@@ -68,7 +68,7 @@ public interface SessionRepository {
      *
      * @return their IDs, in any order
      */
-    List<SessionId> allLive();
+    List<SessionId> listLiveIds();
 
     /**
      * The contact times of every session of an account within a span, both ends included, revoked
@@ -79,7 +79,7 @@ public interface SessionRepository {
      * @param to the last instant of the span, not before {@code from}
      * @return the contact times in the span, in time order; empty when there was none
      */
-    List<Instant> contactsOf(AccountId account, Instant from, Instant to);
+    List<Instant> listContactTimes(AccountId account, Instant from, Instant to);
 
     /**
      * Stores a new session (DL §3.6).
@@ -121,15 +121,15 @@ public interface SessionRepository {
     void saveRevocation(Session session);
 
     /**
-     * Deletes every session that ended before an instant, by {@code Session.endedAt}: sessions are
-     * deleted 30 days after they end (NFR-258). A session that ended by its token's expiry was
-     * never revoked, so it may still hold a push address, which the caller removes by the IDs
-     * answered.
+     * Deletes every session that ended at or before an instant, by {@code Session.endedAt}:
+     * sessions are deleted 30 days after they end (NFR-258). A session that ended by its token's
+     * expiry was never revoked, so it may still hold a push address, which the caller removes by
+     * the IDs answered.
      *
      * @param cutoff the latest end that is due
      * @return the IDs of the sessions deleted, each once, in any order
      */
-    List<SessionId> deleteEndedBefore(Instant cutoff);
+    List<SessionId> deleteEndedUpTo(Instant cutoff);
 
     /**
      * The sessions holding a contact time older than an instant, whose old times the retention job
@@ -138,5 +138,5 @@ public interface SessionRepository {
      * @param cutoff the oldest contact time kept
      * @return their IDs, in any order
      */
-    List<SessionId> withContactsBefore(Instant cutoff);
+    List<SessionId> listIdsWithContactsBefore(Instant cutoff);
 }

@@ -158,10 +158,10 @@ class TransactionTest {
                                 .anyMatch(TransactionRules::takesATransactionScopedLock))
                         .map(method -> method.getOwner().getSimpleName() + "." + method.getName()))
                 .containsExactlyInAnyOrder(
-                        "JpaUserAccountRepository.activeAdminsUnderLock",
+                        "JpaUserAccountRepository.readActiveAdminsUnderLock",
                         "JpaUserAccountRepository.lockSeed",
-                        "JpaStopMessagesRepository.capOn",
-                        "JpaStopMessagesRepository.countAnswer",
+                        "JpaStopMessagesRepository.readDailyCapUnderLock",
+                        "JpaStopMessagesRepository.addAnswerIfCapHasRoom",
                         "JpaOrderRepository.readCapacityUnderLock",
                         "JpaImportBatchRepository.lockConfirmations",
                         "JpaSolveJobRepository.readCapacityUnderLock",

@@ -79,7 +79,7 @@ public final class FailureReason implements PersonalData {
         if (kind == FailureReasonKind.OTHER && text.isEmpty()) {
             return new FailureReason(FailureReasonKind.OTHER, null);
         }
-        return StoredStateInvalid.whileRestoring(
+        return StoredStateInvalid.restoreOrThrow(
                 FailureReason.class, () -> text.map(FailureReason::other).orElseGet(() -> of(kind)));
     }
 
@@ -88,7 +88,7 @@ public final class FailureReason implements PersonalData {
      *
      * @return the reason with its kind and no text
      */
-    public FailureReason erased() {
+    public FailureReason withTextErased() {
         return text == null ? this : new FailureReason(kind, null);
     }
 

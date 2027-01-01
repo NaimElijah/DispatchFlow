@@ -72,9 +72,9 @@ public final class ChangeShift {
      */
     public Version change(
             Actor actor, LocalDate date, AccountId driver, LocalTime start, LocalTime end, Optional<Version> expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(driver)),
                 () -> change.apply(actor, DeliveryDate.of(date), driver, ShiftHours.of(start, end), expected));

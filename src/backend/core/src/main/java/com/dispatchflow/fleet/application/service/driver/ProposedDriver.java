@@ -46,8 +46,8 @@ public record ProposedDriver(
      */
     DriverContact toContact() {
         return new DriverContact(
-                RuleViolation.inField("name", () -> DriverName.of(name)),
-                RuleViolation.inField("phone", () -> PhoneNumber.parse(phone)));
+                RuleViolation.buildOrRefuseField("name", () -> DriverName.of(name)),
+                RuleViolation.buildOrRefuseField("phone", () -> PhoneNumber.parse(phone)));
     }
 
     /**

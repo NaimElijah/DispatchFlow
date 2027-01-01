@@ -59,6 +59,6 @@ public class DiscardOrderImportChange {
         Instant now = clock.now();
         batch.discard(now);
         imports.save(batch);
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(batch.id())));
+        auditLog.recordSuccess(actor.callContext(), now, List.of(AuditedRecord.of(batch.id())));
     }
 }

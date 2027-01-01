@@ -20,7 +20,7 @@ public sealed interface StopWhereabouts {
      * @param time the report's corrected time
      * @return the cancellation's kind, when the stop was cancelled after that time
      */
-    default Optional<CancellationKind> cancelledAfter(CorrectedTime time) {
+    default Optional<CancellationKind> cancellationAfter(CorrectedTime time) {
         return Optional.empty();
     }
 
@@ -65,13 +65,13 @@ public sealed interface StopWhereabouts {
          * @param time the report's corrected time
          * @return {@code true} when the corrected time is not before {@link #at()}
          */
-        public boolean isNotAfter(CorrectedTime time) {
+        public boolean isAtOrBefore(CorrectedTime time) {
             return !time.corrected().isBefore(at);
         }
 
         @Override
-        public Optional<CancellationKind> cancelledAfter(CorrectedTime time) {
-            return isNotAfter(time) ? Optional.empty() : Optional.of(kind);
+        public Optional<CancellationKind> cancellationAfter(CorrectedTime time) {
+            return isAtOrBefore(time) ? Optional.empty() : Optional.of(kind);
         }
     }
 }

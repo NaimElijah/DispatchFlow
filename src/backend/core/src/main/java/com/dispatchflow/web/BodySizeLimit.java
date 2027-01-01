@@ -83,7 +83,7 @@ class BodySizeLimit extends RequestBodyAdviceAdapter {
         public int read() throws IOException {
             int next = super.read();
             if (next != END_OF_STREAM) {
-                count(1);
+                countAndRefuseOverLimit(1);
             }
             return next;
         }
@@ -92,7 +92,7 @@ class BodySizeLimit extends RequestBodyAdviceAdapter {
         public int read(byte[] buffer, int offset, int length) throws IOException {
             int count = super.read(buffer, offset, length);
             if (count > 0) {
-                count(count);
+                countAndRefuseOverLimit(count);
             }
             return count;
         }
@@ -104,12 +104,12 @@ class BodySizeLimit extends RequestBodyAdviceAdapter {
         public long skip(long bytes) throws IOException {
             long skipped = super.skip(Math.min(bytes, MAX_BODY_BYTES + 1L - read));
             if (skipped > 0) {
-                count(skipped);
+                countAndRefuseOverLimit(skipped);
             }
             return skipped;
         }
 
-        private void count(long bytes) {
+        private void countAndRefuseOverLimit(long bytes) {
             read += bytes;
             if (read > MAX_BODY_BYTES) {
                 throw new BodyTooLarge();

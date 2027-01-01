@@ -21,6 +21,6 @@ public final class DelegatesAndAudits {
     /** Calls, then audits. */
     public void apply() {
         solve.solve();
-        auditLog.succeeded();
+        auditLog.recordSuccess();
     }
 }

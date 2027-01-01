@@ -25,7 +25,7 @@ public class RecordsItsRefusalInsideItsTransaction {
         try {
             ledgers.count();
         } catch (IllegalStateException refusal) {
-            auditLog.refused();
+            auditLog.recordRefusal();
             throw refusal;
         }
     }

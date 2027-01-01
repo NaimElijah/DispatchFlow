@@ -180,7 +180,7 @@ public class Session extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(tokenId, "tokenId");
         Objects.requireNonNull(tokenHash, "tokenHash");
         Objects.requireNonNull(now, "now");
-        account.checkSignInAllowed();
+        account.requireSignInAllowed();
         return new Session(id, account.id(), account.generation(), tokenId, tokenHash, now);
     }
 
@@ -298,14 +298,15 @@ public class Session extends AggregateRoot implements PersonalData {
             return RefreshOutcome.refused();
         }
         dropOldTokens(now);
-        RefreshOutcome outcome = judged(presented, newTokenId, newTokenHash, now);
+        RefreshOutcome outcome = exchangeOrRevokeOnReuse(presented, newTokenId, newTokenHash, now);
         requireInvariants();
         return outcome;
     }
 
     /** The presented token's exchange, judged on a live session whose old tokens are dropped. */
-    private RefreshOutcome judged(TokenHash presented, RefreshTokenId newTokenId, TokenHash newTokenHash, Instant now) {
-        Optional<RefreshToken> found = tokenHashed(presented);
+    private RefreshOutcome exchangeOrRevokeOnReuse(
+            TokenHash presented, RefreshTokenId newTokenId, TokenHash newTokenHash, Instant now) {
+        Optional<RefreshToken> found = findTokenByHash(presented);
         if (found.isEmpty()) {
             return RefreshOutcome.refused();
         }
@@ -315,34 +316,34 @@ public class Session extends AggregateRoot implements PersonalData {
                 if (!now.isBefore(token.issuedAt().plus(REFRESH_TOKEN_LIFETIME))) {
                     yield RefreshOutcome.refused();
                 }
-                move(token, new TokenState.Exchanged(now, newTokenId));
+                changeTokenState(token, new TokenState.Exchanged(now, newTokenId));
                 yield issue(newTokenId, newTokenHash, now);
             }
-            case TokenState.Exchanged exchanged -> repeated(token, exchanged, newTokenId, newTokenHash, now);
-            case TokenState.Replaced replaced -> revokedByReuse(now);
+            case TokenState.Exchanged exchanged -> answerRepeatedToken(token, exchanged, newTokenId, newTokenHash, now);
+            case TokenState.Replaced replaced -> revokeAfterReuse(now);
             case TokenState.Superseded superseded -> RefreshOutcome.refused();
         };
     }
 
     /** A token presented again after its exchange: the grace of NFR-178, or the reuse of NFR-88. */
-    private RefreshOutcome repeated(
+    private RefreshOutcome answerRepeatedToken(
             RefreshToken token,
             TokenState.Exchanged exchanged,
             RefreshTokenId newTokenId,
             TokenHash newTokenHash,
             Instant now) {
         if (now.isAfter(exchanged.at().plus(REFRESH_GRACE))) {
-            return revokedByReuse(now);
+            return revokeAfterReuse(now);
         }
-        Optional<RefreshToken> successor = tokenNamed(exchanged.successor());
+        Optional<RefreshToken> successor = findTokenById(exchanged.successor());
         if (successor.isPresent() && successor.get().state() instanceof TokenState.Superseded) {
             return RefreshOutcome.refused();
         }
         if (successor.isEmpty() || !(successor.get().state() instanceof TokenState.Current)) {
-            return revokedByReuse(now);
+            return revokeAfterReuse(now);
         }
-        move(successor.get(), new TokenState.Replaced(now));
-        move(token, new TokenState.Exchanged(exchanged.at(), newTokenId));
+        changeTokenState(successor.get(), new TokenState.Replaced(now));
+        changeTokenState(token, new TokenState.Exchanged(exchanged.at(), newTokenId));
         return issue(newTokenId, newTokenHash, now);
     }
 
@@ -350,10 +351,10 @@ public class Session extends AggregateRoot implements PersonalData {
     private void requireNewToken(RefreshTokenId newTokenId, TokenHash newTokenHash) {
         Objects.requireNonNull(newTokenId, "newTokenId");
         Objects.requireNonNull(newTokenHash, "newTokenHash");
-        if (tokenNamed(newTokenId).isPresent()) {
+        if (findTokenById(newTokenId).isPresent()) {
             throw new AssertionError("a new token needs a new ID");
         }
-        if (tokenHashed(newTokenHash).isPresent()) {
+        if (findTokenByHash(newTokenHash).isPresent()) {
             throw new AssertionError("a new token needs a new hash");
         }
     }
@@ -364,8 +365,8 @@ public class Session extends AggregateRoot implements PersonalData {
         return new RefreshOutcome.Issued(newTokenId);
     }
 
-    private RefreshOutcome revokedByReuse(Instant now) {
-        revokedAs(now);
+    private RefreshOutcome revokeAfterReuse(Instant now) {
+        markRevoked(now);
         return RefreshOutcome.refused();
     }
 
@@ -425,7 +426,7 @@ public class Session extends AggregateRoot implements PersonalData {
         dropOldTokens(now);
         tokens.stream()
                 .filter(token -> token.state() instanceof TokenState.Current)
-                .forEach(token -> move(token, new TokenState.Superseded(now)));
+                .forEach(token -> changeTokenState(token, new TokenState.Superseded(now)));
         issue(newTokenId, newTokenHash, now);
         generation = generation.next();
         lastPasswordAt = now;
@@ -506,7 +507,7 @@ public class Session extends AggregateRoot implements PersonalData {
     public void revoke(Instant now) {
         Objects.requireNonNull(now, "now");
         if (state == StateKind.LIVE) {
-            revokedAs(now);
+            markRevoked(now);
             requireInvariants();
         }
     }
@@ -533,7 +534,7 @@ public class Session extends AggregateRoot implements PersonalData {
             return;
         }
         if (!(state() instanceof SessionState.Revoked revoked) || revokedAt.isBefore(revoked.at())) {
-            revokedAs(revokedAt);
+            markRevoked(revokedAt);
             requireInvariants();
         }
     }
@@ -546,7 +547,7 @@ public class Session extends AggregateRoot implements PersonalData {
      * @return {@code true} for a session never saved, and for one whose tokens, state, generation
      *     or password time changed since it was loaded
      */
-    public boolean changedBeyondContactTimes() {
+    public boolean hasChangesBeyondContactTimes() {
         return changedBeyondContactTimes;
     }
 
@@ -557,22 +558,22 @@ public class Session extends AggregateRoot implements PersonalData {
         }
     }
 
-    private void revokedAs(Instant at) {
+    private void markRevoked(Instant at) {
         state = StateKind.REVOKED;
         revokedAt = at;
         changedBeyondContactTimes = true;
     }
 
-    private void move(RefreshToken token, TokenState next) {
+    private void changeTokenState(RefreshToken token, TokenState next) {
         token.moveTo(next);
         changedBeyondContactTimes = true;
     }
 
-    private Optional<RefreshToken> tokenHashed(TokenHash hash) {
+    private Optional<RefreshToken> findTokenByHash(TokenHash hash) {
         return tokens.stream().filter(token -> token.tokenHash().equals(hash)).findFirst();
     }
 
-    private Optional<RefreshToken> tokenNamed(RefreshTokenId tokenId) {
+    private Optional<RefreshToken> findTokenById(RefreshTokenId tokenId) {
         return tokens.stream().filter(token -> token.id().equals(tokenId)).findFirst();
     }
 

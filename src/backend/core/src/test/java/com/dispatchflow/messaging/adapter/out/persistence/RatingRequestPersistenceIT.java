@@ -111,11 +111,11 @@ class RatingRequestPersistenceIT {
                 case RATED_WITH_THE_THANK_YOU_SKIPPED -> answer(request, "1", MESSAGES_OFF, accepted);
                 case RATED_AND_REMOVED -> {
                     answer(request, "4", MESSAGES_ON, accepted);
-                    request.removePersonalData(MessagingRetention.endOf(accepted));
+                    request.eraseExpiredData(MessagingRetention.endOf(accepted));
                 }
                 case COMMENTED_WITH_THE_PHONE_REMOVED -> {
                     answer(request, "second", MESSAGES_ON, windowEnd);
-                    request.removePersonalData(MessagingRetention.endOf(accepted));
+                    request.eraseExpiredData(MessagingRetention.endOf(accepted));
                 }
                 case TWENTY_COMMENTS -> commentTwentyTimes(request, accepted);
             }
@@ -134,7 +134,7 @@ class RatingRequestPersistenceIT {
         });
 
         RatingRequest loaded =
-                transactions.inTransaction(() -> repository.get(request(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(request(n)).orElseThrow());
 
         assertThat(RatingRequestDescription.of(loaded)).isEqualTo(RatingRequestDescription.of(added));
         assertThat(loaded.id()).isEqualTo(request(n));
@@ -145,7 +145,8 @@ class RatingRequestPersistenceIT {
 
     @Test
     void GivenNoRequestWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(request(8)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(request(8))))
+                .isEmpty();
     }
 
     // --- versions, events and conflicts
@@ -158,13 +159,13 @@ class RatingRequestPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            RatingRequest request = repository.get(request(n)).orElseThrow();
+            RatingRequest request = repository.find(request(n)).orElseThrow();
             answer(request, "9", MESSAGES_ON, ten.plusSeconds(60));
             repository.save(request);
         });
         long rated = storedVersion(n);
         transactions.inTransaction(() -> {
-            RatingRequest request = repository.get(request(n)).orElseThrow();
+            RatingRequest request = repository.find(request(n)).orElseThrow();
             answer(request, "thanks", MESSAGES_ON, ten.plusSeconds(120));
             repository.save(request);
         });
@@ -186,9 +187,9 @@ class RatingRequestPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n, ten, phone(n))));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    RatingRequest mine = repository.get(request(n)).orElseThrow();
+                    RatingRequest mine = repository.find(request(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        RatingRequest theirs = repository.get(request(n)).orElseThrow();
+                        RatingRequest theirs = repository.find(request(n)).orElseThrow();
                         answer(theirs, "8", MESSAGES_ON, ten.plusSeconds(60));
                         repository.save(theirs);
                     });
@@ -222,8 +223,9 @@ class RatingRequestPersistenceIT {
             repository.add(opened(200 + n, ten.plusSeconds(7_000), phone(200 + n)));
         });
 
-        RatingRequest open = transactions.inTransaction(
-                () -> repository.openFor(phone(n), ten.plusSeconds(7_200)).orElseThrow());
+        RatingRequest open = transactions.inTransaction(() -> repository
+                .findRequestAnsweredBy(phone(n), ten.plusSeconds(7_200))
+                .orElseThrow());
 
         assertThat(open.id()).isEqualTo(request(100 + n));
         assertThat(open.comments()).hasSize(1);
@@ -235,10 +237,11 @@ class RatingRequestPersistenceIT {
         Instant accepted = tenOn(n);
         transactions.inTransaction(() -> repository.add(opened(n, accepted, phone(n))));
 
-        assertThat(transactions.inTransaction(() -> repository.openFor(phone(n), accepted.plus(ANSWER_WINDOW))))
+        assertThat(transactions.inTransaction(
+                        () -> repository.findRequestAnsweredBy(phone(n), accepted.plus(ANSWER_WINDOW))))
                 .map(RatingRequest::id)
                 .contains(request(n));
-        assertThat(transactions.inTransaction(() -> repository.openFor(phone(n), accepted)))
+        assertThat(transactions.inTransaction(() -> repository.findRequestAnsweredBy(phone(n), accepted)))
                 .map(RatingRequest::id)
                 .contains(request(n));
     }
@@ -249,12 +252,13 @@ class RatingRequestPersistenceIT {
         Instant accepted = tenOn(n);
         transactions.inTransaction(() -> repository.add(opened(n, accepted, phone(n))));
 
-        assertThat(transactions.inTransaction(() -> repository.openFor(
+        assertThat(transactions.inTransaction(() -> repository.findRequestAnsweredBy(
                         phone(n), accepted.plus(ANSWER_WINDOW).plusSeconds(1))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.openFor(phone(n), accepted.minusSeconds(1))))
+        assertThat(transactions.inTransaction(
+                        () -> repository.findRequestAnsweredBy(phone(n), accepted.minusSeconds(1))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.openFor(phone(100 + n), accepted)))
+        assertThat(transactions.inTransaction(() -> repository.findRequestAnsweredBy(phone(100 + n), accepted)))
                 .isEmpty();
     }
 
@@ -279,14 +283,14 @@ class RatingRequestPersistenceIT {
             repository.add(opened(phoneDue, hourLater, phone(phoneDue)));
             RatingRequest comment = opened(commentDue, accepted, phone(commentDue));
             answer(comment, "late comment", MESSAGES_ON, hourLater);
-            comment.removePersonalData(MessagingRetention.endOf(accepted));
+            comment.eraseExpiredData(MessagingRetention.endOf(accepted));
             repository.add(comment);
             RatingRequest both = opened(bothDue, accepted, phone(bothDue));
             answer(both, "early comment", MESSAGES_ON, accepted);
             repository.add(both);
             repository.add(opened(notYet, hourLater.plusSeconds(1), phone(notYet)));
             RatingRequest removed = opened(nothingLeft, accepted, phone(nothingLeft));
-            removed.removePersonalData(MessagingRetention.endOf(accepted));
+            removed.eraseExpiredData(MessagingRetention.endOf(accepted));
             repository.add(removed);
         });
         Set<RatingRequestId> ours =
@@ -376,7 +380,7 @@ class RatingRequestPersistenceIT {
 
         owner.sql(damage).param(request(n).value()).update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(request(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(request(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("RatingRequest");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -419,7 +423,7 @@ class RatingRequestPersistenceIT {
     }
 
     private static void answer(RatingRequest request, String reply, SendingConditions conditions, Instant at) {
-        request.answer(Reply.parse(reply), conditions, at);
+        request.receiveReply(Reply.parse(reply), conditions, at);
     }
 
     private static void commentTwentyTimes(RatingRequest request, Instant accepted) {
@@ -464,7 +468,7 @@ class RatingRequestPersistenceIT {
      */
     private List<RatingRequestId> dueInAUtcSession(Instant now) {
         jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
-        return repository.withPersonalDataDue(now);
+        return repository.listIdsWithExpiredData(now);
     }
 
     private long storedVersion(int r) {

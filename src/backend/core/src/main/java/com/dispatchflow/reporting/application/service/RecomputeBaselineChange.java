@@ -62,20 +62,20 @@ public class RecomputeBaselineChange {
     /**
      * Builds the request a revision calls for: {@code Baseline.withdrawnFleetAfter} with the
      * event's withdrawals, the plan's {@code BaselineInputs} through {@link
-     * ReportingViews#baselineInputsOf}, and {@code BaselineSolve}'s seed and budget.
+     * ReportingViews#findBaselineInputs}, and {@code BaselineSolve}'s seed and budget.
      *
      * <p>To Be Implemented.
      *
      * @param event the revision
      * @return the solve to ask for; empty when the revision neither withdrew a vehicle nor added
      *     orders, or when the publication's baseline was refused, which {@link
-     *     BaselineRepository#refusalOf} answers
+     *     BaselineRepository#findRefusal} answers
      * @throws NotFound when Planning's view has no published plan with the event's ID, or the plan
      *     has neither a baseline nor a recorded refusal yet, so the delivery fails and is
      *     resubmitted until the publication's listener has run
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Optional<Solve> requestFor(PlanRevised event) {
+    public Optional<Solve> buildRequestIfNeeded(PlanRevised event) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -105,14 +105,15 @@ public class RecomputeBaselineChange {
      * personal data, so it prints redacted.
      *
      * @param request what the planner is asked
-     * @param baseline the version of the stored baseline the request's withdrawn fleet came from
+     * @param baselineVersion the version of the stored baseline the request's withdrawn fleet came
+     *     from
      */
-    public record Solve(BaselineRequest request, Version baseline) implements PersonalData {
+    public record Solve(BaselineRequest request, Version baselineVersion) implements PersonalData {
 
         /** Checks every part is present. */
         public Solve {
             Objects.requireNonNull(request, "request");
-            Objects.requireNonNull(baseline, "baseline");
+            Objects.requireNonNull(baselineVersion, "baselineVersion");
         }
 
         /**

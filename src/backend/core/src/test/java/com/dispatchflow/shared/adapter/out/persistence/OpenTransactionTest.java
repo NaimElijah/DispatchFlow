@@ -21,9 +21,9 @@ class OpenTransactionTest {
 
     @Test
     void GivenNoTransaction_WhenRequired_ThenTheCallIsRefused() {
-        assertThatThrownBy(() -> OpenTransaction.require("capOn"))
+        assertThatThrownBy(() -> OpenTransaction.require("readDailyCapUnderLock"))
                 .isInstanceOf(IllegalTransactionStateException.class)
-                .hasMessageContaining("capOn");
+                .hasMessageContaining("readDailyCapUnderLock");
     }
 
     @Test

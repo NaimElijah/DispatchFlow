@@ -149,7 +149,7 @@ final class MatrixCodec {
             double latitude = parseDegrees(pair.get(0));
             double longitude = parseDegrees(pair.get(1));
             locations.add(
-                    StoredStateInvalid.whileRestoring(TravelMatrix.class, () -> GeoPoint.of(latitude, longitude)));
+                    StoredStateInvalid.restoreOrThrow(TravelMatrix.class, () -> GeoPoint.of(latitude, longitude)));
         }
         return locations;
     }

@@ -33,7 +33,7 @@ final class Quantities {
      * @throws RuleViolation with {@link QuantityOutOfRange} when the column can't hold it, or with
      *     {@link NonPositiveQuantity} when it is zero or negative
      */
-    static BigDecimal normalized(BigDecimal value, int maxIntegerDigits, Measure measure) {
+    static BigDecimal normalizeOrRefuse(BigDecimal value, int maxIntegerDigits, Measure measure) {
         Objects.requireNonNull(value, "value");
         // Integer digits first, in long arithmetic: a scale of Integer.MIN_VALUE must not overflow.
         // It also refuses a huge exponent such as 1E+1000000000 before anything expands it.

@@ -74,7 +74,7 @@ class DeliveryCorrectionTest {
 
     private static Delivery failedWithOther(String text) {
         Delivery delivery = aDelivery().fresh();
-        delivery.fail(byA(ONLINE), FailureReason.other(text), ON_ROUTE, NO_HOLD, HELD_1, NOW);
+        delivery.recordOrHoldFailed(byA(ONLINE), FailureReason.other(text), ON_ROUTE, NO_HOLD, HELD_1, NOW);
         return asSaved(delivery);
     }
 
@@ -219,7 +219,7 @@ class DeliveryCorrectionTest {
                 LATER);
         Delivery reloaded = asSaved(delivery);
 
-        reloaded.eraseExpired(Instant.parse("2027-07-01T00:00:00Z"));
+        reloaded.eraseExpiredData(Instant.parse("2027-07-01T00:00:00Z"));
 
         List<OutcomeRecord> outcomes = reloaded.outcomes();
         assertThat(((Outcome.Failed) outcomes.get(0).outcome()).reason().isErased())

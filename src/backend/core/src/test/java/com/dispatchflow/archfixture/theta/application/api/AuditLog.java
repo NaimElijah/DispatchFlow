@@ -4,8 +4,8 @@ package com.dispatchflow.archfixture.theta.application.api;
 public interface AuditLog {
 
     /** Records that a call succeeded. */
-    void succeeded();
+    void recordSuccess();
 
     /** Records that a call was refused. */
-    void refused();
+    void recordRefusal();
 }

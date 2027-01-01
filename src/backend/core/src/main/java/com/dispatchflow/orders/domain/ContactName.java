@@ -52,7 +52,7 @@ public record ContactName(String text) implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses it
      */
     public static ContactName ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(ContactName.class, () -> new ContactName(stored));
+        return StoredStateInvalid.restoreOrThrow(ContactName.class, () -> new ContactName(stored));
     }
 
     /**

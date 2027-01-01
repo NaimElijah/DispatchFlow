@@ -53,7 +53,7 @@ public final class FixedAccounts implements Accounts {
     }
 
     @Override
-    public List<DriverAccount> activeDriverAccounts() {
+    public List<DriverAccount> listActiveDrivers() {
         return List.copyOf(listed);
     }
 }

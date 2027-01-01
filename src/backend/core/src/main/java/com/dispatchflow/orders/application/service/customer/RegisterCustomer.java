@@ -59,7 +59,8 @@ public final class RegisterCustomer {
      *     record is stored. A refused text or phone names its field (ADR-215)
      */
     public RegisteredCustomer register(Actor actor, Command command) {
-        return Refusals.recordedBy(auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, command));
+        return Refusals.runAndRecordAnyRefusal(
+                auditLog, actor.callContext(), clock.now(), List.of(), () -> change.apply(actor, command));
     }
 
     /**

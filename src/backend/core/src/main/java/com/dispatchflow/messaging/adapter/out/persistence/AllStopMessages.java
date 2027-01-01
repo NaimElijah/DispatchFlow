@@ -49,7 +49,7 @@ interface AllStopMessages extends Repository<StopMessages, UUID> {
             group by s.id
             order by min(m.triggeredAt), s.id
             """)
-    List<UUID> withClaimableMessages();
+    List<UUID> listStopsWithMessagesToSend();
 
     /**
      * The messages that reached their state in a span of time, whichever stop they are to.
@@ -59,7 +59,7 @@ interface AllStopMessages extends Repository<StopMessages, UUID> {
      * @return the messages, in no order
      */
     @Query("select m from OutgoingMessage m where m.stateSince >= :from and m.stateSince < :until")
-    List<OutgoingMessage> reachingTheirStateBetween(Instant from, Instant until);
+    List<OutgoingMessage> listMessagesChangedBetween(Instant from, Instant until);
 
     /**
      * When the provider last accepted a message to a phone, compared in its stored E.164 form.
@@ -68,7 +68,7 @@ interface AllStopMessages extends Repository<StopMessages, UUID> {
      * @return the latest acceptance, or empty
      */
     @Query("select max(m.stateSince) from OutgoingMessage m where m.phone = :phone and m.state = ACCEPTED")
-    Optional<Instant> lastAcceptedTo(PhoneNumber phone);
+    Optional<Instant> findLastAcceptedTime(PhoneNumber phone);
 
     /**
      * Takes an Israel day's cap lock for the caller's transaction, waiting for it (ADR-127 decision
@@ -78,7 +78,7 @@ interface AllStopMessages extends Repository<StopMessages, UUID> {
      * @return 1, always: the call is made for its lock
      */
     @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext('messaging:daily-cap:' || :day))", nativeQuery = true)
-    int lockDay(String day);
+    int lockDailyCap(String day);
 
     /**
      * Whether a reply's answer was counted toward a cap, on any day.
@@ -98,7 +98,7 @@ interface AllStopMessages extends Repository<StopMessages, UUID> {
      * @return the count
      */
     @Query(value = "SELECT count(*) FROM messaging.counted_answer WHERE day = :day", nativeQuery = true)
-    long answersCountedOn(LocalDate day);
+    long countReplyAnswersOn(LocalDate day);
 
     /**
      * Counts a reply's answer toward a day's cap, unless it was counted already.
@@ -112,7 +112,7 @@ interface AllStopMessages extends Repository<StopMessages, UUID> {
             INSERT INTO messaging.counted_answer (answer_id, day) VALUES (:answer, :day)
             ON CONFLICT (answer_id) DO NOTHING
             """, nativeQuery = true)
-    int countAnswer(UUID answer, LocalDate day);
+    int storeAnswerTowardDailyCap(UUID answer, LocalDate day);
 
     /**
      * Deletes every stop whose messages' retention has ended, its messages with it ({@code ON DELETE

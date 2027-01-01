@@ -104,11 +104,12 @@ public final class VersionedSave {
             }
             throw violation;
         }
-        requireOneStep(units.getVersion(saved), loadedAt, raised);
+        requireVersionMovedOnce(units.getVersion(saved), loadedAt, raised);
         return saved;
     }
 
-    private static void requireOneStep(@Nullable Object stored, @Nullable Object loadedAt, List<DomainEvent> raised) {
+    private static void requireVersionMovedOnce(
+            @Nullable Object stored, @Nullable Object loadedAt, List<DomainEvent> raised) {
         if (!(stored instanceof Long storedVersion) || storedVersion.equals(loadedAt)) {
             throw new AssertionError("a save must move the version: save an aggregate once per transaction,"
                     + " before any call that flushes");

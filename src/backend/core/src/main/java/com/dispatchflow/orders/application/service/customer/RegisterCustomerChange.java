@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.service.customer;
 
-import static com.dispatchflow.shared.RuleViolation.inField;
+import static com.dispatchflow.shared.RuleViolation.buildOrRefuseField;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.access.application.api.Company;
@@ -90,16 +90,16 @@ public class RegisterCustomerChange {
         CustomerId id = CustomerId.of(ids.next());
         Customer customer = Customer.register(
                 id,
-                inField("name", () -> ContactName.of(command.name())),
-                inField("phone", () -> PhoneNumber.parse(command.phone())),
-                inField("address", () -> Address.of(command.address())),
-                inField("note", () -> command.note().flatMap(DriverNote::of)),
+                buildOrRefuseField("name", () -> ContactName.of(command.name())),
+                buildOrRefuseField("phone", () -> PhoneNumber.parse(command.phone())),
+                buildOrRefuseField("address", () -> Address.of(command.address())),
+                buildOrRefuseField("note", () -> command.note().flatMap(DriverNote::of)),
                 defaults,
                 now);
         customers.add(customer);
         // A registered customer always has an address; only anonymization takes it away.
         geocodeRequests.add(id, customer.normalizedAddress().orElseThrow(), now);
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(id)));
+        auditLog.recordSuccess(actor.callContext(), now, List.of(AuditedRecord.of(id)));
         return new RegisteredCustomer(id, customer.version());
     }
 
@@ -118,7 +118,7 @@ public class RegisterCustomerChange {
      * @return the company's defaults
      */
     private OrderDefaults companyDefaults() {
-        CompanyFacts facts = company.profile();
+        CompanyFacts facts = company.getProfile();
         return new OrderDefaults(
                 DailyWindow.of(facts.defaultWindowOpens(), facts.defaultWindowCloses()),
                 facts.defaultServiceTime().map(duration -> ServiceTime.ofSeconds(duration.toSeconds())));

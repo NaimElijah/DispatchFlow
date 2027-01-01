@@ -83,7 +83,7 @@ public class StoredRosterEntry {
      *     change to the time-zone rules can do to a stored shift
      */
     public RosterEntry toRosterEntry() {
-        Shift shift = StoredStateInvalid.whileRestoring(Shift.class, () -> Shift.on(shiftDate, shiftHours));
+        Shift shift = StoredStateInvalid.restoreOrThrow(Shift.class, () -> Shift.on(shiftDate, shiftHours));
         RosterVehicle chosen = switch (vehicleChoice) {
             case NOT_SET -> new RosterVehicle.NotSet();
             case NO_VEHICLE -> new RosterVehicle.NoVehicle();

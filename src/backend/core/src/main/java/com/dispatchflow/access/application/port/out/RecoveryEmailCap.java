@@ -26,5 +26,5 @@ public interface RecoveryEmailCap {
      * @return {@code true} while the day is under the cap, and the email may be sent; {@code false}
      *     once it is reached, and nothing is taken
      */
-    boolean take(LocalDate day);
+    boolean takeOneIfLeft(LocalDate day);
 }

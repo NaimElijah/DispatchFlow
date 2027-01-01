@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The transaction of {@link SetPasswordByLink} (ADR-129): it finds the account by the link's token
  * hash, sets the password through {@code UserAccount.setPasswordByLink}, answering the refusals
  * {@code SetPasswordByLink} names as a voided link, saves the account, reads the Admins' addresses
- * through {@code UserAccountRepository.activeAdminRecipients} when it is an Admin's password
+ * through {@code UserAccountRepository.listActiveAdminRecipients} when it is an Admin's password
  * (FR-389), and writes the audit record (NFR-23). The use case evicts the account and sends the
  * notice after the commit.
  *

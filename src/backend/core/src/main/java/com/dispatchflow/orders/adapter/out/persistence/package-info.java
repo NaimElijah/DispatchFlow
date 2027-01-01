@@ -10,8 +10,8 @@
  *
  * <p>Hibernate reads the registration below when it scans this package, so a customer's {@code
  * DailyWindow}, whose constructor checks a rule, is rebuilt through {@code
- * StoredStateInvalid.whileRestoring}: a stored window a since-tightened rule refuses is an incident,
- * not a user's refusal.
+ * StoredStateInvalid.restoreOrThrow}: a stored window a since-tightened rule refuses is an
+ * incident, not a user's refusal.
  */
 @NullMarked
 @EmbeddableInstantiatorRegistration(embeddableClass = DailyWindow.class, instantiator = DailyWindowInstantiator.class)

@@ -55,7 +55,7 @@ public record RoleSet(Set<Role> roles) {
      * @return {@code false} for every capability while the set is empty
      */
     public boolean can(Capability capability) {
-        return grant(capability) != Grant.NONE;
+        return grantFor(capability) != Grant.NONE;
     }
 
     /**
@@ -64,11 +64,11 @@ public record RoleSet(Set<Role> roles) {
      * @param capability the matrix row
      * @return {@link Grant#NONE} while the set is empty
      */
-    public Grant grant(Capability capability) {
+    public Grant grantFor(Capability capability) {
         Objects.requireNonNull(capability, "capability");
         Grant widest = Grant.NONE;
         for (Role role : roles) {
-            widest = widest.widest(capability.grantTo(role));
+            widest = widest.chooseWider(capability.grantFor(role));
         }
         return widest;
     }

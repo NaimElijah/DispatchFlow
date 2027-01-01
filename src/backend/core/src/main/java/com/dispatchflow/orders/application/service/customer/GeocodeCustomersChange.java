@@ -105,7 +105,7 @@ public class GeocodeCustomersChange {
         Customer customer = getCustomer(id);
         if (customer.recordGeocode(result, serviceAreas.getCurrent())) {
             customers.save(customer);
-            auditLog.succeeded(call, now, List.of(AuditedRecord.of(id)));
+            auditLog.recordSuccess(call, now, List.of(AuditedRecord.of(id)));
         }
         geocodeRequests.delete(request);
     }

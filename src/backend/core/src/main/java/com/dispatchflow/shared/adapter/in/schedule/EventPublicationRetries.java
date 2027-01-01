@@ -65,7 +65,7 @@ public final class EventPublicationRetries {
 
     /** Deletes the completed publications older than {@link #RETENTION}; incomplete ones stay. */
     @Scheduled(fixedDelay = PURGE_INTERVAL_HOURS, timeUnit = TimeUnit.HOURS)
-    public void purgeCompleted() {
+    public void deleteOldCompleted() {
         completed.deletePublicationsOlderThan(RETENTION);
     }
 }

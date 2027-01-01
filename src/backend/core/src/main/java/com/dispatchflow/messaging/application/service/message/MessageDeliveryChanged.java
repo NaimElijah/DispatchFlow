@@ -23,12 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
  * changed</em> with the dispatch phone, unless the stop is arrived at or has an outcome (FR-354,
  * FR-373). One transaction calls {@code StopMessages.onDeliveryChanged} for the order's stop on the
  * date it left, with the route's and the stop's progress from Live Operations' {@link
- * ArrivalProjections#progressOf}, and the audit record. The phone comes from Customers &amp; Orders'
- * {@link RecipientContacts}, asked for the event's one order.
+ * ArrivalProjections#getProgress}, and the audit record. The phone comes from Customers &amp;
+ * Orders' {@link RecipientContacts}, asked for the event's one order.
  *
  * <p>Planning's own listener takes the stop off the plan on the same event, so the stop may already
  * be gone from the plan when this runs; {@code RouteMembership.findStop} finds it, and the route
- * that held it, in the stored revisions. {@code progressOf} reads that route's run and the stop's
+ * that held it, in the stored revisions. {@code getProgress} reads that route's run and the stop's
  * delivery, whatever the plan holds now, so it answers for a stop already taken off.
  *
  * <p>Delivery is at least once (ADR-064); the message goes at most once per stop (NFR-191), so it

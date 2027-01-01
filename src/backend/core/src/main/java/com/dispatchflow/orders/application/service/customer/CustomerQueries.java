@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.service.customer;
 
-import static com.dispatchflow.shared.RuleViolation.inField;
+import static com.dispatchflow.shared.RuleViolation.buildOrRefuseField;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.orders.application.port.out.CustomerSummary;
@@ -126,8 +126,8 @@ public class CustomerQueries {
      */
     public List<LikelyDuplicate> listLikelyDuplicates(
             Actor actor, String phone, String address, Optional<CustomerId> except) {
-        PhoneNumber saved = inField("phone", () -> PhoneNumber.parse(phone));
-        NormalizedAddress at = NormalizedAddress.of(inField("address", () -> Address.of(address)));
+        PhoneNumber saved = buildOrRefuseField("phone", () -> PhoneNumber.parse(phone));
+        NormalizedAddress at = NormalizedAddress.of(buildOrRefuseField("address", () -> Address.of(address)));
         return views.listLikelyDuplicates(saved, at, except).stream()
                 .map(found -> {
                     boolean samePhone = found.phone().equals(saved);

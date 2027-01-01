@@ -121,12 +121,12 @@ public final class PlainText {
         if (raw.length() > kind.maxLength() * MAX_RAW_UNITS_PER_CODE_POINT) {
             throw new RuleViolation(new TextTooLong(kind, kind.maxLength()));
         }
-        String lines = kind.allowsLineFeed() ? withLineFeeds(raw) : raw;
+        String lines = kind.allowsLineFeed() ? replaceCarriageReturns(raw) : raw;
         String normal = trimmed(Normalizer.normalize(lines, Normalizer.Form.NFC), kind);
         if (normal.codePointCount(0, normal.length()) > kind.maxLength()) {
             throw new RuleViolation(new TextTooLong(kind, kind.maxLength()));
         }
-        if (holdsForbidden(normal, kind)) {
+        if (containsForbiddenCharacter(normal, kind)) {
             throw new RuleViolation(new TextHasForbiddenCharacters(kind));
         }
         return new PlainText(kind, normal);
@@ -142,7 +142,7 @@ public final class PlainText {
      * @throws StoredStateInvalid when the rule refuses the stored text; its cause is the refusal
      */
     public static PlainText ofStored(TextKind kind, String stored) {
-        return StoredStateInvalid.whileRestoring(PlainText.class, () -> of(kind, stored));
+        return StoredStateInvalid.restoreOrThrow(PlainText.class, () -> of(kind, stored));
     }
 
     /**
@@ -206,7 +206,7 @@ public final class PlainText {
         return "PlainText[redacted]";
     }
 
-    private static String withLineFeeds(String text) {
+    private static String replaceCarriageReturns(String text) {
         return text.replace(CARRIAGE_RETURN_LINE_FEED, String.valueOf(LINE_FEED))
                 .replace(CARRIAGE_RETURN, LINE_FEED);
     }
@@ -226,7 +226,7 @@ public final class PlainText {
             int last = text.codePointBefore(end);
             if (isVariationSelector(last)) {
                 int runStart = startOfSelectorRun(text, start, end);
-                int keptEnd = runStart > start ? endOfCarriedSelectors(text, runStart, end, kind) : runStart;
+                int keptEnd = runStart > start ? endOfSelectorsToKeep(text, runStart, end, kind) : runStart;
                 if (keptEnd > runStart) {
                     end = keptEnd;
                     break;
@@ -255,7 +255,7 @@ public final class PlainText {
      * one, an emoji with a second, or the truck emoji U+1F69A with VS16 would look like the text
      * without it (BR-48).
      */
-    private static boolean holdsForbidden(String text, TextKind kind) {
+    private static boolean containsForbiddenCharacter(String text, TextKind kind) {
         boolean afterTextEmoji = false;
         int index = 0;
         while (index < text.length()) {
@@ -281,7 +281,7 @@ public final class PlainText {
      * keeps every selector inside it. A name or an address keeps only VS16 after an emoji that
      * shows as text by default, and trims the rest.
      */
-    private static int endOfCarriedSelectors(String text, int runStart, int end, TextKind kind) {
+    private static int endOfSelectorsToKeep(String text, int runStart, int end, TextKind kind) {
         int base = text.codePointBefore(runStart);
         if (kind.allowsInvisibleFillers()) {
             return isInvisible(base) ? runStart : end;

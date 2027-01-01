@@ -10,7 +10,7 @@
  * lock keyed by the day (ADR-131).
  *
  * <p>Hibernate reads the registration below when it scans this package, so a stored {@code
- * DefaultWindow} is rebuilt through {@code StoredStateInvalid.whileRestoring}. {@code
+ * DefaultWindow} is rebuilt through {@code StoredStateInvalid.restoreOrThrow}. {@code
  * EmailSetByAnother} can't refuse a stored value, and the migration's {@code CHECK} keeps its
  * columns whole, so Hibernate builds it through its canonical constructor and needs none.
  */

@@ -29,7 +29,7 @@ class JpaMessagingSettingsRepository implements MessagingSettingsRepository {
     }
 
     @Override
-    public Optional<MessagingSettings> get() {
+    public Optional<MessagingSettings> find() {
         return settings.findById(MessagingSettings.KEY);
     }
 

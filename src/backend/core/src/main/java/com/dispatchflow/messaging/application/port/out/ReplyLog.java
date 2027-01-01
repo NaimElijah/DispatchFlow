@@ -19,7 +19,7 @@ public interface ReplyLog {
      * @param reply the reply
      * @return {@code true} when it was appended, {@code false} when the provider sent it before
      */
-    boolean append(InboundReply reply);
+    boolean appendIfNew(InboundReply reply);
 
     /**
      * Deletes every reply received before a cutoff (NFR-184, ADR-075).

@@ -51,6 +51,6 @@ public record RatingRequestDescription(
                 request.comments(),
                 request.reminder(),
                 request.thankYou(),
-                request.removedAt());
+                request.phoneRemovedAt());
     }
 }

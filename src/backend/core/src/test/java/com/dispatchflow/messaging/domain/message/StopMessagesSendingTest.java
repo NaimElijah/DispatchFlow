@@ -90,11 +90,11 @@ class StopMessagesSendingTest {
 
     static Stream<Arguments> lifecycle() {
         Command claim = messages -> messages.claim(messageId(1), ROOM, PhoneConsent.MAY_BE_MESSAGED, SOON);
-        Command accept = messages -> messages.accepted(messageId(1), REFERENCE, SOON);
-        Command refuse = messages -> messages.refused(messageId(1), SOON);
+        Command accept = messages -> messages.markAccepted(messageId(1), REFERENCE, SOON);
+        Command refuse = messages -> messages.dropRefused(messageId(1), SOON);
         Command retryable =
-                messages -> messages.outcomeUnknown(messageId(1), ProviderRepeats.DROPPED_BY_REFERENCE, SOON);
-        Command notRetryable = messages -> messages.outcomeUnknown(messageId(1), ProviderRepeats.NOT_DROPPED, SOON);
+                messages -> messages.markOutcomeUnknown(messageId(1), ProviderRepeats.DROPPED_BY_REFERENCE, SOON);
+        Command notRetryable = messages -> messages.markOutcomeUnknown(messageId(1), ProviderRepeats.NOT_DROPPED, SOON);
         Command dropStale = messages -> messages.dropStale(at(16));
         DomainError notClaimable = new MessageNotClaimable(messageId(1));
         DomainError notSending = new MessageNotSending(messageId(1));
@@ -177,10 +177,10 @@ class StopMessagesSendingTest {
     static Stream<Arguments> everySenderCommand() {
         return Stream.of(
                 Arguments.of("claim", (Command) m -> m.claim(messageId(9), ROOM, PhoneConsent.MAY_BE_MESSAGED, SOON)),
-                Arguments.of("accepted", (Command) m -> m.accepted(messageId(9), REFERENCE, SOON)),
-                Arguments.of("refused", (Command) m -> m.refused(messageId(9), SOON)),
+                Arguments.of("accepted", (Command) m -> m.markAccepted(messageId(9), REFERENCE, SOON)),
+                Arguments.of("refused", (Command) m -> m.dropRefused(messageId(9), SOON)),
                 Arguments.of("outcome unknown", (Command)
-                        m -> m.outcomeUnknown(messageId(9), ProviderRepeats.DROPPED_BY_REFERENCE, SOON)));
+                        m -> m.markOutcomeUnknown(messageId(9), ProviderRepeats.DROPPED_BY_REFERENCE, SOON)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -209,10 +209,10 @@ class StopMessagesSendingTest {
     static Stream<Arguments> answersForAMessageNotSending() {
         return Stream.of(State.PENDING, State.ACCEPTED, State.UNKNOWN, State.DROPPED)
                 .flatMap(state -> Stream.of(
-                        Arguments.of(state, "accepted", (Command) m -> m.accepted(messageId(1), REFERENCE, SOON)),
-                        Arguments.of(state, "refused", (Command) m -> m.refused(messageId(1), SOON)),
+                        Arguments.of(state, "accepted", (Command) m -> m.markAccepted(messageId(1), REFERENCE, SOON)),
+                        Arguments.of(state, "refused", (Command) m -> m.dropRefused(messageId(1), SOON)),
                         Arguments.of(state, "outcome unknown", (Command)
-                                m -> m.outcomeUnknown(messageId(1), ProviderRepeats.NOT_DROPPED, SOON))));
+                                m -> m.markOutcomeUnknown(messageId(1), ProviderRepeats.NOT_DROPPED, SOON))));
     }
 
     @ParameterizedTest(name = "{0} message, {1}")
@@ -324,7 +324,7 @@ class StopMessagesSendingTest {
 
         assertRefusedUnchanged(
                 messages,
-                () -> messages.accepted(messageId(1), REFERENCE, at(17)),
+                () -> messages.markAccepted(messageId(1), REFERENCE, at(17)),
                 new MessageNotSending(messageId(1)));
     }
 
@@ -336,7 +336,7 @@ class StopMessagesSendingTest {
                 .build();
         messages.dropStale(at(16));
 
-        assertThat(messages.accepted(messageId(1), REFERENCE, at(17)))
+        assertThat(messages.markAccepted(messageId(1), REFERENCE, at(17)))
                 .contains(new RatingQuestion(STOP, MOBILE, at(17)));
         assertThat(stateOf(messages)).isEqualTo(new MessageState.Accepted(at(17), REFERENCE));
         assertThat(stateOf(messages).countsTowardTheDailyCap()).isTrue();
@@ -350,7 +350,8 @@ class StopMessagesSendingTest {
                 .withDeliveredAskingForARating(1, TO_MOBILE, new MessageState.Sending(at(1)))
                 .build();
 
-        assertThat(messages.accepted(messageId(1), REFERENCE, SOON)).contains(new RatingQuestion(STOP, MOBILE, SOON));
+        assertThat(messages.markAccepted(messageId(1), REFERENCE, SOON))
+                .contains(new RatingQuestion(STOP, MOBILE, SOON));
     }
 
     @Test
@@ -360,7 +361,7 @@ class StopMessagesSendingTest {
                 .withDeliveredAskingForARating(2, TO_OTHER_MOBILE, new MessageState.Sending(at(1)))
                 .build();
 
-        assertThat(messages.accepted(messageId(2), REFERENCE, SOON))
+        assertThat(messages.markAccepted(messageId(2), REFERENCE, SOON))
                 .contains(new RatingQuestion(STOP, OTHER_MOBILE, SOON));
     }
 
@@ -368,7 +369,7 @@ class StopMessagesSendingTest {
     void GivenAnyOtherMessage_WhenAccepted_ThenThereIsNoQuestion() {
         StopMessages messages = inState(State.SENDING);
 
-        assertThat(messages.accepted(messageId(1), REFERENCE, SOON)).isEmpty();
+        assertThat(messages.markAccepted(messageId(1), REFERENCE, SOON)).isEmpty();
     }
 
     // --- retention (NFR-184, ADR-108)

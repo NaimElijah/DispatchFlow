@@ -15,18 +15,19 @@ import com.dispatchflow.shared.application.StaleVersion;
  * arrived at gets <em>out for delivery</em>, with its projected arrival rounded to the nearest
  * quarter hour (FR-351, FR-373). The route's stops and orders come from Planning's {@link
  * PublishedRoutes}, each stop's arrival and progress from Live Operations' {@link
- * ArrivalProjections#of}, the phones from Customers &amp; Orders' {@link RecipientContacts} in one
- * call for the route's orders, and the conditions from Access's {@link Company}, the settings and
- * the phone's opt-out history. A stop the plan took off meanwhile has no projection, and gets no
- * message. Each stop's
- * {@code StopMessages.onRouteStarted} runs in a transaction of its own, with the audit record.
+ * ArrivalProjections#findStopArrival}, the phones from Customers &amp; Orders' {@link
+ * RecipientContacts} in one call for the route's orders, and the conditions from Access's {@link
+ * Company}, the settings and the phone's opt-out history. A stop the plan took off meanwhile has no
+ * projection, and gets no message. Each stop's {@code StopMessages.onRouteStarted} runs in a
+ * transaction of its own, with the audit record.
  *
  * <p>Delivery is at least once (ADR-064); a stop gets each message at most once (NFR-191), so a
  * repeat adds nothing and it records no {@code ProcessedEvents} pair.
  *
  * <p>It makes no outside call and opens no transaction of its own: {@link
- * MessageRouteStartedChange#stopsOf} reads the route, the arrivals and the phones in a read-only
- * one, and {@link MessageRouteStartedChange#apply} triggers each stop in one of its own (ADR-129).
+ * MessageRouteStartedChange#listRouteStops} reads the route, the arrivals and the phones in a
+ * read-only one, and {@link MessageRouteStartedChange#apply} triggers each stop in one of its own
+ * (ADR-129).
  *
  * <p>To Be Implemented. Rows: FR-351, FR-373.
  */

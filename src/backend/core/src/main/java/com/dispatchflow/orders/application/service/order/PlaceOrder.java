@@ -70,9 +70,9 @@ public final class PlaceOrder {
      *     {@code DuplicateOrderReference} (FR-211); {@code DateFull} (BR-101)
      */
     public PlacedOrder place(Actor actor, Command command) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(command.customer())),
                 () -> change.apply(actor, command));

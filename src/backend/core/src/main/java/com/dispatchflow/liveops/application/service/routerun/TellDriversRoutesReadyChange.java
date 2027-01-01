@@ -35,7 +35,7 @@ public class TellDriversRoutesReadyChange {
      * @param event the published plan
      * @return each driver once, however many of the plan's routes they drive
      */
-    public List<AccountId> driversOf(PlanPublished event) {
+    public List<AccountId> listDriversOfPlan(PlanPublished event) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

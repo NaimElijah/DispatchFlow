@@ -133,18 +133,18 @@ public final class LiveOpsFixtures {
         private DeliveryBuilder() {}
 
         public Delivery fresh() {
-            return Delivery.firstFact(STOP, ORDER, FIRST);
+            return Delivery.createEmpty(STOP, ORDER, FIRST);
         }
 
         public Delivery arrived() {
             Delivery delivery = fresh();
-            delivery.arrive(byA(ONLINE), ON_ROUTE, SERVING);
+            delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
             return asSaved(delivery);
         }
 
         public Delivery delivered() {
             Delivery delivery = fresh();
-            delivery.deliver(
+            delivery.recordOrHoldDelivered(
                     byA(ONLINE),
                     Optional.of(SIGNATURE),
                     false,
@@ -158,7 +158,7 @@ public final class LiveOpsFixtures {
 
         public Delivery failed() {
             Delivery delivery = fresh();
-            delivery.fail(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_1, NOW);
+            delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_1, NOW);
             return asSaved(delivery);
         }
 
@@ -174,7 +174,7 @@ public final class LiveOpsFixtures {
 
         public Delivery heldAfterArrival() {
             Delivery delivery = fresh();
-            delivery.arrive(byA(ONLINE), ON_ROUTE, SERVING);
+            delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
             holdLate(delivery, HELD_1);
             return asSaved(delivery);
         }
@@ -182,7 +182,7 @@ public final class LiveOpsFixtures {
         /** Held, then refused by a dispatcher: pending, with the refused report on record. */
         public Delivery pendingAfterRefusal() {
             Delivery delivery = held();
-            delivery.refuseHeld(HELD_1, DISPATCHER, NOW);
+            delivery.refuseHeldReport(HELD_1, DISPATCHER, NOW);
             return asSaved(delivery);
         }
 
@@ -200,7 +200,7 @@ public final class LiveOpsFixtures {
         }
 
         static void holdLate(Delivery delivery, HeldReportId id) {
-            delivery.deliver(
+            delivery.recordOrHoldDelivered(
                     byB(LATE),
                     Optional.of(SIGNATURE),
                     false,

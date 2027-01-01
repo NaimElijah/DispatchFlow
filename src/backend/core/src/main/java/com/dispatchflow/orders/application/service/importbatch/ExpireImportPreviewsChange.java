@@ -73,6 +73,6 @@ public class ExpireImportPreviewsChange {
         Instant now = clock.now();
         batch.expire(now);
         imports.save(batch);
-        auditLog.succeeded(call, now, List.of(AuditedRecord.of(batch.id())));
+        auditLog.recordSuccess(call, now, List.of(AuditedRecord.of(batch.id())));
     }
 }

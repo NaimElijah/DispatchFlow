@@ -88,10 +88,10 @@ public class MessagePlanRevisedChange {
 
     /**
      * Reads the stops the revision changed through {@code PublishedRoutes.changesIn} and the routes
-     * in force, each joined stop's arrival from {@link ArrivalProjections#of}, each dropped stop's
-     * progress from {@link ArrivalProjections#progressOf} with the route that held it, and the
-     * phones from {@link RecipientContacts} in one call for the stops' orders. A joined stop with
-     * no projection, which a later revision already took off, is left out.
+     * in force, each joined stop's arrival from {@link ArrivalProjections#findStopArrival}, each
+     * dropped stop's progress from {@link ArrivalProjections#getProgress} with the route that held
+     * it, and the phones from {@link RecipientContacts} in one call for the stops' orders. A joined
+     * stop with no projection, which a later revision already took off, is left out.
      *
      * <p>To Be Implemented.
      *
@@ -101,7 +101,7 @@ public class MessagePlanRevisedChange {
      * @throws NotFound when a stop's order is gone, so the delivery is retried
      */
     @Transactional(readOnly = true)
-    public Triggers stopsOf(PlanRevised event, Instant now) {
+    public Triggers listJoinedAndDroppedStops(PlanRevised event, Instant now) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -111,13 +111,13 @@ public class MessagePlanRevisedChange {
      *
      * <p>To Be Implemented.
      *
-     * @param stop the joined stop, as {@link #stopsOf} read it
+     * @param stop the joined stop, as {@link #listJoinedAndDroppedStops} read it
      * @param now when the trigger is recorded, the time the arrival was projected for
      * @param call the listener's server step
      * @throws StaleVersion when another trigger or the sender saved the stop's messages meanwhile;
      *     the listener adapter retries the event at once, up to three times (DL §11)
      */
-    public void joined(Joined stop, Instant now, CallContext call) {
+    public void triggerOutForDelivery(Joined stop, Instant now, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -128,31 +128,31 @@ public class MessagePlanRevisedChange {
      *
      * <p>To Be Implemented.
      *
-     * @param stop the dropped stop, as {@link #stopsOf} read it
+     * @param stop the dropped stop, as {@link #listJoinedAndDroppedStops} read it
      * @param now when the trigger is recorded
      * @param call the listener's server step
      * @throws StaleVersion when another trigger or the sender saved the stop's messages meanwhile;
      *     the listener adapter retries the event at once, up to three times (DL §11)
      */
-    public void dropped(Dropped stop, Instant now, CallContext call) {
+    public void triggerDeliveryChanged(Dropped stop, Instant now, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
-     * The stops a revision triggers, as {@link #stopsOf} read them. They hold phones, so it prints
-     * redacted.
+     * The stops a revision triggers, as {@link #listJoinedAndDroppedStops} read them. They hold
+     * phones, so it prints redacted.
      *
-     * @param joined the stops that joined a route in progress
-     * @param dropped the stops the revision dropped from a started route
+     * @param joinedStops the stops that joined a route in progress
+     * @param droppedStops the stops the revision dropped from a started route
      */
-    public record Triggers(List<Joined> joined, List<Dropped> dropped) implements PersonalData {
+    public record Triggers(List<Joined> joinedStops, List<Dropped> droppedStops) implements PersonalData {
 
         /** Checks the parts are present, and keeps its own copies of the lists. */
         public Triggers {
-            Objects.requireNonNull(joined, "joined");
-            Objects.requireNonNull(dropped, "dropped");
-            joined = List.copyOf(joined);
-            dropped = List.copyOf(dropped);
+            Objects.requireNonNull(joinedStops, "joinedStops");
+            Objects.requireNonNull(droppedStops, "droppedStops");
+            joinedStops = List.copyOf(joinedStops);
+            droppedStops = List.copyOf(droppedStops);
         }
 
         /**
@@ -169,14 +169,14 @@ public class MessagePlanRevisedChange {
     /**
      * A stop that joined a route in progress. It holds the phones, so it prints redacted.
      *
-     * @param arrival the stop's arrival and progress on its new route, from Live Operations
+     * @param arrivalFact the stop's arrival and progress on its new route, from Live Operations
      * @param contact the phones of the stop's order, from Customers &amp; Orders
      */
-    public record Joined(StopArrivalFact arrival, RecipientContactFact contact) implements PersonalData {
+    public record Joined(StopArrivalFact arrivalFact, RecipientContactFact contact) implements PersonalData {
 
         /** Checks every part is present. */
         public Joined {
-            Objects.requireNonNull(arrival, "arrival");
+            Objects.requireNonNull(arrivalFact, "arrivalFact");
             Objects.requireNonNull(contact, "contact");
         }
 

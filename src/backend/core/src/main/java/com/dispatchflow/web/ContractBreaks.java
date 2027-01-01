@@ -74,10 +74,10 @@ final class ContractBreaks {
      * @return one item: an unknown property, a duplicate key or a wrong type, at its pointer; or an
      *     unreadable body, at the whole body, for anything else, a missing body included
      */
-    static List<ProblemItem> unreadable(HttpMessageNotReadableException unreadable) {
+    static List<ProblemItem> toUnreadableBodyItems(HttpMessageNotReadableException unreadable) {
         return List.of(firstJacksonCause(unreadable)
                 .map(ContractBreaks::itemOf)
-                .orElseGet(() -> ProblemItem.pointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY)));
+                .orElseGet(() -> ProblemItem.atPointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY)));
     }
 
     /**
@@ -103,15 +103,15 @@ final class ContractBreaks {
      * @return one item per error, at its field's pointer, or at the whole body for an object's own
      *     error
      */
-    static List<ProblemItem> invalidFields(Errors errors) {
-        return invalidFields(WHOLE_BODY, errors);
+    static List<ProblemItem> toInvalidFieldItems(Errors errors) {
+        return toInvalidFieldItems(WHOLE_BODY, errors);
     }
 
     /**
      * Every failing field of one validated element, each pointer under the element's own: Spring's
      * method validation reports each element of a list or map body apart, with its index or key.
      */
-    private static List<ProblemItem> invalidFields(String element, Errors errors) {
+    private static List<ProblemItem> toInvalidFieldItems(String element, Errors errors) {
         return errors.getAllErrors().stream()
                 .map(error -> itemOf(element, error))
                 .toList();
@@ -123,7 +123,7 @@ final class ContractBreaks {
      * @param invalid Spring's method validation result
      * @return one item per error
      */
-    static List<ProblemItem> invalidParameters(HandlerMethodValidationException invalid) {
+    static List<ProblemItem> toInvalidParameterItems(HandlerMethodValidationException invalid) {
         List<ProblemItem> items = new ArrayList<>();
         invalid.visitResults(new HandlerMethodValidationException.Visitor() {
             @Override
@@ -138,7 +138,7 @@ final class ContractBreaks {
 
             @Override
             public void modelAttribute(@Nullable ModelAttribute modelAttribute, ParameterErrors errors) {
-                items.addAll(invalidFields(containerPointer(errors), errors));
+                items.addAll(toInvalidFieldItems(pointerToElement(errors), errors));
             }
 
             @Override
@@ -148,14 +148,14 @@ final class ContractBreaks {
 
             @Override
             public void requestBody(RequestBody requestBody, ParameterErrors errors) {
-                items.addAll(invalidFields(containerPointer(errors), errors));
+                items.addAll(toInvalidFieldItems(pointerToElement(errors), errors));
             }
 
             @Override
             public void requestBodyValidationResult(RequestBody requestBody, ParameterValidationResult result) {
                 result.getResolvableErrors()
-                        .forEach(error -> items.add(ProblemItem.pointer(
-                                codeOf(error, result), containerPointer(result), boundsOf(error, result))));
+                        .forEach(error -> items.add(ProblemItem.atPointer(
+                                codeOf(error, result), pointerToElement(result), boundsOf(error, result))));
             }
 
             @Override
@@ -173,7 +173,7 @@ final class ContractBreaks {
 
             @Override
             public void requestPart(RequestPart requestPart, ParameterErrors errors) {
-                items.addAll(invalidFields(containerPointer(errors), errors));
+                items.addAll(toInvalidFieldItems(pointerToElement(errors), errors));
             }
 
             @Override
@@ -190,8 +190,8 @@ final class ContractBreaks {
      * @param partName the part's name, as the operation declares it
      * @return a required item, at the part's pointer
      */
-    static ProblemItem missingPart(String partName) {
-        return ProblemItem.pointer(WebCodes.REQUIRED, POINTER_STEP + escape(partName));
+    static ProblemItem toMissingPartItem(String partName) {
+        return ProblemItem.atPointer(WebCodes.REQUIRED, POINTER_STEP + escape(partName));
     }
 
     /**
@@ -200,8 +200,8 @@ final class ContractBreaks {
      *
      * @return an invalid-value item for the whole request, with neither a pointer nor a parameter
      */
-    static ProblemItem wholeRequest() {
-        return ProblemItem.request(WebCodes.INVALID_VALUE);
+    static ProblemItem buildWholeRequestItem() {
+        return ProblemItem.forWholeRequest(WebCodes.INVALID_VALUE);
     }
 
     /**
@@ -210,12 +210,12 @@ final class ContractBreaks {
      * @param mismatch Spring's exception
      * @return a wrong-type item, with the parameter's name and the place its annotation names
      */
-    static ProblemItem wrongType(TypeMismatchException mismatch) {
+    static ProblemItem toWrongTypeItem(TypeMismatchException mismatch) {
         if (mismatch instanceof MethodArgumentTypeMismatchException argument) {
-            return ProblemItem.parameter(WebCodes.WRONG_TYPE, argument.getName(), placeOf(argument.getParameter()));
+            return ProblemItem.atParameter(WebCodes.WRONG_TYPE, argument.getName(), placeOf(argument.getParameter()));
         }
         String property = mismatch.getPropertyName();
-        return ProblemItem.parameter(WebCodes.WRONG_TYPE, property == null ? WHOLE_BODY : property, Place.QUERY);
+        return ProblemItem.atParameter(WebCodes.WRONG_TYPE, property == null ? WHOLE_BODY : property, Place.QUERY);
     }
 
     private static Optional<JacksonException> firstJacksonCause(Throwable thrown) {
@@ -230,12 +230,13 @@ final class ContractBreaks {
     private static ProblemItem itemOf(JacksonException jackson) {
         return switch (jackson) {
             case UnrecognizedPropertyException unknown ->
-                ProblemItem.pointer(WebCodes.UNKNOWN_PROPERTY, pointerOf(unknown.getPath()));
+                ProblemItem.atPointer(WebCodes.UNKNOWN_PROPERTY, pointerOf(unknown.getPath()));
             case StreamReadException read
-            when isDuplicateKey(read) -> ProblemItem.pointer(WebCodes.DUPLICATE_PROPERTY, duplicatePointer(read));
+            when isDuplicateKey(read) ->
+                ProblemItem.atPointer(WebCodes.DUPLICATE_PROPERTY, pointerToDuplicateKey(read));
             case MismatchedInputException mismatched ->
-                ProblemItem.pointer(WebCodes.WRONG_TYPE, pointerOf(mismatched.getPath()));
-            default -> ProblemItem.pointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY);
+                ProblemItem.atPointer(WebCodes.WRONG_TYPE, pointerOf(mismatched.getPath()));
+            default -> ProblemItem.atPointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY);
         };
     }
 
@@ -245,7 +246,7 @@ final class ContractBreaks {
     }
 
     /** Where the duplicate is: the parser stopped on the repeated key, in the object holding it. */
-    private static String duplicatePointer(StreamReadException read) {
+    private static String pointerToDuplicateKey(StreamReadException read) {
         JsonParser parser = read.processor();
         return parser == null
                 ? pointerOf(read.getPath())
@@ -262,21 +263,21 @@ final class ContractBreaks {
     }
 
     private static ProblemItem itemOf(String element, ObjectError error) {
-        String pointer = element + (error instanceof FieldError field ? fieldPointer(field.getField()) : WHOLE_BODY);
+        String pointer = element + (error instanceof FieldError field ? pointerToField(field.getField()) : WHOLE_BODY);
         if (error instanceof FieldError field && field.isBindingFailure()) {
-            return ProblemItem.pointer(WebCodes.WRONG_TYPE, pointer);
+            return ProblemItem.atPointer(WebCodes.WRONG_TYPE, pointer);
         }
         Map<String, Object> bounds = error.contains(ConstraintViolation.class)
                 ? boundsOf(error.unwrap(ConstraintViolation.class))
                 : Map.of();
-        return ProblemItem.pointer(codeOf(error.getCode()), pointer, bounds);
+        return ProblemItem.atPointer(codeOf(error.getCode()), pointer, bounds);
     }
 
     private static void addParameter(
             List<ProblemItem> items, String name, Place place, ParameterValidationResult result) {
         result.getResolvableErrors()
-                .forEach(error ->
-                        items.add(ProblemItem.parameter(codeOf(error, result), name, place, boundsOf(error, result))));
+                .forEach(error -> items.add(
+                        ProblemItem.atParameter(codeOf(error, result), name, place, boundsOf(error, result))));
     }
 
     private static String codeOf(MessageSourceResolvable error, ParameterValidationResult result) {
@@ -311,7 +312,7 @@ final class ContractBreaks {
         return bounds;
     }
 
-    private static String containerPointer(ParameterValidationResult result) {
+    private static String pointerToElement(ParameterValidationResult result) {
         Integer index = result.getContainerIndex();
         Object key = result.getContainerKey();
         if (index != null) {
@@ -321,7 +322,7 @@ final class ContractBreaks {
     }
 
     /** Spring's field path, such as {@code stops[0].name}, as a pointer: {@code /stops/0/name}. */
-    private static String fieldPointer(String field) {
+    private static String pointerToField(String field) {
         if (field.isEmpty()) {
             return WHOLE_BODY;
         }

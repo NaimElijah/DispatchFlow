@@ -25,7 +25,7 @@ public record Volume(BigDecimal litres) implements Comparable<Volume> {
      *     or with {@link QuantityOutOfRange} when its column can't hold it
      */
     public Volume {
-        litres = Quantities.normalized(litres, INTEGER_DIGITS, Measure.VOLUME);
+        litres = Quantities.normalizeOrRefuse(litres, INTEGER_DIGITS, Measure.VOLUME);
     }
 
     /**

@@ -20,21 +20,21 @@ import org.springframework.transaction.annotation.Transactional;
  * ADR-110).
  *
  * <p><b>One refusal for all</b> (NFR-145, NFR-225): an address no account holds, a wrong password,
- * and the four refusals of {@code UserAccount.checkSignInAllowed}, which {@code Session.open}
+ * and the four refusals of {@code UserAccount.requireSignInAllowed}, which {@code Session.open}
  * raises: {@code AccountDeactivated}, {@code AccountAnonymized}, {@code AccountHasNoRole} (BR-123)
  * and {@code PasswordNotSet} (FR-294). The use case throws {@link SignInRefused} for all six, after
  * the same password-hash work: {@code PasswordHasher.matches} for an account with a password hash,
- * and {@code PasswordHasher.checkDecoy} for an address no account holds and for an account with no
- * password hash, so a pending account answers as an unknown address does. The domain's specific
- * code goes only to {@code AuditLog.refused}, so no caller learns whether an address has an account
- * or why it can't sign in.
+ * and {@code PasswordHasher.checkAgainstDecoyHash} for an address no account holds and for an
+ * account with no password hash, so a pending account answers as an unknown address does. The
+ * domain's specific code goes only to {@code AuditLog.recordRefusal}, so no caller learns whether
+ * an address has an account or why it can't sign in.
  *
  * <p>Domain gap: {@code AccessError} has no code for an address no account holds or for a wrong
- * password, which {@code AuditLog.refused} needs; building sign-in adds both.
+ * password, which {@code AuditLog.recordRefusal} needs; building sign-in adds both.
  *
  * <p>The attempt limits of NFR-35, NFR-216 and NFR-226 belong to the rate-limit adapter (ADR-071),
  * which counts typed addresses whether or not an account holds them (NFR-225). FR-299's warning is
- * read from {@code AccountQueries.me} after sign-in.
+ * read from {@code AccountQueries.getMyAccount} after sign-in.
  *
  * <p>The access token's lifetime is configuration: NFR-86's 15 minutes. Until refresh is
  * built, the {@code dev} profile alone may set a longer lifetime, so a session outlasts 15

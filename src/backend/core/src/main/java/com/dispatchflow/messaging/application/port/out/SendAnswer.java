@@ -5,8 +5,8 @@ import java.util.Objects;
 
 /**
  * What the SMS provider answered a send (DL §9.5): accepted with its reference, refused, or unknown
- * after a timeout or a broken call (NFR-198). The use case passes it to {@code StopMessages.accepted},
- * {@code refused} or {@code outcomeUnknown}.
+ * after a timeout or a broken call (NFR-198). The use case passes it to {@code
+ * StopMessages.markAccepted}, {@code dropRefused} or {@code markOutcomeUnknown}.
  *
  * <p>To Be Implemented.
  */

@@ -20,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 class ServedJsonTest {
 
     private final JsonMapper served =
-            ServedJson.strict(JsonMapper.builder().build()).build();
+            ServedJson.toStrictBuilder(JsonMapper.builder().build()).build();
 
     @ParameterizedTest
     @CsvSource({

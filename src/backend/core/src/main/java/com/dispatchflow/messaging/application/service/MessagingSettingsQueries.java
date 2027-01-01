@@ -13,10 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
  * FR-350, FR-375, placement P7), and the dispatch phone a driver calls with one tap (FR-199).
  *
  * <p>The permission matrix's <em>Read the company's settings</em> row grants a Driver only the
- * company's name and dispatch phone. {@link #dispatchPhone} serves the dispatch phone only; the
- * company's name comes from Access's {@code CompanyQueries}. That grant is limited, not empty, so the
- * web adapter's role check lets a Driver through (ADR-068), and {@link #settings} refuses a Driver
- * itself with {@link GrantLimitExceeded}.
+ * company's name and dispatch phone. {@link #getDispatchPhone} serves the dispatch phone only; the
+ * company's name comes from Access's {@code CompanyQueries}. That grant is limited, not empty, so
+ * the web adapter's role check lets a Driver through (ADR-068), and {@link #getSettings} refuses a
+ * Driver itself with {@link GrantLimitExceeded}.
  *
  * <p>To Be Implemented. Rows: FR-199, FR-350, FR-375.
  */
@@ -45,7 +45,7 @@ public class MessagingSettingsQueries {
      * @throws GrantLimitExceeded when the actor's roles give only the Driver's limited grant, which
      *     covers the company's name and dispatch phone and not these settings
      */
-    public MessagingSettingsView settings(Actor actor) {
+    public MessagingSettingsView getSettings(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -57,7 +57,7 @@ public class MessagingSettingsQueries {
      * @param actor any signed-in user, a driver included
      * @return the dispatch phone, if an Admin set one
      */
-    public DispatchPhoneView dispatchPhone(Actor actor) {
+    public DispatchPhoneView getDispatchPhone(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

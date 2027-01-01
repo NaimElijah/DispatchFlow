@@ -24,6 +24,6 @@ public final class DelegatesAndRecordsItsRefusalThroughTheHelper {
 
     /** Calls, through the helper. */
     public void apply() {
-        Refusals.recordedBy(auditLog, solve::solve);
+        Refusals.runAndRecordAnyRefusal(auditLog, solve::solve);
     }
 }

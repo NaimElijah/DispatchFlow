@@ -17,7 +17,7 @@ import java.util.Optional;
  *
  * <p>It is stored in its owner's three columns (ADR-126). Its constructor checks a rule, so Live
  * Operations' persistence adapter registers an instantiator that rebuilds it through {@code
- * StoredStateInvalid.whileRestoring}.
+ * StoredStateInvalid.restoreOrThrow}.
  *
  * <p>It keeps each instant to the microsecond, as PostgreSQL does. A device may send nanoseconds,
  * and the driver would round each stored part on its own, so the corrected time an outcome keeps

@@ -55,7 +55,7 @@ public final class CorrectionReason implements PersonalData {
      */
     public static CorrectionReason ofStored(Optional<String> stored) {
         Objects.requireNonNull(stored, "stored");
-        return stored.map(text -> StoredStateInvalid.whileRestoring(CorrectionReason.class, () -> of(text)))
+        return stored.map(text -> StoredStateInvalid.restoreOrThrow(CorrectionReason.class, () -> of(text)))
                 .orElse(ERASED);
     }
 
@@ -73,7 +73,7 @@ public final class CorrectionReason implements PersonalData {
      *
      * @return the erased reason
      */
-    public CorrectionReason erased() {
+    public CorrectionReason withTextErased() {
         return ERASED;
     }
 

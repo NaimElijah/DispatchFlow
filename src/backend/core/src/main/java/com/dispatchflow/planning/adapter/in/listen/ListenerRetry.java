@@ -90,7 +90,7 @@ final class ListenerRetry {
         if (carried != null) {
             return carried;
         }
-        String fresh = TraceIds.fresh();
+        String fresh = TraceIds.generate();
         MDC.put(Problems.TRACE_ID, fresh);
         return fresh;
     }

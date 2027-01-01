@@ -35,5 +35,5 @@ public interface SmsGateway {
      *
      * @return the provider's behaviour
      */
-    ProviderRepeats repeats();
+    ProviderRepeats repeatHandling();
 }

@@ -17,8 +17,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>The route's delivery date is a column of the run's row that the run does not map: {@link #add}
  * writes it with one native {@code UPDATE} once the run is inserted, in the same transaction, and
- * {@link #startedOn} reads it. The column is nullable for that reason, so the schema can't refuse a
- * run stored without its date; only this adapter writes the table.
+ * {@link #listForDate} reads it. The column is nullable for that reason, so the schema can't refuse
+ * a run stored without its date; only this adapter writes the table.
  */
 @Component
 class JpaRouteRunRepository implements RouteRunRepository {
@@ -38,7 +38,7 @@ class JpaRouteRunRepository implements RouteRunRepository {
     }
 
     @Override
-    public Optional<RouteRun> get(RouteId route) {
+    public Optional<RouteRun> find(RouteId route) {
         return runs.findById(route.value());
     }
 
@@ -55,7 +55,7 @@ class JpaRouteRunRepository implements RouteRunRepository {
     public void add(RouteRun run, DeliveryDate date) {
         Objects.requireNonNull(date, "date");
         versionedSave.save(run, runs::save);
-        if (runs.keepDate(run.route().value(), date.value()) != 1) {
+        if (runs.storeDeliveryDate(run.route().value(), date.value()) != 1) {
             throw new AssertionError("a route run is added once, and its date kept with it");
         }
     }
@@ -64,7 +64,7 @@ class JpaRouteRunRepository implements RouteRunRepository {
      * {@inheritDoc}
      *
      * @throws AssertionError when the run was never stored: only {@link #add} keeps the date that
-     *     {@link #startedOn} reads, so a run saved here would never be found by its date
+     *     {@link #listForDate} reads, so a run saved here would never be found by its date
      */
     @Override
     public void save(RouteRun run) {
@@ -75,8 +75,8 @@ class JpaRouteRunRepository implements RouteRunRepository {
     }
 
     @Override
-    public List<RouteRun> startedOn(DeliveryDate date) {
-        List<UUID> routes = runs.startedOn(date.value());
+    public List<RouteRun> listForDate(DeliveryDate date) {
+        List<UUID> routes = runs.listStartedRouteIdsForDate(date.value());
         return routes.isEmpty() ? List.of() : runs.findByIdIn(routes);
     }
 }

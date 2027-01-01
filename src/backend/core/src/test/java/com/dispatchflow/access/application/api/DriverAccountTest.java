@@ -28,6 +28,6 @@ class DriverAccountTest {
                 .withMessage("account");
         assertThatNullPointerException()
                 .isThrownBy(() -> new DriverAccount(ACCOUNT, null))
-                .withMessage("address");
+                .withMessage("email");
     }
 }

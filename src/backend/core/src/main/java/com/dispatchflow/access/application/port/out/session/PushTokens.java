@@ -54,7 +54,7 @@ public interface PushTokens {
      * @param account the account
      * @return the addresses, possibly none
      */
-    List<PushAddress> of(AccountId account);
+    List<PushAddress> listForAccount(AccountId account);
 
     /**
      * The addresses of the live sessions of every active account that holds the Admin or the
@@ -64,5 +64,5 @@ public interface PushTokens {
      *
      * @return the addresses, each once, possibly none
      */
-    List<PushAddress> ofActiveStaff();
+    List<PushAddress> listForActiveStaff();
 }

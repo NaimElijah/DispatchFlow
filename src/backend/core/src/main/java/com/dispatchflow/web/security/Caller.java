@@ -62,7 +62,7 @@ public record Caller(CallContext call, Optional<Actor> actor) {
     public Caller {
         Objects.requireNonNull(call, "call");
         Objects.requireNonNull(actor, "actor");
-        if (actor.isPresent() && !actor.get().call().equals(call)) {
+        if (actor.isPresent() && !actor.get().callContext().equals(call)) {
             throw new IllegalArgumentException("the actor carries another call than the caller's");
         }
     }
@@ -86,7 +86,7 @@ public record Caller(CallContext call, Optional<Actor> actor) {
      * @param request the request; before Spring MVC has chosen its handler, only its method counts
      * @return whether it may change something
      */
-    public static boolean mayChange(HttpServletRequest request) {
+    public static boolean canRequestChangeData(HttpServletRequest request) {
         return !SAFE_METHODS.contains(request.getMethod()) && !isMarkedReadsOnly(request);
     }
 
@@ -123,7 +123,7 @@ public record Caller(CallContext call, Optional<Actor> actor) {
      *
      * @param request the request
      */
-    void keepFor(HttpServletRequest request) {
+    void storeInRequestAndMdc(HttpServletRequest request) {
         request.setAttribute(ATTRIBUTE, this);
         putInTheMdc();
     }

@@ -18,16 +18,16 @@ public sealed interface BaselineComparison {
      * @param baselineDistance the baseline's distance
      * @param planDriverHours the plan's planned driver-hours
      * @param baselineDriverHours the baseline's driver-hours
-     * @param planOnTime the plan's planned on-time rate
-     * @param baselineOnTime the baseline's planned on-time rate
+     * @param planOnTimeRate the plan's planned on-time rate
+     * @param baselineOnTimeRate the baseline's planned on-time rate
      */
     record AllMeasures(
             Distance planDistance,
             Distance baselineDistance,
             DriverHours planDriverHours,
             DriverHours baselineDriverHours,
-            PlannedOnTimeRate planOnTime,
-            PlannedOnTimeRate baselineOnTime)
+            PlannedOnTimeRate planOnTimeRate,
+            PlannedOnTimeRate baselineOnTimeRate)
             implements BaselineComparison {
 
         /** Checks every part is present. */
@@ -36,8 +36,8 @@ public sealed interface BaselineComparison {
             Objects.requireNonNull(baselineDistance, "baselineDistance");
             Objects.requireNonNull(planDriverHours, "planDriverHours");
             Objects.requireNonNull(baselineDriverHours, "baselineDriverHours");
-            Objects.requireNonNull(planOnTime, "planOnTime");
-            Objects.requireNonNull(baselineOnTime, "baselineOnTime");
+            Objects.requireNonNull(planOnTimeRate, "planOnTimeRate");
+            Objects.requireNonNull(baselineOnTimeRate, "baselineOnTimeRate");
         }
     }
 
@@ -47,15 +47,15 @@ public sealed interface BaselineComparison {
      *
      * @param planDistance the plan's planned distance
      * @param baselineDistance the baseline's distance
-     * @param planOnTime the plan's planned on-time rate
-     * @param baselineOnTime the baseline's planned on-time rate
+     * @param planOnTimeRate the plan's planned on-time rate
+     * @param baselineOnTimeRate the baseline's planned on-time rate
      * @param withdrawn the vehicles withdrawn, which the comparison names (FR-269)
      */
     record KilometresAndOnTime(
             Distance planDistance,
             Distance baselineDistance,
-            PlannedOnTimeRate planOnTime,
-            PlannedOnTimeRate baselineOnTime,
+            PlannedOnTimeRate planOnTimeRate,
+            PlannedOnTimeRate baselineOnTimeRate,
             List<VehicleId> withdrawn)
             implements BaselineComparison {
 
@@ -63,8 +63,8 @@ public sealed interface BaselineComparison {
         public KilometresAndOnTime {
             Objects.requireNonNull(planDistance, "planDistance");
             Objects.requireNonNull(baselineDistance, "baselineDistance");
-            Objects.requireNonNull(planOnTime, "planOnTime");
-            Objects.requireNonNull(baselineOnTime, "baselineOnTime");
+            Objects.requireNonNull(planOnTimeRate, "planOnTimeRate");
+            Objects.requireNonNull(baselineOnTimeRate, "baselineOnTimeRate");
             withdrawn = List.copyOf(withdrawn);
         }
     }

@@ -41,7 +41,7 @@ public class CompanyQueries {
      * @return the company's details; the migration creates the profile, so a built query always
      *     answers it
      */
-    public CompanyView details(Actor actor) {
+    public CompanyView getDetails(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

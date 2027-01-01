@@ -56,8 +56,8 @@ class ProblemsTest {
     void GivenAPathWithBracketsAndAnEscape_WhenAProblemIsPlacedAtIt_ThenOnlyTheBracketsAreQuoted() {
         MDC.put(Problems.TRACE_ID, TRACE);
 
-        ProblemDetail problem =
-                Problems.at(Problems.of(HttpStatus.NOT_FOUND, "NO_SUCH_OPERATION"), "/plans/caf%C3%A9[1]");
+        ProblemDetail problem = Problems.setInstanceToRequestPath(
+                Problems.of(HttpStatus.NOT_FOUND, "NO_SUCH_OPERATION"), "/plans/caf%C3%A9[1]");
 
         assertThat(problem.getInstance()).isEqualTo(URI.create("/plans/caf%C3%A9%5B1%5D"));
         assertThat(logs.events()).isEmpty();
@@ -67,8 +67,8 @@ class ProblemsTest {
     void GivenAPathParameterWithAMalformedEscape_WhenAProblemIsPlacedAtIt_ThenItsPercentIsQuoted() {
         MDC.put(Problems.TRACE_ID, TRACE);
 
-        ProblemDetail problem =
-                Problems.at(Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST"), "/actuator/health;a=%zz");
+        ProblemDetail problem = Problems.setInstanceToRequestPath(
+                Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST"), "/actuator/health;a=%zz");
 
         assertThat(problem.getInstance()).isEqualTo(URI.create("/actuator/health;a=%25zz"));
         assertThat(logs.events()).isEmpty();
@@ -78,8 +78,8 @@ class ProblemsTest {
     void GivenAValidEscapeBesideAMalformedOne_WhenAProblemIsPlacedAtIt_ThenOnlyTheMalformedPercentIsQuoted() {
         MDC.put(Problems.TRACE_ID, TRACE);
 
-        ProblemDetail problem =
-                Problems.at(Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST"), "/plans/caf%C3%A9;a=%z1%");
+        ProblemDetail problem = Problems.setInstanceToRequestPath(
+                Problems.of(HttpStatus.BAD_REQUEST, "INVALID_REQUEST"), "/plans/caf%C3%A9;a=%z1%");
 
         assertThat(problem.getInstance()).isEqualTo(URI.create("/plans/caf%C3%A9;a=%25z1%25"));
     }
@@ -112,7 +112,7 @@ class ProblemsTest {
     @Test
     void GivenMoreItemsThanTheCap_WhenAnInvalidRequestIsMade_ThenItListsTheFirstHundredInOrder() {
         List<ProblemItem> items = IntStream.rangeClosed(0, Problems.MAX_ITEMS)
-                .mapToObj(index -> ProblemItem.pointer("REQUIRED", "/lines/" + index))
+                .mapToObj(index -> ProblemItem.atPointer("REQUIRED", "/lines/" + index))
                 .toList();
 
         List<?> listed =
@@ -160,8 +160,8 @@ class ProblemsTest {
     @Test
     void GivenFailingItems_WhenAnInvalidRequestIsMade_Then400ListingEach() {
         ProblemDetail problem = Problems.invalidRequest(List.of(
-                ProblemItem.pointer("REQUIRED", "/name"),
-                ProblemItem.parameter("MISSING_PARAMETER", "If-Match", ProblemItem.Place.HEADER)));
+                ProblemItem.atPointer("REQUIRED", "/name"),
+                ProblemItem.atParameter("MISSING_PARAMETER", "If-Match", ProblemItem.Place.HEADER)));
 
         assertThat(problem.getStatus()).isEqualTo(400);
         assertThat(problem.getProperties()).containsEntry("code", "INVALID_REQUEST");

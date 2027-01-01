@@ -73,12 +73,12 @@ public class EraseExpiredMessagesChange {
      * @return the requests, each once
      */
     @Transactional(readOnly = true)
-    public List<RatingRequestId> due() {
+    public List<RatingRequestId> listIdsWithExpiredData() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
-     * Removes one request's phone and comments through {@code RatingRequest.removePersonalData},
+     * Removes one request's phone and comments through {@code RatingRequest.eraseExpiredData},
      * keeping its rating, and writes its audit record.
      *
      * <p>To Be Implemented.

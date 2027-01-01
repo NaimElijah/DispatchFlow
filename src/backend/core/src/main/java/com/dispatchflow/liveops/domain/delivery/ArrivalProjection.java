@@ -77,7 +77,7 @@ public final class ArrivalProjection {
             if (fact == null) {
                 continue;
             }
-            Instant at = fact.latest().orElseThrow();
+            Instant at = fact.latestEventTime().orElseThrow();
             if (latest.isEmpty() || !at.isBefore(latest.get())) {
                 Duration service = stops.get(i).service();
                 latest = Optional.of(at);
@@ -106,7 +106,7 @@ public final class ArrivalProjection {
             Instant arrival = later(t, now);
             arrivals.put(leg.stop(), arrival);
             propagated.put(leg.stop(), leg);
-            t = serviceEnds(leg, arrival);
+            t = calculateServiceEnd(leg, arrival);
         }
         return new ArrivalProjection(arrivals, propagated);
     }
@@ -147,7 +147,7 @@ public final class ArrivalProjection {
         if (leg == null) {
             return false;
         }
-        return !leg.door()
+        return !leg.isDoorStop()
                 && arrivals.get(stop).isAfter(leg.window().end().toInstant().minus(AT_RISK_MARGIN));
     }
 
@@ -158,15 +158,15 @@ public final class ArrivalProjection {
         for (PlannedStopLeg leg : planned.stops()) {
             Instant arrival = t.plus(leg.legFromPrevious());
             arrivals.add(arrival);
-            t = serviceEnds(leg, arrival);
+            t = calculateServiceEnd(leg, arrival);
         }
         return arrivals;
     }
 
     /** When service ends at a stop reached at {@code arrival}: a hard window waits, a door stop doesn't. */
-    private static Instant serviceEnds(PlannedStopLeg leg, Instant arrival) {
+    private static Instant calculateServiceEnd(PlannedStopLeg leg, Instant arrival) {
         Instant start =
-                leg.door() ? arrival : later(arrival, leg.window().start().toInstant());
+                leg.isDoorStop() ? arrival : later(arrival, leg.window().start().toInstant());
         return start.plus(leg.service());
     }
 

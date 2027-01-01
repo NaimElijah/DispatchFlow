@@ -58,7 +58,7 @@ class CallerTest {
     void GivenEachHttpMethod_WhenAskedWhetherItMayChange_ThenOnlyTheFourSafeOnesSayNo(String method, boolean changes) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, "/api/v1/caller-test");
 
-        assertThat(Caller.mayChange(request)).isEqualTo(changes);
+        assertThat(Caller.canRequestChangeData(request)).isEqualTo(changes);
     }
 
     @Test
@@ -122,7 +122,7 @@ class CallerTest {
         assertThat(caller.actor()).hasValueSatisfying(actor -> {
             assertThat(actor.account()).isEqualTo(DISPATCHER.account());
             assertThat(actor.roles()).containsExactly(ActorRole.DISPATCHER);
-            assertThat(actor.call()).isSameAs(caller.call());
+            assertThat(actor.callContext()).isSameAs(caller.call());
         });
         assertThat(caller.call().operation()).isEqualTo("publishPlan");
         assertThat(caller.call().traceId()).isEqualTo(TRACE);
@@ -159,7 +159,7 @@ class CallerTest {
     @Test
     void GivenASignedInCaller_WhenItIsKeptForTheRequest_ThenTheMdcNamesItsAccountAndSession() {
         Caller.build(new MockHttpServletRequest(), Optional.of(DISPATCHER), "publishPlan")
-                .keepFor(new MockHttpServletRequest());
+                .storeInRequestAndMdc(new MockHttpServletRequest());
 
         assertThat(MDC.get(Caller.ACCOUNT_ID))
                 .isEqualTo(DISPATCHER.account().value().toString());
@@ -170,7 +170,7 @@ class CallerTest {
     @Test
     void GivenACallerWithNoPrincipal_WhenItIsKeptForTheRequest_ThenTheMdcNamesNoAccountOrSession() {
         Caller.build(new MockHttpServletRequest(), Optional.empty(), "publishPlan")
-                .keepFor(new MockHttpServletRequest());
+                .storeInRequestAndMdc(new MockHttpServletRequest());
 
         assertThat(MDC.get(Caller.ACCOUNT_ID)).isNull();
         assertThat(MDC.get(Caller.SESSION_ID)).isNull();

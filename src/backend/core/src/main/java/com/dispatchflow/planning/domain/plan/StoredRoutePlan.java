@@ -14,7 +14,7 @@ import java.time.Duration;
  * {@link RoutePlan} keeps both times on one date, so the date is stored once. A route with no plan
  * stores none of these columns, which Hibernate reads back as no embedded value, and the table's
  * {@code CHECK} keeps them all or none. Its values check rules, so {@link #toRoutePlan()} rebuilds
- * them through {@link StoredStateInvalid#whileRestoring}. A plan's route and a solved route are
+ * them through {@link StoredStateInvalid#restoreOrThrow}. A plan's route and a solved route are
  * stored this way, so it is not nested in one of them. It is public only for the module's read
  * side, which selects it and calls that getter; only Hibernate and this package's aggregates make
  * one (ADR-178 decision 2).
@@ -56,7 +56,7 @@ public class StoredRoutePlan {
      *     negative
      */
     public RoutePlan toRoutePlan() {
-        return StoredStateInvalid.whileRestoring(
+        return StoredStateInvalid.restoreOrThrow(
                 RoutePlan.class,
                 () -> new RoutePlan(
                         SolveTime.of(timesDate, leavesAtSeconds),

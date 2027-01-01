@@ -16,9 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link OpenAccount} (ADR-129): it checks the acting session's step-up, reads
  * the company's default language, creates the account with its set-password link, adds it, reads
- * the Admins' addresses through {@code UserAccountRepository.activeAdminRecipients} when it opens
- * with the Admin role (FR-389), and writes the audit record (NFR-23). The use case sends the emails
- * after the commit.
+ * the Admins' addresses through {@code UserAccountRepository.listActiveAdminRecipients} when it
+ * opens with the Admin role (FR-389), and writes the audit record (NFR-23). The use case sends the
+ * emails after the commit.
  *
  * <p>To Be Implemented.
  */

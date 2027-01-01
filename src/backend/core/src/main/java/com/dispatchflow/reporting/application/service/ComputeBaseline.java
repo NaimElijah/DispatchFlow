@@ -14,7 +14,7 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * Computes a published plan's baseline when Reporting hears {@code PlanPublished} (FR-39, FR-342,
  * DL §7.2). Before the transaction that stores it, it reads the plan's {@code BaselineInputs}
- * through {@link ReportingViews#baselineInputsOf}, from the views Planning and Customers &amp;
+ * through {@link ReportingViews#findBaselineInputs}, from the views Planning and Customers &amp;
  * Orders publish (ADR-041, ADR-109), builds the {@code BaselineRequest} from them with no vehicle
  * withdrawn and with {@code BaselineSolve}'s seed and budget, and asks the {@link BaselinePlanner}
  * for the nearest-neighbour solve (DL §6.3); then {@code Baseline.compute} stores it. It reads no

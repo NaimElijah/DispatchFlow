@@ -108,7 +108,7 @@ class EventPublicationRetriesIT {
         publications.backdateCompletion(recent, JUST_WITHIN_THE_RETENTION);
         publications.backdatePublication(oldButFailed, JUST_PAST_THE_RETENTION);
 
-        retries.purgeCompleted();
+        retries.deleteOldCompleted();
 
         assertThat(publications.of(old)).isEmpty();
         assertThat(publications.of(recent)).isPresent();

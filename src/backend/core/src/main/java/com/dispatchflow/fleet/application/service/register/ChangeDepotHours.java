@@ -60,9 +60,9 @@ public final class ChangeDepotHours {
      * @throws StaleVersion when the register changed since {@code expected}
      */
     public Version change(Actor actor, DepotId depot, Optional<ProposedDepotHours> hours, Version expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(depot)),
                 () -> change.apply(

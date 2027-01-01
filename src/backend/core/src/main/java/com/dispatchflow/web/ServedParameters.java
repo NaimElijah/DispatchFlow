@@ -28,9 +28,9 @@ class ServedParameters {
      */
     @InitBinder
     void readInTheContractsForm(WebDataBinder binder) {
-        binder.registerCustomEditor(LocalDate.class, new ContractFormEditor(ContractForms::date));
-        binder.registerCustomEditor(UUID.class, new ContractFormEditor(ContractForms::id));
-        binder.registerCustomEditor(Integer.class, new ContractFormEditor(ContractForms::wholeNumber));
+        binder.registerCustomEditor(LocalDate.class, new ContractFormEditor(ContractForms::parseDate));
+        binder.registerCustomEditor(UUID.class, new ContractFormEditor(ContractForms::parseId));
+        binder.registerCustomEditor(Integer.class, new ContractFormEditor(ContractForms::parseWholeNumber));
     }
 
     private static final class ContractFormEditor extends PropertyEditorSupport {

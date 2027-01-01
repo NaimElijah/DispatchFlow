@@ -60,19 +60,19 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
     }
 
     @Override
-    public Optional<UserAccount> get(AccountId id) {
+    public Optional<UserAccount> find(AccountId id) {
         return Optional.ofNullable(accounts.get(id));
     }
 
     @Override
-    public List<UserAccount> getAll(Collection<AccountId> ids) {
+    public List<UserAccount> listByIds(Collection<AccountId> ids) {
         return accounts.values().stream()
                 .filter(account -> ids.contains(account.id()))
                 .toList();
     }
 
     @Override
-    public List<AccountAddress> activeHoldersOf(Role role) {
+    public List<AccountAddress> listActiveAccountsWithRole(Role role) {
         return accounts.values().stream()
                 .filter(account -> account.state() instanceof AccountState.Active)
                 .filter(account -> account.roles().contains(role))
@@ -81,10 +81,10 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
     }
 
     @Override
-    public EmailHolder holderOf(EmailAddress email) {
+    public EmailHolder findEmailHolder(EmailAddress email) {
         return accounts.values().stream()
                 .filter(account -> account.email().filter(email::equals).isPresent())
-                .map(account -> EmailHolder.account(email, account.id()))
+                .map(account -> EmailHolder.heldBy(email, account.id()))
                 .findFirst()
                 .orElseGet(() -> EmailHolder.nobody(email));
     }
@@ -99,7 +99,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
         }
         EmailAddress email =
                 account.email().orElseThrow(() -> new IllegalArgumentException("a new account holds an address"));
-        if (holderOf(email).isHeldByAnotherThan(account.id())) {
+        if (findEmailHolder(email).isHeldByAnotherThan(account.id())) {
             throw new RuleViolation(new EmailInUse());
         }
         asSaved(account);
@@ -121,7 +121,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<AccountGeneration> activeGenerationOf(AccountId account) {
+    public Optional<AccountGeneration> findActiveGeneration(AccountId account) {
         throw new UnsupportedOperationException("the in-memory accounts don't read a generation alone");
     }
 
@@ -131,7 +131,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<UserAccount> withEmail(EmailAddress email) {
+    public Optional<UserAccount> findByEmail(EmailAddress email) {
         throw new UnsupportedOperationException("the in-memory accounts don't load by address");
     }
 
@@ -141,7 +141,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public ActiveAdmins activeAdminsUnderLock() {
+    public ActiveAdmins readActiveAdminsUnderLock() {
         throw new UnsupportedOperationException("the in-memory accounts don't lock the active Admins");
     }
 
@@ -151,7 +151,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<AdminNotice.Recipient> activeAdminRecipients() {
+    public List<AdminNotice.Recipient> listActiveAdminRecipients() {
         throw new UnsupportedOperationException("the in-memory accounts don't read the Admins' addresses");
     }
 
@@ -161,7 +161,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<UserAccount> withLink(TokenHash link) {
+    public Optional<UserAccount> findByLink(TokenHash link) {
         throw new UnsupportedOperationException("the in-memory accounts don't load by link");
     }
 
@@ -171,7 +171,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<AccountId> deactivatedBefore(Instant cutoff) {
+    public List<AccountId> listIdsDeactivatedUpTo(Instant cutoff) {
         throw new UnsupportedOperationException("the in-memory accounts don't find the deactivated");
     }
 
@@ -181,7 +181,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<AccountId> withOpenLinks() {
+    public List<AccountId> listIdsWithOpenLinks() {
         throw new UnsupportedOperationException("the in-memory accounts don't find open links");
     }
 
@@ -191,7 +191,7 @@ public final class InMemoryUserAccountRepository implements UserAccountRepositor
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<AccountId> withLinksSentBefore(Instant cutoff) {
+    public List<AccountId> listIdsWithOldLinks(Instant cutoff) {
         throw new UnsupportedOperationException("the in-memory accounts don't find old links");
     }
 

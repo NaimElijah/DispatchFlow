@@ -133,11 +133,11 @@ final class StopMessagesBuilder {
             case MessageState.Sending sending -> claim(messages, id, sending);
             case MessageState.Accepted accepted -> {
                 claim(messages, id, accepted);
-                messages.accepted(id, accepted.reference(), accepted.since());
+                messages.markAccepted(id, accepted.reference(), accepted.since());
             }
             case MessageState.Unknown unknown -> {
                 claim(messages, id, unknown);
-                messages.outcomeUnknown(id, ProviderRepeats.DROPPED_BY_REFERENCE, unknown.since());
+                messages.markOutcomeUnknown(id, ProviderRepeats.DROPPED_BY_REFERENCE, unknown.since());
             }
             case MessageState.Dropped dropped -> drop(messages, id, dropped);
         }
@@ -147,11 +147,11 @@ final class StopMessagesBuilder {
         switch (dropped.cause()) {
             case REFUSED -> {
                 claim(messages, id, dropped);
-                messages.refused(id, dropped.since());
+                messages.dropRefused(id, dropped.since());
             }
             case OUTCOME_UNKNOWN -> {
                 claim(messages, id, dropped);
-                messages.outcomeUnknown(id, ProviderRepeats.NOT_DROPPED, dropped.since());
+                messages.markOutcomeUnknown(id, ProviderRepeats.NOT_DROPPED, dropped.since());
             }
             case OPTED_OUT -> messages.claim(id, ROOM, PhoneConsent.OPTED_OUT, dropped.since());
             case STALE -> messages.claim(id, ROOM, PhoneConsent.MAY_BE_MESSAGED, dropped.since());

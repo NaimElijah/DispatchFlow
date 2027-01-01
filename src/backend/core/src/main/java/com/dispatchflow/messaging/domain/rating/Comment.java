@@ -67,7 +67,7 @@ public final class Comment implements PersonalData {
         Objects.requireNonNull(raw, "raw");
         String lines = raw.replace(CARRIAGE_RETURN_LINE_FEED, LINE_FEED).replace(CARRIAGE_RETURN, LINE_FEED);
         String composed = Normalizer.normalize(firstCodePoints(ReplyText.trimmed(lines)), Normalizer.Form.NFC);
-        PlainText plain = PlainText.of(TextKind.NOTE, withoutForbidden(firstCodePoints(composed)));
+        PlainText plain = PlainText.of(TextKind.NOTE, replaceForbiddenCharacters(firstCodePoints(composed)));
         if (plain.isEmpty()) {
             throw new RuleViolation(new BlankComment());
         }
@@ -118,7 +118,7 @@ public final class Comment implements PersonalData {
         return "Comment[redacted]";
     }
 
-    private static String withoutForbidden(String text) {
+    private static String replaceForbiddenCharacters(String text) {
         StringBuilder kept = new StringBuilder(text.length());
         text.codePoints()
                 .map(codePoint -> isForbiddenInANote(codePoint) ? REPLACEMENT_CHARACTER : codePoint)

@@ -30,7 +30,7 @@ final class DeliveryInvariants {
      * @param held every held report, in the order held
      * @return what they break, or empty when they hold every invariant
      */
-    static Optional<String> brokenBy(List<OutcomeRecord> outcomes, List<HeldReport> held) {
+    static Optional<String> ruleBrokenBy(List<OutcomeRecord> outcomes, List<HeldReport> held) {
         for (int i = 0; i < outcomes.size(); i++) {
             boolean correction = outcomes.get(i).origin() instanceof Origin.Correction;
             if (correction != (i > 0)) {
@@ -55,14 +55,14 @@ final class DeliveryInvariants {
                 return Optional.of("each held report has its own ID");
             }
         }
-        Optional<String> confirmation = confirmationBroken(outcomes, held);
+        Optional<String> confirmation = confirmationRuleBrokenBy(outcomes, held);
         if (confirmation.isPresent()) {
             return confirmation;
         }
-        return proofsBroken(outcomes, held);
+        return proofRuleBrokenBy(outcomes, held);
     }
 
-    private static Optional<String> confirmationBroken(List<OutcomeRecord> outcomes, List<HeldReport> held) {
+    private static Optional<String> confirmationRuleBrokenBy(List<OutcomeRecord> outcomes, List<HeldReport> held) {
         List<HeldReport> confirmed = held.stream()
                 .filter(report -> report.state() instanceof HeldState.Confirmed)
                 .toList();
@@ -92,18 +92,18 @@ final class DeliveryInvariants {
         return Optional.empty();
     }
 
-    private static Optional<String> proofsBroken(List<OutcomeRecord> outcomes, List<HeldReport> held) {
+    private static Optional<String> proofRuleBrokenBy(List<OutcomeRecord> outcomes, List<HeldReport> held) {
         boolean reportedBroken = !outcomes.isEmpty()
                 && outcomes.get(0).origin() instanceof Origin.Reported
-                && !driverProofHolds(outcomes.get(0).outcome());
-        boolean heldBroken = held.stream().anyMatch(report -> !driverProofHolds(report.outcome()));
+                && !hasRequiredProof(outcomes.get(0).outcome());
+        boolean heldBroken = held.stream().anyMatch(report -> !hasRequiredProof(report.outcome()));
         if (reportedBroken || heldBroken) {
             return Optional.of("a driver's delivered has a proof, and a photo when left at the door (FR-367, FR-368)");
         }
         return Optional.empty();
     }
 
-    private static boolean driverProofHolds(Outcome outcome) {
+    private static boolean hasRequiredProof(Outcome outcome) {
         if (!(outcome instanceof Outcome.Delivered(Optional<Proof> proof, boolean leftAtDoor))) {
             return true;
         }

@@ -16,12 +16,12 @@ import java.util.List;
 final class NeverWrittenAuditLog implements AuditLog {
 
     @Override
-    public void succeeded(CallContext call, Instant at, List<AuditedRecord> records) {
+    public void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records) {
         throw new IllegalStateException("this test writes no audit record");
     }
 
     @Override
-    public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
+    public void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
         throw new IllegalStateException("this test writes no audit record");
     }
 }

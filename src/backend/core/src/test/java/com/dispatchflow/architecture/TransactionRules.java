@@ -292,7 +292,7 @@ final class TransactionRules {
 
     /**
      * Rule 9: only a transactional service records a success, so the record commits with its change
-     * or not at all (NFR-23, ADR-149 decision 3). A call to {@code AuditLog.succeeded}, or a
+     * or not at all (NFR-23, ADR-149 decision 3). A call to {@code AuditLog.recordSuccess}, or a
      * reference to it, sits in a class of a module's {@code application.service} packages that
      * carries {@code @Transactional} itself, at the default propagation, and in no method of it that
      * is read-only or names another propagation: a read-only transaction never flushes, so its record
@@ -312,7 +312,7 @@ final class TransactionRules {
                     public void check(JavaClass item, ConditionEvents events) {
                         JavaClass outermost = outermost(item);
                         boolean transactional = isService(root, outermost) && opensAReadWriteTransaction(outermost);
-                        auditAccesses(item, "succeeded")
+                        auditAccesses(item, "recordSuccess")
                                 .filter(access -> !transactional || !keepsTheClassTransaction(access.getOrigin()))
                                 .forEach(access -> events.add(SimpleConditionEvent.violated(
                                         access,
@@ -349,7 +349,7 @@ final class TransactionRules {
                         JavaClass outermost = outermost(item);
                         boolean classTransaction = carries(outermost, Transactional.class);
                         boolean listed = committedHere.contains(outermost.getSimpleName());
-                        Stream<JavaCodeUnitAccess<?>> direct = auditAccesses(item, "refused")
+                        Stream<JavaCodeUnitAccess<?>> direct = auditAccesses(item, "recordRefusal")
                                 .filter(access -> (classTransaction && !listed) || inATransactionalMethod(access));
                         Stream<JavaCodeUnitAccess<?>> helper = helperAccesses(item)
                                 .filter(access -> classTransaction || inATransactionalMethod(access));

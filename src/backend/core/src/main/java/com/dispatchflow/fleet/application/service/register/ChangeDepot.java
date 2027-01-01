@@ -64,12 +64,16 @@ public final class ChangeDepot {
      * @throws StaleVersion when the register changed since {@code expected}
      */
     public Version change(Actor actor, DepotId depot, String name, Optional<GeoPoint> location, Version expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(depot)),
                 () -> change.apply(
-                        actor, depot, RuleViolation.inField("name", () -> DepotName.of(name)), location, expected));
+                        actor,
+                        depot,
+                        RuleViolation.buildOrRefuseField("name", () -> DepotName.of(name)),
+                        location,
+                        expected));
     }
 }

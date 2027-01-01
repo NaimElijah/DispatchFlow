@@ -11,14 +11,14 @@ import java.util.Objects;
  * redacted (NFR-19).
  *
  * @param account the account
- * @param address the address it signs in with, in its canonical form
+ * @param email the address it signs in with, in its canonical form
  */
-public record DriverAccount(AccountId account, String address) implements PersonalData {
+public record DriverAccount(AccountId account, String email) implements PersonalData {
 
     /** Checks both parts are present. */
     public DriverAccount {
         Objects.requireNonNull(account, "account");
-        Objects.requireNonNull(address, "address");
+        Objects.requireNonNull(email, "email");
     }
 
     /**

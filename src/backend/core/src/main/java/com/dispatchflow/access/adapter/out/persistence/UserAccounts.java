@@ -32,7 +32,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
     UserAccount save(UserAccount account);
 
     /**
-     * Loads an account with its links; {@link #withRoles} then loads its roles, so the two
+     * Loads an account with its links; {@link #fetchRoles} then loads its roles, so the two
      * collections don't multiply each other's rows.
      *
      * @param id the account's UUID
@@ -48,11 +48,11 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return the account, or empty
      */
     @Query("select a from UserAccount a left join fetch a.roles where a.id = :id")
-    Optional<UserAccount> withRoles(UUID id);
+    Optional<UserAccount> fetchRoles(UUID id);
 
     /**
-     * Loads several accounts with their links; {@link #withRolesIn} then loads their roles, as
-     * {@link #findById} and {@link #withRoles} do for one.
+     * Loads several accounts with their links; {@link #fetchRolesOf} then loads their roles, as
+     * {@link #findById} and {@link #fetchRoles} do for one.
      *
      * @param ids the accounts' UUIDs, at least one
      * @return the accounts found, each once, in no order
@@ -67,7 +67,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return the accounts found
      */
     @Query("select a from UserAccount a left join fetch a.roles where a.id in :ids")
-    List<UserAccount> withRolesIn(Collection<UUID> ids);
+    List<UserAccount> fetchRolesOf(Collection<UUID> ids);
 
     /**
      * The key and address of every active account holding a role, which an account's key alone
@@ -81,17 +81,17 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
             from UserAccount a join a.roles r
             where a.state = ACTIVE and r = :role
             """)
-    List<ActiveHolder> activeHolderAddresses(Role role);
+    List<ActiveHolder> listActiveAccountsWithRole(Role role);
 
     /**
-     * An active holder of a role as {@link #activeHolderAddresses} reads it. It holds an address, so
-     * it prints redacted (NFR-19).
+     * An active holder of a role as {@link #listActiveAccountsWithRole} reads it. It holds an
+     * address, so it prints redacted (NFR-19).
      *
      * @param id the account's UUID
-     * @param address the address it signs in with; null only in a damaged row, since no load check
+     * @param email the address it signs in with; null only in a damaged row, since no load check
      *     runs on a row this query reads
      */
-    record ActiveHolder(UUID id, @Nullable EmailAddress address) implements PersonalData {
+    record ActiveHolder(UUID id, @Nullable EmailAddress email) implements PersonalData {
 
         /**
          * A form that hides the address.
@@ -112,7 +112,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return the count, or empty when no account has the key or it is not active
      */
     @Query(value = "SELECT generation FROM access.user_account WHERE id = :id AND state = 'ACTIVE'", nativeQuery = true)
-    Optional<Long> activeGenerationOf(UUID id);
+    Optional<Long> findActiveGeneration(UUID id);
 
     /**
      * The account holding an address, by the unique email index.
@@ -121,7 +121,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return the account's UUID, or empty
      */
     @Query("select a.id from UserAccount a where a.email = :email")
-    Optional<UUID> holding(EmailAddress email);
+    Optional<UUID> findIdByEmail(EmailAddress email);
 
     /**
      * Takes the active Admins' lock for the caller's transaction, waiting for it (ADR-127 decision
@@ -154,7 +154,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
                   WHERE r.user_account_id = a.id AND r.role = 'ADMIN')
             FOR UPDATE OF a
             """, nativeQuery = true)
-    List<UUID> activeAdminsForUpdate();
+    List<UUID> listActiveAdminIdsUnderLock();
 
     /**
      * The address and language of every active account holding a role.
@@ -167,7 +167,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
             from UserAccount a join a.roles r
             where a.state = ACTIVE and r = :role
             """)
-    List<AdminNotice.Recipient> activeHolders(Role role);
+    List<AdminNotice.Recipient> listActiveRecipientsWithRole(Role role);
 
     /**
      * The account holding a link with a token hash, whatever the link's kind or status.
@@ -176,7 +176,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return the account's UUID, or empty
      */
     @Query("select a.id from UserAccount a join a.links l where l.tokenHash = :tokenHash")
-    Optional<UUID> holdingLink(TokenHash tokenHash);
+    Optional<UUID> findIdByLink(TokenHash tokenHash);
 
     /**
      * The accounts deactivated at or before an instant, and not anonymized.
@@ -185,7 +185,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return their UUIDs, in no order
      */
     @Query("select a.id from UserAccount a where a.state = DEACTIVATED and a.deactivatedAt <= :cutoff")
-    List<UUID> deactivatedBy(Instant cutoff);
+    List<UUID> listIdsDeactivatedUpTo(Instant cutoff);
 
     /**
      * The accounts holding an open link.
@@ -193,7 +193,7 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return their UUIDs, each once, in no order
      */
     @Query("select distinct a.id from UserAccount a join a.links l where l.status = OPEN")
-    List<UUID> withOpenLinks();
+    List<UUID> listIdsWithOpenLinks();
 
     /**
      * The accounts holding a link sent at or before an instant, whatever its status.
@@ -202,5 +202,5 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * @return their UUIDs, each once, in no order
      */
     @Query("select distinct a.id from UserAccount a join a.links l where l.issuedAt <= :cutoff")
-    List<UUID> withLinksSentBy(Instant cutoff);
+    List<UUID> listIdsWithOldLinks(Instant cutoff);
 }

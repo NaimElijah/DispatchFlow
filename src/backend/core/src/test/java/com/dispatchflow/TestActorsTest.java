@@ -15,9 +15,9 @@ class TestActorsTest {
         Actor driver = TestActors.driver();
 
         assertThat(driver.roles()).containsExactly(ActorRole.DRIVER);
-        assertThat(driver.call().user()).contains(driver.account());
-        assertThat(driver.call().session()).contains(TestActors.SESSION);
-        assertThat(driver.call().client()).isEmpty();
+        assertThat(driver.callContext().user()).contains(driver.account());
+        assertThat(driver.callContext().session()).contains(TestActors.SESSION);
+        assertThat(driver.callContext().client()).isEmpty();
     }
 
     @Test

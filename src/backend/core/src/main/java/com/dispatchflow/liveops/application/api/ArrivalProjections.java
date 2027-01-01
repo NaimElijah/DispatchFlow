@@ -26,7 +26,7 @@ public interface ArrivalProjections {
      * @return one answer per stop, in route and plan order; empty when the date has no plan in
      *     force
      */
-    List<StopArrivalFact> projectedOn(DeliveryDate date, Instant now);
+    List<StopArrivalFact> listStopArrivals(DeliveryDate date, Instant now);
 
     /**
      * One stop's projection, if a route in force holds it now. A stop the plan took off since the
@@ -38,7 +38,7 @@ public interface ArrivalProjections {
      * @param now the time to project at
      * @return the stop's answer, or empty when no route in force holds the stop now
      */
-    Optional<StopArrivalFact> of(StopId stop, Instant now);
+    Optional<StopArrivalFact> findStopArrival(StopId stop, Instant now);
 
     /**
      * How far a route and one of its stops have come, from Live Operations' own {@code RouteRun}
@@ -52,5 +52,5 @@ public interface ArrivalProjections {
      * @return the route's progress, {@code NOT_STARTED} when it has no run, and the stop's, {@code
      *     NOT_REACHED} when it has no delivery
      */
-    ProgressFact progressOf(RouteId route, StopId stop);
+    ProgressFact getProgress(RouteId route, StopId stop);
 }

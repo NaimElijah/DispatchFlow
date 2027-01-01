@@ -67,12 +67,12 @@ public final class SeedAccounts {
         requireDistinct(entries);
         List<AccountId> stored = new ArrayList<>();
         for (Entry entry : entries) {
-            boolean storedNow = Refusals.recordedBy(
+            boolean storedNow = Refusals.runAndRecordAnyRefusal(
                     auditLog,
                     call,
                     clock.now(),
                     List.of(AuditedRecord.of(entry.id())),
-                    () -> change.store(entry, call));
+                    () -> change.storeIfNew(entry, call));
             if (storedNow) {
                 stored.add(entry.id());
             }
@@ -89,7 +89,7 @@ public final class SeedAccounts {
                 throw new IllegalStateException("Two entries on the seeded list name the ID "
                         + entry.id().value());
             }
-            if (!addresses.add(entry.address())) {
+            if (!addresses.add(entry.email())) {
                 throw new IllegalStateException(
                         "Two entries on the seeded list name one address, the second for the ID "
                                 + entry.id().value());
@@ -103,16 +103,16 @@ public final class SeedAccounts {
      *
      * @param id the account's fixed ID
      * @param roles its roles
-     * @param address the address it signs in with
+     * @param email the address it signs in with
      * @param language its interface language
      */
-    public record Entry(AccountId id, RoleSet roles, EmailAddress address, Language language) implements PersonalData {
+    public record Entry(AccountId id, RoleSet roles, EmailAddress email, Language language) implements PersonalData {
 
         /** Checks every part is present. */
         public Entry {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(roles, "roles");
-            Objects.requireNonNull(address, "address");
+            Objects.requireNonNull(email, "email");
             Objects.requireNonNull(language, "language");
         }
 

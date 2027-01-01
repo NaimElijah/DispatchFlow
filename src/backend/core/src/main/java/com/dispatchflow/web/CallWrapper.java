@@ -35,9 +35,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHan
  * neither. It is the one class that binds them ({@code ApplicationRules} rule 18). The exception
  * handlers run after the binding has ended, so none reads them.
  *
- * <p>It marks the request once it starts the handler ({@link #handlerStarted}), so the contract's
- * handler can tell a call refused before its handler ran from one whose answer couldn't be written
- * afterwards: only the first leaves the contract's refused audit record (ADR-150 decision 4).
+ * <p>It marks the request once it starts the handler ({@link #hasHandlerStarted}), so the
+ * contract's handler can tell a call refused before its handler ran from one whose answer couldn't
+ * be written afterwards: only the first leaves the contract's refused audit record (ADR-150
+ * decision 4).
  *
  * <p>Spring Boot takes this bean with {@code getIfUnique}, so a second {@code WebMvcRegistrations}
  * would silently switch both off: a later concern extends this class instead of adding one.
@@ -67,7 +68,7 @@ class CallWrapper implements WebMvcRegistrations {
      * @param request the request
      * @return whether its handler started
      */
-    static boolean handlerStarted(HttpServletRequest request) {
+    static boolean hasHandlerStarted(HttpServletRequest request) {
         return request.getAttribute(HANDLER_STARTED) != null;
     }
 

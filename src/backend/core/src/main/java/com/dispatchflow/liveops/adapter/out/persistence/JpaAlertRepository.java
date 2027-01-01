@@ -45,7 +45,7 @@ class JpaAlertRepository implements AlertRepository {
     }
 
     @Override
-    public Optional<Alert> get(AlertId alert) {
+    public Optional<Alert> find(AlertId alert) {
         return alerts.findById(alert.value());
     }
 
@@ -67,7 +67,7 @@ class JpaAlertRepository implements AlertRepository {
         entityManager.flush();
         // The flush just inserted this row without its date, so the update finds exactly that row;
         // any other count is a bug in this adapter or in the table, never a caller's mistake.
-        if (alerts.keepDate(alert.id().value(), date.value()) != 1) {
+        if (alerts.storeDeliveryDate(alert.id().value(), date.value()) != 1) {
             throw new AssertionError("an alert is added once, and its date kept with it");
         }
         return true;
@@ -77,7 +77,7 @@ class JpaAlertRepository implements AlertRepository {
      * {@inheritDoc}
      *
      * @throws AssertionError when the alert was never stored: only {@link #addUnlessKeyTaken}
-     *     takes its key's lock and keeps the date that {@code unacknowledgedAt} reads
+     *     takes its key's lock and keeps the date that {@code listOpenAlertsAsOf} reads
      */
     @Override
     public void save(Alert alert) {

@@ -96,12 +96,12 @@ public interface ProofStore {
      * @param proof the proof's ID
      * @return the stored file, or empty when none was uploaded or the ID is retired
      */
-    Optional<ProofUpload> open(ProofId proof);
+    Optional<ProofUpload> readFile(ProofId proof);
 
     /**
      * Deletes every file stored before a cutoff (NFR-184, ADR-075). Each deleted file's ID keeps
      * its binding to its uploader and kind, as a tombstone: {@link #store} refuses the ID from then
-     * on, and {@link #find} and {@link #open} answer empty for it.
+     * on, and {@link #find} and {@link #readFile} answer empty for it.
      *
      * <p>To Be Implemented.
      *

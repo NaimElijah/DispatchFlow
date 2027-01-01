@@ -178,7 +178,7 @@ class RouteQueriesTest {
     void GivenAnAccountWithNoRoleAndItsOwnPublishedRoute_WhenTheShapeIsRead_ThenNotFound() {
         store(PUBLISHED, O1);
 
-        assertNotFound(new Actor(driver.account(), Set.of(), driver.call()));
+        assertNotFound(new Actor(driver.account(), Set.of(), driver.callContext()));
     }
 
     @Test

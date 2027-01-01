@@ -18,11 +18,11 @@ import com.dispatchflow.shared.application.StaleVersion;
  * RecipientContacts} in one call for the stops' orders; each stop changes in a transaction of its
  * own, with the audit record.
  *
- * <p>A joined stop's arrival and progress come from Live Operations' {@link ArrivalProjections#of};
- * an empty answer means a later revision already took the stop off, and it gets no message. A
- * dropped stop is no longer on any route in force, so its progress comes from {@link
- * ArrivalProjections#progressOf}, with the route that held it, which reads Live Operations' own
- * run and delivery.
+ * <p>A joined stop's arrival and progress come from Live Operations' {@link
+ * ArrivalProjections#findStopArrival}; an empty answer means a later revision already took the stop
+ * off, and it gets no message. A dropped stop is no longer on any route in force, so its progress
+ * comes from {@link ArrivalProjections#getProgress}, with the route that held it, which reads Live
+ * Operations' own run and delivery.
  *
  * <p>The stops the revision added, moved or took off come from {@code PublishedRoutes.changesIn}.
  *
@@ -30,9 +30,10 @@ import com.dispatchflow.shared.application.StaleVersion;
  * repeat adds nothing and it records no {@code ProcessedEvents} pair.
  *
  * <p>It makes no outside call and opens no transaction of its own: {@link
- * MessagePlanRevisedChange#stopsOf} reads the changed routes, the arrivals, the progress and the
- * phones in a read-only one, and {@link MessagePlanRevisedChange#joined} and {@link
- * MessagePlanRevisedChange#dropped} trigger each stop in one of its own (ADR-129).
+ * MessagePlanRevisedChange#listJoinedAndDroppedStops} reads the changed routes, the arrivals, the
+ * progress and the phones in a read-only one, and {@link
+ * MessagePlanRevisedChange#triggerOutForDelivery} and {@link
+ * MessagePlanRevisedChange#triggerDeliveryChanged} trigger each stop in one of its own (ADR-129).
  *
  * <p>To Be Implemented. Rows: FR-354, FR-372.
  */

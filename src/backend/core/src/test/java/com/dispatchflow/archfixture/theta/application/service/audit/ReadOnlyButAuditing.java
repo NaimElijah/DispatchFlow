@@ -18,6 +18,6 @@ public class ReadOnlyButAuditing {
 
     /** Writes in a read-only transaction. */
     public void record() {
-        auditLog.succeeded();
+        auditLog.recordSuccess();
     }
 }

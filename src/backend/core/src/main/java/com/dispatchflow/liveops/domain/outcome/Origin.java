@@ -19,10 +19,11 @@ public sealed interface Origin extends PersonalData {
      * @param route the route the report came from, which held the stop at its time (DL §8)
      * @param revision the revision that entitled it (BR-110)
      * @param time when it happened
-     * @param servedAfter the cancellation it came before, when the stop's order or plan was
-     *     cancelled or rescheduled after it: served after cancellation (BR-130, ADR-101)
+     * @param overriddenCancellation the cancellation it came before, when the stop's order or plan
+     *     was cancelled or rescheduled after it: served after cancellation (BR-130, ADR-101)
      */
-    record Reported(RouteId route, RevisionNo revision, CorrectedTime time, Optional<CancellationKind> servedAfter)
+    record Reported(
+            RouteId route, RevisionNo revision, CorrectedTime time, Optional<CancellationKind> overriddenCancellation)
             implements Origin {
 
         /** Checks every part is present. */
@@ -30,7 +31,7 @@ public sealed interface Origin extends PersonalData {
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(revision, "revision");
             Objects.requireNonNull(time, "time");
-            Objects.requireNonNull(servedAfter, "servedAfter");
+            Objects.requireNonNull(overriddenCancellation, "overriddenCancellation");
         }
 
         /**
@@ -40,8 +41,8 @@ public sealed interface Origin extends PersonalData {
          */
         @Override
         public String toString() {
-            return "Reported[route=" + route + ", revision=" + revision + ", time=" + time + ", servedAfter="
-                    + servedAfter + "]";
+            return "Reported[route=" + route + ", revision=" + revision + ", time=" + time + ", overriddenCancellation="
+                    + overriddenCancellation + "]";
         }
     }
 

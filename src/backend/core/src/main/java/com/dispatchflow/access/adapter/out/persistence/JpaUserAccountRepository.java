@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
  * and {@code save} answer its violation with {@link EmailInUse}, and let every other constraint
  * violation through.
  *
- * <p>{@link #activeGenerationOf} reads the database on every call: the revocation cache the port
+ * <p>{@link #findActiveGeneration} reads the database on every call: the revocation cache the port
  * names is not built yet.
  */
 @Component
@@ -66,33 +66,33 @@ class JpaUserAccountRepository implements UserAccountRepository {
     }
 
     @Override
-    public Optional<UserAccount> get(AccountId id) {
+    public Optional<UserAccount> find(AccountId id) {
         return load(id.value());
     }
 
     /**
      * {@inheritDoc}
      *
-     * <p>Two queries, as {@link #get} makes: the accounts with their links, then their roles into
+     * <p>Two queries, as {@link #find} makes: the accounts with their links, then their roles into
      * the same instances.
      */
     @Override
-    public List<UserAccount> getAll(Collection<AccountId> ids) {
+    public List<UserAccount> listByIds(Collection<AccountId> ids) {
         if (ids.isEmpty()) {
             return List.of();
         }
         List<UUID> keys = ids.stream().map(AccountId::value).distinct().toList();
         List<UserAccount> found = accounts.findByIdIn(keys);
         if (!found.isEmpty()) {
-            accounts.withRolesIn(keys);
+            accounts.fetchRolesOf(keys);
         }
         return found;
     }
 
     @Override
-    public List<AccountAddress> activeHoldersOf(Role role) {
-        return accounts.activeHolderAddresses(role).stream()
-                .map(JpaUserAccountRepository::accountAddress)
+    public List<AccountAddress> listActiveAccountsWithRole(Role role) {
+        return accounts.listActiveAccountsWithRole(role).stream()
+                .map(JpaUserAccountRepository::toAccountAddress)
                 .toList();
     }
 
@@ -100,8 +100,8 @@ class JpaUserAccountRepository implements UserAccountRepository {
      * The holder as the port answers it. The query builds no aggregate, so no load check runs: it
      * checks the one invariant its columns can break itself, as the load check would.
      */
-    private static AccountAddress accountAddress(UserAccounts.ActiveHolder holder) {
-        EmailAddress address = holder.address();
+    private static AccountAddress toAccountAddress(UserAccounts.ActiveHolder holder) {
+        EmailAddress address = holder.email();
         if (address == null) {
             throw new StoredStateInvalid(UserAccount.class, ACTIVE_WITHOUT_EMAIL);
         }
@@ -109,19 +109,19 @@ class JpaUserAccountRepository implements UserAccountRepository {
     }
 
     @Override
-    public Optional<AccountGeneration> activeGenerationOf(AccountId account) {
-        return accounts.activeGenerationOf(account.value()).map(AccountGeneration::of);
+    public Optional<AccountGeneration> findActiveGeneration(AccountId account) {
+        return accounts.findActiveGeneration(account.value()).map(AccountGeneration::of);
     }
 
     @Override
-    public Optional<UserAccount> withEmail(EmailAddress email) {
-        return accounts.holding(email).flatMap(this::load);
+    public Optional<UserAccount> findByEmail(EmailAddress email) {
+        return accounts.findIdByEmail(email).flatMap(this::load);
     }
 
     @Override
-    public EmailHolder holderOf(EmailAddress email) {
-        return accounts.holding(email)
-                .map(holder -> EmailHolder.account(email, AccountId.of(holder)))
+    public EmailHolder findEmailHolder(EmailAddress email) {
+        return accounts.findIdByEmail(email)
+                .map(holder -> EmailHolder.heldBy(email, AccountId.of(holder)))
                 .orElseGet(() -> EmailHolder.nobody(email));
     }
 
@@ -132,11 +132,12 @@ class JpaUserAccountRepository implements UserAccountRepository {
      * still run one after the other (FR-291).
      */
     @Override
-    public ActiveAdmins activeAdminsUnderLock() {
-        OpenTransaction.require("activeAdminsUnderLock");
+    public ActiveAdmins readActiveAdminsUnderLock() {
+        OpenTransaction.require("readActiveAdminsUnderLock");
         accounts.lockActiveAdmins();
-        return ActiveAdmins.readUnderLock(
-                accounts.activeAdminsForUpdate().stream().map(AccountId::of).toList());
+        return ActiveAdmins.readUnderLock(accounts.listActiveAdminIdsUnderLock().stream()
+                .map(AccountId::of)
+                .toList());
     }
 
     @Override
@@ -146,28 +147,28 @@ class JpaUserAccountRepository implements UserAccountRepository {
     }
 
     @Override
-    public List<AdminNotice.Recipient> activeAdminRecipients() {
-        return accounts.activeHolders(Role.ADMIN);
+    public List<AdminNotice.Recipient> listActiveAdminRecipients() {
+        return accounts.listActiveRecipientsWithRole(Role.ADMIN);
     }
 
     @Override
-    public Optional<UserAccount> withLink(TokenHash link) {
-        return accounts.holdingLink(link).flatMap(this::load);
+    public Optional<UserAccount> findByLink(TokenHash link) {
+        return accounts.findIdByLink(link).flatMap(this::load);
     }
 
     @Override
-    public List<AccountId> deactivatedBefore(Instant cutoff) {
-        return ids(accounts.deactivatedBy(cutoff));
+    public List<AccountId> listIdsDeactivatedUpTo(Instant cutoff) {
+        return toAccountIds(accounts.listIdsDeactivatedUpTo(cutoff));
     }
 
     @Override
-    public List<AccountId> withOpenLinks() {
-        return ids(accounts.withOpenLinks());
+    public List<AccountId> listIdsWithOpenLinks() {
+        return toAccountIds(accounts.listIdsWithOpenLinks());
     }
 
     @Override
-    public List<AccountId> withLinksSentBefore(Instant cutoff) {
-        return ids(accounts.withLinksSentBy(cutoff));
+    public List<AccountId> listIdsWithOldLinks(Instant cutoff) {
+        return toAccountIds(accounts.listIdsWithOldLinks(cutoff));
     }
 
     /**
@@ -181,7 +182,7 @@ class JpaUserAccountRepository implements UserAccountRepository {
             accounts.save(account);
             entityManager.flush();
         } catch (ConstraintViolationException | DataIntegrityViolationException violation) {
-            throw emailInUseOr(violation);
+            throw toEmailInUseIfDuplicate(violation);
         }
     }
 
@@ -190,18 +191,18 @@ class JpaUserAccountRepository implements UserAccountRepository {
         try {
             versionedSave.save(account, accounts::save);
         } catch (ConstraintViolationException | DataIntegrityViolationException violation) {
-            throw emailInUseOr(violation);
+            throw toEmailInUseIfDuplicate(violation);
         }
     }
 
     /** Loads an account whole: its links with it, then its roles into the same instance. */
     private Optional<UserAccount> load(UUID id) {
         Optional<UserAccount> account = accounts.findById(id);
-        account.ifPresent(found -> accounts.withRoles(id));
+        account.ifPresent(found -> accounts.fetchRoles(id));
         return account;
     }
 
-    private static List<AccountId> ids(List<UUID> keys) {
+    private static List<AccountId> toAccountIds(List<UUID> keys) {
         return keys.stream().map(AccountId::of).toList();
     }
 
@@ -209,7 +210,7 @@ class JpaUserAccountRepository implements UserAccountRepository {
      * {@link EmailInUse} for a violation of the unique email constraint, and the violation itself
      * for any other, which is a bug.
      */
-    private static RuntimeException emailInUseOr(RuntimeException violation) {
+    private static RuntimeException toEmailInUseIfDuplicate(RuntimeException violation) {
         for (Throwable cause = violation; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException constraint
                     && EMAIL_UNIQUE.equals(constraint.getConstraintName())) {

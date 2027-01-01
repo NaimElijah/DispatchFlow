@@ -26,7 +26,7 @@ public record Weight(BigDecimal kilograms) implements Comparable<Weight> {
      *     or with {@link QuantityOutOfRange} when its column can't hold it
      */
     public Weight {
-        kilograms = Quantities.normalized(kilograms, INTEGER_DIGITS, Measure.WEIGHT);
+        kilograms = Quantities.normalizeOrRefuse(kilograms, INTEGER_DIGITS, Measure.WEIGHT);
     }
 
     /**

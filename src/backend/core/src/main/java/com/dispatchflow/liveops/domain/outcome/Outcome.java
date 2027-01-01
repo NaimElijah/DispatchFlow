@@ -28,7 +28,7 @@ public sealed interface Outcome extends PersonalData {
      * @param other the outcome to compare with
      * @return {@code true} when the two say the same thing
      */
-    boolean isSameAs(Outcome other);
+    boolean hasSameKindAndReason(Outcome other);
 
     /**
      * Whether another outcome states exactly this one, so a correction to it would change nothing
@@ -82,7 +82,7 @@ public sealed interface Outcome extends PersonalData {
         }
 
         @Override
-        public boolean isSameAs(Outcome other) {
+        public boolean hasSameKindAndReason(Outcome other) {
             return other instanceof Delivered;
         }
 
@@ -120,7 +120,7 @@ public sealed interface Outcome extends PersonalData {
         }
 
         @Override
-        public boolean isSameAs(Outcome other) {
+        public boolean hasSameKindAndReason(Outcome other) {
             return other instanceof Failed(FailureReason otherReason) && otherReason.kind() == reason.kind();
         }
 

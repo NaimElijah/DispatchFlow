@@ -32,10 +32,10 @@ final class ReplyText {
     static String trimmed(String text) {
         int start = 0;
         int end = text.length();
-        while (start < end && isTrimmed(text.codePointAt(start))) {
+        while (start < end && isTrimmable(text.codePointAt(start))) {
             start += Character.charCount(text.codePointAt(start));
         }
-        while (end > start && isTrimmed(text.codePointBefore(end))) {
+        while (end > start && isTrimmable(text.codePointBefore(end))) {
             end -= Character.charCount(text.codePointBefore(end));
         }
         return text.substring(start, end);
@@ -121,7 +121,7 @@ final class ReplyText {
         return character >= ZERO && character <= NINE;
     }
 
-    private static boolean isTrimmed(int codePoint) {
+    private static boolean isTrimmable(int codePoint) {
         return isSpace(codePoint) || Character.getType(codePoint) == Character.FORMAT;
     }
 

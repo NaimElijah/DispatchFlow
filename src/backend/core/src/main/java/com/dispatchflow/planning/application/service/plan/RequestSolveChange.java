@@ -112,7 +112,7 @@ public class RequestSolveChange {
         SolveJob queued = loaded.requestSolve(job, solverName, searchLimit, seed, capacity, clock.today(), now);
         plans.save(loaded);
         jobs.add(queued);
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(plan), AuditedRecord.of(job)));
+        auditLog.recordSuccess(actor.callContext(), now, List.of(AuditedRecord.of(plan), AuditedRecord.of(job)));
         return job;
     }
 }

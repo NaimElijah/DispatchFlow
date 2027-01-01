@@ -23,6 +23,6 @@ public class CountsLedgers {
     /** Counts, and audits the count. */
     public void count() {
         ledgers.count();
-        auditLog.succeeded();
+        auditLog.recordSuccess();
     }
 }

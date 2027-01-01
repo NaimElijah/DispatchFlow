@@ -98,7 +98,7 @@ class JpaCustomerRepository implements CustomerRepository {
     public Optional<DeliveryDate> findLastDeliveryDate(CustomerId customer) {
         return customers
                 .findLastDeliveryDate(customer.value())
-                .map(date -> StoredStateInvalid.whileRestoring(DeliveryDate.class, () -> DeliveryDate.of(date)));
+                .map(date -> StoredStateInvalid.restoreOrThrow(DeliveryDate.class, () -> DeliveryDate.of(date)));
     }
 
     @Override

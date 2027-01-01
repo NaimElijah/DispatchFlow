@@ -144,11 +144,11 @@ P20). Four store a record by insert (`audit`'s audit records, `liveops`' kept po
 `reporting` keeps a baseline's outcome as a record row of its own, so five `@Immutable` `Stored…`
 entities keep records. No adapter carries `@Transactional`: each runs in the caller's transaction
 ([ADR-129](../ADRs/ADR-129-transactions-start-only-in-the-service-layer.md)). The twelve methods that take a lock lasting only as long as that transaction
-(the reads `activeAdminsUnderLock`, Planning's and Orders' `readCapacityUnderLock`, Planning's
-`lockOldestQueued`, Messaging's `capOn`, the seed's
+(the reads `readActiveAdminsUnderLock`, Planning's and Orders' `readCapacityUnderLock`, Planning's
+`lockOldestQueued`, Messaging's `readDailyCapUnderLock`, the seed's
 `lockSeed`, the import's `lockConfirmations`, the geocoding outbox's `claimDue` and `countTriesUnderLock`, and the
-writes `countAnswer`, `addUnlessKeyTaken` and the plan's `add`) call `OpenTransaction.require`
-first, as does `deleteEndedBefore`, whose `DELETE … RETURNING` would otherwise commit on its own.
+writes `addAnswerIfCapHasRoom`, `addUnlessKeyTaken` and the plan's `add`) call `OpenTransaction.require`
+first, as does `deleteEndedUpTo`, whose `DELETE … RETURNING` would otherwise commit on its own.
 Each refuses a call outside a read-write transaction. Every connection waits at most 2 seconds for
 each lock, through its `lock_timeout`
 ([ADR-136](../ADRs/ADR-136-the-core-waits-two-seconds-for-a-lock-and-a-lock-it-cannot-get-is-retried.md)).
@@ -156,7 +156,7 @@ each lock, through its `lock_timeout`
 revisions are appended as. Every root's load check refuses a gap in its stored lists first, and
 Hibernate batch-fetches the collections a load reads, 200 roots at a time
 ([ADR-128](../ADRs/ADR-128-the-persistence-rules-the-mapping-settled-after-adr-127.md)).
-`UserAccountRepository.activeHoldersOf` reads an account's key and address without building the
+`UserAccountRepository.listActiveAccountsWithRole` reads an account's key and address without building the
 account, so it checks the one invariant those columns can break, that an active account holds an
 address, and refuses a damaged row with the load check's `StoredStateInvalid`. Each
 module's `*PersistenceIT` tests its adapters against PostgreSQL. No aggregate keeps a `restore`
@@ -252,7 +252,7 @@ it as a preview, `ConfirmOrderImport` and `DiscardOrderImport` with their `Chang
 `GeocodeCustomersSchedule` runs, `RegisterCustomer` and `CustomerQueries`, which register a customer, find
 and list customers, warn of a likely duplicate, list the flagged ones and count the geocoding lookups waiting, and `PlaceOrder` with its `Change` and `OrderQueries`, whose
 `listForDate` lists a date's orders and `search` finds a page of every order, which `OrderController` serves, and `OrdersForDateService`, whose
-`listUncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `getFleetRegister` and `listDrivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `listUnlinkedDriverAccounts` leaves the drivers' accounts out of Access's `activeDriverAccounts`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `getRoster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
+`listUncancelledOn` answers Planning's solve a date's uncancelled orders, and Fleet's `AddDepot`, `ChangeDepot` and `ChangeDepotHours`, each with its `Change`, which `FleetDepotController` serves, `AddVehicle` and `ChangeVehicle`, each with its `Change`, which `FleetVehicleController` serves, `RegisterDriver` and `ChangeDriverDetails`, each with its `Change`, which `FleetDriverController` serves, and `FleetQueries`, whose `getFleetRegister` and `listDrivers` read through the `JpaFleetViews` adapter (ADR-178), for `FleetRegisterController` and `FleetDriverController`, and whose `listUnlinkedDriverAccounts` leaves the drivers' accounts out of Access's `listActiveDrivers`, and the roster use cases `FillDayRoster`, `ChangeShift`, `AssignVehicle` and `UnassignVehicle`, each with its `Change`, and `RosterQueries`, whose `getRoster` reads a date's roster through `JpaFleetViews`, which `FleetRosterController` serves (#210); marking a driver or a vehicle unavailable, retiring a driver and their weekly shifts are not in the Alpha. `RequestSolve` offers OR-Tools alone and asks
 no `RouteOptimizer` anything until the solver choice is built. `RandomSeeds` draws each job's seed,
 and `LiveUpdatesStandIn` sends nothing, because no event stream exists yet. The solve path
 has no other stand-in: the tests
@@ -325,7 +325,7 @@ core's first read adapters
 change's transaction; a refusal's is written once the refused change has rolled back, so a use case
 whose transaction can refuse is two classes, and each one-class skeleton that can refuse splits as
 its body is built ([ADR-149](../ADRs/ADR-149-the-use-case-records-its-refusal-after-the-rollback-and-the-audit-purge-counts-its-year-back-from-now.md)). Who writes it:
-- the use case that called its `Change`, through Audit's `Refusals.recordedBy`, which runs the
+- the use case that called its `Change`, through Audit's `Refusals.runAndRecordAnyRefusal`, which runs the
   use case's own checks and its own `Change` and records the refusal that leaves them, a
   `RuleViolation` or any `ApplicationRefusal` of the kernel's, `NotFound` among them, before it
   rethrows it; and directly, for a conflict the use case answers itself
@@ -1190,10 +1190,10 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   one, with `type` `about:blank`, a `code`, its `params` and the trace ID from the MDC, and never a
   `detail` ([ADR-140](../ADRs/ADR-140-the-app-wide-web-package-sits-above-the-modules.md), decision 5).
   A refused text or phone has `field` among its params, the request property that held it: the use
-  case builds the value through `RuleViolation.inField`, and the web app's
+  case builds the value through `RuleViolation.buildOrRefuseField`, and the web app's
   `decideWhereProblemShows` puts the refusal on that field
   ([ADR-215](../ADRs/ADR-215-the-use-case-names-the-field-whose-text-or-phone-was-refused.md)).
-  The body's `instance`, the request's path, is set by Spring, and by `Problems.at` for
+  The body's `instance`, the request's path, is set by Spring, and by `Problems.setInstanceToRequestPath` for
   `ErrorEndpoint` (ADR-142, decision 5). The handlers run in `HandlerOrder`'s order: each module's
   own, `web`'s handler of the contract's breaks, which replaces Spring Boot's handler of Spring
   MVC's errors, the kernel's, and `UnexpectedErrorHandler` last, so a response never names the
@@ -1211,7 +1211,7 @@ passes the grants, one that belongs to any other role or owns an object, and a s
   chain and drops every message, since Spring MVC's messages quote what they failed on; Spring's
   own line for a response already committed is given it too
   ([ADR-170](../ADRs/ADR-170-spring-mvcs-exceptions-are-logged-by-type-and-stack-trace-never-by-message.md)).
-  `ErrorEndpoint`'s `instance` is the failed request's raw path, quoted by `Problems.at` where
+  `ErrorEndpoint`'s `instance` is the failed request's raw path, quoted by `Problems.setInstanceToRequestPath` where
   `java.net.URI` would refuse it.
   `TraceIdFilter` catches an exception that escapes every handler, on a request or async dispatch,
   and asks Tomcat for the error dispatch with `sendError(500)`, the exception in

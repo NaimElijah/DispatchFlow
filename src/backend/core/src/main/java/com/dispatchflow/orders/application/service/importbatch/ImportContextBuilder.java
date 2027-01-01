@@ -68,7 +68,7 @@ final class ImportContextBuilder {
      * @return the company's defaults
      */
     static OrderDefaults companyDefaults(Company company) {
-        CompanyFacts facts = company.profile();
+        CompanyFacts facts = company.getProfile();
         return new OrderDefaults(
                 DailyWindow.of(facts.defaultWindowOpens(), facts.defaultWindowCloses()),
                 facts.defaultServiceTime().map(duration -> ServiceTime.ofSeconds(duration.toSeconds())));

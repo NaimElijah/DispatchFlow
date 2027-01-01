@@ -25,7 +25,7 @@ final class ContractForms {
      * @return the date
      * @throws IllegalArgumentException when the text is in any other form, or names no real day
      */
-    static LocalDate date(String text) {
+    static LocalDate parseDate(String text) {
         LocalDate date;
         try {
             date = LocalDate.parse(text);
@@ -48,7 +48,7 @@ final class ContractForms {
      * @throws IllegalArgumentException when the text is in any other form, or the number is outside
      *     {@code int}'s range
      */
-    static Integer wholeNumber(String text) {
+    static Integer parseWholeNumber(String text) {
         if (!WHOLE_NUMBER.matcher(text).matches()) {
             throw new IllegalArgumentException("not a whole number as the contract writes it");
         }
@@ -63,7 +63,7 @@ final class ContractForms {
      * @return the ID
      * @throws IllegalArgumentException when the text is in any other form
      */
-    static UUID id(String text) {
+    static UUID parseId(String text) {
         UUID id = UUID.fromString(text);
         // fromString also reads shorter groups, so 1-1-1-1-1 would name an ID the text doesn't write.
         if (!id.toString().equalsIgnoreCase(text)) {

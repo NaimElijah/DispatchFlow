@@ -75,14 +75,14 @@ public final class AddDepot {
             Optional<GeoPoint> location,
             Optional<ProposedDepotHours> hours,
             Optional<Version> expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(),
                 () -> change.apply(
                         actor,
-                        RuleViolation.inField("name", () -> DepotName.of(name)),
+                        RuleViolation.buildOrRefuseField("name", () -> DepotName.of(name)),
                         location,
                         hours.map(proposed -> DepotHours.of(proposed.opens(), proposed.closes())),
                         expected));

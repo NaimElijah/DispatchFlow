@@ -30,7 +30,7 @@ public record PlannedFigures(Distance distance, DriverHours driverHours, Planned
      * @param cancelled the orders cancelled now
      * @return the rate
      */
-    public PlannedOnTimeRate plannedOnTime(CancelledOrders cancelled) {
+    public PlannedOnTimeRate plannedOnTimeRate(CancelledOrders cancelled) {
         return PlannedOnTimeRate.of(orders, cancelled);
     }
 }

@@ -204,11 +204,11 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
      * @param receivedAt when the reply was received
      * @return what it counted for, and the answer due
      */
-    public Answer answer(Reply reply, SendingConditions conditions, Instant receivedAt) {
+    public Answer receiveReply(Reply reply, SendingConditions conditions, Instant receivedAt) {
         Objects.requireNonNull(reply, "reply");
         Objects.requireNonNull(conditions, "conditions");
         Objects.requireNonNull(receivedAt, "receivedAt");
-        if (!answersAt(receivedAt)) {
+        if (!acceptsReplyAt(receivedAt)) {
             return new Answer(Answer.Counted.DISCARDED, Optional.empty());
         }
         if (comments.size() >= MOST_COMMENTS) {
@@ -217,10 +217,10 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
         OneTimeReply allowed = conditions.mayMessage() ? OneTimeReply.SENT : OneTimeReply.SKIPPED;
         return switch (reply) {
             case Reply.OptOutWord optOut -> new Answer(Answer.Counted.NOTHING, Optional.empty());
-            case Reply.BlankReply blank -> notARating(Optional.empty(), allowed, receivedAt);
-            case Reply.TextReply(Comment comment) -> notARating(Optional.of(comment), allowed, receivedAt);
+            case Reply.BlankReply blank -> receiveNonRating(Optional.empty(), allowed, receivedAt);
+            case Reply.TextReply(Comment comment) -> receiveNonRating(Optional.of(comment), allowed, receivedAt);
             case Reply.RatingReply(Rating given, Optional<Comment> comment) ->
-                rated(given, comment, allowed, receivedAt);
+                receiveRating(given, comment, allowed, receivedAt);
         };
     }
 
@@ -234,7 +234,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
      * @throws RuleViolation with {@link RetentionNotOver} when personal data is left and none of it
      *     is due yet
      */
-    public void removePersonalData(Instant now) {
+    public void eraseExpiredData(Instant now) {
         Objects.requireNonNull(now, "now");
         boolean phoneDue = phone != null && !now.isBefore(MessagingRetention.endOf(acceptedAt));
         Predicate<ReceivedComment> commentDue =
@@ -344,7 +344,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
      *
      * @return the time; empty while the phone is kept
      */
-    public Optional<Instant> removedAt() {
+    public Optional<Instant> phoneRemovedAt() {
         return Optional.ofNullable(removedAt);
     }
 
@@ -360,13 +360,13 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
                 + ", reminder=" + reminder + ", thankYou=" + thankYou + ", removedAt=" + removedAt + "]";
     }
 
-    private boolean answersAt(Instant receivedAt) {
+    private boolean acceptsReplyAt(Instant receivedAt) {
         return removedAt == null
                 && !receivedAt.isBefore(acceptedAt)
                 && !receivedAt.isAfter(acceptedAt.plus(ANSWER_WINDOW));
     }
 
-    private Answer notARating(Optional<Comment> comment, OneTimeReply allowed, Instant receivedAt) {
+    private Answer receiveNonRating(Optional<Comment> comment, OneTimeReply allowed, Instant receivedAt) {
         boolean remind = rating == null && reminder == OneTimeReply.NOT_YET;
         keep(comment, receivedAt);
         if (remind) {
@@ -377,7 +377,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
         return new Answer(counted, dueIf(remind && allowed == OneTimeReply.SENT, ReplyMessage.FORMAT_REMINDER));
     }
 
-    private Answer rated(Rating given, Optional<Comment> comment, OneTimeReply allowed, Instant receivedAt) {
+    private Answer receiveRating(Rating given, Optional<Comment> comment, OneTimeReply allowed, Instant receivedAt) {
         boolean first = rating == null;
         if (first) {
             rating = new Rated(given, receivedAt);

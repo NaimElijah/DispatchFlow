@@ -406,12 +406,12 @@ class CallRetryTest {
         final List<Refusal> refusals = new ArrayList<>();
 
         @Override
-        public void succeeded(CallContext call, Instant at, List<AuditedRecord> records) {
+        public void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records) {
             throw new AssertionError("the call wrapper records no success");
         }
 
         @Override
-        public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
+        public void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
             assertThat(call.user()).isEmpty();
             refusals.add(new Refusal(call.operation(), call.traceId(), at, errorCode, List.copyOf(records)));
         }
@@ -427,12 +427,12 @@ class CallRetryTest {
         }
 
         @Override
-        public void succeeded(CallContext call, Instant at, List<AuditedRecord> records) {
+        public void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records) {
             throw new AssertionError("the call wrapper records no success");
         }
 
         @Override
-        public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
+        public void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
             throw failure;
         }
     }

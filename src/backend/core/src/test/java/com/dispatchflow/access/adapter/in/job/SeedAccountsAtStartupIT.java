@@ -64,7 +64,7 @@ class SeedAccountsAtStartupIT {
      */
     @Test
     void GivenTheTestProfile_WhenSeeded_ThenEachRoleHasAnAccount() {
-        List<UserAccount> seeded = transactions.inTransaction(() -> accounts.getAll(LISTED.keySet()));
+        List<UserAccount> seeded = transactions.inTransaction(() -> accounts.listByIds(LISTED.keySet()));
 
         assertThat(seeded).hasSize(LISTED.size());
         for (Role role : Role.values()) {
@@ -84,7 +84,7 @@ class SeedAccountsAtStartupIT {
     void GivenTheSharedList_WhenSeeded_ThenAtLeastFiveActiveDriverAccountsExist() {
         Set<AccountId> drivers = listedHolding(Role.DRIVER);
 
-        List<UserAccount> stored = transactions.inTransaction(() -> accounts.getAll(drivers));
+        List<UserAccount> stored = transactions.inTransaction(() -> accounts.listByIds(drivers));
 
         assertThat(drivers).hasSizeGreaterThanOrEqualTo(5);
         assertThat(stored).hasSameSizeAs(drivers).allSatisfy(driver -> {
@@ -116,17 +116,17 @@ class SeedAccountsAtStartupIT {
         AccountId driver = listedHolding(Role.DRIVER).iterator().next();
 
         transactions.inRolledBackTransaction(() -> {
-            UserAccount retired = accounts.get(driver).orElseThrow();
+            UserAccount retired = accounts.find(driver).orElseThrow();
             retired.removeDriverRole(ROLE_REMOVED);
             accounts.save(retired);
 
             trigger.run(new DefaultApplicationArguments());
 
-            assertThat(accounts.get(driver).orElseThrow().roles().contains(Role.DRIVER))
+            assertThat(accounts.find(driver).orElseThrow().roles().contains(Role.DRIVER))
                     .isFalse();
         });
         assertThat(transactions.inTransaction(
-                        () -> accounts.get(driver).orElseThrow().roles().contains(Role.DRIVER)))
+                        () -> accounts.find(driver).orElseThrow().roles().contains(Role.DRIVER)))
                 .isTrue();
     }
 

@@ -22,8 +22,8 @@ class JpaReplyLog implements ReplyLog {
     }
 
     @Override
-    public boolean append(InboundReply reply) {
-        return replies.append(reply.providerId(), reply.from().e164(), reply.text(), reply.receivedAt()) == 1;
+    public boolean appendIfNew(InboundReply reply) {
+        return replies.appendIfNew(reply.providerId(), reply.from().e164(), reply.text(), reply.receivedAt()) == 1;
     }
 
     @Override

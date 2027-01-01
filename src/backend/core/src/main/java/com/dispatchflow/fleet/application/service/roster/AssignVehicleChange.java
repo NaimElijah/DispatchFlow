@@ -101,8 +101,8 @@ public class AssignVehicleChange {
         RosterStore.requireCurrent(roster, expected);
         roster.assignVehicle(driver, vehicle, driverState, vehicleState, today);
         Version version = RosterStore.addOrSave(rosters, roster);
-        auditLog.succeeded(
-                actor.call(),
+        auditLog.recordSuccess(
+                actor.callContext(),
                 now,
                 List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver), AuditedRecord.of(vehicle)));
         return version;

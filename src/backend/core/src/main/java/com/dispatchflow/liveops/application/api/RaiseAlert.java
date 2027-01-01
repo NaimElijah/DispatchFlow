@@ -29,5 +29,5 @@ public interface RaiseAlert {
      * @param call the listener's server step
      * @throws NotFound when no plan holds the stop
      */
-    void lowRating(StopId stop, RatingRequestId request, CallContext call);
+    void raiseLowRatingAlert(StopId stop, RatingRequestId request, CallContext call);
 }

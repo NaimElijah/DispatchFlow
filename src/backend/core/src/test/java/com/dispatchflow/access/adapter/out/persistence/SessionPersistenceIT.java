@@ -133,7 +133,7 @@ class SessionPersistenceIT {
         });
 
         Session loaded =
-                transactions.inTransaction(() -> repository.get(session(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
 
         assertThat(SessionDescription.of(loaded)).isEqualTo(SessionDescription.of(added));
         assertThat(loaded.id()).isEqualTo(session(n));
@@ -143,12 +143,13 @@ class SessionPersistenceIT {
         assertThat(loaded.state()).isEqualTo(added.state());
         assertThat(loaded.endedAt()).isEqualTo(added.endedAt());
         assertThat(loaded.version()).isEqualTo(Version.of(0));
-        assertThat(loaded.changedBeyondContactTimes()).isFalse();
+        assertThat(loaded.hasChangesBeyondContactTimes()).isFalse();
     }
 
     @Test
     void GivenNoSessionWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(session(7)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(session(7))))
+                .isEmpty();
     }
 
     // --- versions, conflicts and contact times (DL §4.1)
@@ -160,13 +161,13 @@ class SessionPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            Session session = repository.get(session(n)).orElseThrow();
+            Session session = repository.find(session(n)).orElseThrow();
             session.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(20));
             repository.save(session);
         });
         long refreshed = storedVersion(n);
         transactions.inTransaction(() -> {
-            Session session = repository.get(session(n)).orElseThrow();
+            Session session = repository.find(session(n)).orElseThrow();
             session.confirmPassword(FIRST, token(n, 3), hash(n, 3), at(30));
             repository.save(session);
         });
@@ -183,7 +184,7 @@ class SessionPersistenceIT {
         // The third contact comes under a minute after the second, so it keeps nothing.
         for (Instant contact : List.of(at(1), at(2), at(2).plusSeconds(30))) {
             transactions.inTransaction(() -> {
-                Session session = repository.get(session(n)).orElseThrow();
+                Session session = repository.find(session(n)).orElseThrow();
                 session.recordContact(contact);
                 repository.save(session);
             });
@@ -191,7 +192,7 @@ class SessionPersistenceIT {
         }
         List<Instant> recorded = storedContacts(n);
         transactions.inTransaction(() -> {
-            Session session = repository.get(session(n)).orElseThrow();
+            Session session = repository.find(session(n)).orElseThrow();
             session.dropOldContacts(at(1).plus(Session.CONTACT_RETENTION).plusSeconds(1));
             repository.save(session);
         });
@@ -208,9 +209,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session mine = repository.get(session(n)).orElseThrow();
+                    Session mine = repository.find(session(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session theirs = repository.get(session(n)).orElseThrow();
+                        Session theirs = repository.find(session(n)).orElseThrow();
                         theirs.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(20));
                         repository.save(theirs);
                     });
@@ -232,9 +233,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         transactions.inTransaction(() -> {
-            Session refreshing = repository.get(session(n)).orElseThrow();
+            Session refreshing = repository.find(session(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session contacted = repository.get(session(n)).orElseThrow();
+                Session contacted = repository.find(session(n)).orElseThrow();
                 contacted.recordContact(at(1));
                 repository.save(contacted);
             });
@@ -253,9 +254,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         transactions.inTransaction(() -> {
-            Session contacted = repository.get(session(n)).orElseThrow();
+            Session contacted = repository.find(session(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session refreshing = repository.get(session(n)).orElseThrow();
+                Session refreshing = repository.find(session(n)).orElseThrow();
                 refreshing.exchange(hash(n, 1), FIRST, token(n, 2), hash(n, 2), at(1));
                 repository.save(refreshing);
             });
@@ -274,9 +275,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         transactions.inTransaction(() -> {
-            Session mine = repository.get(session(n)).orElseThrow();
+            Session mine = repository.find(session(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session theirs = repository.get(session(n)).orElseThrow();
+                Session theirs = repository.find(session(n)).orElseThrow();
                 theirs.recordContact(at(1));
                 repository.save(theirs);
             });
@@ -303,9 +304,9 @@ class SessionPersistenceIT {
         });
 
         transactions.inTransaction(() -> {
-            Session contacted = repository.get(session(n)).orElseThrow();
+            Session contacted = repository.find(session(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session dropped = repository.get(session(n)).orElseThrow();
+                Session dropped = repository.find(session(n)).orElseThrow();
                 dropped.dropOldContacts(now);
                 repository.save(dropped);
             });
@@ -328,9 +329,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session mine = repository.get(session(n)).orElseThrow();
+                    Session mine = repository.find(session(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session theirs = repository.get(session(n)).orElseThrow();
+                        Session theirs = repository.find(session(n)).orElseThrow();
                         theirs.recordContact(at(1));
                         repository.save(theirs);
                     });
@@ -353,9 +354,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session mine = repository.get(session(n)).orElseThrow();
+                    Session mine = repository.find(session(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session theirs = repository.get(session(n)).orElseThrow();
+                        Session theirs = repository.find(session(n)).orElseThrow();
                         theirs.recordContact(at(1));
                         repository.save(theirs);
                     });
@@ -376,8 +377,8 @@ class SessionPersistenceIT {
     /**
      * Every public command that changes a session, each from a stored state where it does, and
      * whether its save must check the version. {@code JpaSessionRepository.save} skips the check
-     * when {@link Session#changedBeyondContactTimes()} is unset, so a command that forgot to set it
-     * would save its change unchecked. Only a load leaves the flag unset, so this runs on loaded
+     * when {@link Session#hasChangesBeyondContactTimes()} is unset, so a command that forgot to set
+     * it would save its change unchecked. Only a load leaves the flag unset, so this runs on loaded
      * sessions rather than in a domain test. A new command belongs here, which {@link
      * SessionPersistenceIT#GivenSessionsPublicMethods_WhenEachIsClassified_ThenEveryOneThatIsNoQueryHasACommandRow}
      * enforces. {@code requireFreshStepUp} is left out: it only checks, and changes nothing.
@@ -447,7 +448,7 @@ class SessionPersistenceIT {
      */
     private static final Set<String> SESSION_QUERIES = Set.of(
             "requireFreshStepUp",
-            "changedBeyondContactTimes",
+            "hasChangesBeyondContactTimes",
             "endedAt",
             "id",
             "account",
@@ -484,10 +485,10 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(command.stored.apply(n)));
 
         boolean changedBeyondContactTimes = transactions.inTransaction(() -> {
-            Session session = repository.get(session(n)).orElseThrow();
+            Session session = repository.find(session(n)).orElseThrow();
             command.run.accept(session, n);
             repository.save(session);
-            return session.changedBeyondContactTimes();
+            return session.hasChangesBeyondContactTimes();
         });
 
         assertThat(changedBeyondContactTimes).isEqualTo(command.versioned);
@@ -502,14 +503,14 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         transactions.inTransaction(() -> {
-            Session session = repository.get(session(n)).orElseThrow();
+            Session session = repository.find(session(n)).orElseThrow();
             session.recordContact(at(1));
             session.revoke(at(2));
             repository.saveRevocation(session);
         });
 
         Session stored =
-                transactions.inTransaction(() -> repository.get(session(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
         assertThat(stored.state()).isEqualTo(new SessionState.Revoked(at(2)));
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(storedContacts(n)).isEmpty();
@@ -521,9 +522,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         transactions.inTransaction(() -> {
-            Session late = repository.get(session(n)).orElseThrow();
+            Session late = repository.find(session(n)).orElseThrow();
             transactions.inANewTransaction(() -> {
-                Session first = repository.get(session(n)).orElseThrow();
+                Session first = repository.find(session(n)).orElseThrow();
                 first.revoke(at(1));
                 repository.saveRevocation(first);
             });
@@ -532,7 +533,7 @@ class SessionPersistenceIT {
         });
 
         Session stored =
-                transactions.inTransaction(() -> repository.get(session(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
         assertThat(stored.state()).isEqualTo(new SessionState.Revoked(at(1)));
         assertThat(stored.version()).isEqualTo(Version.of(1));
     }
@@ -543,9 +544,9 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Session refreshing = repository.get(session(n)).orElseThrow();
+                    Session refreshing = repository.find(session(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Session signedOut = repository.get(session(n)).orElseThrow();
+                        Session signedOut = repository.find(session(n)).orElseThrow();
                         signedOut.revoke(at(1));
                         repository.saveRevocation(signedOut);
                     });
@@ -555,7 +556,7 @@ class SessionPersistenceIT {
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(transactions.inTransaction(
-                        () -> repository.get(session(n)).orElseThrow().state()))
+                        () -> repository.find(session(n)).orElseThrow().state()))
                 .isEqualTo(new SessionState.Revoked(at(1)));
     }
 
@@ -565,7 +566,7 @@ class SessionPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() ->
-                        repository.saveRevocation(repository.get(session(n)).orElseThrow())))
+                        repository.saveRevocation(repository.find(session(n)).orElseThrow())))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(storedVersion(n)).isZero();
     }
@@ -584,11 +585,11 @@ class SessionPersistenceIT {
             repository.add(revoked);
         });
 
-        assertThat(transactions.inTransaction(() -> repository.liveGenerationOf(session(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(session(n))))
                 .contains(SessionGeneration.of(1));
-        assertThat(transactions.inTransaction(() -> repository.liveGenerationOf(session(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(session(100 + n))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.liveGenerationOf(session(200 + n))))
+        assertThat(transactions.inTransaction(() -> repository.findLiveGeneration(session(200 + n))))
                 .isEmpty();
     }
 
@@ -604,12 +605,12 @@ class SessionPersistenceIT {
         for (int m = 1; m <= 4; m++) {
             int tokenNumber = m;
             Session found = transactions.inTransaction(
-                    () -> repository.withRefreshToken(hash(n, tokenNumber)).orElseThrow());
+                    () -> repository.findByRefreshToken(hash(n, tokenNumber)).orElseThrow());
             assertThat(found.id()).isEqualTo(session(n));
             assertThat(found.contactTimes()).containsExactly(at(41));
             assertThat(found.tokens()).hasSize(4);
         }
-        assertThat(transactions.inTransaction(() -> repository.withRefreshToken(hash(n, 9))))
+        assertThat(transactions.inTransaction(() -> repository.findByRefreshToken(hash(n, 9))))
                 .isEmpty();
     }
 
@@ -628,7 +629,7 @@ class SessionPersistenceIT {
         });
 
         List<Session> ended =
-                transactions.inTransaction(() -> repository.endedByRevocation(account(n), revokedTo, revokedAt));
+                transactions.inTransaction(() -> repository.listEndedByRevocation(account(n), revokedTo, revokedAt));
 
         assertThat(ended).extracting(Session::id).containsExactlyInAnyOrder(session(n), session(100 + n));
         assertThat(ended).allSatisfy(session -> assertThat(session.tokens()).hasSize(1));
@@ -643,7 +644,7 @@ class SessionPersistenceIT {
         });
         Set<SessionId> ours = Set.of(session(n), session(100 + n));
 
-        List<SessionId> live = transactions.inTransaction(() -> repository.allLive());
+        List<SessionId> live = transactions.inTransaction(() -> repository.listLiveIds());
 
         assertThat(live).filteredOn(ours::contains).containsExactly(session(n));
     }
@@ -670,9 +671,9 @@ class SessionPersistenceIT {
             repository.add(another);
         });
 
-        assertThat(transactions.inTransaction(() -> repository.contactsOf(account(n), from, to)))
+        assertThat(transactions.inTransaction(() -> repository.listContactTimes(account(n), from, to)))
                 .containsExactly(from, at(11), at(12), to);
-        assertThat(transactions.inTransaction(() -> repository.contactsOf(account(n), at(30), at(40))))
+        assertThat(transactions.inTransaction(() -> repository.listContactTimes(account(n), at(30), at(40))))
                 .isEmpty();
     }
 
@@ -685,9 +686,10 @@ class SessionPersistenceIT {
         Instant cutoff = Instant.parse("2021-06-01T06:00:00Z");
         transactions.inTransaction(() -> repository.add(revokedAt(n, n, cutoff.minus(Duration.ofDays(2)))));
 
-        assertThatThrownBy(() -> repository.deleteEndedBefore(cutoff))
+        assertThatThrownBy(() -> repository.deleteEndedUpTo(cutoff))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(session(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(session(n))))
+                .isPresent();
     }
 
     @Test
@@ -712,16 +714,16 @@ class SessionPersistenceIT {
                 .map(offset -> session(offset + n))
                 .collect(Collectors.toSet());
 
-        List<SessionId> deleted = transactions.inTransaction(() -> repository.deleteEndedBefore(cutoff));
+        List<SessionId> deleted = transactions.inTransaction(() -> repository.deleteEndedUpTo(cutoff));
 
         assertThat(deleted)
                 .filteredOn(ours::contains)
                 .containsExactlyInAnyOrder(session(n), session(100 + n), session(300 + n), session(500 + n));
-        assertThat(transactions.inTransaction(() -> repository.get(session(200 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(session(200 + n))))
                 .isPresent();
-        assertThat(transactions.inTransaction(() -> repository.get(session(400 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(session(400 + n))))
                 .isPresent();
-        assertThat(transactions.inTransaction(() -> repository.get(session(500 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(session(500 + n))))
                 .isEmpty();
         assertThat(storedContacts(500 + n)).isEmpty();
         assertThat(storedTokens(500 + n)).isZero();
@@ -743,7 +745,7 @@ class SessionPersistenceIT {
         });
         Set<SessionId> ours = Set.of(session(n), session(100 + n), session(200 + n));
 
-        List<SessionId> due = transactions.inTransaction(() -> repository.withContactsBefore(cutoff));
+        List<SessionId> due = transactions.inTransaction(() -> repository.listIdsWithContactsBefore(cutoff));
 
         assertThat(due).filteredOn(ours::contains).containsExactly(session(n));
     }
@@ -762,7 +764,7 @@ class SessionPersistenceIT {
         new Rows(owner, n).setOnToken(2, "state = 'REPLACED', state_at = issued_at");
 
         Session stored =
-                transactions.inTransaction(() -> repository.get(session(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(session(n)).orElseThrow());
 
         assertThat(stored.tokens()).noneMatch(token -> token.state() instanceof TokenState.Current);
         assertThat(stored.endedAt()).isEqualTo(at(30));
@@ -828,7 +830,7 @@ class SessionPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(session(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(session(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Session");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -862,7 +864,8 @@ class SessionPersistenceIT {
         Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(session(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(session(n))))
+                .isPresent();
     }
 
     /** The valid states the damage cases start from. */
