@@ -349,7 +349,7 @@ def test_given_a_position_with_a_source_row_only_when_built_then_the_route_leave
 
     report = problem.validate(Solution(routes=(route,), dropped=frozenset()))
 
-    assert report.accepted
+    assert report.is_accepted
     assert list(report.timings[0].arrival) == [200, 310]
 
 
@@ -438,7 +438,7 @@ def test_given_orders_on_no_route_when_built_then_they_may_go_to_any_active_vehi
 
     assert list(context.stays_on) == [NO_INDEX, NO_INDEX]
     assert not context.orphaned.any()
-    assert problem.validate(orphan_free).accepted
+    assert problem.validate(orphan_free).is_accepted
 
 
 def test_given_an_orphan_on_an_active_vehicle_when_validated_then_accepted() -> None:
@@ -447,7 +447,7 @@ def test_given_an_orphan_on_an_active_vehicle_when_validated_then_accepted() -> 
     second_vehicle(live, VehicleState.UNAVAILABLE, 1)
     route = Route(vehicle=0, driver=0, start=DEPOT_LOCATION, end=DEPOT_LOCATION, stops=(0, 1))
 
-    assert live.build().validate(Solution(routes=(route,), dropped=frozenset())).accepted
+    assert live.build().validate(Solution(routes=(route,), dropped=frozenset())).is_accepted
 
 
 def test_given_an_active_vehicle_with_no_road_to_drive_when_built_then_its_stops_are_orphans() -> (
@@ -480,7 +480,7 @@ def test_given_a_withdrawn_route_its_driver_on_another_vehicle_when_validated_th
         Route(vehicle=vehicle, driver=0, start=last, end=last, stops=()),
     )
 
-    assert problem.validate(Solution(routes=routes, dropped=frozenset())).accepted
+    assert problem.validate(Solution(routes=routes, dropped=frozenset())).is_accepted
 
 
 def test_given_a_stop_that_stays_neither_served_nor_dropped_when_validated_then_br07() -> None:
@@ -490,7 +490,7 @@ def test_given_a_stop_that_stays_neither_served_nor_dropped_when_validated_then_
 
     report = live.build().validate(Solution(routes=(route,), dropped=frozenset()))
 
-    assert report.rules() == {RuleId.BR_07}
+    assert report.broken_rules() == {RuleId.BR_07}
 
 
 # --- Step 4: relaxes windows (BR-107) ---
@@ -512,7 +512,7 @@ def served_from_the_depot(*stops: int) -> Solution:
 def test_given_a_stop_past_its_window_end_when_validated_then_accepted_and_flagged_late() -> None:
     report = late_day().build().validate(served_from_the_depot(0))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.late_stops == (LateStop(route=0, order=0, vehicle=0, seconds=130.0),)
 
 
@@ -523,7 +523,7 @@ def test_given_the_same_stop_in_a_daily_solve_when_validated_then_br03() -> None
 
     report = day.build().validate(served_from_the_depot(0))
 
-    assert report.rules() == {RuleId.BR_03}
+    assert report.broken_rules() == {RuleId.BR_03}
     assert report.late_stops == ()
 
 
@@ -532,7 +532,7 @@ def test_given_a_late_stop_whose_return_passes_the_shift_when_validated_then_br0
     live = late_day()
     live.day.drivers[0] = replace(live.day.drivers[0], shift_end=300)
 
-    assert live.build().validate(served_from_the_depot(0)).rules() == {RuleId.BR_06}
+    assert live.build().validate(served_from_the_depot(0)).broken_rules() == {RuleId.BR_06}
 
 
 def test_given_an_early_arrival_in_a_reoptimization_when_timed_then_the_window_start_holds() -> (
@@ -544,7 +544,7 @@ def test_given_an_early_arrival_in_a_reoptimization_when_timed_then_the_window_s
 
     report = live.build().validate(served_from_the_depot(0))
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.timings[0].start[0] == 400
 
 
@@ -557,7 +557,7 @@ def test_given_a_door_stop_outside_its_window_when_validated_then_charged_and_ne
     report = problem.validate(solution)
     cost = problem.cost(solution, report.timings)
 
-    assert report.accepted
+    assert report.is_accepted
     assert report.late_stops == ()
     assert cost.lateness == 0
     assert cost.door_window == problem.penalties.door_window_rate * 130
@@ -606,7 +606,7 @@ def test_given_a_vehicle_on_the_road_before_its_shift_when_built_then_k_covers_a
     report = problem.validate(solution)
     cost = problem.cost(solution, report.timings)
 
-    assert report.accepted
+    assert report.is_accepted
     assert cost.door_window == 5 * 750
     assert problem.penalties.drop_unit == 5 * 800 + 2 * 100 + 1
     assert cost.travel + cost.door_window < problem.penalties.drop_unit
@@ -834,7 +834,7 @@ def test_given_a_live_day_when_built_then_the_warm_start_is_the_remaining_sequen
         Route(vehicle=0, driver=0, start=live.day.location_of(0), end=DEPOT_LOCATION, stops=(2, 1)),
     )
     assert start.dropped == frozenset({3, 4})
-    assert problem.validate(start).accepted
+    assert problem.validate(start).is_accepted
 
 
 def test_given_a_stop_that_lost_its_location_when_built_then_left_out_of_the_warm_start() -> None:
@@ -846,7 +846,7 @@ def test_given_a_stop_that_lost_its_location_when_built_then_left_out_of_the_war
     start = context_of(problem).warm_start
 
     assert start.routes[0].stops == (0, 1)
-    assert problem.validate(start).accepted
+    assert problem.validate(start).is_accepted
 
 
 # --- Drop reasons in a re-optimization ---
@@ -902,7 +902,7 @@ def test_given_a_stop_its_vehicle_cannot_reach_when_explained_then_unreachable_l
     start = context_of(problem).warm_start
     assert start.routes[0].stops == ()
     assert 0 in start.dropped
-    assert problem.validate(start).accepted
+    assert problem.validate(start).is_accepted
 
 
 # --- A vehicle with no driver (ADR-050's vehicle state, ADR-105) ---

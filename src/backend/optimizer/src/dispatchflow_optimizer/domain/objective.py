@@ -144,8 +144,8 @@ def _route_travel(problem: ProblemView, route: Route, timing: RouteTiming) -> fl
         if math.isnan(timing.start[position]):
             continue
         there = int(problem.orders.location[order])
-        travel += problem.travel.unbuffered(float(problem.durations[here, there]), departs)
+        travel += problem.travel.unbuffered_time(float(problem.durations[here, there]), departs)
         here, departs = there, float(timing.departure[position])
     if not math.isnan(timing.returns_at):
-        travel += problem.travel.unbuffered(float(problem.durations[here, route.end]), departs)
+        travel += problem.travel.unbuffered_time(float(problem.durations[here, route.end]), departs)
     return travel

@@ -30,7 +30,7 @@ _INT64_FLOAT_BOUND: Final = 2.0**63
 """Floats from -2**63 up to, and not including, 2**63 are whole numbers int64 can hold."""
 
 
-def frozen_floats(values: npt.ArrayLike) -> npt.NDArray[np.float64]:
+def to_read_only_floats(values: npt.ArrayLike) -> npt.NDArray[np.float64]:
     """Copies values into a read-only float64 array.
 
     Args:
@@ -44,7 +44,7 @@ def frozen_floats(values: npt.ArrayLike) -> npt.NDArray[np.float64]:
     return array
 
 
-def converted(name: str, values: npt.ArrayLike, dtype: type[np.generic]) -> npt.NDArray[Any]:
+def to_exact_array(name: str, values: npt.ArrayLike, dtype: type[np.generic]) -> npt.NDArray[Any]:
     """Copies values into a NumPy array of one type, refusing what does not convert exactly.
 
     NumPy alone would truncate 2.7 to the int 2, parse "3" as a number and "no" as True, turn None
@@ -78,25 +78,25 @@ def converted(name: str, values: npt.ArrayLike, dtype: type[np.generic]) -> npt.
     if raw.dtype.kind not in _ACCEPTED_KINDS[dtype]:
         raise InvalidProblemError(f"{name} must hold {dtype.__name__} values, not {raw.dtype}")
     if dtype is not np.bool_ and not of_objects and not isinstance(values, np.ndarray):
-        _refuse_bools(name, np.asarray(values, dtype=object))
+        _require_no_bools(name, np.asarray(values, dtype=object))
     if dtype is np.int64:
         _require_int64(name, raw)
     return raw.astype(dtype)
 
 
-def set_column(owner: object, prefix: str, name: str, dtype: type[np.generic]) -> None:
+def make_column_read_only(owner: object, prefix: str, name: str, dtype: type[np.generic]) -> None:
     """Replaces a frozen dataclass's field with a read-only one-dimensional copy.
 
     Args:
         owner: The dataclass, still in its `__post_init__`.
         prefix: The owner's name in errors, such as "orders".
         name: The field's name.
-        dtype: The element type, as `converted` takes it.
+        dtype: The element type, as `to_exact_array` takes it.
 
     Raises:
         InvalidProblemError: If the field does not convert, or is not one-dimensional.
     """
-    column = converted(f"{prefix}.{name}", getattr(owner, name), dtype)
+    column = to_exact_array(f"{prefix}.{name}", getattr(owner, name), dtype)
     if column.ndim != 1:
         raise InvalidProblemError(f"{prefix}.{name} must be one-dimensional: shape {column.shape}")
     column.setflags(write=False)
@@ -114,7 +114,7 @@ def require_lengths(what: str, count: int, **columns: Sized) -> None:
             raise InvalidProblemError(f"{what}.{name} has {len(column)} entries, not {count}")
 
 
-def refuse_first(bad: npt.NDArray[np.bool_], message: Callable[[int], str]) -> None:
+def require_no_bad_entry(bad: npt.NDArray[np.bool_], message: Callable[[int], str]) -> None:
     """Refuses a column with a bad entry, naming the first.
 
     Args:
@@ -135,7 +135,7 @@ def require_finite_non_negative(name: str, values: npt.NDArray[np.float64]) -> N
     Raises:
         InvalidProblemError: Naming the first such entry.
     """
-    refuse_first(
+    require_no_bad_entry(
         ~(np.isfinite(values) & (values >= 0)),
         lambda i: f"{name}[{i}] must be finite and zero or more: {values[i]}",
     )
@@ -150,7 +150,7 @@ def require_indices(
         InvalidProblemError: Naming the first such index.
     """
     lowest = NO_INDEX if allow_none else 0
-    refuse_first(
+    require_no_bad_entry(
         (indices < lowest) | (indices >= size),
         lambda i: f"{name}[{i}] is {indices[i]}, not one of {size}",
     )
@@ -162,11 +162,11 @@ def _numbers_from_objects(
     # Mixed Python values, such as None among numbers or an int past int64, each checked as a
     # scalar input is, so the error names the entry.
     require = require_int if dtype is np.int64 else require_float
-    checked = [require(_entry(name, index), value) for index, value in np.ndenumerate(raw)]
+    checked = [require(_entry_name(name, index), value) for index, value in np.ndenumerate(raw)]
     return np.array(checked, dtype=dtype).reshape(raw.shape)
 
 
-def _refuse_bools(name: str, entries: npt.NDArray[np.object_]) -> None:
+def _require_no_bools(name: str, entries: npt.NDArray[np.object_]) -> None:
     # Builtins mapped over the array, not a Python predicate per entry, keep a million-entry
     # matrix to a fraction of a second. Neither bool nor np.bool_ can be subclassed, so comparing
     # types is exact.
@@ -174,7 +174,7 @@ def _refuse_bools(name: str, entries: npt.NDArray[np.object_]) -> None:
     bools = np.asarray(_is_bool_type(types), dtype=np.bool_)
     if np.any(bools):
         index = tuple(int(i) for i in np.argwhere(bools)[0])
-        raise InvalidProblemError(f"{_entry(name, index)} must be a number, not a bool")
+        raise InvalidProblemError(f"{_entry_name(name, index)} must be a number, not a bool")
 
 
 def _require_int64(name: str, raw: npt.NDArray[Any]) -> None:
@@ -191,9 +191,9 @@ def _require_int64(name: str, raw: npt.NDArray[Any]) -> None:
     if not np.all(whole):
         index = tuple(int(i) for i in np.argwhere(~whole)[0])
         raise InvalidProblemError(
-            f"{_entry(name, index)} must be a whole number within int64: {raw[index]}"
+            f"{_entry_name(name, index)} must be a whole number within int64: {raw[index]}"
         )
 
 
-def _entry(name: str, index: tuple[int, ...]) -> str:
+def _entry_name(name: str, index: tuple[int, ...]) -> str:
     return f"{name}[{', '.join(str(i) for i in index)}]"

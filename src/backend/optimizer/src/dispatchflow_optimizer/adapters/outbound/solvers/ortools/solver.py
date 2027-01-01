@@ -27,7 +27,7 @@ from dispatchflow_optimizer.application.ports import (
     UnsupportedBudgetError,
 )
 from dispatchflow_optimizer.domain.feasibility import earliest_departure, shift_return_limit
-from dispatchflow_optimizer.domain.indices import in_int64
+from dispatchflow_optimizer.domain.indices import fits_in_int64
 from dispatchflow_optimizer.domain.problem import Problem
 from dispatchflow_optimizer.domain.rules import LIMIT_TOLERANCE
 from dispatchflow_optimizer.domain.solution import Route, Solution
@@ -223,9 +223,9 @@ class OrToolsSolver:
                 Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
             )
         try:
-            horizon = _horizon(problem)
+            horizon = _last_second_of_date(problem)
             usable_vehicles = tuple(
-                vehicle for vehicle in usable if _can_work(problem, vehicle, horizon)
+                vehicle for vehicle in usable if _can_drive_empty_route(problem, vehicle, horizon)
             )
             unservable = [
                 order
@@ -263,10 +263,10 @@ def _require_usable_limit(budget: TimeLimit | SolutionLimit) -> None:
         fits = (
             math.isfinite(seconds)
             and 0 < seconds <= INT64_MAX_SECONDS
-            and in_int64(math.ceil(seconds * MILLISECONDS_PER_SECOND))
+            and fits_in_int64(math.ceil(seconds * MILLISECONDS_PER_SECOND))
         )
     else:
-        fits = budget.solutions >= 1 and in_int64(budget.solutions)
+        fits = budget.solutions >= 1 and fits_in_int64(budget.solutions)
     if not fits:
         raise UnsupportedBudgetError(
             f"{NAME} takes a {type(budget).__name__} only if it is finite, positive and fits in "
@@ -274,7 +274,7 @@ def _require_usable_limit(budget: TimeLimit | SolutionLimit) -> None:
         )
 
 
-def _whole_cost(cost: float) -> int:
+def _round_up_cost(cost: float) -> int:
     """A cost rounded up to whole seconds.
 
     Raises:
@@ -282,7 +282,7 @@ def _whole_cost(cost: float) -> int:
             `TypeError` for such a number, which would pass as a defect here.
     """
     whole = math.ceil(float(cost))
-    if not in_int64(whole):
+    if not fits_in_int64(whole):
         raise OverflowError("a cost is past int64")
     return whole
 
@@ -323,7 +323,7 @@ class _Model:
             [[NO_ROAD_SECONDS if seconds is None else seconds for seconds in row] for row in travel]
         )
         self._routing.SetArcCostEvaluatorOfAllVehicles(arc_cost_callback)
-        self._add_time(travel)
+        self._add_time_limits(travel)
         self._add_capacity(
             "Weight",
             [problem.orders.weight_kg[order] * GRAMS_PER_KILOGRAM for order in routable_orders],
@@ -340,14 +340,16 @@ class _Model:
                 for vehicle in usable_vehicles
             ],
         )
-        self._routing.SetFixedCostOfAllVehicles(_whole_cost(problem.penalties.fixed_vehicle_cost))
+        self._routing.SetFixedCostOfAllVehicles(
+            _round_up_cost(problem.penalties.fixed_vehicle_cost)
+        )
         self._add_drops_and_pins()
 
     def _add_drops_and_pins(self) -> None:
         problem = self._problem
         for node, order in enumerate(self._routable_orders):
             index = self._manager.NodeToIndex(node)
-            self._routing.AddDisjunction([index], _whole_cost(problem.drop_penalties[order]))
+            self._routing.AddDisjunction([index], _round_up_cost(problem.drop_penalties[order]))
             pin = problem.orders.pin(order)
             if pin is None:
                 continue
@@ -359,7 +361,7 @@ class _Model:
             ]
             self._routing.VehicleVar(index).SetValues([UNPERFORMED, *honouring_model_vehicles])
 
-    def _add_time(self, travel: list[list[int | None]]) -> None:
+    def _add_time_limits(self, travel: list[list[int | None]]) -> None:
         problem = self._problem
         horizon = self._horizon
         # A pair with no road takes longer than the date, whatever its length.
@@ -442,12 +444,12 @@ class _Model:
                 f"{NAME} found no solution within its budget "
                 f"({routing_enums_pb2.RoutingSearchStatus.Value.Name(status)})",
             )
-        routes = self._routes(assignment)
+        routes = self._to_routes(assignment)
         served = {stop for route in routes for stop in route.stops}
         dropped = excluded | {order for order in self._routable_orders if order not in served}
         return SearchResult(Solution(routes=routes, dropped=dropped), SolutionLimit(found))
 
-    def _routes(self, assignment: pywrapcp.Assignment) -> tuple[Route, ...]:
+    def _to_routes(self, assignment: pywrapcp.Assignment) -> tuple[Route, ...]:
         routes: list[Route] = []
         for model_vehicle, vehicle in enumerate(self._usable_vehicles):
             stops: list[int] = []
@@ -471,19 +473,20 @@ class _Model:
 def _travel_matrix(problem: Problem, locations: list[int]) -> list[list[int | None]]:
     """The search's travel time between every two nodes, in whole seconds; None for no road."""
     return [
-        [_travel(problem, origin, destination) for destination in locations] for origin in locations
+        [_longest_travel_seconds(problem, origin, destination) for destination in locations]
+        for origin in locations
     ]
 
 
-def _travel(problem: Problem, origin: int, destination: int) -> int | None:
+def _longest_travel_seconds(problem: Problem, origin: int, destination: int) -> int | None:
     """The search's upper bound on one leg, in whole seconds rounded up, or None with no road."""
     base = float(problem.durations[origin, destination])
     if math.isnan(base):
         return None
-    return math.ceil(problem.travel.upper_bound(base))
+    return math.ceil(problem.travel.longest_buffered_time(base))
 
 
-def _horizon(problem: Problem) -> int:
+def _last_second_of_date(problem: Problem) -> int:
     """The date's last whole second, which bounds every time in the model."""
     return math.floor(problem.day_length)
 
@@ -517,10 +520,10 @@ def _route_bounds(problem: Problem, vehicle: int, horizon: int) -> tuple[int, in
     return leaves, returns
 
 
-def _can_work(problem: Problem, vehicle: int, horizon: int) -> bool:
+def _can_drive_empty_route(problem: Problem, vehicle: int, horizon: int) -> bool:
     """Whether a vehicle's empty route, start depot to end depot, fits its time bounds."""
     leaves, returns = _route_bounds(problem, vehicle, horizon)
     start = int(problem.vehicles.start_location[vehicle])
     end = int(problem.vehicles.end_location[vehicle])
-    travel = _travel(problem, start, end)
+    travel = _longest_travel_seconds(problem, start, end)
     return travel is not None and leaves + travel <= returns

@@ -117,7 +117,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     # A structlog call is stamped when it is made. A library's record is formatted once per
     # handler, so its line takes the record's own time instead.
     own: list[Processor] = [*context, structlog.processors.TimeStamper(fmt="iso", utc=True)]
-    foreign: list[Processor] = [*context, _stamp_when_created]
+    foreign: list[Processor] = [*context, _add_creation_time]
     structlog.configure(
         processors=[*own, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
         logger_factory=structlog.stdlib.LoggerFactory(),
@@ -129,7 +129,7 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
     # No ExtraAdder: a record's `extra` is dropped, uvicorn's colour codes included.
     json_formatter = structlog.stdlib.ProcessorFormatter(
         foreign_pre_chain=foreign,
-        processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, _render],
+        processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, _render_json_line],
     )
 
     root = logging.getLogger()
@@ -223,15 +223,15 @@ class _NoValidationInput(logging.Filter):
         # A structlog record's message is its event dict, which the processors rewrite; its own
         # exception must stay an exception there.
         if not isinstance(record.msg, Mapping):
-            record.msg = _without_input(record.msg)
+            record.msg = _hide_refused_input(record.msg)
         if isinstance(record.args, tuple):
-            record.args = tuple(_without_input(argument) for argument in record.args)
+            record.args = tuple(_hide_refused_input(argument) for argument in record.args)
         elif isinstance(record.args, Mapping):
-            record.args = {key: _without_input(value) for key, value in record.args.items()}
+            record.args = {key: _hide_refused_input(value) for key, value in record.args.items()}
         return True
 
 
-def _without_input(value: object, holders: tuple[int, ...] = ()) -> object:
+def _hide_refused_input(value: object, holders: tuple[int, ...] = ()) -> object:
     """``value`` with each validation error in it written by its errors' locations and types.
 
     It looks inside lists, tuples, sets and dicts, and gives back the value itself when nothing in
@@ -241,22 +241,22 @@ def _without_input(value: object, holders: tuple[int, ...] = ()) -> object:
     """
     if isinstance(value, BaseException):
         try:
-            errors = _validation_errors_in(_chain(value))
+            errors = _validation_errors_in(_exception_chain(value))
         # Broad on purpose: another library's errors() may fail any way, and the exception is then
         # named rather than read, as a stand-in line names its failure.
         except Exception:
             return type(value).__qualname__
         if errors is None:
             return value
-        return _ERRORS_SEPARATOR.join(_located_type(error) for error in errors)
+        return _ERRORS_SEPARATOR.join(_to_location_and_type(error) for error in errors)
     if not isinstance(value, dict | list | tuple | set | frozenset) or id(value) in holders:
         return value
     inner = (*holders, id(value))
     if isinstance(value, dict):
-        rewritten = {key: _without_input(item, inner) for key, item in value.items()}
+        rewritten = {key: _hide_refused_input(item, inner) for key, item in value.items()}
         return value if all(rewritten[key] is item for key, item in value.items()) else rewritten
     items = list(value)
-    new_items = [_without_input(item, inner) for item in items]
+    new_items = [_hide_refused_input(item, inner) for item in items]
     if all(new is old for new, old in zip(new_items, items, strict=True)):
         return value
     if isinstance(value, list):
@@ -266,14 +266,14 @@ def _without_input(value: object, holders: tuple[int, ...] = ()) -> object:
     return frozenset(new_items) if isinstance(value, frozenset) else set(new_items)
 
 
-def _fields_without_input(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+def _hide_refused_input_in_fields(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
     """Every field but the line's own exception, with each validation error written by its places.
 
     The readable console writes a field by its ``repr()``, which for a validation error quotes the
     input; the line's own exception has its own formatter (ADR-165).
     """
     return {
-        key: value if key == _EXC_INFO else _without_input(value)
+        key: value if key == _EXC_INFO else _hide_refused_input(value)
         for key, value in event_dict.items()
     }
 
@@ -308,8 +308,8 @@ def _report_unwritten(record: logging.LogRecord) -> None:
     if stream is None:  # pythonw runs with no stderr at all.
         return
     failure = sys.exc_info()[1]
-    line = _value_free_line(
-        _iso(record.created),
+    line = _build_line_without_values(
+        _to_iso_time(record.created),
         record.levelname.lower(),
         record.name,
         _logged_error_type(record, failure),
@@ -330,17 +330,17 @@ def _logged_error_type(record: logging.LogRecord, failure: BaseException | None)
         # structlog resolves exc_info=True only when it formats; the exception being handled then
         # is the context of the failure that stopped the write.
         logged = None if failure is None else failure.__context__
-    found = _exc_info(logged)
+    found = _to_exc_info(logged)
     return None if found is None else found[0].__qualname__
 
 
-def _stamp_when_created(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
+def _add_creation_time(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
     """Stamps a library's line with the time its record was created, as structlog stamps its own.
 
     The formatter runs this pre-chain only for a library's record, which it hands over as
     ``_record``.
     """
-    event_dict["timestamp"] = _iso(event_dict["_record"].created)
+    event_dict["timestamp"] = _to_iso_time(event_dict["_record"].created)
     return event_dict
 
 
@@ -349,30 +349,32 @@ def _console_formatter(foreign: list[Processor], stream: TextIO) -> logging.Form
     # installed, structlog's default traceback prints every frame's local variables, so the
     # console takes the plain one.
     renderer = (
-        structlog.dev.ConsoleRenderer(exception_formatter=_console_traceback)
+        structlog.dev.ConsoleRenderer(exception_formatter=_write_console_traceback)
         if stream.isatty()
-        else structlog.dev.ConsoleRenderer(colors=False, exception_formatter=_console_traceback)
+        else structlog.dev.ConsoleRenderer(
+            colors=False, exception_formatter=_write_console_traceback
+        )
     )
     return structlog.stdlib.ProcessorFormatter(
         foreign_pre_chain=foreign,
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            _fields_without_input,
+            _hide_refused_input_in_fields,
             renderer,
         ],
     )
 
 
-def _console_traceback(sio: TextIO, exc_info: ExcInfo) -> None:
+def _write_console_traceback(sio: TextIO, exc_info: ExcInfo) -> None:
     """The plain traceback, without the messages when a validation error is in the chain."""
-    chain = _chain(exc_info[1])
+    chain = _exception_chain(exc_info[1])
     if _validation_errors_in(chain) is None:
         structlog.dev.plain_traceback(sio, exc_info)
     else:
         sio.write("\n" + _stack_trace_without_messages(chain).rstrip("\n"))
 
 
-def _render(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
+def _render_json_line(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
     """The line as one JSON object in the core's ECS fields, whatever its fields hold.
 
     A key that is no string is written as its text, a NaN or an infinity as a string, and any other
@@ -381,20 +383,20 @@ def _render(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
     otherwise drop it and print every field to stderr (ADR-165).
     """
     timestamp, level, logger = (event_dict.get(key) for key in ("timestamp", "level", "logger"))
-    logged = _exc_info(event_dict.get(_EXC_INFO))
+    logged = _to_exc_info(event_dict.get(_EXC_INFO))
     logged_error = None if logged is None else logged[0].__qualname__
     try:
-        return json.dumps(_jsonable(_to_ecs(event_dict), ()), default=repr)
+        return json.dumps(_to_json_value(_to_ecs(event_dict), ()), default=repr)
     # Broad on purpose: whatever the failure, the line is replaced, and the failure named in it.
     except Exception as failure:
         return json.dumps(
-            _value_free_line(
+            _build_line_without_values(
                 str(timestamp), str(level), str(logger), logged_error, failure, _UNRENDERED
             )
         )
 
 
-def _jsonable(value: object, holders: tuple[int, ...]) -> object:
+def _to_json_value(value: object, holders: tuple[int, ...]) -> object:
     """``value`` with what JSON can't hold made text; ``holders`` are the containers it sits in.
 
     Raises:
@@ -403,7 +405,7 @@ def _jsonable(value: object, holders: tuple[int, ...]) -> object:
     if isinstance(value, BaseException):
         # An exception given as a field is written as the line's own error would be, so a
         # validation error's input never reaches it.
-        return _error(type(value), value, value.__traceback__)
+        return _to_error_fields(type(value), value, value.__traceback__)
     if isinstance(value, float) and not math.isfinite(value):
         # The names Java's Double.toString() gives them, as the core writes them.
         return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
@@ -413,16 +415,16 @@ def _jsonable(value: object, holders: tuple[int, ...]) -> object:
         raise ValueError("a logged value holds itself")
     inner = (*holders, id(value))
     if isinstance(value, dict):
-        return {_json_key(key): _jsonable(item, inner) for key, item in value.items()}
-    return [_jsonable(item, inner) for item in value]
+        return {_to_json_key(key): _to_json_value(item, inner) for key, item in value.items()}
+    return [_to_json_value(item, inner) for item in value]
 
 
-def _json_key(key: object) -> object:
+def _to_json_key(key: object) -> object:
     # JSON writes these kinds of key itself; any other becomes its text, as a UUID's does.
     return key if key is None or isinstance(key, str | int | float) else str(key)
 
 
-def _value_free_line(
+def _build_line_without_values(
     timestamp: str,
     level: str,
     logger: str,
@@ -438,7 +440,7 @@ def _value_free_line(
     """
     line: dict[str, Any] = {
         "@timestamp": timestamp,
-        "log": {"level": _ecs_level(level), "logger": logger},
+        "log": {"level": _to_ecs_level(level), "logger": logger},
         "service": {"name": _SERVICE_NAME},
         "message": message,
     }
@@ -453,11 +455,11 @@ def _value_free_line(
     return line
 
 
-def _ecs_level(level: str) -> str:
+def _to_ecs_level(level: str) -> str:
     return _ECS_LEVELS.get(level, level.upper())
 
 
-def _iso(seconds: float) -> str:
+def _to_iso_time(seconds: float) -> str:
     """An instant as structlog's ``TimeStamper(fmt="iso", utc=True)`` writes it."""
     return datetime.fromtimestamp(seconds, tz=UTC).isoformat().replace("+00:00", "Z")
 
@@ -467,14 +469,14 @@ def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
     line: dict[str, Any] = {
         "@timestamp": event_dict.pop("timestamp"),
         "log": {
-            "level": _ecs_level(str(event_dict.pop("level"))),
+            "level": _to_ecs_level(str(event_dict.pop("level"))),
             "logger": event_dict.pop("logger"),
         },
         "service": {"name": _SERVICE_NAME},
         # structlog leaves the key out when a call gives no message.
-        "message": _message(event_dict.pop("event", "")),
+        "message": _to_message(event_dict.pop("event", "")),
     }
-    exc_info = _exc_info(event_dict.pop(_EXC_INFO, None))
+    exc_info = _to_exc_info(event_dict.pop(_EXC_INFO, None))
     # Each field is placed at the key it ends up under, a member-named one under labels, plain
     # keys first and dotted ones by depth. A dotted field then joins a dict of its name, labels
     # bound to the context included, or stays flat beside a plain value, whatever the order the
@@ -484,23 +486,23 @@ def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
         for key, value in event_dict.items()
     ]
     for key, value in sorted(placed, key=lambda field: field[0].count(".")):
-        _put(line, key, value)
+        _add_nested_field(line, key, value)
     if exc_info is not None:
-        line["error"] = _error(*exc_info)
+        line["error"] = _to_error_fields(*exc_info)
     line["ecs"] = {"version": _ECS_VERSION}
     return line
 
 
-def _message(event: object) -> object:
+def _to_message(event: object) -> object:
     """The line's message, with an exception given as the event written as text.
 
     A validation error is written by its errors' places, so its input never reaches the message.
     """
-    message = _without_input(event)
+    message = _hide_refused_input(event)
     return str(message) if isinstance(message, BaseException) else message
 
 
-def _error(
+def _to_error_fields(
     exc_type: type[BaseException], exc: BaseException, exc_traceback: TracebackType | None
 ) -> dict[str, str]:
     """An exception's ECS fields, without the messages when a validation error is in the chain.
@@ -508,7 +510,7 @@ def _error(
     A validation error's message, Pydantic's and FastAPI's alike, quotes each input it rejected,
     which may be a customer's name or place. Its errors' locations and types say what was wrong.
     """
-    chain = _chain(exc)
+    chain = _exception_chain(exc)
     errors = _validation_errors_in(chain)
     if errors is None:
         return {
@@ -518,12 +520,12 @@ def _error(
         }
     return {
         "type": exc_type.__qualname__,
-        "message": _ERRORS_SEPARATOR.join(_located_type(error) for error in errors),
+        "message": _ERRORS_SEPARATOR.join(_to_location_and_type(error) for error in errors),
         "stack_trace": _stack_trace_without_messages(chain),
     }
 
 
-def _chain(exc: BaseException) -> list[BaseException]:
+def _exception_chain(exc: BaseException) -> list[BaseException]:
     """The exception and the causes and contexts the standard traceback prints, newest first."""
     chain: list[BaseException] = []
     seen: set[int] = set()
@@ -571,10 +573,10 @@ def _with_group_members(
         yield exc
         if isinstance(exc, BaseExceptionGroup):
             for member in exc.exceptions:
-                yield from _with_group_members(_chain(member), seen)
+                yield from _with_group_members(_exception_chain(member), seen)
 
 
-def _located_type(error: Mapping[Any, Any]) -> str:
+def _to_location_and_type(error: Mapping[Any, Any]) -> str:
     """One validation error as its location and type, such as ``latitude: float_parsing``.
 
     A location also holds keys the client chose: the keys of a dict the input carried, and the
@@ -582,14 +584,16 @@ def _located_type(error: Mapping[Any, Any]) -> str:
     and any part that is no ASCII name a field could have, is written ``*`` (ADR-165).
     """
     loc = error.get("loc", ())
-    parts = [_location_part(part) for part in (loc if isinstance(loc, list | tuple) else ())]
+    parts = [
+        _to_safe_location_part(part) for part in (loc if isinstance(loc, list | tuple) else ())
+    ]
     error_type = error.get("type")
     if error_type in _UNKNOWN_KEY_ERRORS and parts:
         parts[-1] = _UNNAMED_PART
     return f"{'.'.join(parts)}: {error_type}"
 
 
-def _location_part(part: object) -> str:
+def _to_safe_location_part(part: object) -> str:
     if isinstance(part, int):
         return str(part)
     if (
@@ -621,7 +625,7 @@ def _type_name(exc_type: type[BaseException]) -> str:
     return exc_type.__qualname__ if module == _BUILTINS else f"{module}.{exc_type.__qualname__}"
 
 
-def _exc_info(value: object) -> ExcInfo | None:
+def _to_exc_info(value: object) -> ExcInfo | None:
     """The exception a record or a structlog call carries, whichever way it was passed."""
     if isinstance(value, BaseException):
         return type(value), value, value.__traceback__
@@ -633,7 +637,7 @@ def _exc_info(value: object) -> ExcInfo | None:
     return None
 
 
-def _put(line: dict[str, Any], key: str, value: object) -> None:
+def _add_nested_field(line: dict[str, Any], key: str, value: object) -> None:
     """Puts a dotted key in its nested object, as Spring Boot's ECS formatter does in the core."""
     *parents, leaf = key.split(".")
     target = line

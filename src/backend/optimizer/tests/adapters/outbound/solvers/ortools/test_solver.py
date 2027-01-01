@@ -58,7 +58,7 @@ def served(solution: Solution) -> set[int]:
 
 def assert_accepted(problem: Problem, solution: Solution) -> None:
     report = problem.validate(solution)
-    assert report.accepted, report.violations
+    assert report.is_accepted, report.violations
 
 
 def solved_and_accepted(problem: Problem) -> Solution:
@@ -170,7 +170,8 @@ def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -
         TimeLimit(-1),
         TimeLimit(1e300),
         TimeLimit(1e306),
-        # Within the range check, but its milliseconds round to 2**63: only in_int64 refuses it.
+        # Within the range check, but its milliseconds round to 2**63: only fits_in_int64 refuses
+        # it.
         TimeLimit((2**63 - 1) / 1_000),
         SolutionLimit(0),
         SolutionLimit(-1),

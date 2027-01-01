@@ -231,7 +231,7 @@ def explain_drop(problem: ProblemView, order: int, solution: Solution) -> DropRe
         candidates = tuple(vehicle for vehicle in candidates if _honours(problem, vehicle, pin))
         if not candidates:
             return PinNotHonoured(pin=pin, target_out=True)
-    trials = [_alone(problem, order, vehicle) for vehicle in candidates]
+    trials = [_try_order_alone(problem, order, vehicle) for vehicle in candidates]
     if pin is not None and not any(trial.accepted for trial in trials):
         return PinNotHonoured(pin=pin, target_out=False)
     return _first_failing_limit(problem, order, trials)
@@ -246,7 +246,7 @@ class _Alone:
     timing: RouteTiming
 
     @property
-    def rules(self) -> frozenset[RuleId]:
+    def broken_rules(self) -> frozenset[RuleId]:
         return frozenset(violation.rule for violation in self.violations)
 
     @property
@@ -257,7 +257,7 @@ class _Alone:
     def arrival(self) -> float:
         return float(self.timing.arrival[0])
 
-    def binding(self) -> Violation:
+    def worst_time_violation(self) -> Violation:
         """The time limit passed by the most seconds; a tie goes to the higher-ranked limit.
 
         Raises:
@@ -266,7 +266,7 @@ class _Alone:
         """
         blocking = [violation for violation in self.violations if violation.rule in _TIME_LIMITS]
         if not blocking:
-            rules = ", ".join(sorted(rule.value for rule in self.rules))
+            rules = ", ".join(sorted(rule.value for rule in self.broken_rules))
             raise RuntimeError(f"a lone route breaks {rules}, which no drop reason classifies")
         return max(blocking, key=_severity)
 
@@ -275,7 +275,7 @@ def _severity(violation: Violation) -> tuple[float, int]:
     return (violation.seconds or 0.0, _TIME_LIMITS[violation.rule])
 
 
-def _alone(problem: ProblemView, order: int, vehicle: int) -> _Alone:
+def _try_order_alone(problem: ProblemView, order: int, vehicle: int) -> _Alone:
     vehicles = problem.vehicles
     route = Route(
         vehicle=vehicle,
@@ -289,17 +289,17 @@ def _alone(problem: ProblemView, order: int, vehicle: int) -> _Alone:
 
 
 def _first_failing_limit(problem: ProblemView, order: int, trials: list[_Alone]) -> DropReason:
-    reachable = [trial for trial in trials if RuleId.BR_14 not in trial.rules]
+    reachable = [trial for trial in trials if RuleId.BR_14 not in trial.broken_rules]
     if not reachable:
         # Only a stop that stays on its vehicle gets here: a routable order is reached by some
         # usable vehicle (FR-66), and a pin's failure is decided before this.
         return UnreachableLocation()
-    carrying = [trial for trial in reachable if RuleId.BR_05 not in trial.rules]
+    carrying = [trial for trial in reachable if RuleId.BR_05 not in trial.broken_rules]
     if not carrying:
-        return _capacity(problem, order, [trial.vehicle for trial in reachable])
+        return _capacity_reason(problem, order, [trial.vehicle for trial in reachable])
     on_time = carrying
     if not problem.orders.leave_at_door[order]:
-        on_time = [trial for trial in carrying if RuleId.BR_03 not in trial.rules]
+        on_time = [trial for trial in carrying if RuleId.BR_03 not in trial.broken_rules]
         if not on_time:
             return TimeWindow(
                 window_end=float(problem.orders.window_end[order]),
@@ -308,19 +308,19 @@ def _first_failing_limit(problem: ProblemView, order: int, trials: list[_Alone])
     if any(trial.accepted for trial in on_time):
         return Displaced()
     closest = min(on_time, key=_closeness)
-    return _time_reason(problem, closest)
+    return _shift_or_depot_hours_reason(problem, closest)
 
 
 def _closeness(trial: _Alone) -> tuple[float, int, float]:
     # Fewest seconds over first; on a tie the higher-ranked limit, then the earlier return, so
     # the reason never depends on the order the vehicles are listed in.
-    seconds, rank = _severity(trial.binding())
+    seconds, rank = _severity(trial.worst_time_violation())
     return (seconds, -rank, float(trial.timing.returns_at))
 
 
-def _time_reason(problem: ProblemView, trial: _Alone) -> Shift | DepotHours:
+def _shift_or_depot_hours_reason(problem: ProblemView, trial: _Alone) -> Shift | DepotHours:
     returns_at = float(trial.timing.returns_at)
-    if trial.binding().rule is RuleId.BR_46:
+    if trial.worst_time_violation().rule is RuleId.BR_46:
         closes = float(problem.vehicles.end_depot_closes[trial.vehicle])
         return DepotHours(depot_closes=closes, earliest_return=returns_at)
     # BR-06, BR-105, or BR-119, which never binds alone: a door stop served after its shift end
@@ -337,7 +337,7 @@ def _honours(problem: ProblemView, vehicle: int, pin: Pin) -> bool:
     return int(problem.vehicles.driver[vehicle]) == pin.driver
 
 
-def _capacity(problem: ProblemView, order: int, vehicles: list[int]) -> Capacity:
+def _capacity_reason(problem: ProblemView, order: int, vehicles: list[int]) -> Capacity:
     # Never empty: the caller returns before it when no trial reaches the order, so max() needs no
     # default.
     capacities = problem.vehicles

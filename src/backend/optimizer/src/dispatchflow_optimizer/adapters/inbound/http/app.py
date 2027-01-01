@@ -8,13 +8,13 @@ from fastapi import FastAPI
 
 from dispatchflow_optimizer.adapters.inbound.http.body_limit import BodyLimitMiddleware
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
-from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
+from dispatchflow_optimizer.adapters.inbound.http.mapping import to_daily_request
 from dispatchflow_optimizer.adapters.inbound.http.problems import (
     RefusedRequestError,
     UnexpectedError,
     add_problem_handlers,
 )
-from dispatchflow_optimizer.adapters.inbound.http.responses import solve_outcome
+from dispatchflow_optimizer.adapters.inbound.http.responses import to_contract_outcome
 from dispatchflow_optimizer.adapters.inbound.http.settings import LogSettings, SolverSettings
 from dispatchflow_optimizer.adapters.inbound.http.trace import TraceMiddleware, fresh_trace_id
 from dispatchflow_optimizer.adapters.inbound.logs import bound_trace_id, configure_logging
@@ -98,17 +98,17 @@ def create_app(worker: WorkerTarget = solver_worker) -> FastAPI:
     # Async, as the solve is: a lane is used only on the event loop.
     @app.get("/health/readiness")
     async def readiness() -> api.Probe:
-        if not lane.check_ready():
+        if not lane.check_ready_and_replace_dead_worker():
             raise LaneNotReadyError
         return api.Probe(status="UP")
 
     @app.post("/v1/solve")
     async def solve_day(body: api.DailyRequest) -> api.SolveOutcome:
         try:
-            job = Job(daily_request(body), bound_trace_id() or fresh_trace_id())
-            return _outcome(await lane.solve(job), body)
+            job = Job(to_daily_request(body), bound_trace_id() or fresh_trace_id())
+            return _require_outcome(await lane.solve(job), body)
         except InvalidProblemError as error:
-            raise _refusal(error, body) from error
+            raise _to_refused_request_error(error, body) from error
         except RefusedRequestError, UnexpectedError, LaneNotReadyError, SolveOverranError:
             raise
         except Exception as error:
@@ -118,19 +118,19 @@ def create_app(worker: WorkerTarget = solver_worker) -> FastAPI:
     return app
 
 
-def _outcome(answer: Answer, body: api.DailyRequest) -> api.SolveOutcome:
+def _require_outcome(answer: Answer, body: api.DailyRequest) -> api.SolveOutcome:
     match answer:
         case Finished(outcome):
-            return solve_outcome(outcome)
+            return to_contract_outcome(outcome)
         case Refused(error):
-            raise _refusal(error, body) from error
+            raise _to_refused_request_error(error, body) from error
         case Defect(error_type):
             raise UnexpectedError(error_type)
         case _:
             assert_never(answer)
 
 
-def _refusal(
+def _to_refused_request_error(
     error: UnknownSolverError | UnsupportedBudgetError | InvalidProblemError,
     body: api.DailyRequest,
 ) -> RefusedRequestError:

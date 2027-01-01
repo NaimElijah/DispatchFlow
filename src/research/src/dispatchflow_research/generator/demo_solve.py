@@ -287,7 +287,7 @@ def _reason_of(outcome: Rejected | Failed) -> str:
     """Why a solve found no plan: the solver's failure, or the rules the validator found broken."""
     if isinstance(outcome, Failed):
         return f"failed, {outcome.kind}: {outcome.error}"
-    return f"rejected by the validator: {', '.join(sorted(outcome.report.rules()))}"
+    return f"rejected by the validator: {', '.join(sorted(outcome.report.broken_rules()))}"
 
 
 def _refusal_code(refusal: HTTPError) -> str:

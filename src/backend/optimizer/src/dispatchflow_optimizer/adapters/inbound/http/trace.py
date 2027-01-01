@@ -38,7 +38,7 @@ _SERVER_ERROR = 500
 _log = structlog.stdlib.get_logger(__name__)
 
 
-def trace_id_of(header_values: Sequence[str]) -> str | None:
+def parse_trace_id(header_values: Sequence[str]) -> str | None:
     """The trace-id of a valid ``traceparent``, as the core's ``Traceparent`` reads it.
 
     Valid means exactly one header value, lower-case hex, a version other than ``ff``, exactly 55
@@ -100,7 +100,7 @@ class TraceMiddleware:
         values = [
             value.decode("latin-1") for name, value in scope["headers"] if name == _TRACEPARENT
         ]
-        bind_trace_id(trace_id_of(values) or fresh_trace_id())
+        bind_trace_id(parse_trace_id(values) or fresh_trace_id())
         started = perf_counter_ns()
         status: int | None = None
 
@@ -114,10 +114,10 @@ class TraceMiddleware:
             await self._app(scope, receive, send_noting_status)
         finally:
             # An app that raised before answering is answered 500 by Starlette's outermost handler.
-            _log_answered(scope, status or _SERVER_ERROR, started)
+            _log_handled_request(scope, status or _SERVER_ERROR, started)
 
 
-def _log_answered(scope: Scope, status: int, started: int) -> None:
+def _log_handled_request(scope: Scope, status: int, started: int) -> None:
     fields: dict[str, object] = {
         "http.request.method": method
         if (method := scope["method"]) in _KNOWN_METHODS

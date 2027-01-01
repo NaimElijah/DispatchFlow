@@ -153,7 +153,7 @@ def test_given_a_solomon_window_closed_a_second_early_when_validated_then_reject
 
     report = problem.validate(solution)
 
-    assert report.rules() == {RuleId.BR_03}
+    assert report.broken_rules() == {RuleId.BR_03}
     assert report.violations[0].order == order
     assert report.violations[0].seconds == pytest.approx(1)
 
@@ -171,5 +171,5 @@ def test_given_a_solomon_solution_with_one_customer_moved_when_validated_then_re
 
     report = solomon_problem(instance("c101")).validate(replace(solution, routes=moved))
 
-    assert report.rules() == {RuleId.BR_03}
+    assert report.broken_rules() == {RuleId.BR_03}
     assert [(v.route, v.order) for v in report.violations] == [(0, customer)]

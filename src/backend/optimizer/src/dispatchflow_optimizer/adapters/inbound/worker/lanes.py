@@ -104,13 +104,13 @@ class Lane:
         # The loop keeps only a weak reference to a task, so the lane holds its own.
         self._tasks: set[asyncio.Task[Any]] = set()
 
-    def check_ready(self) -> bool:
+    def check_ready_and_replace_dead_worker(self) -> bool:
         """Replaces an idle worker found dead, so a health check that polls this mends the lane.
 
         Returns:
             Whether the worker has loaded; true during a job, since a busy worker has loaded.
         """
-        self._replace_if_dead()
+        self._replace_dead_worker()
         return self._state in (_State.IDLE, _State.BUSY)
 
     def start(self) -> None:
@@ -125,7 +125,7 @@ class Lane:
             self._worker.kill()
         await asyncio.gather(*self._tasks)
         if self._worker is not None:
-            await asyncio.to_thread(self._worker.discard)
+            await asyncio.to_thread(self._worker.kill_and_clean_up)
             self._worker = None
 
     async def solve(self, job: Job) -> Answer:
@@ -146,18 +146,22 @@ class Lane:
             WorkerDiedError: If the worker ended before it answered, or the job or the answer
                 could not cross the pipe.
         """
-        self._replace_if_dead()
+        self._replace_dead_worker()
         if self._state is not _State.IDLE or self._worker is None:
             raise LaneNotReadyError
         self._state = _State.BUSY
-        result = await asyncio.shield(self._keep(self._run(self._worker, job)))
+        result = await asyncio.shield(
+            self._start_task(self._run_job_or_kill_worker(self._worker, job))
+        )
         # Raised here and not in the task: a task whose caller left would have its error logged
         # by asyncio, with its text.
         if isinstance(result, Exception):
             raise result
         return result
 
-    async def _run(self, worker: _Worker, job: Job) -> Answer | SolveOverranError | WorkerDiedError:
+    async def _run_job_or_kill_worker(
+        self, worker: _Worker, job: Job
+    ) -> Answer | SolveOverranError | WorkerDiedError:
         asking = asyncio.create_task(asyncio.to_thread(worker.ask, job))
         deadline = deadline_seconds(
             job.request.budget, self._grace_seconds, self._longest_limit_seconds
@@ -195,7 +199,7 @@ class Lane:
         # Asked after an await, when `stop` may have run meanwhile.
         return self._state is _State.STOPPED
 
-    def _replace_if_dead(self) -> None:
+    def _replace_dead_worker(self) -> None:
         if self._state is _State.IDLE and self._worker is not None and not self._worker.is_alive():
             _log.error("Solver worker died while idle", **{"solver.lane": self._name})
             self._start_worker(self._worker)
@@ -204,22 +208,22 @@ class Lane:
         self._state = _State.STARTING
         self._worker = None
         # In a context of its own, so the new worker's lines carry no request's trace ID.
-        self._keep(self._load(replaced), contextvars.Context())
+        self._start_task(self._load_worker_until_ready(replaced), contextvars.Context())
 
-    async def _load(self, replaced: _Worker | None) -> None:
+    async def _load_worker_until_ready(self, replaced: _Worker | None) -> None:
         # Until one loads: a replacement runs what loaded once, so its failure may well pass, and
         # nothing else would start it again (ADR-199 decision 6).
-        while not await self._load_once(replaced) and not self._is_stopped():
+        while not await self._try_to_load_worker(replaced) and not self._is_stopped():
             replaced = None
             # Waiting on the stop, not sleeping, so a pause never holds up a shutdown.
             with suppress(TimeoutError):
                 await asyncio.wait_for(self._stopping.wait(), self._restart_pause_seconds)
 
-    async def _load_once(self, replaced: _Worker | None) -> bool:
+    async def _try_to_load_worker(self, replaced: _Worker | None) -> bool:
         fields: dict[str, object] = {"solver.lane": self._name}
         try:
             if replaced is not None:
-                await asyncio.to_thread(replaced.discard)
+                await asyncio.to_thread(replaced.kill_and_clean_up)
             worker = await asyncio.to_thread(
                 _Worker, self._name, self._target, self._log_format, self._log_level
             )
@@ -243,11 +247,11 @@ class Lane:
             _log.info("Solver worker ready", **fields)
             return True
         self._worker = None
-        await asyncio.to_thread(worker.discard)
+        await asyncio.to_thread(worker.kill_and_clean_up)
         _log.error(_COULD_NOT_LOAD, **fields)
         return False
 
-    def _keep[T](
+    def _start_task[T](
         self, work: Coroutine[Any, Any, T], context: contextvars.Context | None = None
     ) -> asyncio.Task[T]:
         task = asyncio.create_task(work, context=context)
@@ -309,7 +313,7 @@ class _Worker:
     def kill(self) -> None:
         self._process.kill()
 
-    def discard(self) -> None:
+    def kill_and_clean_up(self) -> None:
         """Kills the process if it still runs, waits until it is gone, and frees its handles."""
         self._process.kill()
         self._process.join()

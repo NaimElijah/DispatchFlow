@@ -1674,7 +1674,7 @@ the listeners:
 ## 8. The Python Optimization domain
 
 DL [§4.9](domain_layer_design.md#49-optimization-python) and `optimization-engine.md`. The optimizer's
-domain is `optimizer/domain/`: 15 modules plus `__init__.py`, about 4,200 lines, with about 5,700 lines of
+domain is `optimizer/domain/`: 15 modules plus `__init__.py`, about 4,300 lines, with about 5,700 lines of
 tests in `optimizer-test/domain/`. It is pure: import-linter
 forbids frameworks, clocks, randomness and I/O in it (`pyproject.toml`).
 
@@ -1734,13 +1734,13 @@ group. The arrows come from the `import` lines of each file in `optimizer/domain
   them, so if they imported `problem` there would be a cycle. Each types its argument as `ProblemView`, a
   `typing.Protocol` in `problem_view.py`, which `Problem` satisfies by shape. The module docstrings say so
   and import-linter enforces it (ADR-113). `problem` is imported in the domain by `factory` only.
-- **`Problem`** (`optimizer/domain/problem.py`, 531 lines) is a frozen dataclass holding the orders,
+- **`Problem`** (`optimizer/domain/problem.py`, 535 lines) is a frozen dataclass holding the orders,
   vehicles, drivers, the two matrices (`durations`, `distances`), the `TravelTimeModel`, the
   `PenaltyScale`, `drop_penalties`, `day_length`, `departure_allowance`, `breaks_reserved`,
   `removed_by_dispatcher` and an optional `ReoptContext`. Its three rule methods are `validate(solution) -> ValidationReport`,
   `cost(solution, timings) -> Cost` and `explain_drop(order, solution) -> DropReason`. It also has two
   small helpers, `unserved(solution)` and `is_locked(order)`, which the `ProblemView` protocol requires.
-- **`ProblemFactory`** (`optimizer/domain/factory.py`, 1,080 lines) has two static methods:
+- **`ProblemFactory`** (`optimizer/domain/factory.py`, 1,095 lines) has two static methods:
   `daily(...)` builds a `Problem` from the date's orders, depots, vehicles and drivers, and
   `reoptimization(...)` builds one from a live day. The conventions for a re-optimization are decided
   once there and written into the `Problem` (ADR-050, ADR-105). The inputs are small dataclasses in the
@@ -1751,7 +1751,7 @@ group. The arrows come from the `import` lines of each file in `optimizer/domain
   `Cost` (`objective.py`), the drop-reason dataclasses (`drops.py`), and the two enums `OrderExclusion`
   and `VehicleExclusion` (`exclusions.py`). `rules.py` holds `RuleId`, one member per rule named after its
   requirement row. Two errors guard input: `InvalidProblemError` and `InvalidSolutionError`.
-- **Start reading:** `solution.py` (117), `rules.py` (77), `problem_view.py` (78), `feasibility.py` (616),
+- **Start reading:** `solution.py` (117), `rules.py` (77), `problem_view.py` (78), `feasibility.py` (620),
   `problem.py`, then `factory.py`. Tests in `optimizer-test/domain/` include `test_solution.py`, `test_problem.py`,
   `test_violation_catalogue.py` (the `RuleId` each crafted case must trigger), `test_objective.py`,
   `test_drops.py`, `test_factory.py`, `test_reoptimization.py`, and `test_properties.py` (Hypothesis).

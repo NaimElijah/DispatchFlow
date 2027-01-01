@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
-from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
+from dispatchflow_optimizer.adapters.inbound.http.mapping import to_daily_request
 from dispatchflow_optimizer.application.ports import (
     Budget,
     IterationLimit,
@@ -87,7 +87,7 @@ def body(
 
 
 def test_given_a_small_day_when_mapped_then_every_field_reaches_the_daily_request() -> None:
-    request = daily_request(body())
+    request = to_daily_request(body())
 
     inputs = request.inputs
     assert (request.solver, request.seed, request.budget) == ("ortools", 7, SolutionLimit(10))
@@ -139,7 +139,7 @@ def test_given_minus_one_in_a_matrix_when_mapped_then_no_road_is_nan() -> None:
     durations = [[0, NO_ROAD], [700, 0]]
     distances = [[0, NO_ROAD], [6_000, 0]]
 
-    inputs = daily_request(body(durations=matrix(durations), distances=matrix(distances))).inputs
+    inputs = to_daily_request(body(durations=matrix(durations), distances=matrix(distances))).inputs
 
     # ADR-052: the contract's -1 is the domain's NaN, which every rule reads as no road.
     for decoded in (np.asarray(inputs.durations), np.asarray(inputs.distances)):
@@ -157,9 +157,9 @@ def test_given_a_matrix_of_the_wrong_length_when_mapped_then_invalid_problem_nam
 ) -> None:
     with pytest.raises(InvalidProblemError, match=f"matrix.{name}") as raised:
         if name == "durations":
-            daily_request(body(durations=matrix(rows)))
+            to_daily_request(body(durations=matrix(rows)))
         else:
-            daily_request(body(distances=matrix(rows)))
+            to_daily_request(body(distances=matrix(rows)))
 
     # NFR-19: the matrices describe customers' places, so the message quotes none of them.
     assert "600" not in str(raised.value)
@@ -168,7 +168,7 @@ def test_given_a_matrix_of_the_wrong_length_when_mapped_then_invalid_problem_nam
 @pytest.mark.parametrize("encoded", ["not base64!", "AAAAéAAA"], ids=["ascii", "not ascii"])
 def test_given_a_matrix_that_is_not_base64_when_mapped_then_invalid_problem(encoded: str) -> None:
     with pytest.raises(InvalidProblemError, match="matrix.durations"):
-        daily_request(body(durations=encoded))
+        to_daily_request(body(durations=encoded))
 
 
 @pytest.mark.parametrize("name", ["serviceSeconds", "windowStart", "windowEnd"])
@@ -176,7 +176,7 @@ def test_given_a_number_no_float_holds_when_mapped_then_invalid_problem_naming_n
     name: str,
 ) -> None:
     with pytest.raises(InvalidProblemError) as raised:
-        daily_request(body(orders=[order(**{name: 10**400})]))
+        to_daily_request(body(orders=[order(**{name: 10**400})]))
 
     assert "000" not in str(raised.value)
 
@@ -192,7 +192,7 @@ def test_given_a_number_no_float_holds_when_mapped_then_invalid_problem_naming_n
 def test_given_each_pin_kind_when_mapped_then_the_domains_pin(
     pin: dict[str, object], expected: Pin
 ) -> None:
-    (mapped,) = daily_request(body(orders=[order(pin=pin)])).inputs.orders
+    (mapped,) = to_daily_request(body(orders=[order(pin=pin)])).inputs.orders
 
     assert mapped.pin == expected
 
@@ -203,23 +203,23 @@ def test_given_an_order_removed_twice_when_mapped_then_invalid_problem() -> None
 
     # The contract's uniqueItems, which the generated model doesn't check.
     with pytest.raises(InvalidProblemError, match="orderIndexesRemovedByDispatcher"):
-        daily_request(twice)
+        to_daily_request(twice)
 
 
 def test_given_an_order_outside_the_service_area_when_mapped_then_flagged() -> None:
-    (mapped,) = daily_request(body(orders=[order(outsideServiceArea=True)])).inputs.orders
+    (mapped,) = to_daily_request(body(orders=[order(outsideServiceArea=True)])).inputs.orders
 
     assert mapped.outside_service_area
 
 
 def test_given_an_order_with_no_location_when_mapped_then_none() -> None:
-    (mapped,) = daily_request(body(orders=[order(locationIndex=None)])).inputs.orders
+    (mapped,) = to_daily_request(body(orders=[order(locationIndex=None)])).inputs.orders
 
     assert mapped.location is None
 
 
 def test_given_a_depot_with_no_hours_when_mapped_then_no_opening_or_closing() -> None:
-    depot, _ = daily_request(body(depot={"locationIndex": 0})).inputs.depots
+    depot, _ = to_daily_request(body(depot={"locationIndex": 0})).inputs.depots
 
     assert depot == DepotSpec(location=0, opens=None, closes=None)
 
@@ -235,4 +235,4 @@ def test_given_a_depot_with_no_hours_when_mapped_then_no_opening_or_closing() ->
 def test_given_each_budget_kind_when_mapped_then_the_ports_budget(
     budget: dict[str, object], expected: Budget
 ) -> None:
-    assert daily_request(body(budget=budget)).budget == expected
+    assert to_daily_request(body(budget=budget)).budget == expected

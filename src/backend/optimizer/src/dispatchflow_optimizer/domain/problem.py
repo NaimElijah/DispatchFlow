@@ -21,11 +21,11 @@ import numpy.typing as npt
 
 from dispatchflow_optimizer.domain import drops, feasibility, objective
 from dispatchflow_optimizer.domain._arrays import (
-    converted,
-    refuse_first,
+    make_column_read_only,
     require_indices,
     require_lengths,
-    set_column,
+    require_no_bad_entry,
+    to_exact_array,
 )
 from dispatchflow_optimizer.domain.drops import DropReason
 from dispatchflow_optimizer.domain.errors import InvalidProblemError
@@ -34,7 +34,11 @@ from dispatchflow_optimizer.domain.exclusions import (
     OrderExclusion,
     VehicleExclusion,
 )
-from dispatchflow_optimizer.domain.feasibility import Timings, ValidationReport, require_inside
+from dispatchflow_optimizer.domain.feasibility import (
+    Timings,
+    ValidationReport,
+    require_solution_fits_problem,
+)
 from dispatchflow_optimizer.domain.indices import NO_INDEX, require_float, require_int
 from dispatchflow_optimizer.domain.objective import Cost
 from dispatchflow_optimizer.domain.penalty import PenaltyScale
@@ -57,11 +61,11 @@ __all__ = [
     "Problem",
     "ReoptContext",
     "Vehicles",
-    "depots_unconnected",
+    "orders_servable_where_allowed",
     "require_matrix",
     "require_same_roads",
-    "servable_where_they_may_go",
     "unreachable_locations",
+    "vehicles_without_road_to_end",
 ]
 
 
@@ -132,7 +136,7 @@ class Problem:
         require_same_roads(durations, distances)
         object.__setattr__(self, "durations", durations)
         object.__setattr__(self, "distances", distances)
-        set_column(self, "problem", "drop_penalties", np.float64)
+        make_column_read_only(self, "problem", "drop_penalties", np.float64)
         object.__setattr__(self, "removed_by_dispatcher", frozenset(self.removed_by_dispatcher))
         day_length = require_float("day_length", self.day_length)
         if not (math.isfinite(day_length) and day_length > 0):
@@ -174,7 +178,7 @@ class Problem:
         self._require_drop_penalties()
         self._require_shifts_on_the_date()
         self._require_exclusions_match_the_roads()
-        self._require_reoptimization()
+        self._require_consistent_reoptimization()
 
     def validate(self, solution: Solution) -> ValidationReport:
         """Judges a solution against every rule the problem carries, and times every route.
@@ -244,7 +248,7 @@ class Problem:
         """
         return self.reoptimization is not None and bool(self.reoptimization.locked[order])
 
-    def _require_reoptimization(self) -> None:
+    def _require_consistent_reoptimization(self) -> None:
         context, vehicles = self.reoptimization, self.vehicles
         if context is None:
             for vehicle, exclusion in enumerate(vehicles.exclusion):
@@ -260,7 +264,7 @@ class Problem:
             )
         require_lengths("reoptimization", len(vehicles), start_time=context.start_time)
         require_lengths("reoptimization", len(self.orders), locked=context.locked)
-        refuse_first(
+        require_no_bad_entry(
             context.start_time < context.now,
             lambda i: (
                 f"reoptimization.start_time[{i}] is before now, {context.now}: "
@@ -280,17 +284,17 @@ class Problem:
                     f"reoptimization.no_usable_position holds vehicle {vehicle}, not one of "
                     f"{len(vehicles)}"
                 )
-        self._require_pays_to_leave(context)
+        self._require_correct_pays_to_leave_flags(context)
         try:
-            require_inside(self, context.warm_start)
+            require_solution_fits_problem(self, context.warm_start)
         except InvalidSolutionError as error:
             raise InvalidProblemError(f"reoptimization.warm_start: {error}") from error
 
-    def _require_pays_to_leave(self, context: ReoptContext) -> None:
+    def _require_correct_pays_to_leave_flags(self, context: ReoptContext) -> None:
         # The flag is ADR-105's reading of BR-115, so it must say what the roads say: a stop pays
         # to leave exactly when it stays on a vehicle that can serve it. Its drop penalty then
         # holds the moved-stop cost, which `cost` takes out of the drops term again.
-        servable = servable_where_they_may_go(
+        servable = orders_servable_where_allowed(
             context.stays_on, self.orders, self.vehicles, self.durations
         )
         expected = (context.stays_on != NO_INDEX) & servable
@@ -305,7 +309,7 @@ class Problem:
                 "vehicle that can serve it"
             )
         moved_stop_cost = self.penalties.moved_stop_cost
-        refuse_first(
+        require_no_bad_entry(
             context.pays_to_leave & (self.drop_penalties < moved_stop_cost),
             lambda i: (
                 f"drop_penalties[{i}] is {self.drop_penalties[i]}, below the moved-stop cost "
@@ -319,7 +323,7 @@ class Problem:
             raise InvalidProblemError(
                 f"drop_penalties has {len(penalties)} entries for {len(self.orders)} orders"
             )
-        refuse_first(
+        require_no_bad_entry(
             ~(np.isfinite(penalties) & (penalties >= 0)),
             lambda i: f"drop_penalties[{i}] must be finite and zero or more: {penalties[i]}",
         )
@@ -327,13 +331,13 @@ class Problem:
     def _require_shifts_on_the_date(self) -> None:
         # FR-190: a shift lies on its date, so a door stop after the date is also after its shift.
         drivers = self.drivers
-        refuse_first(
+        require_no_bad_entry(
             drivers.shift_start < 0,
             lambda i: (
                 f"drivers.shift_start[{i}] is before the date starts: {drivers.shift_start[i]}"
             ),
         )
-        refuse_first(
+        require_no_bad_entry(
             drivers.shift_end > self.day_length,
             lambda i: (
                 f"drivers.shift_end[{i}] is after the date ends at {self.day_length}: "
@@ -343,7 +347,7 @@ class Problem:
 
     def _require_exclusions_match_the_roads(self) -> None:
         vehicles, orders = self.vehicles, self.orders
-        unconnected = depots_unconnected(
+        unconnected = vehicles_without_road_to_end(
             vehicles.start_location, vehicles.end_location, self.durations
         )
         for vehicle, exclusion in enumerate(vehicles.exclusion):
@@ -394,13 +398,13 @@ def require_matrix(name: str, values: npt.ArrayLike) -> npt.NDArray[np.float64]:
         InvalidProblemError: If it is not a square matrix of numbers, an entry on its diagonal is
             not 0, or an entry is negative, infinite or past the int32 range.
     """
-    matrix = converted(name, values, np.float64)
+    matrix = to_exact_array(name, values, np.float64)
     if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1]:
         raise InvalidProblemError(f"{name} must be a square matrix: shape {matrix.shape}")
     # A NaN here would read as no road from a depot to itself, and exclude every vehicle that
     # starts and ends there.
     diagonal = np.diagonal(matrix)
-    refuse_first(
+    require_no_bad_entry(
         diagonal != 0,
         lambda i: f"{name}[{i}, {i}] must be 0, from a location to itself: {diagonal[i]}",
     )
@@ -441,7 +445,7 @@ def require_same_roads(
         )
 
 
-def depots_unconnected(
+def vehicles_without_road_to_end(
     start_location: npt.NDArray[np.int64],
     end_location: npt.NDArray[np.int64],
     durations: npt.NDArray[np.float64],
@@ -498,7 +502,7 @@ def unreachable_locations(
     return result
 
 
-def servable_where_they_may_go(
+def orders_servable_where_allowed(
     stays_on: npt.NDArray[np.int64],
     orders: Orders,
     vehicles: Vehicles,

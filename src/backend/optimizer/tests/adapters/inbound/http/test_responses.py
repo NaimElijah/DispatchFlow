@@ -1,12 +1,18 @@
-"""`solve_outcome`'s answer for what no small day posts: each value distinct, so a swap shows."""
+"""`to_contract_outcome`'s answer for what no small day posts.
+
+Each value is distinct, so a swap shows.
+"""
 
 import dataclasses
 
 import pytest
 
 from dispatchflow_optimizer.adapters.inbound.http.generated import models as api
-from dispatchflow_optimizer.adapters.inbound.http.mapping import daily_request
-from dispatchflow_optimizer.adapters.inbound.http.responses import NotFiniteError, solve_outcome
+from dispatchflow_optimizer.adapters.inbound.http.mapping import to_daily_request
+from dispatchflow_optimizer.adapters.inbound.http.responses import (
+    NotFiniteError,
+    to_contract_outcome,
+)
 from dispatchflow_optimizer.adapters.outbound.clock.stopwatch import MonotonicStopwatch
 from dispatchflow_optimizer.application.outcomes import Rejected, Solved, SolveOutcome, SolveStats
 from dispatchflow_optimizer.application.ports import (
@@ -40,14 +46,14 @@ from tests.application.fakes import FAKE, FakeSolver, serving
 
 @pytest.fixture(scope="module")
 def solved() -> Solved:
-    request = daily_request(api.DailyRequest.model_validate(daily_body(solver=FAKE)))
+    request = to_daily_request(api.DailyRequest.model_validate(daily_body(solver=FAKE)))
     outcome = Solve(SolverRegistry([FakeSolver(serving(0))]), MonotonicStopwatch()).run(request)
     assert isinstance(outcome, Solved)
     return outcome
 
 
 def answer(outcome: SolveOutcome) -> dict[str, object]:
-    answered: dict[str, object] = solve_outcome(outcome).model_dump(
+    answered: dict[str, object] = to_contract_outcome(outcome).model_dump(
         mode="json", by_alias=True, exclude_unset=True
     )
     return answered
@@ -126,7 +132,7 @@ def test_given_a_cost_that_is_no_number_when_answered_then_refused(
     cost = dataclasses.replace(solved.cost, travel=value)
 
     with pytest.raises(NotFiniteError, match="travel"):
-        solve_outcome(dataclasses.replace(solved, cost=cost))
+        to_contract_outcome(dataclasses.replace(solved, cost=cost))
 
 
 def test_given_seven_different_costs_when_answered_then_each_under_its_own_name(

@@ -15,10 +15,10 @@ import numpy as np
 import numpy.typing as npt
 
 from dispatchflow_optimizer.domain._arrays import (
-    refuse_first,
+    make_column_read_only,
     require_finite_non_negative,
     require_lengths,
-    set_column,
+    require_no_bad_entry,
 )
 from dispatchflow_optimizer.domain.errors import InvalidProblemError
 from dispatchflow_optimizer.domain.exclusions import (
@@ -26,7 +26,12 @@ from dispatchflow_optimizer.domain.exclusions import (
     OrderExclusion,
     VehicleExclusion,
 )
-from dispatchflow_optimizer.domain.indices import NO_INDEX, in_int64, require_float, require_int
+from dispatchflow_optimizer.domain.indices import (
+    NO_INDEX,
+    fits_in_int64,
+    require_float,
+    require_int,
+)
 from dispatchflow_optimizer.domain.penalty import HIGHEST_PRIORITY, LOWEST_PRIORITY
 from dispatchflow_optimizer.domain.solution import Solution
 
@@ -66,7 +71,7 @@ class Pin:
             # 4,300-digit int.
             if target is not None and not isinstance(target, numbers.Real):
                 raise InvalidProblemError(f"a pin's {name} must be a number: {target!r}")
-            if isinstance(target, numbers.Integral) and not in_int64(int(target)):
+            if isinstance(target, numbers.Integral) and not fits_in_int64(int(target)):
                 raise InvalidProblemError(f"a pin's {name} is outside the int64 range")
         targets = [target for target in (self.vehicle, self.driver) if target is not None]
         if not self.target_sent:
@@ -125,11 +130,11 @@ class Orders:
     def __post_init__(self) -> None:
         """Copies every array read-only and refuses values no order can have."""
         for name in ("location", "priority", "pinned_vehicle", "pinned_driver"):
-            set_column(self, "orders", name, np.int64)
+            make_column_read_only(self, "orders", name, np.int64)
         for name in ("weight_kg", "volume_l", "service_s", "window_start", "window_end"):
-            set_column(self, "orders", name, np.float64)
+            make_column_read_only(self, "orders", name, np.float64)
         for name in ("leave_at_door", "pin_target_not_sent", "outside_service_area"):
-            set_column(self, "orders", name, np.bool_)
+            make_column_read_only(self, "orders", name, np.bool_)
         object.__setattr__(self, "exclusion", tuple(self.exclusion))
         require_lengths(
             "orders",
@@ -149,7 +154,7 @@ class Orders:
         )
         for name in ("weight_kg", "volume_l", "service_s"):
             require_finite_non_negative(f"orders.{name}", getattr(self, name))
-        refuse_first(
+        require_no_bad_entry(
             ~(
                 np.isfinite(self.window_start)
                 & np.isfinite(self.window_end)
@@ -163,29 +168,29 @@ class Orders:
         # A window may lie off the date, but one door window sets K for the whole date (ADR-100),
         # so a magnitude past the matrices' int32 range of seconds (ADR-052) is refused before it
         # can drown the travel terms or overflow K.
-        refuse_first(
+        require_no_bad_entry(
             np.abs(self.window_start) > MATRIX_ENTRY_MAX,
             lambda i: (
                 f"orders.window_start[{i}] must lie within {MATRIX_ENTRY_MAX} seconds of the "
                 f"date's start: {self.window_start[i]}"
             ),
         )
-        refuse_first(
+        require_no_bad_entry(
             np.abs(self.window_end) > MATRIX_ENTRY_MAX,
             lambda i: (
                 f"orders.window_end[{i}] must lie within {MATRIX_ENTRY_MAX} seconds of the "
                 f"date's start: {self.window_end[i]}"
             ),
         )
-        refuse_first(
+        require_no_bad_entry(
             (self.priority < HIGHEST_PRIORITY) | (self.priority > LOWEST_PRIORITY),
             lambda i: f"orders.priority[{i}] runs from 1 to 5 (BR-53): {self.priority[i]}",
         )
-        refuse_first(
+        require_no_bad_entry(
             (self.pinned_vehicle != NO_INDEX) & (self.pinned_driver != NO_INDEX),
             lambda i: f"orders[{i}] is pinned to a vehicle and a driver; a pin names one",
         )
-        refuse_first(
+        require_no_bad_entry(
             self.pin_target_not_sent
             & ((self.pinned_vehicle != NO_INDEX) | (self.pinned_driver != NO_INDEX)),
             lambda i: f"orders[{i}] is pinned to a target not sent and to a vehicle or driver",
@@ -197,9 +202,11 @@ class Orders:
                     f"{self.location[order]}: an order lacks a location exactly when excluded "
                     "for it"
                 )
-            self._require_flag_matches(order, exclusion)
+            self._require_exclusion_matches_flags(order, exclusion)
 
-    def _require_flag_matches(self, order: int, exclusion: OrderExclusion | None) -> None:
+    def _require_exclusion_matches_flags(
+        self, order: int, exclusion: OrderExclusion | None
+    ) -> None:
         # The flags rank after a missing location, and an unreachable one ranks before a pin, so
         # only these combinations contradict; whether the roads reach the order, `Problem` judges.
         outside = bool(self.outside_service_area[order])
@@ -278,14 +285,14 @@ class Vehicles:
     def __post_init__(self) -> None:
         """Copies every array read-only and refuses values no vehicle can have."""
         for name in ("start_location", "end_location", "driver"):
-            set_column(self, "vehicles", name, np.int64)
+            make_column_read_only(self, "vehicles", name, np.int64)
         for name in (
             "weight_capacity_kg",
             "volume_capacity_l",
             "start_depot_opens",
             "end_depot_closes",
         ):
-            set_column(self, "vehicles", name, np.float64)
+            make_column_read_only(self, "vehicles", name, np.float64)
         object.__setattr__(self, "exclusion", tuple(self.exclusion))
         require_lengths(
             "vehicles",
@@ -299,28 +306,28 @@ class Vehicles:
             exclusion=self.exclusion,
         )
         weight = self.weight_capacity_kg
-        refuse_first(
+        require_no_bad_entry(
             ~(np.isfinite(weight) & (weight >= 0)),
             lambda i: (
                 f"vehicles.weight_capacity_kg[{i}] must be finite and zero or more: {weight[i]}"
             ),
         )
         volume = self.volume_capacity_l
-        refuse_first(
+        require_no_bad_entry(
             np.isnan(volume) | (volume < 0),
             lambda i: (
                 f"vehicles.volume_capacity_l[{i}] must be zero or more, or +inf for no "
                 f"limit: {volume[i]}"
             ),
         )
-        refuse_first(
+        require_no_bad_entry(
             np.isnan(self.start_depot_opens) | (self.start_depot_opens == math.inf),
             lambda i: (
                 f"vehicles.start_depot_opens[{i}] must be finite or -inf: "
                 f"{self.start_depot_opens[i]}"
             ),
         )
-        refuse_first(
+        require_no_bad_entry(
             np.isnan(self.end_depot_closes) | (self.end_depot_closes == -math.inf),
             lambda i: (
                 f"vehicles.end_depot_closes[{i}] must be finite or +inf: {self.end_depot_closes[i]}"
@@ -395,10 +402,10 @@ class Drivers:
 
     def __post_init__(self) -> None:
         """Copies the arrays read-only and refuses a shift that does not end after it starts."""
-        set_column(self, "drivers", "shift_start", np.float64)
-        set_column(self, "drivers", "shift_end", np.float64)
+        make_column_read_only(self, "drivers", "shift_start", np.float64)
+        make_column_read_only(self, "drivers", "shift_end", np.float64)
         require_lengths("drivers", len(self.shift_start), shift_end=self.shift_end)
-        refuse_first(
+        require_no_bad_entry(
             ~(
                 np.isfinite(self.shift_start)
                 & np.isfinite(self.shift_end)
@@ -463,11 +470,11 @@ class ReoptContext:
 
     def __post_init__(self) -> None:
         """Copies every array read-only and refuses a context that contradicts itself."""
-        set_column(self, "reoptimization", "start_time", np.float64)
-        set_column(self, "reoptimization", "locked", np.bool_)
-        set_column(self, "reoptimization", "stays_on", np.int64)
-        set_column(self, "reoptimization", "orphaned", np.bool_)
-        set_column(self, "reoptimization", "pays_to_leave", np.bool_)
+        make_column_read_only(self, "reoptimization", "start_time", np.float64)
+        make_column_read_only(self, "reoptimization", "locked", np.bool_)
+        make_column_read_only(self, "reoptimization", "stays_on", np.int64)
+        make_column_read_only(self, "reoptimization", "orphaned", np.bool_)
+        make_column_read_only(self, "reoptimization", "pays_to_leave", np.bool_)
         object.__setattr__(
             self,
             "no_usable_position",
@@ -484,7 +491,7 @@ class ReoptContext:
         if not math.isfinite(now):
             raise InvalidProblemError(f"reoptimization.now must be finite: {now}")
         object.__setattr__(self, "now", now)
-        refuse_first(
+        require_no_bad_entry(
             ~np.isfinite(self.start_time),
             lambda i: f"reoptimization.start_time[{i}] must be finite: {self.start_time[i]}",
         )
@@ -495,11 +502,11 @@ class ReoptContext:
             orphaned=self.orphaned,
             pays_to_leave=self.pays_to_leave,
         )
-        refuse_first(
+        require_no_bad_entry(
             self.locked & ((self.stays_on != NO_INDEX) | self.orphaned),
             lambda i: f"reoptimization.locked[{i}] is set, but the stop may still move or stay",
         )
-        refuse_first(
+        require_no_bad_entry(
             self.orphaned & (self.stays_on != NO_INDEX),
             lambda i: f"reoptimization.orphaned[{i}] is set, but the stop stays on a vehicle",
         )

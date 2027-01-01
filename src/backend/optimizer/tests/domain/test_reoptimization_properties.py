@@ -79,7 +79,7 @@ def test_given_a_published_plan_and_no_new_facts_when_reoptimized_then_it_is_the
     day, plan, now = case
     daily = day.build()
     daily_report = daily.validate(plan)
-    assume(daily_report.accepted)
+    assume(daily_report.is_accepted)
     live = LiveDay(day, now=now)
     for route in plan.routes:
         live.route(route.vehicle, *route.stops)
@@ -90,7 +90,7 @@ def test_given_a_published_plan_and_no_new_facts_when_reoptimized_then_it_is_the
     report = problem.validate(start)
 
     assert start == plan
-    assert report.accepted
+    assert report.is_accepted
     assert report.late_stops == ()
     for daily_timing, timing in zip(daily_report.timings, report.timings, strict=True):
         assert np.array_equal(daily_timing.start, timing.start)
@@ -155,7 +155,7 @@ def test_given_any_one_order_served_alone_mid_day_when_costed_then_k_exceeds_the
 ) -> None:
     problem, solution = case
     report = problem.validate(solution)
-    assume(report.accepted)
+    assume(report.is_accepted)
     if report.timings[0].outside_window[0] > problem.drivers.shift_length(0):
         event("outside its window for longer than the shift lasts")
 
@@ -265,7 +265,7 @@ def test_given_any_live_day_when_the_warm_start_is_validated_then_no_br10_br51_b
 
     # The factory builds the warm start under its own conventions, so it can break a time or a
     # load the facts impose, never a convention.
-    assert not report.rules() & CONVENTION_RULES
+    assert not report.broken_rules() & CONVENTION_RULES
 
 
 @PROPERTY_SETTINGS

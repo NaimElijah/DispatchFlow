@@ -494,7 +494,7 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
         here = 0.0
         for _ in range(draw(st.integers(min_value=1, max_value=3))):
             there = draw(points)
-            clock += math.ceil(travel.upper_bound(abs(there - here)))
+            clock += math.ceil(travel.longest_buffered_time(abs(there - here)))
             service = draw(st.floats(min_value=0, max_value=600, allow_nan=False))
             day.order(
                 there,
@@ -503,7 +503,7 @@ def days_with_a_timed_plan(draw: st.DrawFn) -> Problem:
             )
             clock += math.ceil(service)
             here = there
-        clock += math.ceil(travel.upper_bound(abs(here)))
+        clock += math.ceil(travel.longest_buffered_time(abs(here)))
         day.vehicle(shift=(start, clock + draw(late)))
     return day.build()
 
