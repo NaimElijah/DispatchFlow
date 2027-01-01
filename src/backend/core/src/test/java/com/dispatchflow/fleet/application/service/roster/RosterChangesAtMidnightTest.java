@@ -28,7 +28,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * A roster change that runs while the date ends in Israel (BR-142, NFR-93): whichever reading of the
  * clock midnight falls on, no success is recorded at a time after the roster's date, so the audit
- * trail never shows a past roster being changed.
+ * trail never shows a dispatcher changing a past roster.
  */
 class RosterChangesAtMidnightTest {
 
@@ -45,7 +45,7 @@ class RosterChangesAtMidnightTest {
         void run(RosterFixtures fixtures);
     }
 
-    /** A clock that moves on a second at every reading, whichever of the two it is. */
+    /** A clock that moves on a second every time {@code now} or {@code today} reads it. */
     private static final class TickingClock implements Clock {
 
         private Instant next;

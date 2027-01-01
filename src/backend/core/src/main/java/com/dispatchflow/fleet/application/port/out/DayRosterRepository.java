@@ -11,7 +11,7 @@ import java.util.Optional;
 public interface DayRosterRepository {
 
     /**
-     * The roster of a date.
+     * Returns the roster of a date.
      *
      * @param date the date
      * @return the roster, or empty when nobody has rostered the date

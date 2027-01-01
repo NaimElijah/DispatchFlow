@@ -8,8 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The read queries behind {@link JpaFleetViews}: the register's depots, vehicles and version, each
- * read on its own and by the value's path, never by loading the aggregate (ADR-178 decision 4,
+ * The read queries behind {@link JpaFleetViews#getFleetRegister}: depots, vehicles and version,
+ * each read on its own and by the value's path, never by loading the aggregate (ADR-178 decision 4,
  * ADR-126 decision 6). A scalar column, the converted name and the embeddable records each come
  * back rebuilt through their own mapping, so the adapter maps no column by hand.
  */

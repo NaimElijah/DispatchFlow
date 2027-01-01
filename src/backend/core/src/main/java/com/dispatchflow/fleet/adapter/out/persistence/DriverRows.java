@@ -13,7 +13,8 @@ import org.springframework.data.repository.Repository;
  * The read queries behind {@link JpaFleetViews#listDrivers} and the statuses of {@link
  * JpaFleetViews#getRoster}: drivers' columns, and every weekly shift, each read by its path and
  * never by loading a driver (ADR-178 decision 4). They answer in no order: {@link
- * Drivers#listIdsInRegistrationOrder} gives it, from a column the entity doesn't map.
+ * Drivers#listIdsInRegistrationOrder} gives the registration order, from a column the entity
+ * doesn't map.
  */
 interface DriverRows extends Repository<Driver, UUID> {
 

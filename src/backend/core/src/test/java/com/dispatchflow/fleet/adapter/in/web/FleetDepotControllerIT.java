@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The depot operations of the generated {@code FleetDepotsApi}, as the stand-in Dispatcher, against
- * PostgreSQL (#195): the contract's validation, the statuses and headers, and what the calls store.
+ * PostgreSQL: the contract's validation, the statuses and headers, and what the calls store.
  *
  * <p>There is one fleet register for the whole database, so each test starts by deleting it, as
  * {@code FleetRegisterPersistenceIT} does, and the calls commit.
@@ -107,7 +107,7 @@ class FleetDepotControllerIT {
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(read(result, "$.code")).isEqualTo("STALE_VERSION");
         assertThat(read(result, "$.params.kind")).isEqualTo("FleetRegister");
-        // The depot keeps its name: the lost update the version guards against (BR-76).
+        // The depot keeps its name: the version check stopped the stale change (BR-76).
         assertThat(storedNames()).containsExactly("North");
         assertThat(recordedOutcomes(traceIdOf(result))).containsExactly("REFUSED STALE_VERSION");
     }

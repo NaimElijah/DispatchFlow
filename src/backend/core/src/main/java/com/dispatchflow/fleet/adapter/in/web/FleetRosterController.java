@@ -46,7 +46,7 @@ import org.springframework.web.bind.annotation.RestController;
  * and decides nothing.
  *
  * <p>It builds only the IDs and the times of day, which the contract fully checks. The date and the
- * shift, which only the domain can refuse, go to the use case plain (ADR-160 decision 8).
+ * shift, which the domain can still refuse, go to the use case plain (ADR-160 decision 8).
  *
  * <p>The roster's version travels as a strong entity tag, {@code "<version>"}, sent only once the
  * date's roster has been stored (ADR-057, ADR-157). A change sends {@code If-None-Match: *} before
@@ -189,7 +189,10 @@ class FleetRosterController implements FleetRostersApi {
         };
     }
 
-    /** A driver's status, by a switch, so a status added to the fact fails here at compile time. */
+    /**
+     * A driver's status as the contract names it. The switch has no default, so a status added to
+     * {@code DriverStatusFact} stops the build here.
+     */
     private static RosterEntryViewDto.StatusEnum toStatusDto(DriverStatusFact status) {
         return switch (status) {
             case ACTIVE -> RosterEntryViewDto.StatusEnum.ACTIVE;

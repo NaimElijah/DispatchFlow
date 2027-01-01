@@ -32,8 +32,12 @@ import org.springframework.stereotype.Component;
  * depots, vehicles and version through {@link FleetRegisterRows}, each value selected by its path
  * and rebuilt through its own mapping (decision 4), so no aggregate is loaded and no column is
  * mapped by hand. {@link #listDrivers} reads the driver records the same way, through {@link
- * DriverRows}, and {@link #getRoster} a date's roster through {@link RosterRows}, with its drivers'
- * records' states.
+ * DriverRows}, and {@link #getRoster} a date's roster through {@link RosterRows}, with the status
+ * of each rostered driver's record.
+ *
+ * <p>A stored value that its type refuses, or a driver row whose status, times and contact don't
+ * fit each other, makes the read fail with {@code StoredStateInvalid}, or with Hibernate's wrapper
+ * of it.
  */
 @Component
 class JpaFleetViews implements FleetViews {
@@ -88,9 +92,9 @@ class JpaFleetViews implements FleetViews {
     /**
      * {@inheritDoc}
      *
-     * <p>It costs four queries whatever the number of drivers: the version, the entries, the
-     * unavailable vehicles, and the rostered drivers' records. A rostered driver with no record, which
-     * no change makes, reads as {@code NOT_A_DRIVER}.
+     * <p>It costs four queries however many drivers are rostered, and three when none is: the
+     * version, the entries, the unavailable vehicles, and the rostered drivers' records. A rostered
+     * driver with no record, which no change makes, reads as {@code NOT_A_DRIVER}.
      */
     @Override
     public RosterView getRoster(DeliveryDate date) {
@@ -119,7 +123,10 @@ class JpaFleetViews implements FleetViews {
         return new RosterView(date, lines, unavailable, version);
     }
 
-    /** The status a driver record gives alone, which {@code RosterQueries} completes with Access's. */
+    /**
+     * The status a driver record gives on its own. {@code RosterQueries} then asks Access about an
+     * active one.
+     */
     private static DriverStatusFact recordStatusOf(@Nullable DriverStatus record) {
         return switch (record) {
             case null -> DriverStatusFact.NOT_A_DRIVER;

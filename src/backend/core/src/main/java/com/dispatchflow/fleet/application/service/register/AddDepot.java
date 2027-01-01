@@ -14,15 +14,17 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * A dispatcher adds a depot (FR-04), which may have no location yet, and starts and ends no route
- * (FR-197), and may have opening hours that routes keep to (FR-129, BR-46). Setting a location by
- * address waits for geocoding (FR-130); here a location is a point on the map. Before the register
- * has ever been stored the add creates it from {@code FleetRegister.empty()}.
+ * A dispatcher adds a depot (FR-04). It may have no location yet, and then starts and ends no route
+ * (FR-197). It may have opening hours, which routes keep to (FR-129, BR-46). Here a location is a
+ * point on the map; once setting a depot's location by address is built, an address can give it too
+ * (FR-130). Before the register has ever been stored the add creates it from {@code
+ * FleetRegister.empty()}.
  *
  * <p>{@link AddDepotChange} holds the transaction, which adds the depot, stores the register and
  * writes the audit record of its success (ADR-129). A refused add rolls the change back, and the
  * use case then records the refusal in a transaction of its own, through {@link Refusals} (NFR-23,
  * ADR-110, ADR-149, ADR-150). The record names no depot, since none was made.
+ * A stale version's refusal is instead recorded by the call wrapper, which names no depot either.
  *
  * <p>The name and the hours go in as plain values and become a {@link DepotName} and a {@link
  * DepotHours} inside the recorded attempt, so a name or hours the domain refuses leaves an audit
@@ -51,9 +53,9 @@ public final class AddDepot {
     /**
      * Adds the depot.
      *
-     * <p>It builds the depot's name, and its hours when given, inside the recorded attempt, so a
-     * name the domain refuses as blank or over-long, or hours whose closing time is not after the
-     * opening time, is refused and recorded as the rules' refusals are (ADR-150 decision 4).
+     * <p>It builds the depot's name, and its hours when given, inside the recorded attempt. So the
+     * refusal of a blank or over-long name, or of hours whose closing time is not after the opening
+     * time, is recorded like any other (ADR-160 decision 8).
      *
      * @param actor the dispatcher
      * @param name the depot's name, as the request gave it
@@ -66,8 +68,8 @@ public final class AddDepot {
      * @throws RuleViolation with Fleet's {@code BlankDepotName} or {@code InvalidDepotHours}, or the
      *     kernel's {@code TextTooLong} or {@code TextHasForbiddenCharacters}, once its refused record
      *     is stored; the name's refusals name their field (ADR-215)
-     * @throws StaleVersion when the register is no longer at {@code expected}, or changed before the
-     *     save (BR-76)
+     * @throws StaleVersion when the register is not at {@code expected}, or changed before the save
+     *     (BR-76)
      */
     public AddedDepot add(
             Actor actor,

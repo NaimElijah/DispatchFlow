@@ -40,7 +40,7 @@ public class ReactivateVehicle {
     }
 
     /**
-     * Reactivates the vehicle.
+     * Reactivates the vehicle. A vehicle that is already active stays as it is.
      *
      * <p>To Be Implemented.
      *

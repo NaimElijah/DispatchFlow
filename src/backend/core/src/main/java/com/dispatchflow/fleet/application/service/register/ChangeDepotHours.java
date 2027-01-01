@@ -21,7 +21,8 @@ import java.util.Optional;
  * <p>{@link ChangeDepotHoursChange} holds the transaction, which changes the hours, saves the
  * register and writes the audit record of its success (ADR-129). A refused change rolls the change
  * back, and the use case then records the refusal in a transaction of its own, through {@link
- * Refusals}, naming the depot (NFR-23, ADR-110, ADR-149, ADR-150).
+ * Refusals}, naming the depot (NFR-23, ADR-110, ADR-149, ADR-150). A stale version's refusal is
+ * instead recorded by the call wrapper, and names no record (ADR-162).
  *
  * <p>The hours go in as a plain value and become a {@link DepotHours} inside the recorded attempt,
  * so hours whose closing time is not after the opening time are refused and recorded (ADR-160).

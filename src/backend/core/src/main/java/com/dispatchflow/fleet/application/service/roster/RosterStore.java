@@ -10,11 +10,11 @@ import com.dispatchflow.shared.application.StaleVersion;
 import java.util.Optional;
 
 /**
- * The steps every roster change shares, each run inside the calling {@code Change}'s transaction:
+ * The steps the roster changes share, each run inside the calling {@code Change}'s transaction:
  * load the date's roster, or open one when nobody rostered the date; check the version the caller
- * read; and store it, with {@code add} the first time and {@code save} after (DL §3.6, ADR-127
- * decision 5). A roster opened here and refused before its store is never saved, so a refused
- * first change leaves no roster behind.
+ * read (a fill takes none); and store it, with {@code add} the first time and {@code save} after
+ * (DL §3.6, ADR-127 decision 5). A roster opened here and refused before its store is never saved,
+ * so a refused first change leaves no roster behind.
  */
 final class RosterStore {
 
@@ -47,7 +47,8 @@ final class RosterStore {
     }
 
     /**
-     * Stores the changed roster: adds one never saved, and saves one loaded.
+     * Stores the changed roster: adds one never saved, and saves one loaded. A save moves the
+     * version even when the change left the roster as it was.
      *
      * @param rosters where the day rosters are kept
      * @param roster the changed roster

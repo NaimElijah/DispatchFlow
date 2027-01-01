@@ -19,6 +19,7 @@ import java.util.Optional;
  * writes the audit record of its success (ADR-129). A refused add rolls the change back, and the use
  * case then records the refusal in a transaction of its own, through {@link Refusals} (NFR-23,
  * ADR-110, ADR-149, ADR-150). The record names no vehicle, since none was made.
+ * A stale version's refusal is instead recorded by the call wrapper, which names no vehicle either.
  *
  * <p>The details go in as plain values, a {@link ProposedVehicle}, and become the domain's inside the
  * recorded attempt, so a value the domain refuses leaves an audit record (ADR-160).
@@ -53,11 +54,12 @@ public final class AddVehicle {
      *     {@code ETag}
      * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
      *     ProposedVehicle#toDetails} says; then with Fleet's {@code FleetFull} when 15 vehicles are
-     *     active (BR-36), {@code UnknownDepot} when either depot is not active (BR-40), as every
-     *     depot is before the register is first stored, or {@code DuplicateVehicleName} or {@code
-     *     DuplicatePlate} when an active vehicle has the name or the plate (BR-48)
-     * @throws StaleVersion when the register is no longer at {@code expected}, or changed before the
-     *     save (BR-76)
+     *     active (BR-36), {@code UnknownDepot} when the register has no active depot with the start
+     *     or the end depot's ID (BR-40), so always before the register is first stored, or {@code
+     *     DuplicateVehicleName} or {@code DuplicatePlate} when an active vehicle has the name or
+     *     the plate (BR-48)
+     * @throws StaleVersion when the register is not at {@code expected}, or changed before the save
+     *     (BR-76)
      */
     public AddedVehicle add(Actor actor, ProposedVehicle vehicle, Optional<Version> expected) {
         return Refusals.runAndRecordAnyRefusal(

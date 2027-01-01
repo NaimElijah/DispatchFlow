@@ -3,7 +3,7 @@
  * com.dispatchflow.fleet.application.api.FleetFacts}, the register, the roster and the hand-over
  * check as Planning and Live Operations read them, and {@link
  * com.dispatchflow.fleet.application.api.MoveVehicleWithRoute}, which Planning calls after a
- * hand-over.
+ * hand-over, once hand-overs are built.
  *
  * <p>Its types use only kernel types, JDK types, their own records, enums and sealed interfaces,
  * and Audit's {@code CallContext}, never a domain type (DL §2.3 rule 1). The caller translates each

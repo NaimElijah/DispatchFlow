@@ -15,7 +15,7 @@ final class DriverActivity {
     private DriverActivity() {}
 
     /**
-     * The driver's combined state.
+     * Returns whether the driver is active, counting both the driver record and the account.
      *
      * @param record the driver record, if the account has one
      * @param activeAccount Access's answer that the account is active and holds the Driver role

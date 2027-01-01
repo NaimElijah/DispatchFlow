@@ -22,9 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
  * transaction (DL §3.6, TS §6.2, ADR-129, ADR-149).
  *
  * <p>An empty {@code expected} means the caller sent {@code If-None-Match: *}, so the register must
- * never have been stored; a present one is the register's {@code ETag}. Either that does not match
- * the stored version answers {@code StaleVersion}, which {@code requireCurrent} marks as the sent
- * version's, so the call wrapper answers 412 and never retries it (BR-76, ADR-057, ADR-140).
+ * never have been stored; a present one is the register's {@code ETag}. When what was sent does not
+ * match the stored register, {@code requireCurrent} throws {@code StaleVersion}, marked as
+ * comparing the request's version, so the call is answered 412 and never retried (BR-76, ADR-057,
+ * ADR-140).
  *
  * <p>It never creates the register: one never stored has no depot, so the domain refuses the vehicle
  * (BR-40) before anything is saved.
@@ -63,7 +64,8 @@ public class AddVehicleChange {
      * @return the new vehicle's ID, with the register's version its add stored
      * @throws RuleViolation with Fleet's {@code FleetFull} (BR-36), {@code UnknownDepot} (BR-40),
      *     {@code DuplicateVehicleName} or {@code DuplicatePlate} (BR-48)
-     * @throws StaleVersion when the register is no longer at {@code expected}
+     * @throws StaleVersion when the register is not at {@code expected}, or another call changed it
+     *     before this save (BR-76)
      */
     public AddedVehicle apply(Actor actor, VehicleDetails details, Optional<Version> expected) {
         FleetRegister register = registers.find().orElseGet(FleetRegister::empty);

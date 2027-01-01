@@ -10,8 +10,9 @@ public enum DriverStatusFact {
     /** The account is active and holds the Driver role, and the driver record is active. */
     ACTIVE,
     /**
-     * The account is deactivated or doesn't hold the Driver role, or it has no driver record. The
-     * record counts again once the account holds the role again (ADR-062).
+     * The account is deactivated or doesn't hold the Driver role, or it has no driver record. A
+     * record that exists counts again once the account is active and holds the role again
+     * (ADR-062).
      */
     NOT_A_DRIVER,
     /** The driver record is retired, so it is not offered for new plans (FR-193). */

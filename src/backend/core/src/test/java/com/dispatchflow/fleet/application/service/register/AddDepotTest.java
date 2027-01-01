@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Adding a depot (FR-04, FR-129, FR-197), against an in-memory fake of Fleet's register repository
  * and the real audit log over an in-memory store: the change starts the register from empty or adds
- * to a stored one, adds the depot, stores it and records the success naming the new depot; a refused
- * add leaves no change and a record that names no depot, since none was made.
+ * to a stored one, adds the depot, stores it and records the success naming the new depot; an add a
+ * rule refuses leaves no change and a record that names no depot, since none was made.
  */
 class AddDepotTest {
 

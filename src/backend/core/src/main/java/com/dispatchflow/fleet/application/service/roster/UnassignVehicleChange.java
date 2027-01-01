@@ -36,8 +36,8 @@ public class UnassignVehicleChange {
      *
      * @param rosters where the day rosters are kept
      * @param ids where a new roster's ID comes from (ADR-127 decision 5)
-     * @param clock the time, read before the day the past-date rule compares with, so that no
-     *     success is recorded at a time after the roster's date (BR-142)
+     * @param clock the clock. The time is read before today's date, which the past-date rule
+     *     compares with, so that no success is recorded at a time after the roster's date (BR-142)
      * @param auditLog the audit trail, written in the change's transaction (TS §6.2)
      */
     public UnassignVehicleChange(DayRosterRepository rosters, IdGenerator ids, Clock clock, AuditLog auditLog) {

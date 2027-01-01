@@ -15,7 +15,7 @@ import java.util.Optional;
  * @param driver the driver
  * @param hours the shift hours for that date's weekday, or the default shift; empty on a weekday the
  *     driver's weekly shifts give no shift, so a fill adds no entry for them but still gives the
- *     default vehicle to an entry a dispatcher made
+ *     default vehicle to an entry they already have whose vehicle is not set
  * @param vehicle the driver's default vehicle
  * @param driverActiveState Access's answer on the account combined with the driver record's state
  *     (ADR-062): a fill skips a driver who is not {@link ActiveState#ACTIVE}
@@ -32,7 +32,7 @@ public record RosterDefault(
     }
 
     /**
-     * The default of a date the driver works by default.
+     * Returns the default of a date that gets a shift: its hours and the driver's default vehicle.
      *
      * @param driver the driver
      * @param hours the shift hours the date gets

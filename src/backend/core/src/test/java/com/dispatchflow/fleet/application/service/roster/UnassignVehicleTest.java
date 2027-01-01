@@ -79,7 +79,7 @@ class UnassignVehicleTest {
         assertThat(fixtures.appended.onlyRecord().records()).containsExactly(NamedRecord.of(DANA));
     }
 
-    /** The contract answers a stale version before it reads the date. */
+    /** The contract answers a stale version before it refuses a past date. */
     @Test
     void GivenYesterdaysRosterAndAStaleIfMatch_WhenUnassignVehicle_ThenStaleVersion() {
         DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));

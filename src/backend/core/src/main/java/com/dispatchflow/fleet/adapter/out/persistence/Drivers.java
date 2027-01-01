@@ -11,8 +11,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The Spring Data interface behind {@link JpaDriverRepository}, whose registration order {@link
- * JpaFleetViews} reads too.
+ * The Spring Data interface behind {@link JpaDriverRepository}. {@link JpaFleetViews} also reads
+ * the drivers' registration order through it.
  */
 interface Drivers extends Repository<Driver, UUID> {
 
@@ -43,8 +43,9 @@ interface Drivers extends Repository<Driver, UUID> {
     List<Driver> findByIdIn(Collection<UUID> accounts);
 
     /**
-     * Every driver's key, in the order they were registered: the number the database drew when it
-     * inserted each row, which the entity doesn't map.
+     * Every driver's key, in the order they were registered. The order comes from the {@code
+     * registration_order} column, a number the database draws when it inserts each row, which the
+     * entity doesn't map.
      *
      * @return the accounts' UUIDs
      */

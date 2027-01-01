@@ -6,9 +6,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Every plan that uses one depot, vehicle or driver, read through {@code RecordUsage} and mapped
- * to Fleet's values before a retirement (DL §4.2). It decides which use blocks retiring: only an uncancelled plan for today
- * or a later date does (FR-305).
+ * Plans that use one depot, vehicle or driver (DL §4.2). It decides which use blocks
+ * retiring: only an uncancelled plan for today or a later date does (FR-305).
+ *
+ * <p>Once retirement is built, the plans are read through {@code RecordUsage} and mapped to Fleet's
+ * values before a record is retired.
  *
  * @param uses the plans that use the record, in any order
  */
@@ -20,7 +22,7 @@ public record PlanUses(List<PlanUse> uses) {
     }
 
     /**
-     * No plan uses the record.
+     * Returns the answer that no plan uses the record.
      *
      * @return the empty answer
      */
@@ -43,7 +45,7 @@ public record PlanUses(List<PlanUse> uses) {
      * today or later. A date has at most one uncancelled plan (BR-34), so the earliest is unique.
      *
      * @param today today's date in {@code Asia/Jerusalem}
-     * @return the blocking use, or empty when the record may be retired
+     * @return the blocking use, or empty when no plan blocks retiring the record
      */
     public Optional<PlanUse> findUseBlockingRetirement(LocalDate today) {
         return uses.stream()

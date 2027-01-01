@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One depot's columns, selected by path for the register read (ADR-178 decision 4): the view never
- * loads the {@code Depot} aggregate entity, so each value — the ID, the converted {@link DepotName},
+ * loads the {@code Depot} entity, so each value — the ID, the converted {@link DepotName},
  * and the {@link GeoPoint} and {@link DepotHours} embeddable records, each {@code null} when empty —
  * is read by its path and rebuilt through its own mapping. {@link #toRow()} turns it into the
  * screen's {@link DepotRow}.
@@ -30,7 +30,10 @@ record StoredDepotRow(
         @Nullable DepotHours hours,
         @Nullable Instant retiredAt) {
 
-    /** The depot as the register screen shows it; a null location, hours or retirement reads as empty or active. */
+    /**
+     * The depot as the register screen shows it: a null location or hours reads as empty, and a
+     * null retirement time as active.
+     */
     DepotRow toRow() {
         return new DepotRow(
                 DepotId.of(id), name, Optional.ofNullable(location), Optional.ofNullable(hours), retiredAt == null);

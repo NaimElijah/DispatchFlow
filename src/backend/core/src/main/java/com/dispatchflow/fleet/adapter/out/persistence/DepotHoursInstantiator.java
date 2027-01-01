@@ -12,7 +12,7 @@ public final class DepotHoursInstantiator extends StoredEmbeddableInstantiator<D
     private static final int CLOSES = 0;
     private static final int OPENS = 1;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public DepotHoursInstantiator() {
         super(DepotHours.class);
     }

@@ -37,9 +37,9 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Reading the fleet register through the generated {@code FleetRegisterApi}, as the stand-in
- * Dispatcher, against PostgreSQL (#195, ADR-178): the register's depots and vehicles rebuilt from
- * their rows without loading the aggregate, each column pinned, and its version as the {@code ETag},
- * which a conditional GET answers 304 against.
+ * Dispatcher, against PostgreSQL (ADR-178): the register's depots and vehicles rebuilt from
+ * their rows without loading the aggregate, each field of an active depot and vehicle pinned, and
+ * its version as the {@code ETag}, which a conditional GET answers 304 against.
  *
  * <p>There is one fleet register for the whole database, so each test starts by deleting it, and the
  * seed is committed.

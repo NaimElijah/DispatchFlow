@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * One vehicle's columns, selected by path for the register read (ADR-178 decision 4): the ID, the
  * {@link VehicleDetails} embeddable record, and the retirement time, read by their paths without
- * loading the {@code Vehicle} aggregate entity. {@link #toRow()} turns it into the screen's {@link
+ * loading the {@code Vehicle} entity. {@link #toRow()} turns it into the screen's {@link
  * VehicleRow}.
  *
  * @param id the vehicle's ID
