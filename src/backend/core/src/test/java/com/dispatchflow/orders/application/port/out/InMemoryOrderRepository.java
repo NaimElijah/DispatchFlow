@@ -17,14 +17,14 @@ import java.util.Optional;
 
 /**
  * Orders kept in memory for application tests. A test seeds a date's capacity with {@link
- * #withCapacity}; {@link #capacityUnderLock} answers it, an empty date for one with none, and
+ * #withCapacity}; {@link #readCapacityUnderLock} answers it, an empty date for one with none, and
  * records each date it locks in order, so a test can check the dates are locked in ascending order
  * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.asSaved} and keeps
- * the order, which {@link #get} answers.
+ * the order, which {@link #find} answers.
  *
- * <p>Unlike PostgreSQL, {@link #capacityUnderLock} doesn't count the orders passed to {@link #add}:
- * it answers only the capacity a test seeded. A test that places two orders on one date and expects
- * the second to see the first seeds that capacity itself.
+ * <p>Unlike PostgreSQL, {@link #readCapacityUnderLock} doesn't count the orders passed to {@link
+ * #add}: it answers only the capacity a test seeded. A test that places two orders on one date and
+ * expects the second to see the first seeds that capacity itself.
  */
 public final class InMemoryOrderRepository implements OrderRepository {
 
@@ -53,7 +53,7 @@ public final class InMemoryOrderRepository implements OrderRepository {
     }
 
     @Override
-    public DateCapacity capacityUnderLock(DeliveryDate date) {
+    public DateCapacity readCapacityUnderLock(DeliveryDate date) {
         locked.add(date);
         return capacities.computeIfAbsent(date, empty -> DateCapacity.readUnderLock(empty, List.of()));
     }
@@ -79,7 +79,7 @@ public final class InMemoryOrderRepository implements OrderRepository {
     }
 
     @Override
-    public Optional<Order> get(OrderId id) {
+    public Optional<Order> find(OrderId id) {
         return Optional.ofNullable(added.get(id));
     }
 
@@ -99,7 +99,7 @@ public final class InMemoryOrderRepository implements OrderRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<OrderId> dueForAnonymization(LocalDate today) {
+    public List<OrderId> listIdsDueForAnonymization(LocalDate today) {
         throw new UnsupportedOperationException("the in-memory orders don't track retention");
     }
 
@@ -109,7 +109,7 @@ public final class InMemoryOrderRepository implements OrderRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<Order> uncancelledOn(DeliveryDate date) {
+    public List<Order> listUncancelledOn(DeliveryDate date) {
         throw new UnsupportedOperationException("the in-memory orders don't copy a date's orders");
     }
 
@@ -119,7 +119,7 @@ public final class InMemoryOrderRepository implements OrderRepository {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public List<OrderId> notAnonymizedOf(CustomerId customer) {
+    public List<OrderId> listIdsNotAnonymizedOf(CustomerId customer) {
         throw new UnsupportedOperationException("the in-memory orders don't list a customer's orders");
     }
 }

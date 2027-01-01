@@ -37,8 +37,8 @@ import org.springframework.context.annotation.Import;
  * orders, which Fleet's facts and {@code OrdersForDate} read (#210, #211).
  *
  * <p>{@code OrderPlacementService} is wired before it is built because Customers &amp; Orders'
- * order list takes it (ADR-214): its {@code placementsOn} answers no entry, and its {@code
- * placementOf} still throws, which nothing calls yet. {@code PublishedRoutesService} is wired only
+ * order list takes it (ADR-214): its {@code listPlacementsOn} answers no entry, and its {@code
+ * getPlacement} still throws, which nothing calls yet. {@code PublishedRoutesService} is wired only
  * because Live Operations' {@code StopProgressService}, which the same list takes, needs it in its
  * constructor: every body still throws, and nothing calls one yet.
  */

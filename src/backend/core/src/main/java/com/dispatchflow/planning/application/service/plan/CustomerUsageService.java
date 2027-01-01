@@ -39,7 +39,7 @@ public class CustomerUsageService implements RecordUsage {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PlanId> plansUsing(List<OrderId> orders) {
+    public List<PlanId> listUnfinishedPlansUsing(List<OrderId> orders) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

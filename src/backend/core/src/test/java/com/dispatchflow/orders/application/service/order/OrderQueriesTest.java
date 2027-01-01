@@ -49,12 +49,12 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * {@link OrderQueries#ofDate} and {@link OrderQueries#search} over a fake {@code OrdersViews} and fakes of Planning's {@link
- * OrderPlacement} and Live Operations' {@link StopProgress} (FR-76, BR-33, DL §9.6): it reads each
- * of the three once for the date, keeps the view's rows in the view's order, and derives each
- * order's status from them, for each kind of placement and stop fact, on the first attempt and a
- * later one. Both sides answer no entry until their reads are built (ADR-214), so every order not
- * cancelled is then unplanned.
+ * {@link OrderQueries#listForDate} and {@link OrderQueries#search} over a fake {@code OrdersViews}
+ * and fakes of Planning's {@link OrderPlacement} and Live Operations' {@link StopProgress} (FR-76,
+ * BR-33, DL §9.6): it reads each of the three once for the date, keeps the view's rows in the
+ * view's order, and derives each order's status from them, for each kind of placement and stop
+ * fact, on the first attempt and a later one. Both sides answer no entry until their reads are
+ * built (ADR-214), so every order not cancelled is then unplanned.
  */
 class OrderQueriesTest {
 
@@ -66,7 +66,7 @@ class OrderQueriesTest {
             new OrderQueries.Search(Optional.empty(), Optional.empty(), Optional.empty(), false);
 
     @Test
-    void GivenTheViewsAnswerTwoOrders_WhenOfDateIsAsked_ThenBothComeBackWithTheirRows() {
+    void GivenTheViewsAnswerTwoOrders_WhenTheDatesOrdersAreListed_ThenBothComeBackWithTheirRows() {
         OrderRow located = row(1, false, Optional.of(GeoPoint.of(31.25, 34.79)), Set.of());
         OrderRow cancelledAndFlagged =
                 row(2, true, Optional.empty(), Set.of(AddressFlag.NO_MATCH, AddressFlag.CREATED_BY_IMPORT));
@@ -74,7 +74,7 @@ class OrderQueriesTest {
         Placements placements = new Placements(List.of());
         Progress progress = new Progress(List.of());
 
-        DateOrdersView view = new OrderQueries(views, placements, progress).ofDate(TestActors.dispatcher(), DAY);
+        DateOrdersView view = new OrderQueries(views, placements, progress).listForDate(TestActors.dispatcher(), DAY);
 
         assertThat(view.date()).isEqualTo(DATE);
         assertThat(view.orders())
@@ -87,7 +87,7 @@ class OrderQueriesTest {
     }
 
     @Test
-    void GivenPlanningAndLiveOperationsAnswerFacts_WhenOfDateIsAsked_ThenEachOrdersStatusIsDerivedFromThem() {
+    void GivenPlanningAndLiveOperationsAnswerFacts_WhenTheDatesOrdersAreListed_ThenEachOrdersStatusIsDerivedFromThem() {
         OrderRow planned = row(1, false, Optional.empty(), Set.of());
         OrderRow droppedByAnAbandonedPlan = row(2, false, Optional.empty(), Set.of());
         OrderRow delivered = row(3, false, Optional.empty(), Set.of());
@@ -104,7 +104,7 @@ class OrderQueriesTest {
                 new OrderStopProgress(delivered.order(), new StopProgressFact.Delivered(Attempt.FIRST)),
                 new OrderStopProgress(failedThoughCancelled.order(), new StopProgressFact.Failed(Attempt.FIRST))));
 
-        DateOrdersView view = new OrderQueries(views, placements, progress).ofDate(TestActors.dispatcher(), DAY);
+        DateOrdersView view = new OrderQueries(views, placements, progress).listForDate(TestActors.dispatcher(), DAY);
 
         assertThat(view.orders())
                 .extracting(OrderLine::status)
@@ -113,14 +113,14 @@ class OrderQueriesTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("factsAndStatuses")
-    void GivenOnePlacementAndOneStopFact_WhenOfDateIsAsked_ThenTheOrdersStatusIsDerivedFromBoth(
+    void GivenOnePlacementAndOneStopFact_WhenTheDatesOrdersAreListed_ThenTheOrdersStatusIsDerivedFromBoth(
             String name, Attempt current, PlacementFact placement, StopProgressFact progress, OrderStatus expected) {
         OrderRow order = row(1, current, false);
         FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of(order));
         Placements placements = new Placements(List.of(new OrderPlacementFact(order.order(), placement)));
         Progress stops = new Progress(List.of(new OrderStopProgress(order.order(), progress)));
 
-        DateOrdersView view = new OrderQueries(views, placements, stops).ofDate(TestActors.dispatcher(), DAY);
+        DateOrdersView view = new OrderQueries(views, placements, stops).listForDate(TestActors.dispatcher(), DAY);
 
         assertThat(view.orders()).extracting(OrderLine::status).containsExactly(expected);
     }
@@ -206,26 +206,26 @@ class OrderQueriesTest {
     }
 
     @Test
-    void GivenADateWithNoOrder_WhenOfDateIsAsked_ThenTheListIsEmpty() {
+    void GivenADateWithNoOrder_WhenTheDatesOrdersAreListed_ThenTheListIsEmpty() {
         FixedOrdersViews views =
                 new FixedOrdersViews(DATE, List.of(), List.of(row(1, false, Optional.empty(), Set.of())));
         LocalDate other = DAY.plusDays(1);
 
         DateOrdersView view = new OrderQueries(views, new Placements(List.of()), new Progress(List.of()))
-                .ofDate(TestActors.dispatcher(), other);
+                .listForDate(TestActors.dispatcher(), other);
 
         assertThat(view.date()).isEqualTo(DeliveryDate.of(other));
         assertThat(view.orders()).isEmpty();
     }
 
     @Test
-    void GivenAYearOutsideOneTo9999_WhenOfDateIsAsked_ThenTheDateIsRefusedBeforeAnyRead() {
+    void GivenAYearOutsideOneTo9999_WhenTheDatesOrdersAreListed_ThenTheDateIsRefusedBeforeAnyRead() {
         FixedOrdersViews views = new FixedOrdersViews(DATE, List.of(), List.of());
         Placements placements = new Placements(List.of());
         Progress progress = new Progress(List.of());
 
         assertThatThrownBy(() -> new OrderQueries(views, placements, progress)
-                        .ofDate(TestActors.dispatcher(), LocalDate.of(10_000, 1, 1)))
+                        .listForDate(TestActors.dispatcher(), LocalDate.of(10_000, 1, 1)))
                 .isInstanceOfSatisfying(
                         RuleViolation.class,
                         refused -> assertThat(refused.error()).isInstanceOf(SharedKernelError.DateOutOfRange.class));
@@ -247,7 +247,7 @@ class OrderQueriesTest {
         OrderList page = queries(views).search(TestActors.dispatcher(), NO_SEARCH, 0, 2);
 
         assertThat(page.orders()).containsExactly(three.get(0), three.get(1));
-        assertThat(page.more()).isTrue();
+        assertThat(page.hasMore()).isTrue();
     }
 
     @Test
@@ -259,7 +259,7 @@ class OrderQueriesTest {
         OrderList page = queries(views).search(TestActors.dispatcher(), NO_SEARCH, 0, 2);
 
         assertThat(page.orders()).containsExactlyElementsOf(two);
-        assertThat(page.more()).isFalse();
+        assertThat(page.hasMore()).isFalse();
     }
 
     @Test
@@ -359,12 +359,12 @@ class OrderQueriesTest {
         }
 
         @Override
-        public PlacementFact placementOf(OrderId order, DeliveryDate date, Attempt attempt) {
+        public PlacementFact getPlacement(OrderId order, DeliveryDate date, Attempt attempt) {
             throw new UnsupportedOperationException("Not read by these tests");
         }
 
         @Override
-        public List<OrderPlacementFact> placementsOn(DeliveryDate date) {
+        public List<OrderPlacementFact> listPlacementsOn(DeliveryDate date) {
             asked.add(date);
             return facts;
         }
@@ -378,12 +378,12 @@ class OrderQueriesTest {
         }
 
         @Override
-        public StopProgressFact stateOf(OrderId order, Attempt attempt) {
+        public StopProgressFact getState(OrderId order, Attempt attempt) {
             throw new UnsupportedOperationException("Not read by these tests");
         }
 
         @Override
-        public List<OrderStopProgress> statesOn(DeliveryDate date) {
+        public List<OrderStopProgress> listStatesOn(DeliveryDate date) {
             asked.add(date);
             return facts;
         }

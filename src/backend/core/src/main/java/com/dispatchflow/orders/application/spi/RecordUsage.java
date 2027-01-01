@@ -26,5 +26,5 @@ public interface RecordUsage {
      *     (DL §4.3)
      * @return the plans, each once, in any order; empty when none uses an order
      */
-    List<PlanId> plansUsing(List<OrderId> orders);
+    List<PlanId> listUnfinishedPlansUsing(List<OrderId> orders);
 }

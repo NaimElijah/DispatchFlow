@@ -49,8 +49,8 @@ public class ExpireImportPreviewsChange {
      * @return the previews, each once, oldest first
      */
     @Transactional(readOnly = true)
-    public List<ImportBatchId> due() {
-        return imports.previewsOlderThan(clock.now().minus(ImportBatch.PREVIEW_LIFETIME));
+    public List<ImportBatchId> listDuePreviews() {
+        return imports.listPreviewsOlderThan(clock.now().minus(ImportBatch.PREVIEW_LIFETIME));
     }
 
     /**
@@ -69,7 +69,7 @@ public class ExpireImportPreviewsChange {
      *     transaction held its row past the lock timeout
      */
     public void apply(ImportBatchId id, CallContext call) {
-        ImportBatch batch = imports.get(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));
+        ImportBatch batch = imports.find(id).orElseThrow(() -> new NotFound(IMPORT_KIND, id.value()));
         Instant now = clock.now();
         batch.expire(now);
         imports.save(batch);

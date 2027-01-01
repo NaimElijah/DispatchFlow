@@ -61,17 +61,17 @@ public final class EsriProperties {
      */
     public EsriProperties(Environment environment) {
         Binder binder = Binder.get(environment);
-        this.baseUrl = httpUrl(BASE_URL, required(binder, BASE_URL, String.class));
+        this.baseUrl = parseHttpUrl(BASE_URL, requireSetting(binder, BASE_URL, String.class));
         String fake = binder.bind(FAKE_BASE_URL, Bindable.of(String.class))
                 .map(String::strip)
                 .orElse("");
-        this.fakeBaseUrl = fake.isEmpty() ? Optional.empty() : Optional.of(httpUrl(FAKE_BASE_URL, fake));
+        this.fakeBaseUrl = fake.isEmpty() ? Optional.empty() : Optional.of(parseHttpUrl(FAKE_BASE_URL, fake));
         String key = binder.bind(API_KEY, Bindable.of(String.class))
                 .map(String::strip)
                 .orElse("");
         this.apiKey = key.isEmpty() ? Optional.empty() : Optional.of(key);
-        this.connectTimeout = positive(CONNECT_TIMEOUT, required(binder, CONNECT_TIMEOUT, Duration.class));
-        this.readTimeout = positive(READ_TIMEOUT, required(binder, READ_TIMEOUT, Duration.class));
+        this.connectTimeout = requirePositive(CONNECT_TIMEOUT, requireSetting(binder, CONNECT_TIMEOUT, Duration.class));
+        this.readTimeout = requirePositive(READ_TIMEOUT, requireSetting(binder, READ_TIMEOUT, Duration.class));
     }
 
     /**
@@ -132,7 +132,7 @@ public final class EsriProperties {
                 + ", readTimeout=" + readTimeout + "]";
     }
 
-    private static URI httpUrl(String key, String value) {
+    private static URI parseHttpUrl(String key, String value) {
         URI url;
         try {
             url = URI.create(value.strip());
@@ -146,14 +146,14 @@ public final class EsriProperties {
         return url;
     }
 
-    private static Duration positive(String key, Duration value) {
+    private static Duration requirePositive(String key, Duration value) {
         if (value.isNegative() || value.isZero()) {
             throw new IllegalStateException("Esri's " + key + " must be positive");
         }
         return value;
     }
 
-    private static <T> T required(Binder binder, String key, Class<T> type) {
+    private static <T> T requireSetting(Binder binder, String key, Class<T> type) {
         return binder.bind(key, Bindable.of(type))
                 .orElseThrow(() -> new IllegalStateException("Esri's " + key + " is missing or set empty"));
     }

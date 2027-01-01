@@ -102,7 +102,7 @@ class GeocodeCacheEntry {
      *
      * @param usedAt when the lookup was made
      */
-    void usedAt(Instant usedAt) {
+    void markUsed(Instant usedAt) {
         if (usedAt.isAfter(lastUsedAt)) {
             lastUsedAt = usedAt;
         }

@@ -18,8 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
  * confirming, an import read again by its state, and the template file. Every read is the
  * dispatcher's, authorized by role from its operation (ADR-068); no driver scope applies.
  *
- * <p>Wired once its first called bodies are built (ADR-203): {@code preview} and {@code show},
- * which #213 builds, while {@code template} still throws until its ticket builds it.
+ * <p>Wired once its first called bodies are built (ADR-203): {@code getPreview} and {@code
+ * getPreviewOrRejectedRows}, which #213 builds, while {@code getTemplateColumns} still throws until
+ * its ticket builds it.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ImportQueries {
@@ -53,15 +54,15 @@ public class ImportQueries {
      * @throws NotFound when no import has the ID, or it is no longer previewed, or its hour has
      *     passed
      */
-    public ImportPreviewView preview(Actor actor, ImportBatchId batch) {
-        return openPreview(batch).orElseThrow(() -> new NotFound(IMPORT_KIND, batch.value()));
+    public ImportPreviewView getPreview(Actor actor, ImportBatchId batch) {
+        return findOpenPreview(batch).orElseThrow(() -> new NotFound(IMPORT_KIND, batch.value()));
     }
 
     /**
      * An import read again, by its state (FR-203, FR-414): a preview with every row, as {@link
-     * #preview} reads it, or a confirmed import with each row it left out, by its number with every
-     * reason and never a row's contents (NFR-31). Both reads see one copy of the data (ADR-178
-     * decision 5).
+     * #getPreview} reads it, or a confirmed import with each row it left out, by its number with
+     * every reason and never a row's contents (NFR-31). Both reads see one copy of the data
+     * (ADR-178 decision 5).
      *
      * @param actor the dispatcher
      * @param batch the import
@@ -69,10 +70,10 @@ public class ImportQueries {
      * @throws NotFound when no import has the ID, or it was discarded or expired, so it keeps
      *     nothing to show (FR-399)
      */
-    public ImportView show(Actor actor, ImportBatchId batch) {
-        return openPreview(batch)
+    public ImportView getPreviewOrRejectedRows(Actor actor, ImportBatchId batch) {
+        return findOpenPreview(batch)
                 .<ImportView>map(preview -> preview)
-                .or(() -> views.confirmedImport(batch))
+                .or(() -> views.findRejectedRows(batch))
                 .orElseThrow(() -> new NotFound(IMPORT_KIND, batch.value()));
     }
 
@@ -81,8 +82,8 @@ public class ImportQueries {
      * preview as expired up to an hour after its own hour ends, so the read measures the hour itself,
      * as confirming does (FR-399).
      */
-    private Optional<ImportPreviewView> openPreview(ImportBatchId batch) {
-        return views.importPreview(batch).filter(preview -> clock.now().isBefore(preview.expiresAt()));
+    private Optional<ImportPreviewView> findOpenPreview(ImportBatchId batch) {
+        return views.findImportPreview(batch).filter(preview -> clock.now().isBefore(preview.expiresAt()));
     }
 
     /**
@@ -93,7 +94,7 @@ public class ImportQueries {
      * @param actor the dispatcher
      * @return the template's columns
      */
-    public ImportTemplateView template(Actor actor) {
+    public ImportTemplateView getTemplateColumns(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

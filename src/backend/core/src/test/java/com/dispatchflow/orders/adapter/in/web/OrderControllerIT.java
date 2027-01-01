@@ -130,7 +130,7 @@ class OrderControllerIT {
         OrderId order = OrderId.of(UUID.fromString(id));
         assertThat(recordedOutcomesNaming("ORDER", order.value())).containsExactly("SUCCEEDED");
         transactions.inTransaction(() -> {
-            Order stored = orders.get(order).orElseThrow();
+            Order stored = orders.find(order).orElseThrow();
             assertThat(stored.customer()).isEqualTo(customer);
             assertThat(stored.date()).isEqualTo(DeliveryDate.of(dateOf(1)));
             assertThat(stored.window())
@@ -162,7 +162,7 @@ class OrderControllerIT {
         assertThat(placed).hasStatus(HttpStatus.CREATED);
         OrderId order = OrderId.of(UUID.fromString(read(placed, "$.orderId")));
         transactions.inTransaction(() -> {
-            Order stored = orders.get(order).orElseThrow();
+            Order stored = orders.find(order).orElseThrow();
             assertThat(stored.window()).isEqualTo(DEFAULTS.window().on(DeliveryDate.of(dateOf(2))));
             assertThat(stored.serviceTime()).isEqualTo(ServiceTime.ofSeconds(300));
             assertThat(stored.priority()).isEqualTo(Priority.byDefault());
@@ -319,7 +319,7 @@ class OrderControllerIT {
         assertThat(placed).hasStatus(HttpStatus.CREATED);
         OrderId order = OrderId.of(UUID.fromString(read(placed, "$.orderId")));
         transactions.inTransaction(() ->
-                assertThat(orders.get(order).orElseThrow().serviceTime()).isEqualTo(ServiceTime.ofSeconds(86_400)));
+                assertThat(orders.find(order).orElseThrow().serviceTime()).isEqualTo(ServiceTime.ofSeconds(86_400)));
     }
 
     @ParameterizedTest
@@ -752,7 +752,7 @@ class OrderControllerIT {
                             Optional.empty(),
                             AccessDetails.NONE),
                     DEFAULTS,
-                    orders.capacityUnderLock(on),
+                    orders.readCapacityUnderLock(on),
                     date,
                     CREATED);
             orders.add(order);
@@ -763,7 +763,7 @@ class OrderControllerIT {
 
     private void cancel(OrderId id) {
         transactions.inTransaction(() -> {
-            Order order = orders.get(id).orElseThrow();
+            Order order = orders.find(id).orElseThrow();
             order.cancel(new StopState.NoFact(), order.lastChangedAt().plusSeconds(60));
             orders.save(order);
             return order;
@@ -772,7 +772,7 @@ class OrderControllerIT {
 
     private void change(CustomerId id, Consumer<Customer> change) {
         transactions.inTransaction(() -> {
-            Customer customer = customers.get(id).orElseThrow();
+            Customer customer = customers.find(id).orElseThrow();
             change.accept(customer);
             customers.save(customer);
             return customer;
@@ -822,7 +822,7 @@ class OrderControllerIT {
         transactions.inTransaction(() -> customers.add(customer));
         if (retired) {
             transactions.inTransaction(() -> {
-                Customer stored = customers.get(customer.id()).orElseThrow();
+                Customer stored = customers.find(customer.id()).orElseThrow();
                 stored.retire(InUse.NONE, CREATED.plusSeconds(60));
                 customers.save(stored);
             });

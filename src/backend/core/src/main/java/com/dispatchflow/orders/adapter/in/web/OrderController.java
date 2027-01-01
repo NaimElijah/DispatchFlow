@@ -83,27 +83,27 @@ class OrderController implements OrdersOrdersApi {
     @Override
     public ResponseEntity<DateOrdersDto> listOrdersOnDate(
             LocalDate date, @Nullable String xApp, @Nullable String xAppVersion) {
-        DateOrdersView view = orderQueries.ofDate(CurrentActor.get(), date);
+        DateOrdersView view = orderQueries.listForDate(CurrentActor.get(), date);
         return ResponseEntity.ok(new DateOrdersDto(
                 view.date().value(),
-                view.orders().stream().map(line -> dtoOf(line.order())).toList()));
+                view.orders().stream().map(line -> toDateOrderDto(line.order())).toList()));
     }
 
-    private static DateOrderDto dtoOf(OrderRow row) {
+    private static DateOrderDto toDateOrderDto(OrderRow row) {
         return new DateOrderDto(
                 row.order().value(),
                 row.customer().value(),
                 row.customerName().map(ContactName::text).orElse(null),
                 row.address().map(Address::text).orElse(null),
                 row.reference().map(ExternalReference::text).orElse(null),
-                OrderWindowMapper.windowOf(row.window()),
+                OrderWindowMapper.toDto(row.window()),
                 row.weight().kilograms(),
                 row.volume().litres(),
                 row.priority().level(),
                 row.leaveAtDoor(),
-                row.cancelled(),
-                CustomerLocationMapper.pointOf(row.location()),
-                CustomerLocationMapper.flagsOf(row.flags()));
+                row.isCancelled(),
+                CustomerLocationMapper.toDto(row.location()),
+                CustomerLocationMapper.toDtos(row.flags()));
     }
 
     @Override
@@ -118,10 +118,10 @@ class OrderController implements OrdersOrdersApi {
         OrderList page = orderQueries.search(
                 CurrentActor.get(), search, searchOrdersRequestDto.offset(), searchOrdersRequestDto.limit());
         return ResponseEntity.ok(new OrderPageDto(
-                page.orders().stream().map(OrderController::listedOf).toList(), page.more()));
+                page.orders().stream().map(OrderController::toListedOrderDto).toList(), page.hasMore()));
     }
 
-    private static ListedOrderDto listedOf(OrderRow row) {
+    private static ListedOrderDto toListedOrderDto(OrderRow row) {
         return new ListedOrderDto(
                 row.order().value(),
                 row.window().date().value(),
@@ -129,13 +129,13 @@ class OrderController implements OrdersOrdersApi {
                 row.customerName().map(ContactName::text).orElse(null),
                 row.address().map(Address::text).orElse(null),
                 row.reference().map(ExternalReference::text).orElse(null),
-                OrderWindowMapper.windowOf(row.window()),
+                OrderWindowMapper.toDto(row.window()),
                 row.weight().kilograms(),
                 row.volume().litres(),
                 row.priority().level(),
-                row.cancelled(),
+                row.isCancelled(),
                 row.location().isPresent(),
-                CustomerLocationMapper.flagsOf(row.flags()));
+                CustomerLocationMapper.toDtos(row.flags()));
     }
 
     @Override
@@ -144,7 +144,7 @@ class OrderController implements OrdersOrdersApi {
         PlaceOrder.Command command = new PlaceOrder.Command(
                 CustomerId.of(form.customerId()),
                 form.date(),
-                Optional.ofNullable(form.window()).map(OrderController::proposedWindowOf),
+                Optional.ofNullable(form.window()).map(OrderController::toProposedWindow),
                 form.weight(),
                 form.volume(),
                 Optional.ofNullable(form.serviceTimeMinutes()),
@@ -158,22 +158,22 @@ class OrderController implements OrdersOrdersApi {
                 Optional.ofNullable(form.entranceCode()));
         PlacedOrder placed = placeOrder.place(CurrentActor.get(), command);
         UUID order = placed.order().value();
-        return ResponseEntity.created(path(order))
-                .eTag(entityTag(placed.version()))
+        return ResponseEntity.created(toOrderUri(order))
+                .eTag(toEntityTag(placed.version()))
                 .body(new PlacedOrderDto(order));
     }
 
     /** The order's own window, its two wall-clock times already checked by the contract's pattern. */
-    private static PlaceOrder.ProposedWindow proposedWindowOf(OrderWindowDto window) {
+    private static PlaceOrder.ProposedWindow toProposedWindow(OrderWindowDto window) {
         return new PlaceOrder.ProposedWindow(LocalTime.parse(window.start()), LocalTime.parse(window.end()));
     }
 
     /** An order's path under the client API, as a relative reference, never with a host. */
-    private static URI path(UUID order) {
+    private static URI toOrderUri(UUID order) {
         return UriComponentsBuilder.fromPath(ORDER_PATH).buildAndExpand(order).toUri();
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 }

@@ -6,9 +6,9 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An import's own columns, as {@link ImportBatchRows#head} reads them for a view, without its rows
- * (ADR-178 decision 4). Its state travels as its stored columns, which {@link #state()} rebuilds
- * through the domain's own {@code ofStored} (ADR-178 decision 3).
+ * An import's own columns, as {@link ImportBatchRows#findBatchWithoutRows} reads them for a view,
+ * without its rows (ADR-178 decision 4). Its state travels as its stored columns, which {@link
+ * #state()} rebuilds through the domain's own {@code ofStored} (ADR-178 decision 3).
  *
  * @param encoding how the file was decoded
  * @param previewedAt when the preview was made

@@ -388,7 +388,7 @@ class SolveLaneWorkersTest {
         private boolean broken = true;
 
         @Override
-        public List<OrderFact> uncancelledOn(DeliveryDate date) {
+        public List<OrderFact> listUncancelledOn(DeliveryDate date) {
             if (broken) {
                 broken = false;
                 throw new IllegalStateException(PERSONAL);

@@ -91,7 +91,7 @@ class GeocodeCachePersistenceIT {
         GeocodeQuery query = invented();
         cache.store(query, ESRI, answer(MatchQuality.PARTIAL, 85.0), FETCHED);
 
-        assertThat(cache.find(query, ESRI, LATER))
+        assertThat(cache.findAndMarkUsed(query, ESRI, LATER))
                 .contains(new GeocodeMatch(GeoPoint.of(31.25, 34.79), MatchQuality.PARTIAL));
         assertThat(((java.sql.Timestamp) row(query, ESRI).get("last_used_at")).toInstant())
                 .isEqualTo(LATER);
@@ -101,10 +101,11 @@ class GeocodeCachePersistenceIT {
     void GivenAStoredAnswer_WhenFoundWithAnEarlierTime_ThenItsLastUseDoesNotMoveBack() {
         GeocodeQuery query = invented();
         cache.store(query, ESRI, answer(MatchQuality.EXACT, 99.0), FETCHED);
-        cache.find(query, ESRI, LATER);
+        cache.findAndMarkUsed(query, ESRI, LATER);
 
         // Between the fetch and the last use: a guard that compared with the fetch would move it.
-        cache.find(query, ESRI, FETCHED.plus(Duration.between(FETCHED, LATER).dividedBy(2)));
+        cache.findAndMarkUsed(
+                query, ESRI, FETCHED.plus(Duration.between(FETCHED, LATER).dividedBy(2)));
 
         assertThat(((java.sql.Timestamp) row(query, ESRI).get("last_used_at")).toInstant())
                 .isEqualTo(LATER);
@@ -124,15 +125,15 @@ class GeocodeCachePersistenceIT {
         GeocodeQuery query = invented();
         cache.store(query, FAKE, answer(MatchQuality.EXACT, 100.0), FETCHED);
 
-        assertThat(cache.find(query, ESRI, LATER)).isEmpty();
-        assertThat(cache.find(query, FAKE, LATER)).isPresent();
+        assertThat(cache.findAndMarkUsed(query, ESRI, LATER)).isEmpty();
+        assertThat(cache.findAndMarkUsed(query, FAKE, LATER)).isPresent();
     }
 
     @Test
     void GivenNoRow_WhenFound_ThenNothingAndNoRowIsWritten() {
         GeocodeQuery query = invented();
 
-        assertThat(cache.find(query, ESRI, LATER)).isEmpty();
+        assertThat(cache.findAndMarkUsed(query, ESRI, LATER)).isEmpty();
         assertThat(jdbc.sql("SELECT count(*) FROM orders.geocode_cache WHERE address_norm = ?")
                         .param(query.text())
                         .query(Long.class)

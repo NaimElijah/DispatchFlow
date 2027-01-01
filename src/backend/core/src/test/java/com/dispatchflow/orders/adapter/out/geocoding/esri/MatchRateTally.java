@@ -80,13 +80,13 @@ final class MatchRateTally {
         static Measured of(Row row, List<EsriCandidate> candidates) {
             return new Measured(
                     row,
-                    EsriCandidates.map(candidates)
+                    EsriCandidates.toProviderAnswer(candidates)
                             .<Answer>map(mapped -> match(row, mapped.match().quality(), candidates))
                             .orElseGet(Miss::new));
         }
 
         private static Match match(Row row, MatchQuality quality, List<EsriCandidate> candidates) {
-            List<EsriCandidate> ranked = EsriCandidates.ranked(candidates);
+            List<EsriCandidate> ranked = EsriCandidates.sortBestFirst(candidates);
             EsriCandidate top = ranked.getFirst();
             double metresOff = EsriCandidates.metresBetween(
                     row.location().latitude(), row.location().longitude(), top.latitude(), top.longitude());

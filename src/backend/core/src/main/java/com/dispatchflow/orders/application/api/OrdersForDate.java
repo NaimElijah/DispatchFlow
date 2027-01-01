@@ -22,7 +22,7 @@ public interface OrdersForDate {
      * @param date the date
      * @return the orders, each once; empty for a date with none
      */
-    List<OrderFact> uncancelledOn(DeliveryDate date);
+    List<OrderFact> listUncancelledOn(DeliveryDate date);
 
     /**
      * What changed among a date's orders since an instant (BR-25, BR-82, ADR-056).

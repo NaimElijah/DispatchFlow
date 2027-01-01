@@ -200,7 +200,7 @@ class ImportedCustomersIT {
 
     private Customer stored(String customerId) {
         return transactions
-                .inTransaction(() -> customers.get(CustomerId.of(UUID.fromString(customerId))))
+                .inTransaction(() -> customers.find(CustomerId.of(UUID.fromString(customerId))))
                 .orElseThrow();
     }
 

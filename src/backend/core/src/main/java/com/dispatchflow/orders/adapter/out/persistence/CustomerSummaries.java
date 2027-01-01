@@ -82,7 +82,7 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
                     OFFSET :offset
                     LIMIT :limit
                     """, nativeQuery = true)
-    List<StoredCustomerSummary> page(@Param("offset") int offset, @Param("limit") int limit);
+    List<StoredCustomerSummary> listPage(@Param("offset") int offset, @Param("limit") int limit);
 
     /**
      * The active customers with the phone or the normalized address, ordered by name then ID
@@ -107,7 +107,7 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
                       AND (c.phone = :phone OR c.normalized_address = :normalizedAddress)
                     ORDER BY c.name, c.id
                     """, nativeQuery = true)
-    List<StoredCustomerSummary> likelyDuplicates(
+    List<StoredCustomerSummary> listLikelyDuplicates(
             @Param("phone") String phone, @Param("normalizedAddress") String normalizedAddress);
 
     /**
@@ -125,14 +125,14 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
             where c.state = ACTIVE
             order by c.name, c.id
             """)
-    List<FlaggedCustomerRow> flaggedRows();
+    List<FlaggedCustomerRow> listFlaggedRows();
 
     /**
      * How many geocoding requests wait, and whether a day's tries reached the cap, read in one
      * statement, without a lock (NFR-135). A day with no try has no row, so its cap is not reached.
      * A request whose answer would not be recorded doesn't count, by the same rule as {@link
-     * Customer#awaitsGeocodeOf} (BR-13, BR-104): the job drops it with no lookup, but past the cap
-     * only the next day.
+     * Customer#awaitsGeocodeOf} (BR-13, BR-104): the job deletes it with no lookup, but past the
+     * cap only the next day.
      *
      * @param day the Israel day whose tries count
      * @param cap the most tries of one day
@@ -142,12 +142,12 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
                     SELECT CAST(count(*) AS integer) AS waiting,
                            EXISTS (SELECT 1
                                    FROM orders.geocode_tries t
-                                   WHERE t.day = :day AND t.tried >= :cap) AS "capReached"
+                                   WHERE t.day = :day AND t.tried >= :cap) AS "isCapReached"
                     FROM orders.geocode_request r
                     JOIN orders.customer c ON c.id = r.customer_id
                     WHERE c.normalized_address = r.address_norm AND c.location_kind <> 'HAND_PLACED'
                     """, nativeQuery = true)
-    GeocodingBacklog geocodingBacklog(@Param("day") LocalDate day, @Param("cap") int cap);
+    GeocodingBacklog getGeocodingBacklog(@Param("day") LocalDate day, @Param("cap") int cap);
 
     /**
      * The customers of some IDs that are not anonymized, which an import preview lists by name and
@@ -171,5 +171,5 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
                       AND c.id IN (:ids)
                     ORDER BY c.id
                     """, nativeQuery = true)
-    List<StoredCustomerSummary> notAnonymizedAmong(@Param("ids") Collection<UUID> ids);
+    List<StoredCustomerSummary> listNotAnonymized(@Param("ids") Collection<UUID> ids);
 }

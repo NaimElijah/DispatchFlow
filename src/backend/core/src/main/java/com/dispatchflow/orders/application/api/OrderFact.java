@@ -28,7 +28,7 @@ import java.util.Optional;
  * @param attempt its current attempt (FR-258)
  * @param location its customer's coordinates, or empty when they are not known yet, so the order
  *     drops as missing location (BR-14)
- * @param outsideServiceArea whether its customer's location was geocoded outside the service area
+ * @param isOutsideServiceArea whether its customer's location was geocoded outside the service area
  *     and carries that flag, so the order drops as an unreachable location (FR-320); never for a
  *     location placed by hand, which lies inside the service area, or a missing one
  * @param window its time window on the date, its own or its customer's default (BR-49)
@@ -46,7 +46,7 @@ public record OrderFact(
         OrderId order,
         Attempt attempt,
         Optional<GeoPoint> location,
-        boolean outsideServiceArea,
+        boolean isOutsideServiceArea,
         TimeWindow window,
         Weight weight,
         Volume volume,

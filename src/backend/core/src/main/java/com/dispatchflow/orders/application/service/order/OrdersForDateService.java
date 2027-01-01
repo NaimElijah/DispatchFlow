@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>{@link OrderFact#placedAt} is the time the order joined its date, which {@code place}, {@code
  * reschedule} and a put-back to another date set (BR-71), stored in its {@code placed_at} column.
  *
- * <p>Planning's daily solve calls {@link #uncancelledOn} twice, each time inside its caller's
+ * <p>Planning's daily solve calls {@link #listUncancelledOn} twice, each time inside its caller's
  * transaction, which it joins (ADR-178 decision 5, ADR-179): once to size the travel-time matrix,
  * and once to read the day's facts. {@link #changesSince} serves re-optimization, which is not in
  * the Alpha: To Be Implemented.
@@ -38,8 +38,8 @@ public class OrdersForDateService implements OrdersForDate {
     }
 
     @Override
-    public List<OrderFact> uncancelledOn(DeliveryDate date) {
-        return views.uncancelledOn(date);
+    public List<OrderFact> listUncancelledOn(DeliveryDate date) {
+        return views.listUncancelledOn(date);
     }
 
     /**

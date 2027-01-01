@@ -81,10 +81,10 @@ import org.springframework.web.util.UriComponentsBuilder;
  *
  * <p>The upload's {@code file} part goes to the file reader, which refuses a file it can't read
  * whole, then each row to the parser, then to {@link PreviewOrderImport}, and the answer is the
- * preview {@link ImportQueries#preview} reads back (ADR-086). A refused file never reaches Customers
- * &amp; Orders, so this writes its refused audit record itself, with the reader's code and naming no
- * record, since none was made (NFR-23), and then throws it for {@link OrdersErrorHandler} to answer.
- * The reader and the parser hold no state, so it holds one of each.
+ * preview {@link ImportQueries#getPreview} reads back (ADR-086). A refused file never reaches
+ * Customers &amp; Orders, so this writes its refused audit record itself, with the reader's code
+ * and naming no record, since none was made (NFR-23), and then throws it for {@link
+ * OrdersErrorHandler} to answer. The reader and the parser hold no state, so it holds one of each.
  *
  * <p>Each row's errors go out as the {@code code} and {@code params} a problem carries, through the
  * kernel's own mapping (ADR-043), and an {@code AmbiguousAddress} also carries each matching
@@ -146,19 +146,19 @@ class OrderImportController implements OrdersImportsApi {
         };
         List<ImportRow> rows = read.rows().stream().map(parser::parse).toList();
         ImportBatchId batch = previewOrderImport.preview(actor, read.hash(), read.encoding(), rows);
-        ImportPreviewView preview = importQueries.preview(actor, batch);
-        return ResponseEntity.created(path(batch.value()))
-                .eTag(entityTag(preview.version()))
-                .body(previewOf(preview));
+        ImportPreviewView preview = importQueries.getPreview(actor, batch);
+        return ResponseEntity.created(toImportUri(batch.value()))
+                .eTag(toEntityTag(preview.version()))
+                .body(toDto(preview));
     }
 
     @Override
     public ResponseEntity<OrderImportDto> getOrderImport(
             UUID importId, @Nullable String xApp, @Nullable String xAppVersion) {
-        return switch (importQueries.show(CurrentActor.get(), ImportBatchId.of(importId))) {
+        return switch (importQueries.getPreviewOrRejectedRows(CurrentActor.get(), ImportBatchId.of(importId))) {
             case ImportPreviewView preview ->
-                ResponseEntity.ok().eTag(entityTag(preview.version())).body(previewOf(preview));
-            case ImportRejectedRowsView confirmed -> ResponseEntity.ok(confirmedOf(confirmed));
+                ResponseEntity.ok().eTag(toEntityTag(preview.version())).body(toDto(preview));
+            case ImportRejectedRowsView confirmed -> ResponseEntity.ok(toDto(confirmed));
         };
     }
 
@@ -173,19 +173,17 @@ class OrderImportController implements OrdersImportsApi {
                 CurrentActor.get(),
                 ImportBatchId.of(importId),
                 Boolean.TRUE.equals(confirmOrderImportRequestDto.encodingConfirmed()),
-                versionOf(ifMatch));
+                parseVersion(ifMatch));
         return ResponseEntity.ok(new OrderImportOutcomeDto(
                 outcome.orders().stream().map(OrderId::value).toList(),
                 outcome.newCustomers().stream().map(CustomerId::value).toList(),
-                outcome.rejected().stream()
-                        .map(OrderImportController::rejectedOf)
-                        .toList()));
+                outcome.rejected().stream().map(OrderImportController::toDto).toList()));
     }
 
     @Override
     public ResponseEntity<Void> discardOrderImport(
             UUID importId, String ifMatch, @Nullable String xApp, @Nullable String xAppVersion) {
-        discardOrderImport.discard(CurrentActor.get(), ImportBatchId.of(importId), versionOf(ifMatch));
+        discardOrderImport.discard(CurrentActor.get(), ImportBatchId.of(importId), parseVersion(ifMatch));
         return ResponseEntity.noContent().build();
     }
 
@@ -206,57 +204,56 @@ class OrderImportController implements OrdersImportsApi {
         }
     }
 
-    private static OrderImportPreviewDto previewOf(ImportPreviewView preview) {
+    private static OrderImportPreviewDto toDto(ImportPreviewView preview) {
         Map<CustomerId, CustomerSummary> matches =
                 preview.matches().stream().collect(Collectors.toMap(CustomerSummary::customer, Function.identity()));
         return new OrderImportPreviewDto(
                 OrderImportPreviewDto.KindEnum.PREVIEWED,
                 preview.batch().value(),
                 preview.encoding().name(),
-                utc(preview.expiresAt()),
-                preview.rejectedRows(),
-                preview.rows().stream().map(row -> rowOf(row, matches)).toList());
+                toUtc(preview.expiresAt()),
+                preview.rejectedRowCount(),
+                preview.rows().stream().map(row -> toDto(row, matches)).toList());
     }
 
-    private static OrderImportRowDto rowOf(PreviewRow previewed, Map<CustomerId, CustomerSummary> matches) {
+    private static OrderImportRowDto toDto(PreviewRow previewed, Map<CustomerId, CustomerSummary> matches) {
         ImportRow row = previewed.row();
         int number = row.number().value();
-        List<OrderImportRowErrorDto> errors = previewed.errors().stream()
-                .map(error -> errorOf(error, matches))
-                .toList();
+        List<OrderImportRowErrorDto> errors =
+                previewed.errors().stream().map(error -> toDto(error, matches)).toList();
         return switch (row) {
-            case ImportRow.Parsed parsed -> new OrderImportRowDto(number, fieldsOf(parsed.line()), Map.of(), errors);
+            case ImportRow.Parsed parsed -> new OrderImportRowDto(number, toDto(parsed.line()), Map.of(), errors);
             case ImportRow.Unreadable unreadable ->
-                new OrderImportRowDto(number, null, cellTextsOf(unreadable.cellTexts()), errors);
+                new OrderImportRowDto(number, null, toTextsByColumnKey(unreadable.cellTexts()), errors);
         };
     }
 
     /** Each cell's text by its column's key, as a row's error names it. */
-    private static Map<String, String> cellTextsOf(CellTexts cellTexts) {
+    private static Map<String, String> toTextsByColumnKey(CellTexts cellTexts) {
         Map<String, String> byKey = new LinkedHashMap<>();
         cellTexts.byColumn().forEach((column, text) -> byKey.put(column.name(), text));
         return byKey;
     }
 
-    private static OrderImportRowErrorDto errorOf(DomainError error, Map<CustomerId, CustomerSummary> matches) {
+    private static OrderImportRowErrorDto toDto(DomainError error, Map<CustomerId, CustomerSummary> matches) {
         ProblemItem refusal = ProblemItem.refusal(error);
         List<ImportAddressMatchDto> found = error instanceof AmbiguousAddress ambiguous
                 ? ambiguous.customers().stream()
                         .filter(matches::containsKey)
-                        .map(customer -> matchOf(matches.get(customer)))
+                        .map(customer -> toAddressMatchDto(matches.get(customer)))
                         .toList()
                 : List.of();
         return new OrderImportRowErrorDto(refusal.code(), refusal.params(), found);
     }
 
-    private static ImportAddressMatchDto matchOf(CustomerSummary customer) {
+    private static ImportAddressMatchDto toAddressMatchDto(CustomerSummary customer) {
         return new ImportAddressMatchDto(
                 customer.customer().value(),
                 customer.name().text(),
                 customer.address().text());
     }
 
-    private static OrderImportFieldsDto fieldsOf(ImportLine line) {
+    private static OrderImportFieldsDto toDto(ImportLine line) {
         OrderDetails order = line.order();
         AccessDetails access = order.access();
         return new OrderImportFieldsDto(
@@ -264,7 +261,7 @@ class OrderImportController implements OrdersImportsApi {
                 line.name().map(ContactName::text).orElse(null),
                 line.phone().map(PhoneNumber::e164).orElse(null),
                 line.date().value(),
-                order.window().map(OrderWindowMapper::windowOf).orElse(null),
+                order.window().map(OrderWindowMapper::toDto).orElse(null),
                 order.weight().kilograms(),
                 order.volume().litres(),
                 order.serviceTime().map(time -> Math.toIntExact(time.seconds())).orElse(null),
@@ -279,40 +276,38 @@ class OrderImportController implements OrdersImportsApi {
                 access.entranceCode().map(EntranceCode::text).orElse(null));
     }
 
-    private static ConfirmedOrderImportDto confirmedOf(ImportRejectedRowsView confirmed) {
+    private static ConfirmedOrderImportDto toDto(ImportRejectedRowsView confirmed) {
         return new ConfirmedOrderImportDto(
                 ConfirmedOrderImportDto.KindEnum.CONFIRMED,
                 confirmed.batch().value(),
-                utc(confirmed.confirmedAt()),
-                confirmed.rejected().stream()
-                        .map(OrderImportController::rejectedOf)
-                        .toList());
+                toUtc(confirmed.confirmedAt()),
+                confirmed.rejected().stream().map(OrderImportController::toDto).toList());
     }
 
-    private static RejectedImportRowDto rejectedOf(RejectedRow rejected) {
+    private static RejectedImportRowDto toDto(RejectedRow rejected) {
         return new RejectedImportRowDto(
-                rejected.row().value(),
+                rejected.rowNumber().value(),
                 rejected.errors().errors().stream()
                         .map(ProblemItem::refusal)
                         .map(refusal -> new ImportRowReasonDto(refusal.code(), refusal.params()))
                         .toList());
     }
 
-    private static OffsetDateTime utc(Instant moment) {
+    private static OffsetDateTime toUtc(Instant moment) {
         return moment.atOffset(ZoneOffset.UTC);
     }
 
     /** An import's path under the client API, as a relative reference, never with a host. */
-    private static URI path(UUID batch) {
+    private static URI toImportUri(UUID batch) {
         return UriComponentsBuilder.fromPath(IMPORT_PATH).buildAndExpand(batch).toUri();
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 
     /** The version an {@code If-Match} carries, its one strong tag already checked by the contract. */
-    private static Version versionOf(String ifMatch) {
+    private static Version parseVersion(String ifMatch) {
         return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
     }
 }

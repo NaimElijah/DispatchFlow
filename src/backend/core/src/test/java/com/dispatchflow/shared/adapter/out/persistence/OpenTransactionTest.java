@@ -31,7 +31,7 @@ class OpenTransactionTest {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
 
-        assertThatThrownBy(() -> OpenTransaction.require("capacityUnderLock"))
+        assertThatThrownBy(() -> OpenTransaction.require("readCapacityUnderLock"))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 

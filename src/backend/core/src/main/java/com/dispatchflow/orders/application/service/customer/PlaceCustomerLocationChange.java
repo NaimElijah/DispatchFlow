@@ -61,9 +61,9 @@ public class PlaceCustomerLocationChange {
      *     OutsideServiceArea} (FR-320), in that order
      */
     public Version apply(Actor actor, CustomerId customer, GeoPoint point, Version expected) {
-        Customer loaded = customers.get(customer).orElseThrow(() -> new NotFound(KIND, customer.value()));
+        Customer loaded = customers.find(customer).orElseThrow(() -> new NotFound(KIND, customer.value()));
         StaleVersion.requireCurrent(KIND, customer.value(), loaded.version(), expected);
-        loaded.placeLocation(point, serviceAreas.current());
+        loaded.placeLocation(point, serviceAreas.getCurrent());
         customers.save(loaded);
         auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(customer)));
         return loaded.version();

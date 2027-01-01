@@ -28,7 +28,7 @@ interface ImportBatchRows extends Repository<ImportBatch, UUID> {
                 b.encoding, b.previewedAt, b.storedVersion, cast(b.state as String), b.stateSince)
             from ImportBatch b where b.id = :id
             """)
-    Optional<ImportBatchHead> head(UUID id);
+    Optional<ImportBatchHead> findBatchWithoutRows(UUID id);
 
     /**
      * A preview's rows.
@@ -37,7 +37,7 @@ interface ImportBatchRows extends Repository<ImportBatch, UUID> {
      * @return its rows in row order; none once it is confirmed, discarded or expired
      */
     @Query("select r from ImportBatch b join b.rows r where b.id = :id order by index(r)")
-    List<StoredPreviewRow> previewRows(UUID id);
+    List<StoredPreviewRow> listPreviewRows(UUID id);
 
     /**
      * A confirmed import's rejected rows.
@@ -46,5 +46,5 @@ interface ImportBatchRows extends Repository<ImportBatch, UUID> {
      * @return its rejected rows in row order; none unless it is confirmed
      */
     @Query("select r from ImportBatch b join b.rejected r where b.id = :id order by index(r)")
-    List<StoredRejectedRow> rejectedRows(UUID id);
+    List<StoredRejectedRow> listRejectedRows(UUID id);
 }

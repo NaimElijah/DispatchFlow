@@ -24,8 +24,8 @@ import java.util.Objects;
  * @param encoding how the file was decoded; Windows-1255 needs the dispatcher's confirmation
  *     (FR-313)
  * @param expiresAt when the preview stops being confirmable, an hour after it was made (FR-399)
- * @param rejectedRows how many rows the preview's check rejected, each with at least one error, 0
- *     or more; confirming checks every row again (FR-204, ADR-172 decision 2)
+ * @param rejectedRowCount how many rows the preview's check rejected, each with at least one error,
+ *     0 or more; confirming checks every row again (FR-204, ADR-172 decision 2)
  * @param rows every row in row order, each with its errors (FR-203)
  * @param version the version the import was read at, for {@code If-Match} (BR-76)
  * @param matches every customer an {@code AmbiguousAddress} error of the rows names and that is not
@@ -35,7 +35,7 @@ public record ImportPreviewView(
         ImportBatchId batch,
         FileEncoding encoding,
         Instant expiresAt,
-        int rejectedRows,
+        int rejectedRowCount,
         List<PreviewRow> rows,
         Version version,
         List<CustomerSummary> matches)

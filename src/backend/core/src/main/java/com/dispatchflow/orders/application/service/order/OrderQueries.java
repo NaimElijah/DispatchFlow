@@ -36,14 +36,14 @@ import org.springframework.transaction.annotation.Transactional;
  * status is derived, never stored (DL §9.6): for a date, the queries read the orders, Planning's
  * {@link OrderPlacement} and Live Operations' {@link StopProgress} once each, translate the
  * answers, and call {@code OrderStatus.derive} per order, so 200 orders cost three reads; for one
- * order, they ask {@link OrderPlacement#placementOf} with its date and current attempt. Every
+ * order, they ask {@link OrderPlacement#getPlacement} with its date and current attempt. Every
  * read is the dispatcher's, authorized by role from its operation (ADR-068); no driver scope
  * applies.
  *
  * <p>The ETA FR-76 asks for is Live Operations' projection, which Customers &amp; Orders can't read
  * (DL §2.1), so the screen takes it from Live Operations.
  *
- * <p>{@link #show} is To Be Implemented.
+ * <p>{@link #get} is To Be Implemented.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrderQueries {
@@ -85,21 +85,21 @@ public class OrderQueries {
      * @throws com.dispatchflow.shared.RuleViolation with the kernel's {@code DateOutOfRange} for a
      *     year outside 1 to 9999
      */
-    public DateOrdersView ofDate(Actor actor, LocalDate date) {
+    public DateOrdersView listForDate(Actor actor, LocalDate date) {
         DeliveryDate deliveryDate = DeliveryDate.of(date);
-        List<OrderRow> rows = views.ordersOn(deliveryDate);
-        Map<OrderId, PlacementFact> placements = orderPlacement.placementsOn(deliveryDate).stream()
+        List<OrderRow> rows = views.listOrdersOn(deliveryDate);
+        Map<OrderId, PlacementFact> placements = orderPlacement.listPlacementsOn(deliveryDate).stream()
                 .collect(Collectors.toMap(OrderPlacementFact::order, OrderPlacementFact::placement));
-        Map<OrderId, StopProgressFact> progress = stopProgress.statesOn(deliveryDate).stream()
+        Map<OrderId, StopProgressFact> progress = stopProgress.listStatesOn(deliveryDate).stream()
                 .collect(Collectors.toMap(OrderStopProgress::order, OrderStopProgress::progress));
         List<OrderLine> lines = rows.stream()
                 .map(row -> new OrderLine(
                         row,
                         OrderStatus.derive(
                                 row.attempt(),
-                                row.cancelled(),
-                                placementOf(placements.getOrDefault(row.order(), new PlacementFact.NotPlaced())),
-                                stopStateOf(progress.getOrDefault(row.order(), new StopProgressFact.NoFact())))))
+                                row.isCancelled(),
+                                toPlacement(placements.getOrDefault(row.order(), new PlacementFact.NotPlaced())),
+                                toStopState(progress.getOrDefault(row.order(), new StopProgressFact.NoFact())))))
                 .toList();
         return new DateOrdersView(deliveryDate, lines);
     }
@@ -121,8 +121,8 @@ public class OrderQueries {
      *     refuses any other value at the boundary
      * @return the page's orders, cancelled ones and those of a retired or an anonymized customer
      *     included, ordered by delivery date, the latest first, then by window and ID, with {@code
-     *     more} set when more follow: the use case asks {@code OrdersViews.orders} for one more than
-     *     {@code limit}, and an extra one found sets it
+     *     hasMore} set when more follow: the use case asks {@code OrdersViews.listOrders} for one
+     *     more than {@code limit}, and an extra one found sets it
      * @throws com.dispatchflow.shared.RuleViolation with the kernel's {@code DateOutOfRange} for a
      *     first or a last date whose year is outside 1 to 9999
      */
@@ -132,7 +132,7 @@ public class OrderQueries {
                 search.fromDate().map(DeliveryDate::of),
                 search.toDate().map(DeliveryDate::of),
                 search.onlyAddressToCheck());
-        List<OrderRow> page = views.orders(filter, offset, limit + 1);
+        List<OrderRow> page = views.listOrders(filter, offset, limit + 1);
         boolean more = page.size() > limit;
         return new OrderList(more ? page.subList(0, limit) : page, more);
     }
@@ -173,17 +173,17 @@ public class OrderQueries {
      * Planning's answer in Customers &amp; Orders' words (DL §2.3 rule 1): a published plan and an
      * unpublished one are both in force; an abandoned or a cancelled one is not (BR-131, FR-337).
      */
-    private static Placement placementOf(PlacementFact fact) {
+    private static Placement toPlacement(PlacementFact fact) {
         return switch (fact) {
             case PlacementFact.NotPlaced notPlaced -> new Placement.NotPlaced();
             case PlacementFact.Planned planned ->
-                new Placement.Planned(planned.attempt(), planStatusOf(planned.planStatus()));
+                new Placement.Planned(planned.attempt(), toPlanStatus(planned.planStatus()));
             case PlacementFact.Dropped dropped ->
-                new Placement.Dropped(dropped.attempt(), planStatusOf(dropped.planStatus()));
+                new Placement.Dropped(dropped.attempt(), toPlanStatus(dropped.planStatus()));
         };
     }
 
-    private static Placement.PlanStatus planStatusOf(PlacementFact.PlanStatus status) {
+    private static Placement.PlanStatus toPlanStatus(PlacementFact.PlanStatus status) {
         return switch (status) {
             case UNPUBLISHED, PUBLISHED -> Placement.PlanStatus.IN_FORCE;
             case ABANDONED -> Placement.PlanStatus.ABANDONED;
@@ -192,7 +192,7 @@ public class OrderQueries {
     }
 
     /** Live Operations' answer in Customers &amp; Orders' words (DL §2.3 rule 1). */
-    private static StopState stopStateOf(StopProgressFact fact) {
+    private static StopState toStopState(StopProgressFact fact) {
         return switch (fact) {
             case StopProgressFact.NoFact noFact -> new StopState.NoFact();
             case StopProgressFact.Arrived arrived -> new StopState.Arrived(arrived.attempt());
@@ -211,7 +211,7 @@ public class OrderQueries {
      * @return the order
      * @throws NotFound when no order has the ID
      */
-    public OrderView show(Actor actor, OrderId order) {
+    public OrderView get(Actor actor, OrderId order) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

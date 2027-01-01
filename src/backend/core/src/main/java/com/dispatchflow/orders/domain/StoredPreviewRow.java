@@ -22,9 +22,9 @@ import org.jspecify.annotations.Nullable;
  * (ADR-127 decision 3). A preview row has no ID of its own, and its {@link ImportRow} is sealed and
  * full of optional parts, so it is stored as this embeddable: a kind, the row's number and errors,
  * the refused fields of an unreadable row and its cells' text, and the nullable columns of a parsed
- * row's line. {@link #row()} builds the public record every caller sees. Only {@code ImportBatch}
- * makes one, and Orders' read adapter selects it in JPQL to read a preview without loading its batch
- * (ADR-178 decision 2).
+ * row's line. {@link #toPreviewRow()} builds the public record every caller sees. Only {@code
+ * ImportBatch} makes one, and Orders' read adapter selects it in JPQL to read a preview without
+ * loading its batch (ADR-178 decision 2).
  *
  * <p>Both error lists are {@link RowErrors}, each one JSON column (ADR-127 decision 7). The {@link
  * CellTexts} are one JSON column too (ADR-228).
@@ -155,7 +155,7 @@ public class StoredPreviewRow implements PersonalData {
      * @throws NullPointerException when a column its kind needs is null, which the migration's
      *     checks forbid
      */
-    public PreviewRow row() {
+    public PreviewRow toPreviewRow() {
         RowNumber number = RowNumber.of(rowNumber);
         ImportRow row = switch (kind) {
             case UNREADABLE ->
@@ -164,12 +164,12 @@ public class StoredPreviewRow implements PersonalData {
                         Objects.requireNonNull(fieldErrors, "an unreadable row has its refused fields")
                                 .errors(),
                         Objects.requireNonNullElse(cellTexts, CellTexts.NONE));
-            case PARSED -> new ImportRow.Parsed(number, line());
+            case PARSED -> new ImportRow.Parsed(number, toImportLine());
         };
         return new PreviewRow(row, errors.errors());
     }
 
-    private ImportLine line() {
+    private ImportLine toImportLine() {
         OrderDetails order = new OrderDetails(
                 Optional.ofNullable(window),
                 Objects.requireNonNull(weight, "a parsed row has a weight"),

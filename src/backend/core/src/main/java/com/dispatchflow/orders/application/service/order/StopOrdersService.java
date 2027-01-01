@@ -35,7 +35,7 @@ public class StopOrdersService implements StopOrders {
      * <p>To Be Implemented.
      */
     @Override
-    public List<StopOrderFact> of(List<OrderId> orders) {
+    public List<StopOrderFact> listForOrders(List<OrderId> orders) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

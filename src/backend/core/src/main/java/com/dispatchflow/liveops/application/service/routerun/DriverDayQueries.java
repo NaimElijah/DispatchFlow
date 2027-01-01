@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * carry the windows and door flags their revision took them with, reads every stop's details from
  * Customers &amp; Orders' {@link StopOrders} in one call for all the day's orders, takes each
  * stop's stored coordinates from the order's {@code OrderFact.location} in {@link
- * OrdersForDate#uncancelledOn}, so Navigate honours a location placed by hand (FR-325), and
+ * OrdersForDate#listUncancelledOn}, so Navigate honours a location placed by hand (FR-325), and
  * projects the arrivals itself; the route-change diff (FR-249) stays Planning's. A stop whose order
  * was cancelled after it was served is not among the uncancelled orders, so it has no coordinates;
  * it has an outcome, so it needs no Navigate.

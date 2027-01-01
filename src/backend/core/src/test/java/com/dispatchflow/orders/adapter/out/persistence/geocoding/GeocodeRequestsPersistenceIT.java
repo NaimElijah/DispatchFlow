@@ -83,13 +83,13 @@ class GeocodeRequestsPersistenceIT {
     void GivenNoTransaction_WhenClaiming_ThenItIsRefusedBeforeAnyLock() {
         request("הרצל 5, באר שבע", MORNING);
 
-        assertThatThrownBy(() -> requests.due(MORNING, 10)).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> requests.claimDue(MORNING, 10)).isInstanceOf(IllegalTransactionStateException.class);
         assertThat(claim(MORNING, 10)).hasSize(1);
     }
 
     @Test
     void GivenNoTransaction_WhenCountingADay_ThenItIsRefused() {
-        assertThatThrownBy(() -> requests.triedOn(LocalDate.of(2026, 12, 21)))
+        assertThatThrownBy(() -> requests.countTriesUnderLock(LocalDate.of(2026, 12, 21)))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -154,7 +154,7 @@ class GeocodeRequestsPersistenceIT {
         Instant nextDay = MORNING.plus(Duration.ofDays(1));
         try (ExecutorService secondRun = Executors.newSingleThreadExecutor()) {
             ClaimedWhileHeld claims = transactions.inTransaction(() -> {
-                List<GeocodeRequest> claimedFirst = requests.due(MORNING, 1);
+                List<GeocodeRequest> claimedFirst = requests.claimDue(MORNING, 1);
                 // On another day the second run takes no lock this one holds but the row's, which it must skip.
                 Future<List<GeocodeRequest>> claimedSecond = secondRun.submit(() -> claim(nextDay, 10));
                 awaitDone(claimedSecond);
@@ -182,7 +182,7 @@ class GeocodeRequestsPersistenceIT {
                     Optional.empty(),
                     DEFAULTS,
                     MORNING));
-            requests.request(id, NormalizedAddress.of(address), MORNING);
+            requests.add(id, NormalizedAddress.of(address), MORNING);
         });
 
         assertThat(owner.sql("SELECT count(*) FROM orders.geocode_request WHERE customer_id = ?")
@@ -221,7 +221,7 @@ class GeocodeRequestsPersistenceIT {
         List<GeocodeRequest> second;
         try (ExecutorService secondRun = Executors.newSingleThreadExecutor()) {
             ClaimedWhileHeld held = transactions.inTransaction(() -> {
-                List<GeocodeRequest> claimedFirst = requests.due(MORNING, 2);
+                List<GeocodeRequest> claimedFirst = requests.claimDue(MORNING, 2);
                 // The second run skips the rows this one holds, then waits for this one's count of the day.
                 Future<List<GeocodeRequest>> claimedSecond = secondRun.submit(() -> claim(MORNING, 10));
                 awaitASessionBlockedByThisOne();
@@ -240,11 +240,11 @@ class GeocodeRequestsPersistenceIT {
     private record ClaimedWhileHeld(List<GeocodeRequest> first, Future<List<GeocodeRequest>> second) {}
 
     @Test
-    void GivenAClaimedRequest_WhenDone_ThenItIsGoneAndNotClaimedAgain() {
+    void GivenAClaimedRequest_WhenDeleted_ThenItIsGoneAndNotClaimedAgain() {
         request("הרצל 10, באר שבע", MORNING);
         GeocodeRequest claimed = claim(MORNING, 10).getFirst();
 
-        transactions.inTransaction(() -> requests.done(claimed));
+        transactions.inTransaction(() -> requests.delete(claimed));
 
         assertThat(claim(MORNING.plus(Duration.ofHours(1)), 10)).isEmpty();
     }
@@ -254,9 +254,9 @@ class GeocodeRequestsPersistenceIT {
         GeocodeRequest older = request("הרצל 11, באר שבע", MORNING.minusSeconds(60));
         GeocodeRequest newer =
                 new GeocodeRequest(older.customer(), NormalizedAddress.of(Address.of("הרצל 12, באר שבע")), MORNING);
-        transactions.inTransaction(() -> requests.request(newer.customer(), newer.address(), newer.requestedAt()));
+        transactions.inTransaction(() -> requests.add(newer.customer(), newer.address(), newer.requestedAt()));
 
-        transactions.inTransaction(() -> requests.done(older));
+        transactions.inTransaction(() -> requests.delete(older));
 
         assertThat(claim(MORNING, 10))
                 .singleElement()
@@ -343,17 +343,17 @@ class GeocodeRequestsPersistenceIT {
                     Optional.empty(),
                     DEFAULTS,
                     at));
-            requests.request(id, NormalizedAddress.of(address), at);
+            requests.add(id, NormalizedAddress.of(address), at);
         });
         return new GeocodeRequest(id, NormalizedAddress.of(address), at);
     }
 
     private List<GeocodeRequest> claim(Instant now, int max) {
-        return transactions.inTransaction(() -> requests.due(now, max));
+        return transactions.inTransaction(() -> requests.claimDue(now, max));
     }
 
     private int triedOn(LocalDate day) {
-        return transactions.inTransaction(() -> requests.triedOn(day));
+        return transactions.inTransaction(() -> requests.countTriesUnderLock(day));
     }
 
     /** Waits a bounded time, polling, until another run's claim has returned. */

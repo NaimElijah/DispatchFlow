@@ -53,10 +53,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * The customer screens' reads over fake {@link OrdersViews}. {@link CustomerQueries#search} asks for
- * one more than the limit, so an extra match sets {@code more} and the extra one is dropped from the
- * answer (FR-134). {@link CustomerQueries#flagged} hands on the view's answer as it is, in the view's
- * order (FR-63, FR-149). {@link CustomerQueries#geocodingBacklog} asks for Israel's today (NFR-135).
+ * The customer screens' reads over fake {@link OrdersViews}. {@link CustomerQueries#search} asks
+ * for one more than the limit, so an extra match sets {@code hasMore} and the extra one is dropped
+ * from the answer (FR-134). {@link CustomerQueries#listFlaggedAddresses} hands on the view's answer
+ * as it is, in the view's order (FR-63, FR-149). {@link CustomerQueries#getGeocodingBacklog} asks
+ * for Israel's today (NFR-135).
  */
 class CustomerQueriesTest {
 
@@ -73,7 +74,7 @@ class CustomerQueriesTest {
 
         CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
 
-        assertThat(found.more()).isTrue();
+        assertThat(found.hasMore()).isTrue();
         // The first 50 come back, not rows 2 to 51: the extra one is dropped from the end.
         assertThat(found.customers())
                 .containsExactlyElementsOf(summaries(51).subList(0, CustomerQueries.MAX_SEARCH_RESULTS));
@@ -86,7 +87,7 @@ class CustomerQueriesTest {
         CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
 
         assertThat(found.customers()).hasSize(CustomerQueries.MAX_SEARCH_RESULTS);
-        assertThat(found.more()).isFalse();
+        assertThat(found.hasMore()).isFalse();
     }
 
     @Test
@@ -96,7 +97,7 @@ class CustomerQueriesTest {
         CustomerList found = queries.search(dispatcher, "לקוח", CustomerQueries.MAX_SEARCH_RESULTS);
 
         assertThat(found.customers()).isEmpty();
-        assertThat(found.more()).isFalse();
+        assertThat(found.hasMore()).isFalse();
     }
 
     @Test
@@ -105,7 +106,7 @@ class CustomerQueriesTest {
 
         RuleViolation refusal = catchThrowableOfType(
                 RuleViolation.class,
-                () -> queries.likelyDuplicates(dispatcher, "12", ADDRESS.text(), Optional.empty()));
+                () -> queries.listLikelyDuplicates(dispatcher, "12", ADDRESS.text(), Optional.empty()));
 
         assertThat(refusal.error().code()).isEqualTo("INVALID_PHONE_NUMBER");
         assertThat(refusal.field()).contains("phone");
@@ -117,7 +118,7 @@ class CustomerQueriesTest {
 
         RuleViolation refusal = catchThrowableOfType(
                 RuleViolation.class,
-                () -> queries.likelyDuplicates(dispatcher, "052-345-6780", " , ", Optional.empty()));
+                () -> queries.listLikelyDuplicates(dispatcher, "052-345-6780", " , ", Optional.empty()));
 
         assertThat(refusal.error().code()).isEqualTo("BLANK_ADDRESS");
         assertThat(refusal.field()).contains("address");
@@ -135,10 +136,10 @@ class CustomerQueriesTest {
             String shared, String phone, String address, boolean samePhone, boolean sameAddress) {
         CustomerQueries queries = new CustomerQueries(new MatchingCustomers(summaries(1)), clock);
 
-        List<LikelyDuplicate> found = queries.likelyDuplicates(dispatcher, phone, address, Optional.empty());
+        List<LikelyDuplicate> found = queries.listLikelyDuplicates(dispatcher, phone, address, Optional.empty());
 
         assertThat(found)
-                .extracting(LikelyDuplicate::samePhone, LikelyDuplicate::sameAddress)
+                .extracting(LikelyDuplicate::hasSamePhone, LikelyDuplicate::hasSameAddress)
                 .containsExactly(tuple(samePhone, sameAddress));
     }
 
@@ -148,7 +149,7 @@ class CustomerQueriesTest {
 
         CustomerList page = queries.list(dispatcher, 0, CustomerQueries.MAX_LIST_PAGE);
 
-        assertThat(page.more()).isTrue();
+        assertThat(page.hasMore()).isTrue();
         assertThat(page.customers()).containsExactlyElementsOf(summaries(51).subList(0, CustomerQueries.MAX_LIST_PAGE));
     }
 
@@ -159,7 +160,7 @@ class CustomerQueriesTest {
         CustomerList page = queries.list(dispatcher, 0, CustomerQueries.MAX_LIST_PAGE);
 
         assertThat(page.customers()).containsExactlyElementsOf(summaries(50));
-        assertThat(page.more()).isFalse();
+        assertThat(page.hasMore()).isFalse();
     }
 
     @Test
@@ -170,7 +171,7 @@ class CustomerQueriesTest {
 
         // Customer 51 alone follows the first 50, so nothing more does.
         assertThat(page.customers()).containsExactlyElementsOf(summaries(51).subList(50, 51));
-        assertThat(page.more()).isFalse();
+        assertThat(page.hasMore()).isFalse();
     }
 
     @Test
@@ -179,16 +180,18 @@ class CustomerQueriesTest {
         FlaggedCustomer avi = aFlaggedCustomer("Avi", AddressFlag.NO_MATCH);
 
         // The view orders the list; the use case neither sorts it again nor reverses it.
-        List<FlaggedCustomer> listed =
-                queriesOver(List.of(dana, avi)).flagged(TestActors.dispatcher()).customers();
+        List<FlaggedCustomer> listed = queriesOver(List.of(dana, avi))
+                .listFlaggedAddresses(TestActors.dispatcher())
+                .customers();
 
         assertThat(listed).containsExactly(dana, avi);
     }
 
     @Test
     void GivenNoFlaggedCustomer_WhenListing_ThenTheListIsEmpty() {
-        List<FlaggedCustomer> listed =
-                queriesOver(List.of()).flagged(TestActors.dispatcher()).customers();
+        List<FlaggedCustomer> listed = queriesOver(List.of())
+                .listFlaggedAddresses(TestActors.dispatcher())
+                .customers();
 
         assertThat(listed).isEmpty();
     }
@@ -201,7 +204,7 @@ class CustomerQueriesTest {
         CustomerQueries queries = new CustomerQueries(
                 new FixedCustomerViews(List.of(), Map.of(LocalDate.of(2027, 3, 11), onThe11th)), pastMidnight);
 
-        assertThat(queries.geocodingBacklog(dispatcher)).isEqualTo(onThe11th);
+        assertThat(queries.getGeocodingBacklog(dispatcher)).isEqualTo(onThe11th);
     }
 
     private static FlaggedCustomer aFlaggedCustomer(String name, AddressFlag flag) {
@@ -233,17 +236,17 @@ class CustomerQueriesTest {
     private record MatchingCustomers(List<CustomerSummary> all) implements OrdersViews {
 
         @Override
-        public List<CustomerSummary> customersMatching(String text, int limit) {
+        public List<CustomerSummary> listCustomersMatching(String text, int limit) {
             return all.subList(0, Math.min(limit, all.size()));
         }
 
         @Override
-        public List<CustomerSummary> customers(int offset, int limit) {
+        public List<CustomerSummary> listCustomers(int offset, int limit) {
             return all.subList(Math.min(offset, all.size()), Math.min(offset + limit, all.size()));
         }
 
         @Override
-        public List<OrderFact> uncancelledOn(DeliveryDate date) {
+        public List<OrderFact> listUncancelledOn(DeliveryDate date) {
             throw new UnsupportedOperationException();
         }
 
@@ -253,58 +256,58 @@ class CustomerQueriesTest {
         }
 
         @Override
-        public List<StopOrderFact> stopOrders(List<OrderId> orders) {
+        public List<StopOrderFact> listStopOrders(List<OrderId> orders) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
+        public List<RecipientContactFact> listRecipientContacts(List<OrderId> orders) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
+        public Optional<CustomerView> findCustomer(CustomerId customer, DeliveryDate today) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CustomerSummary> likelyDuplicatesOf(
+        public List<CustomerSummary> listLikelyDuplicates(
                 PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
             return all;
         }
 
         @Override
-        public List<FlaggedCustomer> flaggedCustomers() {
+        public List<FlaggedCustomer> listFlaggedCustomers() {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public GeocodingBacklog geocodingBacklog(LocalDate today) {
+        public GeocodingBacklog getGeocodingBacklog(LocalDate today) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<OrderRow> ordersOn(DeliveryDate date) {
+        public List<OrderRow> listOrdersOn(DeliveryDate date) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+        public List<OrderRow> listOrders(OrderFilter filter, int offset, int limit) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Optional<OrderDetail> order(OrderId order) {
+        public Optional<OrderDetail> findOrder(OrderId order) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
+        public Optional<ImportPreviewView> findImportPreview(ImportBatchId batch) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
+        public Optional<ImportRejectedRowsView> findRejectedRows(ImportBatchId batch) {
             throw new UnsupportedOperationException();
         }
     }
@@ -319,12 +322,12 @@ class CustomerQueriesTest {
         private static final String NOT_READ = "Not read by these tests";
 
         @Override
-        public List<FlaggedCustomer> flaggedCustomers() {
+        public List<FlaggedCustomer> listFlaggedCustomers() {
             return flagged;
         }
 
         @Override
-        public List<OrderFact> uncancelledOn(DeliveryDate date) {
+        public List<OrderFact> listUncancelledOn(DeliveryDate date) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
@@ -334,63 +337,63 @@ class CustomerQueriesTest {
         }
 
         @Override
-        public List<StopOrderFact> stopOrders(List<OrderId> orders) {
+        public List<StopOrderFact> listStopOrders(List<OrderId> orders) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
+        public List<RecipientContactFact> listRecipientContacts(List<OrderId> orders) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public List<CustomerSummary> customersMatching(String text, int limit) {
+        public List<CustomerSummary> listCustomersMatching(String text, int limit) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public List<CustomerSummary> customers(int offset, int limit) {
+        public List<CustomerSummary> listCustomers(int offset, int limit) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
+        public Optional<CustomerView> findCustomer(CustomerId customer, DeliveryDate today) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public List<CustomerSummary> likelyDuplicatesOf(
+        public List<CustomerSummary> listLikelyDuplicates(
                 PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public GeocodingBacklog geocodingBacklog(LocalDate today) {
+        public GeocodingBacklog getGeocodingBacklog(LocalDate today) {
             return Optional.ofNullable(backlogs.get(today)).orElseThrow(() -> new AssertionError("Asked for " + today));
         }
 
         @Override
-        public List<OrderRow> ordersOn(DeliveryDate date) {
+        public List<OrderRow> listOrdersOn(DeliveryDate date) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+        public List<OrderRow> listOrders(OrderFilter filter, int offset, int limit) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public Optional<OrderDetail> order(OrderId order) {
+        public Optional<OrderDetail> findOrder(OrderId order) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
+        public Optional<ImportPreviewView> findImportPreview(ImportBatchId batch) {
             throw new UnsupportedOperationException(NOT_READ);
         }
 
         @Override
-        public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
+        public Optional<ImportRejectedRowsView> findRejectedRows(ImportBatchId batch) {
             throw new UnsupportedOperationException(NOT_READ);
         }
     }

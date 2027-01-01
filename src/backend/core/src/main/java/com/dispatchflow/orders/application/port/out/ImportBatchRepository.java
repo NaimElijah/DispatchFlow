@@ -30,7 +30,7 @@ public interface ImportBatchRepository {
      * @param id the import's ID
      * @return the import at its stored version, or empty when none has the ID
      */
-    Optional<ImportBatch> get(ImportBatchId id);
+    Optional<ImportBatch> find(ImportBatchId id);
 
     /**
      * Stores a new preview with its rows, in the caller's transaction.
@@ -55,5 +55,5 @@ public interface ImportBatchRepository {
      * @param cutoff the instant a preview must predate: the sweep's time less a preview's hour
      * @return the previews, each once, oldest first
      */
-    List<ImportBatchId> previewsOlderThan(Instant cutoff);
+    List<ImportBatchId> listPreviewsOlderThan(Instant cutoff);
 }

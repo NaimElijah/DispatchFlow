@@ -78,20 +78,20 @@ public sealed interface Location extends PersonalData {
     /**
      * Coordinates from the geocoder (FR-12).
      *
-     * @param at the point found
+     * @param coordinates the point found
      * @param quality how well the address matched (FR-63)
      */
-    record Geocoded(GeoPoint at, MatchQuality quality) implements Location {
+    record Geocoded(GeoPoint coordinates, MatchQuality quality) implements Location {
 
         /** Checks both parts are given. */
         public Geocoded {
-            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(coordinates, "coordinates");
             Objects.requireNonNull(quality, "quality");
         }
 
         @Override
         public Optional<GeoPoint> point() {
-            return Optional.of(at);
+            return Optional.of(coordinates);
         }
 
         /**
@@ -109,18 +109,18 @@ public sealed interface Location extends PersonalData {
      * Coordinates a dispatcher placed on the map (FR-14, FR-218), used for every future order
      * (FR-215).
      *
-     * @param at the point placed
+     * @param coordinates the point placed
      */
-    record HandPlaced(GeoPoint at) implements Location {
+    record HandPlaced(GeoPoint coordinates) implements Location {
 
         /** Checks the point is given. */
         public HandPlaced {
-            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(coordinates, "coordinates");
         }
 
         @Override
         public Optional<GeoPoint> point() {
-            return Optional.of(at);
+            return Optional.of(coordinates);
         }
 
         /**

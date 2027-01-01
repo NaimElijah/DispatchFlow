@@ -104,7 +104,7 @@ final class OsrmRoadSnap implements RoadSnap {
         String base = baseUrl.toString();
         this.nearest = URI.create((base.endsWith("/") ? base.substring(0, base.length() - 1) : base) + NEAREST);
         this.restClient = RestClient.builder()
-                .requestFactory(timedRequests(connectTimeout, readTimeout))
+                .requestFactory(buildRequestFactory(connectTimeout, readTimeout))
                 .build();
     }
 
@@ -183,7 +183,7 @@ final class OsrmRoadSnap implements RoadSnap {
         return new RoadSnapUnavailable(reason);
     }
 
-    private static JdkClientHttpRequestFactory timedRequests(Duration connectTimeout, Duration readTimeout) {
+    private static JdkClientHttpRequestFactory buildRequestFactory(Duration connectTimeout, Duration readTimeout) {
         HttpClient httpClient = HttpClient.newBuilder()
                 // The JDK's client asks to upgrade to HTTP/2 by default. One small answer gains nothing
                 // from it, and against WireMock an answer over one 16 KiB frame sometimes stalled or broke.

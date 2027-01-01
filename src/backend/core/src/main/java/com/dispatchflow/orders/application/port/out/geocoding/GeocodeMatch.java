@@ -11,14 +11,14 @@ import java.util.Objects;
  * RoadSnap} asks the road network for it. The point is a customer's location, so it prints
  * redacted.
  *
- * @param at the point found
+ * @param coordinates the point found
  * @param quality how well the address matched; a partial or ambiguous match is flagged (FR-63)
  */
-public record GeocodeMatch(GeoPoint at, MatchQuality quality) implements PersonalData {
+public record GeocodeMatch(GeoPoint coordinates, MatchQuality quality) implements PersonalData {
 
     /** Checks both parts are present. */
     public GeocodeMatch {
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(coordinates, "coordinates");
         Objects.requireNonNull(quality, "quality");
     }
 

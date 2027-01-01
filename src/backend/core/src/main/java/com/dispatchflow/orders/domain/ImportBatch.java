@@ -153,13 +153,13 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
                     }
                     yield new Previewed();
                 }
-                case CONFIRMED -> new Confirmed(endedAt(since));
-                case DISCARDED -> new Discarded(endedAt(since));
-                case EXPIRED -> new Expired(endedAt(since));
+                case CONFIRMED -> new Confirmed(requireStateStartTime(since));
+                case DISCARDED -> new Discarded(requireStateStartTime(since));
+                case EXPIRED -> new Expired(requireStateStartTime(since));
             };
         }
 
-        private static Instant endedAt(@Nullable Instant since) {
+        private static Instant requireStateStartTime(@Nullable Instant since) {
             if (since == null) {
                 throw new StoredStateInvalid(ImportBatch.class, "a batch no longer previewed has its state_since");
             }
@@ -250,7 +250,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         if (ordered.stream().map(ImportRow::number).distinct().count() != ordered.size()) {
             throw new StoredStateInvalid(ImportBatch.class, "two rows share a number");
         }
-        List<List<DomainError>> errors = check(ordered, context, today);
+        List<List<DomainError>> errors = checkRows(ordered, context, today);
         List<PreviewRow> previewed = new ArrayList<>();
         for (int i = 0; i < ordered.size(); i++) {
             previewed.add(new PreviewRow(ordered.get(i), errors.get(i)));
@@ -286,7 +286,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         if (state != StateKind.PREVIEWED && !previewRows.isEmpty()) {
             return Optional.of("a confirmed, discarded or expired import keeps a row");
         }
-        if (!ascending(previewRows.stream()
+        if (!isAscending(previewRows.stream()
                 .map(previewRow -> previewRow.row().number())
                 .toList())) {
             return Optional.of("the row numbers are not unique and ascending");
@@ -295,7 +295,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         if (state != StateKind.CONFIRMED && !rejectedRows.isEmpty()) {
             return Optional.of("only a confirmed import keeps rejected rows");
         }
-        if (!ascending(rejectedRows.stream().map(RejectedRow::row).toList())) {
+        if (!isAscending(rejectedRows.stream().map(RejectedRow::rowNumber).toList())) {
             return Optional.of("the rejected rows' numbers are not unique and ascending");
         }
         if (stateSince != null && stateSince.isBefore(previewedAt)) {
@@ -309,7 +309,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         return Optional.empty();
     }
 
-    private static boolean ascending(List<RowNumber> numbers) {
+    private static boolean isAscending(List<RowNumber> numbers) {
         for (int i = 1; i < numbers.size(); i++) {
             if (numbers.get(i).compareTo(numbers.get(i - 1)) <= 0) {
                 return false;
@@ -363,7 +363,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      */
     public ImportResult confirm(
             ImportContext context, boolean encodingConfirmed, FreshIds ids, LocalDate today, Instant now) {
-        refuseUnlessPreviewed();
+        requirePreviewed();
         if (isOverdue(now)) {
             throw new RuleViolation(new ImportExpired());
         }
@@ -371,7 +371,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
             throw new RuleViolation(new EncodingNotConfirmed());
         }
         List<ImportRow> checked = rows().stream().map(PreviewRow::row).toList();
-        List<List<DomainError>> errors = check(checked, context, today);
+        List<List<DomainError>> errors = checkRows(checked, context, today);
         List<ImportRow> valid = new ArrayList<>();
         List<RejectedRow> rejectedNow = new ArrayList<>();
         for (int i = 0; i < checked.size(); i++) {
@@ -386,10 +386,10 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
             throw nothingToImport(rejectedNow);
         }
 
-        ImportResult result = create(valid, rejectedNow, context, ids, now);
+        ImportResult result = createCustomersAndOrders(valid, rejectedNow, context, ids, now);
         rows.clear();
         rejectedNow.forEach(row -> rejected.add(new StoredRejectedRow(row)));
-        endIn(StateKind.CONFIRMED, notBeforePreview(now));
+        endIn(StateKind.CONFIRMED, laterOfNowAndPreviewTime(now));
         requireInvariants();
         return result;
     }
@@ -405,8 +405,8 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      */
     private static RuleViolation nothingToImport(List<RejectedRow> rejectedRows) {
         List<RowRefused> refusals = rejectedRows.stream()
-                .flatMap(rejectedRow ->
-                        rejectedRow.errors().errors().stream().map(error -> new RowRefused(rejectedRow.row(), error)))
+                .flatMap(rejectedRow -> rejectedRow.errors().errors().stream()
+                        .map(error -> new RowRefused(rejectedRow.rowNumber(), error)))
                 .toList();
         NothingToImport summary = new NothingToImport(rejectedRows.size());
         RuleViolations.throwIfAny(summary, refusals);
@@ -422,9 +422,9 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      *     ImportExpired}
      */
     public void discard(Instant now) {
-        refuseUnlessPreviewed();
+        requirePreviewed();
         rows.clear();
-        endIn(StateKind.DISCARDED, notBeforePreview(now));
+        endIn(StateKind.DISCARDED, laterOfNowAndPreviewTime(now));
         requireInvariants();
     }
 
@@ -438,7 +438,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      *     ImportExpired}, then with {@link ImportNotYetExpired} before the hour has passed
      */
     public void expire(Instant now) {
-        refuseUnlessPreviewed();
+        requirePreviewed();
         if (!isOverdue(now)) {
             throw new RuleViolation(new ImportNotYetExpired());
         }
@@ -452,7 +452,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * stepped back gives an earlier one, which {@link #checkStored} would refuse. Expiring needs no such
      * guard, because it is refused before the hour has passed.
      */
-    private Instant notBeforePreview(Instant now) {
+    private Instant laterOfNowAndPreviewTime(Instant now) {
         return now.isBefore(previewedAt) ? previewedAt : now;
     }
 
@@ -460,7 +460,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         return !now.isBefore(previewedAt.plus(PREVIEW_LIFETIME));
     }
 
-    private void refuseUnlessPreviewed() {
+    private void requirePreviewed() {
         switch (state()) {
             case State.Previewed previewed -> {}
             case State.Confirmed confirmed -> throw new RuleViolation(new ImportAlreadyConfirmed());
@@ -473,7 +473,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * Every row's errors, in row order; a row's list is empty when it imports. Each row costs a
      * constant number of lookups, so a file of any length is checked in one pass.
      */
-    private static List<List<DomainError>> check(List<ImportRow> rows, ImportContext context, LocalDate today) {
+    private static List<List<DomainError>> checkRows(List<ImportRow> rows, ImportContext context, LocalDate today) {
         // What the earlier rows that import hold on each date (BR-137). Only looked up, never
         // iterated, so their order never shows.
         Map<DeliveryDate, Integer> joining = new HashMap<>();
@@ -521,12 +521,12 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
         Set<ExternalReference> claimedOnDate = claimed.getOrDefault(date, Set.of());
         Optional<ExternalReference> reference = line.order().reference();
         if (reference
-                .filter(own -> capacity.referenceTakenByAnother(own, Optional.empty()) || claimedOnDate.contains(own))
+                .filter(own -> capacity.isReferenceTakenByAnother(own, Optional.empty()) || claimedOnDate.contains(own))
                 .isPresent()) {
             errors.add(new DuplicateOrderReference(date));
         }
         int alreadyJoining = joining.getOrDefault(date, 0);
-        if (capacity.count() + alreadyJoining >= DateCapacity.LIMIT) {
+        if (capacity.orderCount() + alreadyJoining >= DateCapacity.LIMIT) {
             errors.add(new DateFull(date, DateCapacity.LIMIT));
         }
         if (errors.isEmpty()) {
@@ -543,7 +543,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * from the first of them that imports, and a later row naming someone else gives its order that
      * person as the recipient.
      */
-    private static ImportResult create(
+    private static ImportResult createCustomersAndOrders(
             List<ImportRow> valid, List<RejectedRow> rejectedRows, ImportContext context, FreshIds ids, Instant now) {
         // Only looked up, never iterated: the new customers keep the order of the first row of each
         // that imports.
@@ -567,7 +567,8 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
                     }));
             OrderId order = OrderId.of(ids.next());
             OrderDetails details = line.order().withRecipient(recipientOf(line, candidate));
-            orders.add(Order.checked(order, candidate.id(), line.date(), details, candidate.defaults(), now));
+            orders.add(Order.createFromCheckedDetails(
+                    order, candidate.id(), line.date(), details, candidate.defaults(), now));
         }
         return new ImportResult(created, orders, rejectedRows);
     }
@@ -649,7 +650,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * @return the rows in row order, unmodifiable; empty once confirmed, discarded or expired
      */
     public List<PreviewRow> rows() {
-        return rows.stream().map(StoredPreviewRow::row).toList();
+        return rows.stream().map(StoredPreviewRow::toPreviewRow).toList();
     }
 
     /**
@@ -659,7 +660,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * @return the rejected rows in row order, unmodifiable; empty unless confirmed
      */
     public List<RejectedRow> rejectedRows() {
-        return rejected.stream().map(StoredRejectedRow::row).toList();
+        return rejected.stream().map(StoredRejectedRow::toRejectedRow).toList();
     }
 
     /**

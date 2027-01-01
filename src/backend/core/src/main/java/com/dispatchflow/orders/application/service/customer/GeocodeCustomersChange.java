@@ -69,11 +69,11 @@ public class GeocodeCustomersChange {
      */
     public Claim claimDue(Instant now) {
         LocalDate today = IsraelDateTime.at(now).date().value();
-        int left = GeocodeRequests.DAILY_LOOKUPS - geocodeRequests.triedOn(today);
+        int left = GeocodeRequests.DAILY_LOOKUPS - geocodeRequests.countTriesUnderLock(today);
         if (left <= 0) {
             return new Claim(List.of(), Optional.of(today));
         }
-        List<GeocodeRequest> claimed = geocodeRequests.due(now, Math.min(left, REQUESTS_PER_RUN));
+        List<GeocodeRequest> claimed = geocodeRequests.claimDue(now, Math.min(left, REQUESTS_PER_RUN));
         return new Claim(claimed, claimed.size() >= left ? Optional.of(today) : Optional.empty());
     }
 
@@ -88,9 +88,9 @@ public class GeocodeCustomersChange {
 
     /**
      * Records one request's answer: {@code Customer.recordGeocode} with the service area, which
-     * flags the doubtful ones (FR-63), the customer's save with its audit record, and the request
-     * done. An answer for an address the customer no longer has, or for a customer whose location
-     * was placed by hand, changes no customer and writes no audit record (BR-104, BR-13).
+     * flags the doubtful ones (FR-63), the customer's save with its audit record, and the request's
+     * deletion. An answer for an address the customer no longer has, or for a customer whose
+     * location was placed by hand, changes no customer and writes no audit record (BR-104, BR-13).
      *
      * @param request the claimed request
      * @param result the answer built from the geocoder's and the road network's, or {@code
@@ -102,12 +102,12 @@ public class GeocodeCustomersChange {
      */
     public void record(GeocodeRequest request, GeocodeResult result, Instant now, CallContext call) {
         CustomerId id = request.customer();
-        Customer customer = stored(id);
-        if (customer.recordGeocode(result, serviceAreas.current())) {
+        Customer customer = getCustomer(id);
+        if (customer.recordGeocode(result, serviceAreas.getCurrent())) {
             customers.save(customer);
             auditLog.succeeded(call, now, List.of(AuditedRecord.of(id)));
         }
-        geocodeRequests.done(request);
+        geocodeRequests.delete(request);
     }
 
     /**
@@ -119,8 +119,8 @@ public class GeocodeCustomersChange {
      * @return {@code true} when the request is still worth a lookup
      */
     @Transactional(readOnly = true)
-    public boolean stillAwaited(GeocodeRequest request) {
-        return stored(request.customer()).awaitsGeocodeOf(request.address());
+    public boolean isStillAwaited(GeocodeRequest request) {
+        return getCustomer(request.customer()).awaitsGeocodeOf(request.address());
     }
 
     /**
@@ -128,14 +128,14 @@ public class GeocodeCustomersChange {
      *
      * @param request the claimed request
      */
-    public void drop(GeocodeRequest request) {
-        geocodeRequests.done(request);
+    public void deleteRequest(GeocodeRequest request) {
+        geocodeRequests.delete(request);
     }
 
-    private Customer stored(CustomerId id) {
+    private Customer getCustomer(CustomerId id) {
         // The outbox's foreign key keeps the customer, and nothing deletes one.
         return customers
-                .get(id)
+                .find(id)
                 .orElseThrow(() -> new IllegalStateException(
                         "a geocoding request names customer " + id.value() + ", which is not stored"));
     }

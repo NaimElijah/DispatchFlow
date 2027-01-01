@@ -63,12 +63,12 @@ public class CustomerQueries {
      * @param limit the most customers to answer, from 1 to {@value #MAX_SEARCH_RESULTS}; the web
      *     adapter refuses any other value at the boundary
      * @return the first {@code limit} customers found, retired ones included, ordered by name, with
-     *     {@code more} set when the search was cut at {@code limit}: the use case asks {@code
-     *     OrdersViews.customersMatching} for one more than {@code limit}, and an extra one found
-     *     sets it
+     *     {@code hasMore} set when the search was cut at {@code limit}: the use case asks {@code
+     *     OrdersViews.listCustomersMatching} for one more than {@code limit}, and an extra one
+     *     found sets it
      */
     public CustomerList search(Actor actor, String text, int limit) {
-        List<CustomerSummary> found = views.customersMatching(text, limit + 1);
+        List<CustomerSummary> found = views.listCustomersMatching(text, limit + 1);
         boolean more = found.size() > limit;
         return new CustomerList(more ? found.subList(0, limit) : found, more);
     }
@@ -81,12 +81,13 @@ public class CustomerQueries {
      *     adapter refuses a negative one, or one past the contract's cap, at the boundary
      * @param limit the most customers on the page, from 1 to {@value #MAX_LIST_PAGE}; the web adapter
      *     refuses any other value at the boundary
-     * @return the page's customers, retired ones included and anonymized ones never, ordered by name
-     *     then ID, with {@code more} set when more follow: the use case asks {@code
-     *     OrdersViews.customers} for one more than {@code limit}, and an extra one found sets it
+     * @return the page's customers, retired ones included and anonymized ones never, ordered by
+     *     name then ID, with {@code hasMore} set when more follow: the use case asks {@code
+     *     OrdersViews.listCustomers} for one more than {@code limit}, and an extra one found sets
+     *     it
      */
     public CustomerList list(Actor actor, int offset, int limit) {
-        List<CustomerSummary> page = views.customers(offset, limit + 1);
+        List<CustomerSummary> page = views.listCustomers(offset, limit + 1);
         boolean more = page.size() > limit;
         return new CustomerList(more ? page.subList(0, limit) : page, more);
     }
@@ -101,7 +102,7 @@ public class CustomerQueries {
      * @return the customer
      * @throws NotFound when no customer has the ID
      */
-    public CustomerView show(Actor actor, CustomerId customer) {
+    public CustomerView get(Actor actor, CustomerId customer) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -123,11 +124,11 @@ public class CustomerQueries {
      * @throws RuleViolation with {@code InvalidPhoneNumber}, {@code BlankAddress} or a kernel text
      *     error, naming its field
      */
-    public List<LikelyDuplicate> likelyDuplicates(
+    public List<LikelyDuplicate> listLikelyDuplicates(
             Actor actor, String phone, String address, Optional<CustomerId> except) {
         PhoneNumber saved = inField("phone", () -> PhoneNumber.parse(phone));
         NormalizedAddress at = NormalizedAddress.of(inField("address", () -> Address.of(address)));
-        return views.likelyDuplicatesOf(saved, at, except).stream()
+        return views.listLikelyDuplicates(saved, at, except).stream()
                 .map(found -> {
                     boolean samePhone = found.phone().equals(saved);
                     // The view matched the phone or the address, so a customer without the phone
@@ -148,8 +149,8 @@ public class CustomerQueries {
      *     one's data
      * @return the flagged customers, each once, ordered by name, as the view answers them
      */
-    public FlaggedAddresses flagged(Actor actor) {
-        return new FlaggedAddresses(views.flaggedCustomers());
+    public FlaggedAddresses listFlaggedAddresses(Actor actor) {
+        return new FlaggedAddresses(views.listFlaggedCustomers());
     }
 
     /**
@@ -160,7 +161,7 @@ public class CustomerQueries {
      *     one's data
      * @return the backlog, today's in {@code Asia/Jerusalem}
      */
-    public GeocodingBacklog geocodingBacklog(Actor actor) {
-        return views.geocodingBacklog(clock.today());
+    public GeocodingBacklog getGeocodingBacklog(Actor actor) {
+        return views.getGeocodingBacklog(clock.today());
     }
 }

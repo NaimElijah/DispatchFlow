@@ -54,7 +54,7 @@ class ExpireImportPreviewsScheduleTest {
                         new SettableClock(),
                         new AuditLogService(new AppendedAuditRecords())) {
                     @Override
-                    public List<ImportBatchId> due() {
+                    public List<ImportBatchId> listDuePreviews() {
                         return due.get();
                     }
 

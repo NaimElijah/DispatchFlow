@@ -27,16 +27,17 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * A fake {@link OrdersViews} that answers a date's two reads, {@link #uncancelledOn} and {@link
- * #ordersOn}, with the facts and rows it was given, for one date only, and records each date it was
- * asked. Its {@link #orders} answers a page of the same rows, whatever the filter, and records each
- * filter. Every other read throws, since the tests that use it never make one.
+ * A fake {@link OrdersViews} that answers a date's two reads, {@link #listUncancelledOn} and {@link
+ * #listOrdersOn}, with the facts and rows it was given, for one date only, and records each date it
+ * was asked. Its {@link #listOrders} answers a page of the same rows, whatever the filter, and
+ * records each filter. Every other read throws, since the tests that use it never make one.
  *
  * @param date the one date it holds orders for; any other date has none
- * @param facts what {@link #uncancelledOn} answers for the date
- * @param rows what {@link #ordersOn} answers for the date, and what {@link #orders} pages through
+ * @param facts what {@link #listUncancelledOn} answers for the date
+ * @param rows what {@link #listOrdersOn} answers for the date, and what {@link #listOrders} pages
+ *     through
  * @param asked every date it was asked, in order
- * @param searched every filter {@link #orders} was asked with, in order
+ * @param searched every filter {@link #listOrders} was asked with, in order
  */
 record FixedOrdersViews(
         DeliveryDate date,
@@ -52,27 +53,27 @@ record FixedOrdersViews(
      * A fake holding a date's orders, which has not been asked yet.
      *
      * @param date the date
-     * @param facts what {@link #uncancelledOn} answers for it
-     * @param rows what {@link #ordersOn} answers for it
+     * @param facts what {@link #listUncancelledOn} answers for it
+     * @param rows what {@link #listOrdersOn} answers for it
      */
     FixedOrdersViews(DeliveryDate date, List<OrderFact> facts, List<OrderRow> rows) {
         this(date, facts, rows, new ArrayList<>(), new ArrayList<>());
     }
 
     @Override
-    public List<OrderFact> uncancelledOn(DeliveryDate asked) {
+    public List<OrderFact> listUncancelledOn(DeliveryDate asked) {
         this.asked.add(asked);
         return asked.equals(date) ? facts : List.of();
     }
 
     @Override
-    public List<OrderRow> ordersOn(DeliveryDate asked) {
+    public List<OrderRow> listOrdersOn(DeliveryDate asked) {
         this.asked.add(asked);
         return asked.equals(date) ? rows : List.of();
     }
 
     @Override
-    public List<OrderRow> orders(OrderFilter filter, int offset, int limit) {
+    public List<OrderRow> listOrders(OrderFilter filter, int offset, int limit) {
         searched.add(filter);
         return rows.stream().skip(offset).limit(limit).toList();
     }
@@ -83,58 +84,58 @@ record FixedOrdersViews(
     }
 
     @Override
-    public List<StopOrderFact> stopOrders(List<OrderId> orders) {
+    public List<StopOrderFact> listStopOrders(List<OrderId> orders) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public List<RecipientContactFact> recipientContacts(List<OrderId> orders) {
+    public List<RecipientContactFact> listRecipientContacts(List<OrderId> orders) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public List<CustomerSummary> customersMatching(String text, int limit) {
+    public List<CustomerSummary> listCustomersMatching(String text, int limit) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public List<CustomerSummary> customers(int offset, int limit) {
+    public List<CustomerSummary> listCustomers(int offset, int limit) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public Optional<CustomerView> customer(CustomerId customer, DeliveryDate today) {
+    public Optional<CustomerView> findCustomer(CustomerId customer, DeliveryDate today) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public List<CustomerSummary> likelyDuplicatesOf(
+    public List<CustomerSummary> listLikelyDuplicates(
             PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public List<FlaggedCustomer> flaggedCustomers() {
+    public List<FlaggedCustomer> listFlaggedCustomers() {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public GeocodingBacklog geocodingBacklog(LocalDate today) {
+    public GeocodingBacklog getGeocodingBacklog(LocalDate today) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public Optional<OrderDetail> order(OrderId order) {
+    public Optional<OrderDetail> findOrder(OrderId order) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public Optional<ImportPreviewView> importPreview(ImportBatchId batch) {
+    public Optional<ImportPreviewView> findImportPreview(ImportBatchId batch) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 
     @Override
-    public Optional<ImportRejectedRowsView> confirmedImport(ImportBatchId batch) {
+    public Optional<ImportRejectedRowsView> findRejectedRows(ImportBatchId batch) {
         throw new UnsupportedOperationException(NOT_READ);
     }
 }

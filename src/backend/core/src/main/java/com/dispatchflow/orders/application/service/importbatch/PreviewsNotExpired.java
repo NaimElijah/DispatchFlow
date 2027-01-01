@@ -38,7 +38,7 @@ public final class PreviewsNotExpired extends RuntimeException {
      *
      * @return the count
      */
-    public int expired() {
+    public int expiredCount() {
         return expired;
     }
 

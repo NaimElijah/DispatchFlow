@@ -16,8 +16,8 @@ import java.util.Optional;
 /**
  * The geocoding outbox, in memory, for application tests. It does what the JPA adapter does: a
  * request is due when never tried or tried at least 15 minutes ago (FR-64), the oldest first; a
- * claim marks it tried and adds it to the Israel day's count; {@link #done} removes it. A test seeds
- * a day's count with {@link #withTriedOn}, and reads what waits with {@link #waiting}.
+ * claim marks it tried and adds it to the Israel day's count; {@link #delete} removes it. A test
+ * seeds a day's count with {@link #withTriedOn}, and reads what waits with {@link #waiting}.
  */
 public final class InMemoryGeocodeRequests implements GeocodeRequests {
 
@@ -58,13 +58,13 @@ public final class InMemoryGeocodeRequests implements GeocodeRequests {
     }
 
     @Override
-    public void request(CustomerId customer, NormalizedAddress address, Instant at) {
+    public void add(CustomerId customer, NormalizedAddress address, Instant at) {
         rows.add(new Row(new GeocodeRequest(customer, address, at)));
         rows.sort(Comparator.comparing(row -> row.request.requestedAt()));
     }
 
     @Override
-    public List<GeocodeRequest> due(Instant now, int max) {
+    public List<GeocodeRequest> claimDue(Instant now, int max) {
         List<Row> claimed = rows.stream()
                 .filter(row -> !row.request.requestedAt().isAfter(now))
                 .filter(row -> row.triedAt.isEmpty() || !row.triedAt.get().isAfter(now.minus(RETRY_SPACING)))
@@ -76,12 +76,12 @@ public final class InMemoryGeocodeRequests implements GeocodeRequests {
     }
 
     @Override
-    public void done(GeocodeRequest request) {
+    public void delete(GeocodeRequest request) {
         rows.removeIf(row -> row.request.equals(request));
     }
 
     @Override
-    public int triedOn(LocalDate day) {
+    public int countTriesUnderLock(LocalDate day) {
         return tried.getOrDefault(day, 0);
     }
 }

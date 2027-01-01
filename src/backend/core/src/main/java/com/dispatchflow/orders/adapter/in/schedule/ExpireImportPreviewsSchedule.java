@@ -67,7 +67,7 @@ public final class ExpireImportPreviewsSchedule {
         try {
             logExpired(expireImportPreviews.expireDue(CallContext.serverStep(STEP, traceId)));
         } catch (PreviewsNotExpired partly) {
-            logExpired(partly.expired());
+            logExpired(partly.expiredCount());
             for (PreviewsNotExpired.Failure failure : partly.failures()) {
                 log.atError()
                         .addKeyValue("importId", failure.batch().value().toString())

@@ -42,7 +42,7 @@ final class RoadSnapConnection {
         if (value.isEmpty()) {
             throw new IllegalStateException("OSRM's " + BASE_URL + " is missing or set empty");
         }
-        this.baseUrl = httpUrl(value);
+        this.baseUrl = parseHttpUrl(value);
     }
 
     /**
@@ -54,7 +54,7 @@ final class RoadSnapConnection {
         return baseUrl;
     }
 
-    private static URI httpUrl(String value) {
+    private static URI parseHttpUrl(String value) {
         URI url;
         try {
             url = URI.create(value);

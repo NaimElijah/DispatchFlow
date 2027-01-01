@@ -105,7 +105,8 @@ class GeocodeCustomersChangeIT {
                             .size();
             assertThat(claimedInAll).isEqualTo(1);
         }
-        assertThat(transactions.inTransaction(() -> requests.triedOn(DAY))).isEqualTo(1_000);
+        assertThat(transactions.inTransaction(() -> requests.countTriesUnderLock(DAY)))
+                .isEqualTo(1_000);
     }
 
     /** The first claim, and the second, still running when the first commits. */
@@ -118,7 +119,7 @@ class GeocodeCustomersChangeIT {
 
         transactions.inTransaction(() -> change.record(request, found(request), MORNING, call));
 
-        assertThat(customers.get(request.customer()).orElseThrow().location())
+        assertThat(customers.find(request.customer()).orElseThrow().location())
                 .isEqualTo(new Location.Geocoded(FOUND, MatchQuality.EXACT));
         assertThat(auditRecordsOf("0c0ffee00c0ffee00c0ffee00c0ffee0")).isEqualTo(1);
         assertThat(requestsOf(request.customer())).isZero();
@@ -131,7 +132,7 @@ class GeocodeCustomersChangeIT {
 
         transactions.inRolledBackTransaction(() -> change.record(request, found(request), MORNING, call));
 
-        assertThat(customers.get(request.customer()).orElseThrow().location()).isEqualTo(new Location.Missing());
+        assertThat(customers.find(request.customer()).orElseThrow().location()).isEqualTo(new Location.Missing());
         assertThat(auditRecordsOf("0dead0000dead0000dead0000dead000")).isZero();
         assertThat(requestsOf(request.customer())).isEqualTo(1);
     }
@@ -149,7 +150,7 @@ class GeocodeCustomersChangeIT {
                     Optional.empty(),
                     DEFAULTS,
                     at));
-            requests.request(id, NormalizedAddress.of(address), at);
+            requests.add(id, NormalizedAddress.of(address), at);
         });
         return new GeocodeRequest(id, NormalizedAddress.of(address), at);
     }

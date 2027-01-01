@@ -72,8 +72,8 @@ class RowErrorsConverterTest {
     private final RowErrorsConverter converter = new RowErrorsConverter();
 
     /**
-     * Every error a preview can keep with a row: what {@code ImportBatch.check} finds, and what the
-     * row's values refuse when the reader builds them from a file's fields.
+     * Every error a preview can keep with a row: what {@code ImportBatch.checkRows} finds, and what
+     * the row's values refuse when the reader builds them from a file's fields.
      */
     static Stream<Arguments> previewErrors() {
         return Stream.<DomainError>of(

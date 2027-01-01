@@ -612,7 +612,7 @@ class RunSolveJobTest {
     private static final class UnbuiltOrders implements OrdersForDate {
 
         @Override
-        public List<OrderFact> uncancelledOn(DeliveryDate date) {
+        public List<OrderFact> listUncancelledOn(DeliveryDate date) {
             throw new UnsupportedOperationException("To Be Implemented.");
         }
 

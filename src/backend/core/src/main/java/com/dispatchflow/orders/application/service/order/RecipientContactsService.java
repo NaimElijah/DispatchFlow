@@ -36,7 +36,7 @@ public class RecipientContactsService implements RecipientContacts {
      * <p>To Be Implemented.
      */
     @Override
-    public List<RecipientContactFact> of(List<OrderId> orders) {
+    public List<RecipientContactFact> listForOrders(List<OrderId> orders) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

@@ -20,20 +20,20 @@ final class CustomerLocationMapper {
     private CustomerLocationMapper() {}
 
     /** The point, or null while the location is missing, so the answer leaves it out. */
-    static @Nullable GeoPointDto pointOf(Optional<GeoPoint> point) {
+    static @Nullable GeoPointDto toDto(Optional<GeoPoint> point) {
         return point.map(p -> new GeoPointDto(p.latitude(), p.longitude())).orElse(null);
     }
 
     /** The flags, in the domain's order, which the views keep. */
-    static Set<AddressFlagDto> flagsOf(Set<AddressFlag> flags) {
-        return flags.stream().map(CustomerLocationMapper::dtoOf).collect(Collectors.toCollection(LinkedHashSet::new));
+    static Set<AddressFlagDto> toDtos(Set<AddressFlag> flags) {
+        return flags.stream().map(CustomerLocationMapper::toDto).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**
      * One flag as the contract names it. The switch is exhaustive, so a flag the domain gains fails
      * the build here until the contract names it too, rather than failing a listing at run time.
      */
-    private static AddressFlagDto dtoOf(AddressFlag flag) {
+    private static AddressFlagDto toDto(AddressFlag flag) {
         return switch (flag) {
             case NO_MATCH -> AddressFlagDto.NO_MATCH;
             case PARTIAL_MATCH -> AddressFlagDto.PARTIAL_MATCH;

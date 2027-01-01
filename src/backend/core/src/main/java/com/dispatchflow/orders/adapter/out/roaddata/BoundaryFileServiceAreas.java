@@ -77,10 +77,10 @@ class BoundaryFileServiceAreas implements ServiceAreas {
      *     multipolygon, or holds one that is empty, invalid or not in degrees
      */
     BoundaryFileServiceAreas(Environment environment) {
-        this.area = read(fileNamed(environment.getProperty(PROPERTY)));
+        this.area = read(boundaryFileOrDefault(environment.getProperty(PROPERTY)));
     }
 
-    private static Path fileNamed(@Nullable String named) {
+    private static Path boundaryFileOrDefault(@Nullable String named) {
         if (named == null || named.isBlank()) {
             return DEFAULT_BOUNDARY;
         }
@@ -95,7 +95,7 @@ class BoundaryFileServiceAreas implements ServiceAreas {
     }
 
     @Override
-    public ServiceArea current() {
+    public ServiceArea getCurrent() {
         return area;
     }
 
@@ -108,7 +108,7 @@ class BoundaryFileServiceAreas implements ServiceAreas {
             // From bytes, Jackson skips a UTF-8 byte order mark, which some Windows editors write.
             root = JSON.readTree(Files.readAllBytes(file));
         } catch (IOException unread) {
-            throw new IllegalStateException(refusal(file, "can't be read"), unread);
+            throw new IllegalStateException(refusalMessage(file, "can't be read"), unread);
         } catch (JacksonException broken) {
             // The parser's message quotes the file's text, and a wrongly named file may hold a secret, so
             // only where it broke goes into the startup log, and not the parser's exception.
@@ -121,8 +121,8 @@ class BoundaryFileServiceAreas implements ServiceAreas {
         String type = typeOf(geometry);
         JsonNode coordinates = geometry.path("coordinates");
         return switch (type) {
-            case POLYGON -> ServiceArea.of(valid(file, polygon(file, coordinates)));
-            case MULTI_POLYGON -> ServiceArea.of(valid(file, multiPolygon(file, coordinates)));
+            case POLYGON -> ServiceArea.of(requireValid(file, parsePolygon(file, coordinates)));
+            case MULTI_POLYGON -> ServiceArea.of(requireValid(file, parseMultiPolygon(file, coordinates)));
             default ->
                 throw refused(
                         file,
@@ -131,41 +131,41 @@ class BoundaryFileServiceAreas implements ServiceAreas {
         };
     }
 
-    private MultiPolygon multiPolygon(Path file, JsonNode polygons) {
+    private MultiPolygon parseMultiPolygon(Path file, JsonNode polygons) {
         List<Polygon> parts = new ArrayList<>();
-        for (JsonNode rings : arrayOf(file, polygons)) {
-            parts.add(polygon(file, rings));
+        for (JsonNode rings : requireArrayElements(file, polygons)) {
+            parts.add(parsePolygon(file, rings));
         }
         return geometries.createMultiPolygon(parts.toArray(Polygon[]::new));
     }
 
     /** The first ring is the shell, and any after it are holes, as GeoJSON orders them. */
-    private Polygon polygon(Path file, JsonNode rings) {
-        List<JsonNode> listed = arrayOf(file, rings);
+    private Polygon parsePolygon(Path file, JsonNode rings) {
+        List<JsonNode> listed = requireArrayElements(file, rings);
         if (listed.isEmpty()) {
             throw refused(file, "holds a polygon with no ring");
         }
-        LinearRing shell = ring(file, listed.getFirst());
+        LinearRing shell = parseRing(file, listed.getFirst());
         LinearRing[] holes =
-                listed.stream().skip(1).map(hole -> ring(file, hole)).toArray(LinearRing[]::new);
+                listed.stream().skip(1).map(hole -> parseRing(file, hole)).toArray(LinearRing[]::new);
         return geometries.createPolygon(shell, holes);
     }
 
-    private LinearRing ring(Path file, JsonNode positions) {
-        Coordinate[] coordinates = arrayOf(file, positions).stream()
-                .map(position -> coordinate(file, position))
+    private LinearRing parseRing(Path file, JsonNode positions) {
+        Coordinate[] coordinates = requireArrayElements(file, positions).stream()
+                .map(position -> parseCoordinate(file, position))
                 .toArray(Coordinate[]::new);
         try {
             return geometries.createLinearRing(coordinates);
         } catch (IllegalArgumentException notARing) {
             // JTS refuses a ring that isn't closed or has one to three positions. It accepts one of none,
-            // whose polygon is empty, which valid refuses.
-            throw new IllegalStateException(refusal(file, "holds a ring JTS refuses"), notARing);
+            // whose polygon is empty, which requireValid refuses.
+            throw new IllegalStateException(refusalMessage(file, "holds a ring JTS refuses"), notARing);
         }
     }
 
-    private Coordinate coordinate(Path file, JsonNode position) {
-        List<JsonNode> axes = arrayOf(file, position);
+    private Coordinate parseCoordinate(Path file, JsonNode position) {
+        List<JsonNode> axes = requireArrayElements(file, position);
         if (axes.size() < POSITION_AXES
                 || !axes.get(0).isNumber()
                 || !axes.get(1).isNumber()) {
@@ -174,7 +174,7 @@ class BoundaryFileServiceAreas implements ServiceAreas {
         return new Coordinate(axes.get(0).doubleValue(), axes.get(1).doubleValue());
     }
 
-    private static List<JsonNode> arrayOf(Path file, JsonNode node) {
+    private static List<JsonNode> requireArrayElements(Path file, JsonNode node) {
         if (!node.isArray()) {
             throw refused(file, "holds coordinates that aren't nested arrays as GeoJSON nests them");
         }
@@ -186,7 +186,7 @@ class BoundaryFileServiceAreas implements ServiceAreas {
      * metres, would leave every point outside and every hand-placed location refused, with nothing
      * saying why; a self-crossing ring would make {@code covers} answer for an area nobody drew.
      */
-    private static <G extends Geometry & Polygonal> G valid(Path file, G boundary) {
+    private static <G extends Geometry & Polygonal> G requireValid(Path file, G boundary) {
         if (boundary.isEmpty()) {
             throw refused(file, "holds a polygon with no area");
         }
@@ -208,10 +208,10 @@ class BoundaryFileServiceAreas implements ServiceAreas {
     }
 
     private static IllegalStateException refused(Path file, String reason) {
-        return new IllegalStateException(refusal(file, reason));
+        return new IllegalStateException(refusalMessage(file, reason));
     }
 
-    private static String refusal(Path file, String reason) {
+    private static String refusalMessage(Path file, String reason) {
         return "The service area's boundary " + file + " ("
                 + file.toAbsolutePath().normalize() + "), which " + VARIABLE + " names or, unset, defaults to, "
                 + reason;

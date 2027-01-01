@@ -25,7 +25,7 @@ public interface GeocodeCache {
      * @param usedAt when the lookup is made
      * @return the cached match, or empty when this provider has no answer for the text
      */
-    Optional<GeocodeMatch> find(GeocodeQuery query, String provider, Instant usedAt);
+    Optional<GeocodeMatch> findAndMarkUsed(GeocodeQuery query, String provider, Instant usedAt);
 
     /**
      * Keeps a provider's answer. Call it outside any transaction: inside one, the insert would wait for

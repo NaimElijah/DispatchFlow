@@ -16,7 +16,7 @@ final class OrderWindowMapper {
     private OrderWindowMapper() {}
 
     /** The window's start and end, as local times of day on its date in Israel (ADR-088). */
-    static OrderWindowViewDto windowOf(TimeWindow window) {
+    static OrderWindowViewDto toDto(TimeWindow window) {
         return new OrderWindowViewDto(
                 window.start().time().format(HOUR_AND_MINUTE),
                 window.end().time().format(HOUR_AND_MINUTE));

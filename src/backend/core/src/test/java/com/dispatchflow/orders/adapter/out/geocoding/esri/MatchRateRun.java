@@ -96,7 +96,7 @@ final class MatchRateRun {
 
     private static Measured ask(EsriClient esri, Row row) {
         try {
-            return Measured.of(row, esri.candidatesFor(row.query()));
+            return Measured.of(row, esri.lookUpCandidates(row.query()));
         } catch (GeocoderUnavailable failed) {
             return new Measured(row, new Unavailable(failed.getMessage()));
         }

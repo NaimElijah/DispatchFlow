@@ -23,7 +23,7 @@ public interface CustomerRepository {
      * @param id the customer's ID
      * @return the customer at its stored version, or empty when none has the ID
      */
-    Optional<Customer> get(CustomerId id);
+    Optional<Customer> find(CustomerId id);
 
     /**
      * Stores a new customer, in the caller's transaction.
@@ -56,16 +56,17 @@ public interface CustomerRepository {
      * @param address the row's normalized address (FR-398)
      * @return the candidates, each once; empty when none has the address
      */
-    List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address);
+    List<CustomerMatch.Candidate> listMatchCandidatesAt(NormalizedAddress address);
 
     /**
      * The candidates at each of many addresses, read together: an import matches up to 1,000 rows,
      * and one lookup each would cost a round trip each (NFR-60).
      *
      * @param addresses the rows' normalized addresses, each once
-     * @return every address given, each with its candidates as {@link #candidatesAt} answers them
+     * @return every address given, each with its candidates as {@link #listMatchCandidatesAt}
+     *     answers them
      */
-    Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(List<NormalizedAddress> addresses);
+    Map<NormalizedAddress, List<CustomerMatch.Candidate>> listMatchCandidatesAtEach(List<NormalizedAddress> addresses);
 
     /**
      * A customer's last delivery date: the latest delivery date of any of its orders, from which a
@@ -75,7 +76,7 @@ public interface CustomerRepository {
      * @return the latest delivery date of any of its orders, cancelled ones included, or empty when
      *     it has none
      */
-    Optional<DeliveryDate> lastDeliveryDateOf(CustomerId customer);
+    Optional<DeliveryDate> findLastDeliveryDate(CustomerId customer);
 
     /**
      * The customers whose retention may be over at an instant: retired a year before it, or, never
@@ -85,5 +86,5 @@ public interface CustomerRepository {
      * @param now the time of the retention job
      * @return the customers to try, each once; an anonymized one is never among them
      */
-    List<CustomerId> dueForAnonymization(Instant now);
+    List<CustomerId> listIdsDueForAnonymization(Instant now);
 }

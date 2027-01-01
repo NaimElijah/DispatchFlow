@@ -49,15 +49,16 @@ final class UploadParts {
         for (Map.Entry<String, List<MultipartFile>> files :
                 multipartOf(request).getMultiFileMap().entrySet()) {
             if (!FILE.equals(files.getKey())) {
-                return Optional.of(item(UNKNOWN_PART, files.getKey()));
+                return Optional.of(buildProblemItem(UNKNOWN_PART, files.getKey()));
             }
             if (files.getValue().size() > 1) {
-                return Optional.of(item(REPEATED_PART, FILE));
+                return Optional.of(buildProblemItem(REPEATED_PART, FILE));
             }
         }
         for (Part part : partsOf(request)) {
             if (part.getSubmittedFileName() == null) {
-                return Optional.of(item(FILE.equals(part.getName()) ? REPEATED_PART : UNKNOWN_PART, part.getName()));
+                return Optional.of(
+                        buildProblemItem(FILE.equals(part.getName()) ? REPEATED_PART : UNKNOWN_PART, part.getName()));
             }
         }
         return Optional.empty();
@@ -80,7 +81,7 @@ final class UploadParts {
     }
 
     /** An item at the part's name, escaped as a JSON pointer's token (RFC 6901). */
-    private static ProblemItem item(String code, String name) {
+    private static ProblemItem buildProblemItem(String code, String name) {
         return ProblemItem.pointer(code, "/" + name.replace("~", "~0").replace("/", "~1"));
     }
 }

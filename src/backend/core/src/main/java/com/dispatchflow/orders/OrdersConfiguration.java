@@ -32,21 +32,22 @@ import org.springframework.context.annotation.Import;
  * package-private and lists only this module's {@code application.service} classes ({@code
  * ApplicationRules} rule 15).
  *
- * <p>{@code OrdersForDateService} was wired before its body was built, because Planning's daily solve
- * takes it (ADR-187 decision 9), and #211 built its {@code uncancelledOn}; its {@code changesSince}
- * still throws, which only re-optimization calls. {@code ServiceAreaCheckService} was wired early for
- * the same reason, and #209 built it.
- * {@code StopOrdersService} is wired the same way, because Planning's {@code RouteQueries} takes it
- * for a route's printout, which nothing calls yet: #232 builds it. ADR-214 makes this the rule: a
- * class a built use case's constructor needs is wired before its own bodies are built.
+ * <p>{@code OrdersForDateService} was wired before its body was built, because Planning's daily
+ * solve takes it (ADR-187 decision 9), and #211 built its {@code listUncancelledOn}; its {@code
+ * changesSince} still throws, which only re-optimization calls. {@code ServiceAreaCheckService} was
+ * wired early for the same reason, and #209 built it. {@code StopOrdersService} is wired the same
+ * way, because Planning's {@code RouteQueries} takes it for a route's printout, which nothing calls
+ * yet: #232 builds it. ADR-214 makes this the rule: a class a built use case's constructor needs is
+ * wired before its own bodies are built.
  *
  * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
- * search}, which #196 builds, its {@code flagged}, which #219 builds, its {@code
- * geocodingBacklog}, which #396 builds, and its {@code likelyDuplicates}, which #535 builds, while
- * its {@code show} still throws until its ticket builds it. {@code OrderQueries} is wired the
- * same way: its {@code ofDate}, which #211 built, and its {@code search}, which #533 builds, while
- * its {@code show} still throws until its ticket builds it; and {@code ImportQueries}: its {@code preview} and {@code
- * show}, which #213 built, while its {@code template} still throws.
+ * search}, which #196 builds, its {@code listFlaggedAddresses}, which #219 builds, its {@code
+ * getGeocodingBacklog}, which #396 builds, and its {@code listLikelyDuplicates}, which #535 builds,
+ * while its {@code get} still throws until its ticket builds it. {@code OrderQueries} is wired the
+ * same way: its {@code listForDate}, which #211 built, and its {@code search}, which #533 builds,
+ * while its {@code get} still throws until its ticket builds it; and {@code ImportQueries}: its
+ * {@code getPreview} and {@code getPreviewOrRejectedRows}, which #213 built, while its {@code
+ * getTemplateColumns} still throws.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({

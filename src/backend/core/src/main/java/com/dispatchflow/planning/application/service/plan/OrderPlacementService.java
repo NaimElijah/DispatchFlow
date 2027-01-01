@@ -17,11 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
  * An abandoned or cancelled plan's orders count as unplanned (BR-131, FR-337), which the answer's
  * plan status tells.
  *
- * <p>{@link #placementOf} reads only the plans of the date the caller names, so an order's old date
- * never answers for it after a reschedule.
+ * <p>{@link #getPlacement} reads only the plans of the date the caller names, so an order's old
+ * date never answers for it after a reschedule.
  *
- * <p>To Be Implemented. ADR-121 settles it. {@link #placementOf} still throws, and {@link
- * #placementsOn} answers no entry until its read is built (ADR-214).
+ * <p>To Be Implemented. ADR-121 settles it. {@link #getPlacement} still throws, and {@link
+ * #listPlacementsOn} answers no entry until its read is built (ADR-214).
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class OrderPlacementService implements OrderPlacement {
@@ -43,7 +43,7 @@ public class OrderPlacementService implements OrderPlacement {
      * <p>To Be Implemented.
      */
     @Override
-    public PlacementFact placementOf(OrderId order, DeliveryDate date, Attempt attempt) {
+    public PlacementFact getPlacement(OrderId order, DeliveryDate date, Attempt attempt) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -55,7 +55,7 @@ public class OrderPlacementService implements OrderPlacement {
      * PlanningViews#listPlacementsOn}, the read of where the date's stored plans hold its orders.
      */
     @Override
-    public List<OrderPlacementFact> placementsOn(DeliveryDate date) {
+    public List<OrderPlacementFact> listPlacementsOn(DeliveryDate date) {
         return List.of();
     }
 }

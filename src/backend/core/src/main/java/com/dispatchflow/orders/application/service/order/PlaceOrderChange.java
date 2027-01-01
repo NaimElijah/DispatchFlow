@@ -99,13 +99,13 @@ public class PlaceOrderChange {
      */
     public PlacedOrder apply(Actor actor, Command command) {
         Customer customer = customers
-                .get(command.customer())
+                .find(command.customer())
                 .orElseThrow(
                         () -> new NotFound(CUSTOMER_KIND, command.customer().value()));
-        OrderDefaults defaults = customer.activeDefaults();
+        OrderDefaults defaults = customer.requireDefaultsForNewOrder();
         DeliveryDate date = DeliveryDate.of(command.date());
-        OrderDetails details = detailsOf(command, date);
-        DateCapacity capacity = orders.capacityUnderLock(date);
+        OrderDetails details = toOrderDetails(command, date);
+        DateCapacity capacity = orders.readCapacityUnderLock(date);
         Instant now = clock.now();
         Order order =
                 Order.place(OrderId.of(ids.next()), customer.id(), details, defaults, capacity, clock.today(), now);
@@ -120,7 +120,7 @@ public class PlaceOrderChange {
      * the texts are refused with the same error (ADR-215). Leave-at-door orders are not in the Alpha,
      * so none is placed (FR-364).
      */
-    private static OrderDetails detailsOf(Command command, DeliveryDate date) {
+    private static OrderDetails toOrderDetails(Command command, DeliveryDate date) {
         Optional<TimeWindow> window = command.window().map(given -> TimeWindow.on(date, given.start(), given.end()));
         Weight weight = Weight.kilograms(command.weightKilograms());
         Volume volume = Volume.litres(command.volumeLitres());

@@ -109,28 +109,28 @@ public class ImportRowParser {
         // show none of them under a column: reject it by its number with one error (ADR-172 decision 11).
         if (!row.widthMatchesHeader()) {
             return new ImportRow.Unreadable(
-                    row.number(), List.of(new RowWidthMismatch(row.cells(), row.headerWidth())));
+                    row.number(), List.of(new RowWidthMismatch(row.cellCount(), row.headerWidth())));
         }
         List<DomainError> errors = new ArrayList<>();
 
-        Optional<ContactName> name = optional(row, CUSTOMER_NAME, errors, ContactName::of);
-        Optional<Address> address = required(row, ADDRESS, errors, Address::of);
-        Optional<PhoneNumber> phone = optional(row, PHONE, errors, PhoneNumber::parse);
+        Optional<ContactName> name = parseOptional(row, CUSTOMER_NAME, errors, ContactName::of);
+        Optional<Address> address = parseRequired(row, ADDRESS, errors, Address::of);
+        Optional<PhoneNumber> phone = parseOptional(row, PHONE, errors, PhoneNumber::parse);
         Optional<DeliveryDate> date =
-                required(row, DATE, errors, text -> DeliveryDate.of(LocalDate.parse(text, DATE_FORMAT)));
-        Optional<TimeWindow> window = window(row, date, errors);
-        Optional<Weight> weight = required(row, WEIGHT_KG, errors, text -> Weight.kilograms(decimal(text)));
-        Optional<Volume> volume = required(row, VOLUME_L, errors, text -> Volume.litres(decimal(text)));
-        Optional<ServiceTime> serviceTime = optional(row, SERVICE_MIN, errors, ImportRowParser::serviceTimeOf);
-        Priority priority = priority(row, errors);
-        boolean leaveAtDoor = leaveAtDoor(row, errors);
+                parseRequired(row, DATE, errors, text -> DeliveryDate.of(LocalDate.parse(text, DATE_FORMAT)));
+        Optional<TimeWindow> window = parseWindow(row, date, errors);
+        Optional<Weight> weight = parseRequired(row, WEIGHT_KG, errors, text -> Weight.kilograms(parseDecimal(text)));
+        Optional<Volume> volume = parseRequired(row, VOLUME_L, errors, text -> Volume.litres(parseDecimal(text)));
+        Optional<ServiceTime> serviceTime = parseOptional(row, SERVICE_MIN, errors, ImportRowParser::parseServiceTime);
+        Priority priority = parsePriorityOrDefault(row, errors);
+        boolean leaveAtDoor = parseLeaveAtDoor(row, errors);
         Optional<ExternalReference> reference =
-                optionalValue(row, ImportColumn.REFERENCE, errors, ExternalReference::of);
-        Optional<DriverNote> note = optionalValue(row, DELIVERY_NOTE, errors, DriverNote::of);
-        AccessDetails access = access(row, errors);
+                parseOptionalFreeText(row, ImportColumn.REFERENCE, errors, ExternalReference::of);
+        Optional<DriverNote> note = parseOptionalFreeText(row, DELIVERY_NOTE, errors, DriverNote::of);
+        AccessDetails access = parseAccessDetails(row, errors);
         Recipient recipient = new Recipient(
-                optional(row, RECIPIENT_NAME, errors, ContactName::of),
-                optional(row, RECIPIENT_PHONE, errors, PhoneNumber::parse));
+                parseOptional(row, RECIPIENT_NAME, errors, ContactName::of),
+                parseOptional(row, RECIPIENT_PHONE, errors, PhoneNumber::parse));
 
         if (!errors.isEmpty()) {
             return new ImportRow.Unreadable(row.number(), errors, new CellTexts(row.values()));
@@ -156,16 +156,16 @@ public class ImportRowParser {
      * date on its own column, so a skipped-hour time is refused on the column it is in, not both on
      * the start (ADR-088).
      */
-    private static Optional<TimeWindow> window(RawRow row, Optional<DeliveryDate> date, List<DomainError> errors) {
-        String startText = cell(row, WINDOW_START);
-        String endText = cell(row, WINDOW_END);
+    private static Optional<TimeWindow> parseWindow(RawRow row, Optional<DeliveryDate> date, List<DomainError> errors) {
+        String startText = cellText(row, WINDOW_START);
+        String endText = cellText(row, WINDOW_END);
         boolean hasStart = !startText.isBlank();
         boolean hasEnd = !endText.isBlank();
         if (!hasStart && !hasEnd) {
             return Optional.empty();
         }
-        Optional<LocalTime> start = hasStart ? time(WINDOW_START, startText, errors) : Optional.empty();
-        Optional<LocalTime> end = hasEnd ? time(WINDOW_END, endText, errors) : Optional.empty();
+        Optional<LocalTime> start = hasStart ? parseTime(WINDOW_START, startText, errors) : Optional.empty();
+        Optional<LocalTime> end = hasEnd ? parseTime(WINDOW_END, endText, errors) : Optional.empty();
         if (!hasStart) {
             errors.add(new FieldMissing(WINDOW_START));
         }
@@ -176,8 +176,8 @@ public class ImportRowParser {
             return Optional.empty();
         }
         DeliveryDate onDate = date.orElseThrow();
-        Optional<IsraelDateTime> startAt = instant(WINDOW_START, onDate, start.orElseThrow(), errors);
-        Optional<IsraelDateTime> endAt = instant(WINDOW_END, onDate, end.orElseThrow(), errors);
+        Optional<IsraelDateTime> startAt = toIsraelDateTime(WINDOW_START, onDate, start.orElseThrow(), errors);
+        Optional<IsraelDateTime> endAt = toIsraelDateTime(WINDOW_END, onDate, end.orElseThrow(), errors);
         if (startAt.isEmpty() || endAt.isEmpty()) {
             return Optional.empty();
         }
@@ -189,7 +189,7 @@ public class ImportRowParser {
         }
     }
 
-    private static Optional<LocalTime> time(ImportColumn column, String text, List<DomainError> errors) {
+    private static Optional<LocalTime> parseTime(ImportColumn column, String text, List<DomainError> errors) {
         try {
             return Optional.of(LocalTime.parse(text, TIME_FORMAT));
         } catch (DateTimeParseException unreadable) {
@@ -199,7 +199,7 @@ public class ImportRowParser {
     }
 
     /** Puts a wall-clock time on the date, keeping a skipped-hour refusal on the time's own column. */
-    private static Optional<IsraelDateTime> instant(
+    private static Optional<IsraelDateTime> toIsraelDateTime(
             ImportColumn column, DeliveryDate date, LocalTime time, List<DomainError> errors) {
         try {
             return Optional.of(IsraelDateTime.of(date, time));
@@ -210,26 +210,27 @@ public class ImportRowParser {
     }
 
     /** The priority, three for a blank (BR-53). */
-    private static Priority priority(RawRow row, List<DomainError> errors) {
-        String text = cell(row, PRIORITY);
+    private static Priority parsePriorityOrDefault(RawRow row, List<DomainError> errors) {
+        String text = cellText(row, PRIORITY);
         if (text.isBlank()) {
             return Priority.byDefault();
         }
-        return build(PRIORITY, text, errors, parsed -> Priority.of(Integer.parseInt(parsed)))
+        return buildOrAddError(PRIORITY, text, errors, parsed -> Priority.of(Integer.parseInt(parsed)))
                 .orElse(Priority.byDefault());
     }
 
-    private static ServiceTime serviceTimeOf(String minutes) {
+    private static ServiceTime parseServiceTime(String minutes) {
         return ServiceTime.ofSeconds(
-                decimal(minutes).multiply(SECONDS_IN_A_MINUTE).longValueExact());
+                parseDecimal(minutes).multiply(SECONDS_IN_A_MINUTE).longValueExact());
     }
 
     /**
-     * A decimal from a number cell, refusing one longer than {@link #MAX_NUMBER_LENGTH} before {@code
-     * new BigDecimal} spends quadratic time on it. The refusal is a {@link NumberFormatException},
-     * which {@link #build} keeps as a {@link FieldUnreadable}; its message holds only a length.
+     * A decimal from a number cell, refusing one longer than {@link #MAX_NUMBER_LENGTH} before
+     * {@code new BigDecimal} spends quadratic time on it. The refusal is a {@link
+     * NumberFormatException}, which {@link #buildOrAddError} keeps as a {@link FieldUnreadable};
+     * its message holds only a length.
      */
-    private static BigDecimal decimal(String text) {
+    private static BigDecimal parseDecimal(String text) {
         if (text.length() > MAX_NUMBER_LENGTH) {
             throw new NumberFormatException("number cell of " + text.length() + " characters is too long");
         }
@@ -237,10 +238,10 @@ public class ImportRowParser {
     }
 
     /** The access details, each part built on its own column so a refusal names that column. */
-    private static AccessDetails access(RawRow row, List<DomainError> errors) {
-        Optional<Floor> floor = optionalValue(row, FLOOR, errors, Floor::of);
-        Optional<Apartment> apartment = optionalValue(row, APARTMENT, errors, Apartment::of);
-        Optional<EntranceCode> entranceCode = optionalValue(row, ENTRANCE_CODE, errors, EntranceCode::of);
+    private static AccessDetails parseAccessDetails(RawRow row, List<DomainError> errors) {
+        Optional<Floor> floor = parseOptionalFreeText(row, FLOOR, errors, Floor::of);
+        Optional<Apartment> apartment = parseOptionalFreeText(row, APARTMENT, errors, Apartment::of);
+        Optional<EntranceCode> entranceCode = parseOptionalFreeText(row, ENTRANCE_CODE, errors, EntranceCode::of);
         return new AccessDetails(floor, apartment, entranceCode);
     }
 
@@ -254,8 +255,8 @@ public class ImportRowParser {
      * no}/{@code לא} and a blank are false, and any other text is a {@link FieldUnreadable} rather
      * than a silent false (FR-203).
      */
-    private static boolean leaveAtDoor(RawRow row, List<DomainError> errors) {
-        String text = cell(row, LEAVE_AT_DOOR).toLowerCase(Locale.ROOT);
+    private static boolean parseLeaveAtDoor(RawRow row, List<DomainError> errors) {
+        String text = cellText(row, LEAVE_AT_DOOR).toLowerCase(Locale.ROOT);
         if (text.isBlank() || DOOR_NO.contains(text)) {
             return false;
         }
@@ -267,31 +268,31 @@ public class ImportRowParser {
     }
 
     /** A required field: blank is {@link FieldMissing}, otherwise built with its factory. */
-    private static <T> Optional<T> required(
+    private static <T> Optional<T> parseRequired(
             RawRow row, ImportColumn column, List<DomainError> errors, Factory<T> factory) {
-        String text = cell(row, column);
+        String text = cellText(row, column);
         if (text.isBlank()) {
             errors.add(new FieldMissing(column));
             return Optional.empty();
         }
-        return build(column, text, errors, factory);
+        return buildOrAddError(column, text, errors, factory);
     }
 
     /** An optional field whose factory refuses a blank: blank is absent, otherwise built. */
-    private static <T> Optional<T> optional(
+    private static <T> Optional<T> parseOptional(
             RawRow row, ImportColumn column, List<DomainError> errors, Factory<T> factory) {
-        String text = cell(row, column);
+        String text = cellText(row, column);
         if (text.isBlank()) {
             return Optional.empty();
         }
-        return build(column, text, errors, factory);
+        return buildOrAddError(column, text, errors, factory);
     }
 
     /** An optional field whose factory already answers empty for a blank, such as {@code DriverNote.of}. */
-    private static <T> Optional<T> optionalValue(
+    private static <T> Optional<T> parseOptionalFreeText(
             RawRow row, ImportColumn column, List<DomainError> errors, Factory<Optional<T>> factory) {
         try {
-            return factory.build(cell(row, column));
+            return factory.build(cellText(row, column));
         } catch (RuleViolation refusal) {
             errors.add(new FieldRefused(column, FieldRefusal.of(refusal.error())));
             return Optional.empty();
@@ -299,7 +300,7 @@ public class ImportRowParser {
     }
 
     /** Builds a non-blank value, keeping a rule's refusal or an unreadable number, date or time. */
-    private static <T> Optional<T> build(
+    private static <T> Optional<T> buildOrAddError(
             ImportColumn column, String text, List<DomainError> errors, Factory<T> factory) {
         try {
             return Optional.of(factory.build(text));
@@ -312,7 +313,7 @@ public class ImportRowParser {
     }
 
     /** A column's text, trimmed of the spaces {@code CSVFormat.DEFAULT} keeps, or empty when absent. */
-    private static String cell(RawRow row, ImportColumn column) {
+    private static String cellText(RawRow row, ImportColumn column) {
         return row.value(column).map(String::strip).orElse("");
     }
 }

@@ -30,10 +30,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link OrdersViews#geocodingBacklog} against PostgreSQL, as {@code app} (NFR-135, FR-64, #396):
- * how many requests wait in the geocoding outbox, and whether the given day's tries reached the cap.
- * Each test starts with an empty outbox and no tries, since the count is over every customer's
- * requests and other tests' customers write them too.
+ * {@link OrdersViews#getGeocodingBacklog} against PostgreSQL, as {@code app} (NFR-135, FR-64,
+ * #396): how many requests wait in the geocoding outbox, and whether the given day's tries reached
+ * the cap. Each test starts with an empty outbox and no tries, since the count is over every
+ * customer's requests and other tests' customers write them too.
  */
 @IntegrationTest
 class GeocodingBacklogPersistenceIT {
@@ -71,28 +71,28 @@ class GeocodingBacklogPersistenceIT {
     void GivenThreeWaitingRequests_WhenReadingTheBacklog_ThenThreeWait() {
         waitingRequests(3);
 
-        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(3, false));
+        assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(3, false));
     }
 
     @Test
     void GivenARequestTriedOnce_WhenReadingTheBacklog_ThenItStillWaits() {
         waitingRequests(1);
-        transactions.inTransaction(() -> requests.due(TRIED_AT, 1));
+        transactions.inTransaction(() -> requests.claimDue(TRIED_AT, 1));
 
         // It waits for its next try, 15 minutes later (FR-64).
-        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false));
+        assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false));
     }
 
     @Test
     void GivenAnEmptyOutbox_WhenReadingTheBacklog_ThenNoneWaitsAndTheCapIsNotReached() {
-        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(0, false));
+        assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(0, false));
     }
 
     @Test
     void GivenTodaysTriesAt999_WhenReadingTheBacklog_ThenCapReachedIsFalse() {
         triedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS - 1);
 
-        assertThat(views.geocodingBacklog(TODAY).capReached()).isFalse();
+        assertThat(views.getGeocodingBacklog(TODAY).isCapReached()).isFalse();
     }
 
     @Test
@@ -100,14 +100,14 @@ class GeocodingBacklogPersistenceIT {
         waitingRequests(2);
         triedOn(TODAY, GeocodeRequests.DAILY_LOOKUPS);
 
-        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(2, true));
+        assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(2, true));
     }
 
     @Test
     void GivenYesterdaysTriesAt1000_WhenReadingTheBacklog_ThenCapReachedIsFalse() {
         triedOn(TODAY.minusDays(1), GeocodeRequests.DAILY_LOOKUPS);
 
-        assertThat(views.geocodingBacklog(TODAY).capReached()).isFalse();
+        assertThat(views.getGeocodingBacklog(TODAY).isCapReached()).isFalse();
     }
 
     @Test
@@ -116,14 +116,14 @@ class GeocodingBacklogPersistenceIT {
         change(waitingRequest(), customer -> customer.placeLocation(CustomerBuilder.INSIDE, CustomerBuilder.AREA));
 
         // The job drops its request with no lookup (BR-13), and drops none once the cap is reached.
-        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false));
+        assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false));
     }
 
     @Test
     void GivenACustomerWhoseAddressChangedWhileItsRequestWaits_WhenReadingTheBacklog_ThenTheOldRequestDoesNotWait() {
         change(waitingRequest(), customer -> customer.changeAddress(Address.of("הנביאים 2, באר שבע")));
 
-        assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(0, false));
+        assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(0, false));
     }
 
     @Test
@@ -131,12 +131,12 @@ class GeocodingBacklogPersistenceIT {
         waitingRequests(1);
 
         transactions.inTransaction(() -> {
-            requests.triedOn(TODAY);
-            assertThat(requests.due(TRIED_AT, 1)).hasSize(1);
+            requests.countTriesUnderLock(TODAY);
+            assertThat(requests.claimDue(TRIED_AT, 1)).hasSize(1);
 
             // A read that wanted a lock the claim holds would fail here, at the core's lock timeout (ADR-136).
             transactions.inANewTransaction(
-                    () -> assertThat(views.geocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false)));
+                    () -> assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false)));
         });
     }
 
@@ -158,7 +158,7 @@ class GeocodingBacklogPersistenceIT {
                     Optional.empty(),
                     DEFAULTS,
                     REQUESTED_AT));
-            requests.request(id, NormalizedAddress.of(ADDRESS), REQUESTED_AT);
+            requests.add(id, NormalizedAddress.of(ADDRESS), REQUESTED_AT);
         });
         return id;
     }
@@ -166,7 +166,7 @@ class GeocodingBacklogPersistenceIT {
     /** Changes a customer as a use case does, which leaves its request in the outbox. */
     private void change(CustomerId id, Consumer<Customer> change) {
         transactions.inTransaction(() -> {
-            Customer customer = customers.get(id).orElseThrow();
+            Customer customer = customers.find(id).orElseThrow();
             change.accept(customer);
             customers.save(customer);
         });

@@ -63,8 +63,8 @@ public final class RouteQueries {
 
     /**
      * The route to print or export (FR-72). It reads every stop's details with one {@code
-     * StopOrders.of} call, which takes the route's orders as a list, each once, and answers them in
-     * the order asked, so the printout keeps the route's order.
+     * StopOrders.listForOrders} call, which takes the route's orders as a list, each once, and
+     * answers them in the order asked, so the printout keeps the route's order.
      *
      * <p>To Be Implemented.
      *

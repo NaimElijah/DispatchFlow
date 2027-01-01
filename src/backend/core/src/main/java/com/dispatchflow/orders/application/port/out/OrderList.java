@@ -9,9 +9,9 @@ import java.util.List;
  *
  * @param orders the page's orders, each once, ordered by delivery date, the latest first, then by
  *     the window's start, its end and the order's ID
- * @param more whether more orders follow the page, which the next offset reads
+ * @param hasMore whether more orders follow the page, which the next offset reads
  */
-public record OrderList(List<OrderRow> orders, boolean more) implements PersonalData {
+public record OrderList(List<OrderRow> orders, boolean hasMore) implements PersonalData {
 
     /** Copies the orders. */
     public OrderList {

@@ -105,16 +105,16 @@ class CustomerController implements OrdersCustomersApi {
     public ResponseEntity<FlaggedCustomersDto> listFlaggedCustomers(
             @Nullable String xApp, @Nullable String xAppVersion) {
         return ResponseEntity.ok(
-                new FlaggedCustomersDto(customerQueries.flagged(CurrentActor.get()).customers().stream()
-                        .map(CustomerController::dtoOf)
+                new FlaggedCustomersDto(customerQueries.listFlaggedAddresses(CurrentActor.get()).customers().stream()
+                        .map(CustomerController::toDto)
                         .toList()));
     }
 
     @Override
     public ResponseEntity<GeocodingBacklogDto> getGeocodingBacklog(
             @Nullable String xApp, @Nullable String xAppVersion) {
-        GeocodingBacklog backlog = customerQueries.geocodingBacklog(CurrentActor.get());
-        return ResponseEntity.ok(new GeocodingBacklogDto(backlog.waiting(), backlog.capReached()));
+        GeocodingBacklog backlog = customerQueries.getGeocodingBacklog(CurrentActor.get());
+        return ResponseEntity.ok(new GeocodingBacklogDto(backlog.waiting(), backlog.isCapReached()));
     }
 
     @Override
@@ -127,11 +127,11 @@ class CustomerController implements OrdersCustomersApi {
                 registerCustomerRequestDto.phone(),
                 registerCustomerRequestDto.address(),
                 Optional.ofNullable(registerCustomerRequestDto.note()),
-                Optional.ofNullable(registerCustomerRequestDto.defaults()).map(CustomerController::proposedDefaultsOf));
+                Optional.ofNullable(registerCustomerRequestDto.defaults()).map(CustomerController::toProposedDefaults));
         RegisteredCustomer registered = registerCustomer.register(CurrentActor.get(), command);
         UUID customer = registered.customer().value();
-        return ResponseEntity.created(path(customer))
-                .eTag(entityTag(registered.version()))
+        return ResponseEntity.created(toCustomerUri(customer))
+                .eTag(toEntityTag(registered.version()))
                 .body(new RegisteredCustomerDto(customer));
     }
 
@@ -140,8 +140,8 @@ class CustomerController implements OrdersCustomersApi {
             Integer offset, Integer limit, @Nullable String xApp, @Nullable String xAppVersion) {
         CustomerList page = customerQueries.list(CurrentActor.get(), offset, limit);
         List<CustomerSummaryDto> customers =
-                page.customers().stream().map(CustomerController::summaryOf).toList();
-        return ResponseEntity.ok(new CustomerPageDto(customers, page.more()));
+                page.customers().stream().map(CustomerController::toDto).toList();
+        return ResponseEntity.ok(new CustomerPageDto(customers, page.hasMore()));
     }
 
     @Override
@@ -151,8 +151,8 @@ class CustomerController implements OrdersCustomersApi {
         CustomerList found = customerQueries.search(
                 CurrentActor.get(), searchCustomersRequestDto.text(), searchCustomersRequestDto.limit());
         List<CustomerSummaryDto> customers =
-                found.customers().stream().map(CustomerController::summaryOf).toList();
-        return ResponseEntity.ok(new CustomerSearchResultDto(customers, found.more()));
+                found.customers().stream().map(CustomerController::toDto).toList();
+        return ResponseEntity.ok(new CustomerSearchResultDto(customers, found.hasMore()));
     }
 
     @Override
@@ -161,14 +161,14 @@ class CustomerController implements OrdersCustomersApi {
             FindLikelyDuplicateCustomersRequestDto findLikelyDuplicateCustomersRequestDto,
             @Nullable String xApp,
             @Nullable String xAppVersion) {
-        List<LikelyDuplicate> found = customerQueries.likelyDuplicates(
+        List<LikelyDuplicate> found = customerQueries.listLikelyDuplicates(
                 CurrentActor.get(),
                 findLikelyDuplicateCustomersRequestDto.phone(),
                 findLikelyDuplicateCustomersRequestDto.address(),
                 Optional.empty());
         return ResponseEntity.ok(new LikelyDuplicateCustomersDto(found.stream()
                 .map(duplicate -> new LikelyDuplicateDto(
-                        summaryOf(duplicate.customer()), duplicate.samePhone(), duplicate.sameAddress()))
+                        toDto(duplicate.customer()), duplicate.hasSamePhone(), duplicate.hasSameAddress()))
                 .toList()));
     }
 
@@ -181,26 +181,26 @@ class CustomerController implements OrdersCustomersApi {
             @Nullable String xAppVersion) {
         GeoPoint point =
                 GeoPoint.of(placeCustomerLocationRequestDto.latitude(), placeCustomerLocationRequestDto.longitude());
-        Version placed =
-                placeCustomerLocation.place(CurrentActor.get(), CustomerId.of(customerId), point, versionOf(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(placed)).build();
+        Version placed = placeCustomerLocation.place(
+                CurrentActor.get(), CustomerId.of(customerId), point, parseVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(placed)).build();
     }
 
-    private static FlaggedCustomerDto dtoOf(FlaggedCustomer flagged) {
+    private static FlaggedCustomerDto toDto(FlaggedCustomer flagged) {
         return new FlaggedCustomerDto(
                 flagged.customer().value(),
                 flagged.name().text(),
                 flagged.address().text(),
-                CustomerLocationMapper.pointOf(flagged.location().point()),
-                CustomerLocationMapper.flagsOf(flagged.flags()),
-                entityTag(flagged.version()));
+                CustomerLocationMapper.toDto(flagged.location().point()),
+                CustomerLocationMapper.toDtos(flagged.flags()),
+                toEntityTag(flagged.version()));
     }
 
     /**
      * The form's default window and service time, as plain values the use case builds; the window's
      * two wall-clock times the contract's {@code HH:mm} pattern has already checked.
      */
-    private static RegisterCustomer.ProposedDefaults proposedDefaultsOf(CustomerDefaultsDto defaults) {
+    private static RegisterCustomer.ProposedDefaults toProposedDefaults(CustomerDefaultsDto defaults) {
         DailyWindowDto window = defaults.window();
         return new RegisterCustomer.ProposedDefaults(
                 LocalTime.parse(window.start()),
@@ -209,7 +209,7 @@ class CustomerController implements OrdersCustomersApi {
     }
 
     /** One found customer as the contract carries it; an anonymized one is never in the list. */
-    private static CustomerSummaryDto summaryOf(CustomerSummary summary) {
+    private static CustomerSummaryDto toDto(CustomerSummary summary) {
         return new CustomerSummaryDto(
                 summary.customer().value(),
                 summary.name().text(),
@@ -219,18 +219,18 @@ class CustomerController implements OrdersCustomersApi {
     }
 
     /** A customer's path under the client API, as a relative reference, never with a host. */
-    private static URI path(UUID customer) {
+    private static URI toCustomerUri(UUID customer) {
         return UriComponentsBuilder.fromPath(CUSTOMER_PATH)
                 .buildAndExpand(customer)
                 .toUri();
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 
     /** The version an {@code If-Match} names, its form already checked by the contract's pattern. */
-    private static Version versionOf(String ifMatch) {
+    private static Version parseVersion(String ifMatch) {
         return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
     }
 }

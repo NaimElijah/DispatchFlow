@@ -201,10 +201,13 @@ public final class CustomerBuilder {
                 double metresToRoad = geocodeFlags.contains(AddressFlag.FAR_FROM_ROAD) ? FAR_FROM_A_ROAD : 0;
                 customer.recordGeocode(
                         new GeocodeResult.Found(
-                                NormalizedAddress.of(address), geocoded.at(), geocoded.quality(), metresToRoad),
+                                NormalizedAddress.of(address),
+                                geocoded.coordinates(),
+                                geocoded.quality(),
+                                metresToRoad),
                         AREA);
             }
-            case Location.HandPlaced handPlaced -> customer.placeLocation(handPlaced.at(), AREA);
+            case Location.HandPlaced handPlaced -> customer.placeLocation(handPlaced.coordinates(), AREA);
         }
         if (retiredAt != null) {
             customer.retire(InUse.NONE, retiredAt);

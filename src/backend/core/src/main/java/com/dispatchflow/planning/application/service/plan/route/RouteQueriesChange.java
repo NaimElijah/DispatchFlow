@@ -103,7 +103,7 @@ public class RouteQueriesChange {
                 .findFirst();
         Map<OrderId, GeoPoint> placeOfOrder = new HashMap<>();
         ordersForDate
-                .uncancelledOn(route.date())
+                .listUncancelledOn(route.date())
                 .forEach(order -> order.location().ifPresent(place -> placeOfOrder.put(order.order(), place)));
         List<Optional<GeoPoint>> places = new ArrayList<>();
         places.add(vehicle.flatMap(driven -> findPlace(register, driven.startDepot())));

@@ -10,10 +10,10 @@ import java.util.Objects;
  * event publication table holds. An {@link OrdersError.AmbiguousAddress} holds customer IDs, and a
  * customer ID stops pointing to anyone once the customer is anonymized (NFR-260).
  *
- * @param row the row's number in the file (FR-412)
+ * @param rowNumber the row's number in the file (FR-412)
  * @param errors every reason the row was rejected, in the order found; never empty
  */
-public record RejectedRow(RowNumber row, RowErrors errors) {
+public record RejectedRow(RowNumber rowNumber, RowErrors errors) {
 
     /**
      * Checks the row has a reason.
@@ -22,7 +22,7 @@ public record RejectedRow(RowNumber row, RowErrors errors) {
      *     this is a bug or a damaged stored row, never a user's mistake
      */
     public RejectedRow {
-        Objects.requireNonNull(row, "row");
+        Objects.requireNonNull(rowNumber, "rowNumber");
         Objects.requireNonNull(errors, "errors");
         if (errors.errors().isEmpty()) {
             throw new StoredStateInvalid(RejectedRow.class, "a rejected row has a reason");

@@ -11,10 +11,10 @@ import java.util.Objects;
  * personal, so it prints redacted.
  *
  * @param customer the customer it likely duplicates
- * @param samePhone whether it has the same phone
- * @param sameAddress whether it has the same normalized address
+ * @param hasSamePhone whether it has the same phone
+ * @param hasSameAddress whether it has the same normalized address
  */
-public record LikelyDuplicate(CustomerSummary customer, boolean samePhone, boolean sameAddress)
+public record LikelyDuplicate(CustomerSummary customer, boolean hasSamePhone, boolean hasSameAddress)
         implements PersonalData {
 
     /**
@@ -24,7 +24,7 @@ public record LikelyDuplicate(CustomerSummary customer, boolean samePhone, boole
      */
     public LikelyDuplicate {
         Objects.requireNonNull(customer, "customer");
-        if (!samePhone && !sameAddress) {
+        if (!hasSamePhone && !hasSameAddress) {
             throw new IllegalArgumentException("a likely duplicate shares the phone or the address");
         }
     }

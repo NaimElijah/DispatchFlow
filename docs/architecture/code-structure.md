@@ -489,11 +489,11 @@ a built use case needs whole, which join it before their bodies are built: Fleet
 Live Operations' `ExecutionFactsService` ([ADR-187](../ADRs/ADR-187-one-virtual-thread-per-lane-polls-the-solve-queue-and-a-defect-fails-its-job.md), decision 9),
 and, under [ADR-214](../ADRs/ADR-214-a-class-a-built-use-case-needs-is-wired-before-its-bodies-are-built-and-two-unbuilt-reads-answer-no-entry.md),
 Customers & Orders' `StopOrdersService`, Planning's `OrderPlacementService` and
-`PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `placementsOn` and
-`statesOn` answer no entry until they are built,
+`PublishedRoutesService`, and Live Operations' `StopProgressService`, whose `listPlacementsOn` and
+`listStatesOn` answer no entry until they are built,
 and the query services wired once the first body an adapter calls is built, whose other bodies
-still throw: Customers & Orders' `CustomerQueries`, all built but `show`, and
-`OrderQueries`, whose `ofDate` and `search` are built (ADR-203);
+still throw: Customers & Orders' `CustomerQueries`, all built but `get`, and
+`OrderQueries`, whose `listForDate` and `search` are built (ADR-203);
 `MessagingConfiguration`'s and `ReportingConfiguration`'s lists are still empty, and `ApplicationRules` rule 15 keeps the root to that class and its `package-info`. The layer's one Spring
 annotation is `@Transactional`: on every service's class, and on the read-only reads of a
 `<UseCase>Change`. A use case with outside calls, one transaction per item, or a transaction that

@@ -70,7 +70,7 @@ class GeocodeCustomersTest {
     private Clock clock = new FixedClock(NOW, TODAY);
 
     private int geocodeDue() {
-        return run().finished();
+        return run().finishedCount();
     }
 
     private GeocodeCustomers.Run run() {
@@ -83,7 +83,7 @@ class GeocodeCustomersTest {
     private Customer waiting(CustomerBuilder built, Instant requestedAt) {
         Customer customer = built.build();
         customers.holding(customer);
-        requests.request(customer.id(), address(customer), requestedAt);
+        requests.add(customer.id(), address(customer), requestedAt);
         return customer;
     }
 
@@ -102,7 +102,7 @@ class GeocodeCustomersTest {
     }
 
     private Customer stored(Customer customer) {
-        return customers.get(customer.id()).orElseThrow();
+        return customers.find(customer.id()).orElseThrow();
     }
 
     @Test
@@ -250,7 +250,7 @@ class GeocodeCustomersTest {
     }
 
     @Test
-    void GivenAHandPlacedLocation_WhenGeocoding_ThenNothingIsLookedUpAndTheRequestIsDone() {
+    void GivenAHandPlacedLocation_WhenGeocoding_ThenNothingIsLookedUpAndTheRequestIsDeleted() {
         Customer customer =
                 waiting(CustomerBuilder.aCustomer().placedByHandAt(CustomerBuilder.INSIDE), NOW.minusSeconds(30));
         geocoder.answers(address(customer), CustomerBuilder.ALSO_INSIDE, MatchQuality.EXACT);
@@ -265,11 +265,10 @@ class GeocodeCustomersTest {
     }
 
     @Test
-    void GivenARequestForAnAddressTheCustomerNoLongerHas_WhenGeocoding_ThenNothingIsLookedUpAndTheRequestIsDone() {
+    void GivenARequestForAnAddressTheCustomerNoLongerHas_WhenGeocoding_ThenNothingIsLookedUpAndTheRequestIsDeleted() {
         Customer customer = CustomerBuilder.aCustomer().build();
         customers.holding(customer);
-        requests.request(
-                customer.id(), NormalizedAddress.of(Address.of("רח' ביאליק 3, תל אביב")), NOW.minusSeconds(30));
+        requests.add(customer.id(), NormalizedAddress.of(Address.of("רח' ביאליק 3, תל אביב")), NOW.minusSeconds(30));
 
         int answered = geocodeDue();
 
@@ -287,34 +286,33 @@ class GeocodeCustomersTest {
         assertThat(geocodeDue()).isZero();
         assertThat(geocoder.lookUps).isEmpty();
         assertThat(requests.waiting()).hasSize(1);
-        assertThat(requests.triedOn(TODAY)).isEqualTo(1_000);
+        assertThat(requests.countTriesUnderLock(TODAY)).isEqualTo(1_000);
     }
 
     @Test
     void Given999LookupsToday_WhenGeocoding_ThenOneRequestIsClaimed() {
         Customer customer = waiting(CustomerBuilder.aCustomer(), NOW.minusSeconds(60));
-        requests.request(customer.id(), address(customer), NOW.minusSeconds(30));
+        requests.add(customer.id(), address(customer), NOW.minusSeconds(30));
         requests.withTriedOn(TODAY, 999);
 
         assertThat(geocodeDue()).isEqualTo(1);
         assertThat(geocoder.lookUps).hasSize(1);
         assertThat(requests.waiting()).extracting(GeocodeRequest::requestedAt).containsExactly(NOW.minusSeconds(30));
-        assertThat(requests.triedOn(TODAY)).isEqualTo(1_000);
+        assertThat(requests.countTriesUnderLock(TODAY)).isEqualTo(1_000);
     }
 
     @Test
     void GivenMoreThan20RequestsDue_WhenGeocoding_ThenOneRunClaimsOnly20() {
         Customer customer = waiting();
         for (int request = 1; request <= 20; request++) {
-            requests.request(
-                    customer.id(), address(customer), NOW.minusSeconds(30).plusMillis(request));
+            requests.add(customer.id(), address(customer), NOW.minusSeconds(30).plusMillis(request));
         }
 
         geocodeDue();
 
         assertThat(geocoder.lookUps).hasSize(20);
         assertThat(requests.waiting()).hasSize(1);
-        assertThat(requests.triedOn(TODAY)).isEqualTo(20);
+        assertThat(requests.countTriesUnderLock(TODAY)).isEqualTo(20);
     }
 
     @Test
@@ -498,8 +496,8 @@ class GeocodeCustomersTest {
             implements CustomerRepository {
 
         @Override
-        public Optional<Customer> get(CustomerId id) {
-            return customers.get(id);
+        public Optional<Customer> find(CustomerId id) {
+            return customers.find(id);
         }
 
         @Override
@@ -521,24 +519,24 @@ class GeocodeCustomersTest {
         }
 
         @Override
-        public List<CustomerMatch.Candidate> candidatesAt(NormalizedAddress address) {
-            return customers.candidatesAt(address);
+        public List<CustomerMatch.Candidate> listMatchCandidatesAt(NormalizedAddress address) {
+            return customers.listMatchCandidatesAt(address);
         }
 
         @Override
-        public Map<NormalizedAddress, List<CustomerMatch.Candidate>> candidatesAtEach(
+        public Map<NormalizedAddress, List<CustomerMatch.Candidate>> listMatchCandidatesAtEach(
                 List<NormalizedAddress> addresses) {
-            return customers.candidatesAtEach(addresses);
+            return customers.listMatchCandidatesAtEach(addresses);
         }
 
         @Override
-        public Optional<DeliveryDate> lastDeliveryDateOf(CustomerId customer) {
-            return customers.lastDeliveryDateOf(customer);
+        public Optional<DeliveryDate> findLastDeliveryDate(CustomerId customer) {
+            return customers.findLastDeliveryDate(customer);
         }
 
         @Override
-        public List<CustomerId> dueForAnonymization(Instant now) {
-            return customers.dueForAnonymization(now);
+        public List<CustomerId> listIdsDueForAnonymization(Instant now) {
+            return customers.listIdsDueForAnonymization(now);
         }
     }
 }

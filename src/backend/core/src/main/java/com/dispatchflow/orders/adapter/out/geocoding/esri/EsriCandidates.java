@@ -59,30 +59,30 @@ final class EsriCandidates {
      * @throws GeocoderUnavailable when the top candidate's point isn't valid WGS 84 degrees, since
      *     the answer can't then be read
      */
-    static Optional<ProviderAnswer> map(List<EsriCandidate> candidates) {
-        List<EsriCandidate> ranked = ranked(candidates);
+    static Optional<ProviderAnswer> toProviderAnswer(List<EsriCandidate> candidates) {
+        List<EsriCandidate> ranked = sortBestFirst(candidates);
         if (ranked.isEmpty()) {
             return Optional.empty();
         }
         EsriCandidate top = ranked.getFirst();
         MatchQuality quality =
-                ranked.size() > 1 && competing(top, ranked.get(1)) ? MatchQuality.AMBIGUOUS : single(top);
+                ranked.size() > 1 && isAmbiguous(top, ranked.get(1)) ? MatchQuality.AMBIGUOUS : matchQualityOf(top);
         return Optional.of(new ProviderAnswer(new GeocodeMatch(pointOf(top), quality), top.addrType(), top.score()));
     }
 
     /** The candidates, the best score first. */
-    static List<EsriCandidate> ranked(List<EsriCandidate> candidates) {
+    static List<EsriCandidate> sortBestFirst(List<EsriCandidate> candidates) {
         return candidates.stream()
                 .sorted(Comparator.comparingDouble(EsriCandidate::score).reversed())
                 .toList();
     }
 
-    private static boolean competing(EsriCandidate top, EsriCandidate second) {
+    private static boolean isAmbiguous(EsriCandidate top, EsriCandidate second) {
         return top.score() - second.score() <= AMBIGUITY_SCORE_GAP
                 && metresBetween(top, second) > DIFFERENT_PLACES_METRES;
     }
 
-    private static MatchQuality single(EsriCandidate top) {
+    private static MatchQuality matchQualityOf(EsriCandidate top) {
         return HOUSE_LEVEL.contains(top.addrType()) && top.score() >= EXACT_SCORE
                 ? MatchQuality.EXACT
                 : MatchQuality.PARTIAL;

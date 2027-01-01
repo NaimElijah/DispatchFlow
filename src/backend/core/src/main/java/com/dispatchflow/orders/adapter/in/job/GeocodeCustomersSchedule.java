@@ -72,8 +72,10 @@ public final class GeocodeCustomersSchedule {
     private void runOnce(String traceId) {
         try {
             GeocodeCustomers.Run run = geocodeCustomers.geocodeDue(CallContext.serverStep(STEP, traceId));
-            if (run.finished() > 0) {
-                log.atInfo().addKeyValue("finished", run.finished()).log("Geocoding requests answered or given up on");
+            if (run.finishedCount() > 0) {
+                log.atInfo()
+                        .addKeyValue("finished", run.finishedCount())
+                        .log("Geocoding requests answered or given up on");
             }
             run.capReachedOn().ifPresent(this::warnOnce);
         } catch (RuntimeException failed) {

@@ -341,7 +341,7 @@ class CustomerControllerIT {
         CustomerId customer = aFlaggedCustomer(n);
         // A second answer moves the version, as the geocoding job's save does after a registration.
         transactions.inTransaction(() -> {
-            Customer stored = customers.get(customer).orElseThrow();
+            Customer stored = customers.find(customer).orElseThrow();
             stored.recordGeocode(
                     new GeocodeResult.Found(
                             NormalizedAddress.of(addressOf(n)), CustomerBuilder.INSIDE, MatchQuality.PARTIAL, 12.5),
@@ -593,7 +593,7 @@ class CustomerControllerIT {
         CustomerId customer = CustomerId.of(UUID.fromString(id));
         assertThat(recordedOutcomesNaming(customer)).containsExactly("SUCCEEDED");
         transactions.inTransaction(() -> {
-            Customer stored = customers.get(customer).orElseThrow();
+            Customer stored = customers.find(customer).orElseThrow();
             // The typed "052-765-4321" is stored in E.164.
             assertThat(stored.phone().orElseThrow().e164()).isEqualTo("+972527654321");
             // The form's window and a 10-minute service time of 600 seconds, not the company's.
@@ -820,7 +820,7 @@ class CustomerControllerIT {
         transactions.inTransaction(() -> customers.add(customer));
         if (retired) {
             transactions.inTransaction(() -> {
-                Customer stored = customers.get(customer.id()).orElseThrow();
+                Customer stored = customers.find(customer.id()).orElseThrow();
                 stored.retire(InUse.NONE, CREATED.plusSeconds(60));
                 customers.save(stored);
             });
@@ -1026,7 +1026,7 @@ class CustomerControllerIT {
         transactions.inTransaction(() -> customers.add(customer));
         if (retired) {
             transactions.inTransaction(() -> {
-                Customer stored = customers.get(customer.id()).orElseThrow();
+                Customer stored = customers.find(customer.id()).orElseThrow();
                 stored.retire(InUse.NONE, CREATED.plusSeconds(60));
                 customers.save(stored);
             });
@@ -1075,7 +1075,7 @@ class CustomerControllerIT {
         transactions.inTransaction(() -> customers.add(customer));
         if (end != CustomerEnd.NONE) {
             transactions.inTransaction(() -> {
-                Customer stored = customers.get(customer.id()).orElseThrow();
+                Customer stored = customers.find(customer.id()).orElseThrow();
                 if (end == CustomerEnd.RETIRED) {
                     stored.retire(InUse.NONE, CREATED.plusSeconds(60));
                 } else {
@@ -1106,7 +1106,7 @@ class CustomerControllerIT {
     /** The customer's stored location and flags, read inside a transaction of their own. */
     private Stored stored(CustomerId id) {
         return transactions.inTransaction(() -> {
-            Customer customer = customers.get(id).orElseThrow();
+            Customer customer = customers.find(id).orElseThrow();
             return new Stored(customer.location(), Set.copyOf(customer.flags()));
         });
     }
