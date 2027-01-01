@@ -60,8 +60,12 @@ public final class OpenPlan {
      *     stored
      */
     public OpenedPlan open(Actor actor, LocalDate date) {
-        OpenedPlan opened = Refusals.recordedBy(
-                auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, DeliveryDate.of(date)));
+        OpenedPlan opened = Refusals.runAndRecordAnyRefusal(
+                auditLog,
+                actor.callContext(),
+                clock.now(),
+                List.of(),
+                () -> change.apply(actor, DeliveryDate.of(date)));
         liveUpdates.sendPlanChanged(opened.plan());
         return opened;
     }

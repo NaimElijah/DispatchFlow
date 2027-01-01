@@ -12,7 +12,7 @@ import java.util.Objects;
  *
  * <p>The settings embed each peak in three of their columns. Its constructor checks a rule, so
  * Planning's persistence adapter registers an instantiator that rebuilds it through {@code
- * StoredStateInvalid.whileRestoring}, and stored hours the rule refuses are an incident (ADR-126).
+ * StoredStateInvalid.restoreOrThrow}, and stored hours the rule refuses are an incident (ADR-126).
  *
  * @param start the first moment of the bucket
  * @param end the moment it ends, not included

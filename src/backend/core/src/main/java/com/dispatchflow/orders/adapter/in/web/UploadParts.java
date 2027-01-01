@@ -82,6 +82,6 @@ final class UploadParts {
 
     /** An item at the part's name, escaped as a JSON pointer's token (RFC 6901). */
     private static ProblemItem buildProblemItem(String code, String name) {
-        return ProblemItem.pointer(code, "/" + name.replace("~", "~0").replace("/", "~1"));
+        return ProblemItem.atPointer(code, "/" + name.replace("~", "~0").replace("/", "~1"));
     }
 }

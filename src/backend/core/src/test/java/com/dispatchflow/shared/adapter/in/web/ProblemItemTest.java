@@ -18,14 +18,14 @@ class ProblemItemTest {
     void GivenAPointerOverTheLimitInCharsButNotInCodePoints_WhenAnItemIsMade_ThenItIsKept() {
         String pointer = "/" + WIDE_LETTER.repeat(100) + "/" + WIDE_LETTER.repeat(20);
 
-        assertThat(ProblemItem.pointer("UNKNOWN_PROPERTY", pointer).pointer()).isEqualTo(pointer);
+        assertThat(ProblemItem.atPointer("UNKNOWN_PROPERTY", pointer).pointer()).isEqualTo(pointer);
     }
 
     @Test
     void GivenAPointerOverTheLimitInCodePoints_WhenAnItemIsMade_ThenItIsCutAtItsLastSlashCountedInCodePoints() {
         String ancestor = "/" + WIDE_LETTER.repeat(100);
 
-        String pointer = ProblemItem.pointer("UNKNOWN_PROPERTY", ancestor + "/" + WIDE_LETTER.repeat(50))
+        String pointer = ProblemItem.atPointer("UNKNOWN_PROPERTY", ancestor + "/" + WIDE_LETTER.repeat(50))
                 .pointer();
 
         assertThat(pointer).isEqualTo(ancestor);
@@ -39,28 +39,28 @@ class ProblemItemTest {
         String pointer = ancestor + "/~1b/c";
 
         assertThat(pointer.charAt(Problems.MAX_POINTER_LENGTH - 1)).isEqualTo('~');
-        assertThat(ProblemItem.pointer("UNKNOWN_PROPERTY", pointer).pointer()).isEqualTo(ancestor);
+        assertThat(ProblemItem.atPointer("UNKNOWN_PROPERTY", pointer).pointer()).isEqualTo(ancestor);
     }
 
     @Test
     void GivenALongTokenUnderAShortOne_WhenAnItemIsMade_ThenItIsCutToTheShortOne() {
         String pointer = "/stops/" + "1".repeat(Problems.MAX_POINTER_LENGTH * 2);
 
-        assertThat(ProblemItem.pointer("UNKNOWN_PROPERTY", pointer).pointer()).isEqualTo("/stops");
+        assertThat(ProblemItem.atPointer("UNKNOWN_PROPERTY", pointer).pointer()).isEqualTo("/stops");
     }
 
     @Test
     void GivenOneTokenLongerThanTheLimit_WhenAnItemIsMade_ThenItNamesTheWholeBody() {
         String pointer = "/" + "p".repeat(Problems.MAX_POINTER_LENGTH * 2);
 
-        assertThat(ProblemItem.pointer("UNKNOWN_PROPERTY", pointer).pointer()).isEmpty();
+        assertThat(ProblemItem.atPointer("UNKNOWN_PROPERTY", pointer).pointer()).isEmpty();
     }
 
     @Test
     void GivenAPointerWithASlashJustPastTheLimit_WhenAnItemIsMade_ThenItKeepsEveryCodePointTheLimitAllows() {
         String ancestor = "/" + "a".repeat(Problems.MAX_POINTER_LENGTH - 1);
 
-        assertThat(ProblemItem.pointer("UNKNOWN_PROPERTY", ancestor + "/b").pointer())
+        assertThat(ProblemItem.atPointer("UNKNOWN_PROPERTY", ancestor + "/b").pointer())
                 .isEqualTo(ancestor);
     }
 
@@ -81,12 +81,12 @@ class ProblemItemTest {
 
     @Test
     void GivenAPointerWithinTheLimit_WhenAnItemIsMade_ThenItIsKept() {
-        assertThat(ProblemItem.pointer("REQUIRED", "/stops/0/name").pointer()).isEqualTo("/stops/0/name");
+        assertThat(ProblemItem.atPointer("REQUIRED", "/stops/0/name").pointer()).isEqualTo("/stops/0/name");
     }
 
     @Test
     void GivenAParameter_WhenAnItemIsMade_ThenItsPlaceIsRenderedInLowerCase() {
-        assertThat(ProblemItem.parameter("WRONG_TYPE", "planId", ProblemItem.Place.PATH)
+        assertThat(ProblemItem.atParameter("WRONG_TYPE", "planId", ProblemItem.Place.PATH)
                         .asMap())
                 .containsEntry("parameter", Map.of("name", "planId", "in", "path"))
                 .doesNotContainKey("pointer");
@@ -94,14 +94,15 @@ class ProblemItemTest {
 
     @Test
     void GivenADomainError_WhenARefusalItemIsMade_ThenItHasTheErrorsCodeAndParamsAndNoPlace() {
-        ProblemItem item = ProblemItem.refusal(new OrdersError.DateInPast(DeliveryDate.of(LocalDate.of(2026, 3, 15))));
+        ProblemItem item =
+                ProblemItem.ofRefusal(new OrdersError.DateInPast(DeliveryDate.of(LocalDate.of(2026, 3, 15))));
 
         assertThat(item.asMap()).isEqualTo(Map.of("code", "DATE_IN_PAST", "params", Map.of("date", "2026-03-15")));
     }
 
     @Test
     void GivenTheRequestAsAWhole_WhenAnItemIsMadeForIt_ThenItHasNeitherAPointerNorAParameter() {
-        ProblemItem item = ProblemItem.request("INVALID_VALUE");
+        ProblemItem item = ProblemItem.forWholeRequest("INVALID_VALUE");
 
         assertThat(item.asMap()).isEqualTo(Map.of("code", "INVALID_VALUE", "params", Map.of()));
     }

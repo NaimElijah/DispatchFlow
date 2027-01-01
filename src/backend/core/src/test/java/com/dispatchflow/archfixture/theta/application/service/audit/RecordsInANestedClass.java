@@ -31,7 +31,7 @@ public class RecordsInANestedClass {
 
         /** Records a success. */
         void record() {
-            auditLog.succeeded();
+            auditLog.recordSuccess();
         }
     }
 }

@@ -15,11 +15,12 @@ import com.dispatchflow.shared.application.NotFound;
  *
  * <p>Through the Driver role alone, an actor sees a proof only on their own route; an account that
  * is also a Dispatcher or an Admin sees every proof (BR-02). For such a Driver, {@link
- * LiveOpsViews#stopOfProof} gives the stop whose delivery names the proof, and Planning's {@link
- * PublishedRoutes#findRouteOfStop} that stop's route in force and its driver now; a proof on any
- * other route answers {@link NotFound}, the same as an unknown ID, so a driver learns nothing of
- * another route's proofs. {@link ProofQueriesChange} makes that check in a read-only transaction;
- * after it, the file is read from {@link ProofStore}, on disk, outside any transaction.
+ * LiveOpsViews#findStopOfProof} gives the stop whose delivery names the proof, and Planning's
+ * {@link PublishedRoutes#findRouteOfStop} that stop's route in force and its driver now; a proof on
+ * any other route answers {@link NotFound}, the same as an unknown ID, so a driver learns nothing
+ * of another route's proofs. {@link ProofQueriesChange} makes that check in a read-only
+ * transaction; after it, the file is read from {@link ProofStore}, on disk, outside any
+ * transaction.
  *
  * <p>To Be Implemented. Rows: FR-105, NFR-38, BR-02.
  */
@@ -52,7 +53,7 @@ public final class ProofQueries {
      *     actor views through the Driver role alone and the proof's stop is on no route in force
      *     that they drive (BR-02)
      */
-    public ProofUpload proof(Actor actor, ProofId proof) {
+    public ProofUpload getProof(Actor actor, ProofId proof) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

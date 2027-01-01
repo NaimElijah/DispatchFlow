@@ -40,7 +40,7 @@ class JpaRatingRequestRepository implements RatingRequestRepository {
     }
 
     @Override
-    public Optional<RatingRequest> get(RatingRequestId request) {
+    public Optional<RatingRequest> find(RatingRequestId request) {
         return ratingRequests.findById(request.value());
     }
 
@@ -56,16 +56,16 @@ class JpaRatingRequestRepository implements RatingRequestRepository {
     }
 
     @Override
-    public Optional<RatingRequest> openFor(PhoneNumber phone, Instant receivedAt) {
+    public Optional<RatingRequest> findRequestAnsweredBy(PhoneNumber phone, Instant receivedAt) {
         return ratingRequests
-                .latestAcceptedBetween(phone, receivedAt.minus(RatingRequest.ANSWER_WINDOW), receivedAt)
+                .findLatestAcceptedId(phone, receivedAt.minus(RatingRequest.ANSWER_WINDOW), receivedAt)
                 .flatMap(ratingRequests::findById);
     }
 
     @Override
-    public List<RatingRequestId> withPersonalDataDue(Instant now) {
+    public List<RatingRequestId> listIdsWithExpiredData(Instant now) {
         return ratingRequests
-                .withPersonalDataDue(
+                .listIdsWithExpiredData(
                         now, IsraelDateTime.ZONE.getId(), MessagingRetention.MESSAGES_AND_REPLIES.toString())
                 .stream()
                 .map(RatingRequestId::of)

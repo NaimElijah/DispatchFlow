@@ -60,6 +60,6 @@ public record VehicleName(String value) {
      * @throws StoredStateInvalid when the rule refuses the stored name, or it is blank
      */
     public static VehicleName ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(VehicleName.class, () -> new VehicleName(stored));
+        return StoredStateInvalid.restoreOrThrow(VehicleName.class, () -> new VehicleName(stored));
     }
 }

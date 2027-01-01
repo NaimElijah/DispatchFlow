@@ -88,9 +88,9 @@ public class ApplySolveResultChange {
                 .orElseThrow(
                         () -> new IllegalStateException("job " + job.id().value() + " succeeded but keeps no result"));
         Instant now = clock.now();
-        plan.applySolveResult(job, ids.fresh(routesAndStopsOf(result)), now);
+        plan.applySolveResult(job, ids.nextIds(routesAndStopsOf(result)), now);
         plans.save(plan);
-        auditLog.succeeded(call, now, List.of(AuditedRecord.of(plan.id()), AuditedRecord.of(job.id())));
+        auditLog.recordSuccess(call, now, List.of(AuditedRecord.of(plan.id()), AuditedRecord.of(job.id())));
         return true;
     }
 

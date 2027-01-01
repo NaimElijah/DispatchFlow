@@ -104,6 +104,6 @@ class JpaGeocodeCache implements GeocodeCache {
 
     /** The row's point, rebuilt as stored state: one out of range is an incident, not a refusal. */
     private static GeoPoint pointOf(GeocodeCacheEntry entry) {
-        return StoredStateInvalid.whileRestoring(GeoPoint.class, () -> GeoPoint.of(entry.lat(), entry.lon()));
+        return StoredStateInvalid.restoreOrThrow(GeoPoint.class, () -> GeoPoint.of(entry.lat(), entry.lon()));
     }
 }

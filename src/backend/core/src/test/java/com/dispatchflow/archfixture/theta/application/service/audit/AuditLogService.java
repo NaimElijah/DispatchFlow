@@ -8,8 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuditLogService implements AuditLog {
 
     @Override
-    public void succeeded() {}
+    public void recordSuccess() {}
 
     @Override
-    public void refused() {}
+    public void recordRefusal() {}
 }

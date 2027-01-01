@@ -62,7 +62,7 @@ public class ChangeDepotChange {
         StaleVersion.requireCurrent(KIND, FleetRegister.KEY, register.version(), expected);
         register.changeDepot(depot, name, location);
         registers.save(register);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(depot)));
+        auditLog.recordSuccess(actor.callContext(), clock.now(), List.of(AuditedRecord.of(depot)));
         return register.version();
     }
 }

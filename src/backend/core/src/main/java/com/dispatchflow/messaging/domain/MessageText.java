@@ -48,8 +48,8 @@ public final class MessageText implements PersonalData {
         Objects.requireNonNull(company, "company");
         Objects.requireNonNull(wording, "wording");
         String body = switch (Objects.requireNonNull(language, "language")) {
-            case HEBREW -> hebrew(wording);
-            case ENGLISH -> english(wording);
+            case HEBREW -> toHebrew(wording);
+            case ENGLISH -> toEnglish(wording);
         };
         String text = company.value() + AFTER_NAME + body;
         if (text.length() > MAXIMUM_LENGTH) {
@@ -103,13 +103,14 @@ public final class MessageText implements PersonalData {
     }
 
     /** ADR-031's wording, as written. */
-    private static String hebrew(Wording wording) {
+    private static String toHebrew(Wording wording) {
         return switch (wording) {
-            case Wording.OutForDelivery(QuarterHour arrival) -> "המשלוח בדרך ויגיע היום בין " + window(arrival);
+            case Wording.OutForDelivery(QuarterHour arrival) -> "המשלוח בדרך ויגיע היום בין " + toWindowText(arrival);
             case Wording.ArrivingSoon arrivingSoon -> "הנהג יגיע אליך בעוד כ-15 דקות";
-            case Wording.TimeChanged(QuarterHour arrival) -> "זמן ההגעה עודכן: היום בין " + window(arrival);
-            case Wording.DeliveryChanged(DispatchPhone phone) -> "חל שינוי במשלוח. לפרטים: " + phone.national();
-            case Wording.MissedYou(DispatchPhone phone) -> "לא הצלחנו למסור את המשלוח. לפרטים: " + phone.national();
+            case Wording.TimeChanged(QuarterHour arrival) -> "זמן ההגעה עודכן: היום בין " + toWindowText(arrival);
+            case Wording.DeliveryChanged(DispatchPhone phone) -> "חל שינוי במשלוח. לפרטים: " + phone.nationalNumber();
+            case Wording.MissedYou(DispatchPhone phone) ->
+                "לא הצלחנו למסור את המשלוח. לפרטים: " + phone.nationalNumber();
             case Wording.Delivered(boolean leftAtDoor, boolean asksForRating) ->
                 "המשלוח נמסר" + (leftAtDoor ? " (ליד הדלת)." : ".")
                         + (asksForRating ? " איך היה? השב/י במספר 1–10" : "");
@@ -123,15 +124,17 @@ public final class MessageText implements PersonalData {
     }
 
     /** ADR-108's English wording, as decided. */
-    private static String english(Wording wording) {
+    private static String toEnglish(Wording wording) {
         return switch (wording) {
             case Wording.OutForDelivery(QuarterHour arrival) ->
-                "Your delivery arrives today between " + window(arrival);
+                "Your delivery arrives today between " + toWindowText(arrival);
             case Wording.ArrivingSoon arrivingSoon -> "The driver will reach you in about 15 minutes";
-            case Wording.TimeChanged(QuarterHour arrival) -> "Arrival time updated: today between " + window(arrival);
+            case Wording.TimeChanged(QuarterHour arrival) ->
+                "Arrival time updated: today between " + toWindowText(arrival);
             case Wording.DeliveryChanged(DispatchPhone phone) ->
-                "Your delivery has changed. Details: " + phone.national();
-            case Wording.MissedYou(DispatchPhone phone) -> "We could not deliver it. Details: " + phone.national();
+                "Your delivery has changed. Details: " + phone.nationalNumber();
+            case Wording.MissedYou(DispatchPhone phone) ->
+                "We could not deliver it. Details: " + phone.nationalNumber();
             case Wording.Delivered(boolean leftAtDoor, boolean asksForRating) ->
                 "Delivered" + (leftAtDoor ? " (at the door)." : ".") + (asksForRating ? " How was it? Reply 1–10" : "");
             case Wording.Answering(ReplyMessage message) ->
@@ -143,11 +146,11 @@ public final class MessageText implements PersonalData {
         };
     }
 
-    private static String window(QuarterHour arrival) {
-        return clock(arrival.windowStart()) + WINDOW_DASH + clock(arrival.windowEnd());
+    private static String toWindowText(QuarterHour arrival) {
+        return toTimeText(arrival.windowStart()) + WINDOW_DASH + toTimeText(arrival.windowEnd());
     }
 
-    private static String clock(LocalTime time) {
+    private static String toTimeText(LocalTime time) {
         return CLOCK.format(time);
     }
 }

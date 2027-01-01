@@ -36,18 +36,19 @@ public final class ValueFreeException extends RuntimeException {
      *     trace and stand-ins of its cause and suppressed exceptions
      */
     public static ValueFreeException of(Throwable original) {
-        return mirror(original, Collections.newSetFromMap(new IdentityHashMap<>()));
+        return copyWithoutMessages(original, Collections.newSetFromMap(new IdentityHashMap<>()));
     }
 
-    private static ValueFreeException mirror(Throwable original, Set<Throwable> met) {
+    private static ValueFreeException copyWithoutMessages(Throwable original, Set<Throwable> met) {
         met.add(original);
         Throwable cause = original.getCause();
         ValueFreeException standIn = new ValueFreeException(
-                original.getClass().getName(), cause == null || met.contains(cause) ? null : mirror(cause, met));
+                original.getClass().getName(),
+                cause == null || met.contains(cause) ? null : copyWithoutMessages(cause, met));
         standIn.setStackTrace(original.getStackTrace());
         for (Throwable suppressed : original.getSuppressed()) {
             if (!met.contains(suppressed)) {
-                standIn.addSuppressed(mirror(suppressed, met));
+                standIn.addSuppressed(copyWithoutMessages(suppressed, met));
             }
         }
         return standIn;

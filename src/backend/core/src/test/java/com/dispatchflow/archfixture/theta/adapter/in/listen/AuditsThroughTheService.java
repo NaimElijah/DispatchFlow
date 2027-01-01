@@ -14,6 +14,6 @@ public class AuditsThroughTheService {
 
     /** Records a success that no change commits with. */
     public void on() {
-        auditLog.succeeded();
+        auditLog.recordSuccess();
     }
 }

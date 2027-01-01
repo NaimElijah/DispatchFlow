@@ -76,11 +76,11 @@ class StandInSession extends OncePerRequestFilter {
      * Reads the entry the stand-in acts as.
      *
      * @param environment the environment, with the shared list imported and {@value #ACCOUNT} set
-     * @throws IllegalStateException when {@link StandInGuard#check} refuses the environment, or
-     *     {@value #ACCOUNT} is unset or names no entry on the list
+     * @throws IllegalStateException when {@link StandInGuard#requireSafeEnvironment} refuses the
+     *     environment, or {@value #ACCOUNT} is unset or names no entry on the list
      */
     StandInSession(Environment environment) {
-        StandInGuard.check(environment);
+        StandInGuard.requireSafeEnvironment(environment);
         String name = environment.getProperty(ACCOUNT);
         if (name == null || name.isBlank()) {
             throw new IllegalStateException(ACCOUNT + " is unset, so the stand-in session acts as no account: the"

@@ -5,7 +5,8 @@ import java.util.Objects;
 
 /**
  * A route's driver at a report's corrected time and its driver now, which Live Operations'
- * {@code RouteRun.start} and {@code RouteRun.finish} take (FR-68, FR-329, ADR-114).
+ * {@code RouteRun.start}, {@code RouteRun.refuseSecondStart} and {@code RouteRun.finish} take
+ * (FR-68, FR-329, ADR-114).
  *
  * <p>To Be Implemented.
  *

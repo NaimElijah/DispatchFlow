@@ -55,7 +55,7 @@ class PositionLogPersistenceIT {
             log.append(List.of(second, kept(100 + n, TEL_AVIV, T.plus(Duration.ofMinutes(5)))));
         });
 
-        assertThat(transactions.inTransaction(() -> log.lastTwo(route(n)))).containsExactly(second, third);
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n)))).containsExactly(second, third);
     }
 
     @Test
@@ -65,7 +65,7 @@ class PositionLogPersistenceIT {
         KeptPosition receivedLater = new KeptPosition(route(n), DRIVER_A, JAFFA, T, T.plusSeconds(20));
         transactions.inTransaction(() -> log.append(List.of(receivedLater, receivedFirst)));
 
-        assertThat(transactions.inTransaction(() -> log.lastTwo(route(n))))
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n))))
                 .containsExactly(receivedFirst, receivedLater);
     }
 
@@ -75,7 +75,7 @@ class PositionLogPersistenceIT {
         KeptPosition only = kept(n, TEL_AVIV, T);
         transactions.inTransaction(() -> log.append(List.of(only)));
 
-        assertThat(transactions.inTransaction(() -> log.lastTwo(route(n)))).containsExactly(only);
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n)))).containsExactly(only);
     }
 
     @Test
@@ -83,7 +83,7 @@ class PositionLogPersistenceIT {
         int n = 4;
         transactions.inTransaction(() -> log.append(List.of()));
 
-        assertThat(transactions.inTransaction(() -> log.lastTwo(route(n)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n)))).isEmpty();
         assertThat(storedPositions(n)).isZero();
     }
 
@@ -100,7 +100,7 @@ class PositionLogPersistenceIT {
 
         assertThat(cutoff).isEqualTo(now.minus(Duration.ofDays(7)).plus(Duration.ofHours(1)));
         assertThat(deleted).isEqualTo(2);
-        assertThat(transactions.inTransaction(() -> log.lastTwo(route(n))))
+        assertThat(transactions.inTransaction(() -> log.listLastTwo(route(n))))
                 .extracting(KeptPosition::receivedAt)
                 .containsExactly(cutoff.plusSeconds(1));
     }

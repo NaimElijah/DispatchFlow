@@ -70,24 +70,24 @@ public final class EmailAddress implements PersonalData {
     public static EmailAddress parse(String text) {
         String trimmed = Objects.requireNonNull(text, "text").strip();
         if (trimmed.length() > MAX_ADDRESS * MAX_RAW_UNITS_PER_CHARACTER) {
-            throw invalid();
+            throw invalidEmailError();
         }
         int at = trimmed.indexOf(AT);
         if (at <= 0 || at != trimmed.lastIndexOf(AT) || at == trimmed.length() - 1) {
-            throw invalid();
+            throw invalidEmailError();
         }
         // NFC, so a precomposed letter and its decomposed or conjoining form are one address.
         String localPart = Normalizer.normalize(trimmed.substring(0, at), Normalizer.Form.NFC);
-        if (localPart.length() > MAX_LOCAL_PART || !isDotAtom(localPart)) {
-            throw invalid();
+        if (localPart.length() > MAX_LOCAL_PART || !isValidLocalPart(localPart)) {
+            throw invalidEmailError();
         }
         String domain = trimmed.substring(at + 1);
         if (domain.codePoints().anyMatch(IDNA_DEVIATIONS::contains)) {
-            throw invalid();
+            throw invalidEmailError();
         }
-        String canonical = foldAscii(localPart) + AT + asciiDomain(domain);
+        String canonical = lowerCaseAsciiLetters(localPart) + AT + toAsciiDomain(domain);
         if (canonical.length() > MAX_ADDRESS) {
-            throw invalid();
+            throw invalidEmailError();
         }
         return new EmailAddress(canonical);
     }
@@ -101,40 +101,40 @@ public final class EmailAddress implements PersonalData {
      * @throws StoredStateInvalid when {@link #parse} refuses the stored text
      */
     public static EmailAddress ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(EmailAddress.class, () -> parse(stored));
+        return StoredStateInvalid.restoreOrThrow(EmailAddress.class, () -> parse(stored));
     }
 
-    private static String asciiDomain(String domain) {
+    private static String toAsciiDomain(String domain) {
         String ascii;
         try {
             ascii = IDN.toASCII(domain, IDN.USE_STD3_ASCII_RULES);
         } catch (IllegalArgumentException notAHostName) {
             // The cause is dropped on purpose: its message may quote the domain, which is personal
             // data.
-            throw invalid();
+            throw invalidEmailError();
         }
         // IDN accepts a trailing dot, which would make a second spelling of the same domain.
         String[] labels = ascii.split(LABEL_SEPARATOR, -1);
         if (labels.length < MIN_LABELS) {
-            throw invalid();
+            throw invalidEmailError();
         }
         for (String label : labels) {
             if (label.isEmpty()) {
-                throw invalid();
+                throw invalidEmailError();
             }
         }
-        return foldAscii(ascii);
+        return lowerCaseAsciiLetters(ascii);
     }
 
-    private static boolean isDotAtom(String localPart) {
+    private static boolean isValidLocalPart(String localPart) {
         if (localPart.startsWith(DOT) || localPart.endsWith(DOT) || localPart.contains(DOT + DOT)) {
             return false;
         }
-        return localPart.codePoints().allMatch(point -> point == '.' || isAtext(point));
+        return localPart.codePoints().allMatch(point -> point == '.' || isAllowedInLocalPart(point));
     }
 
     /** RFC 5322 atext, widened to non-ASCII letters for internationalized local parts (RFC 6531). */
-    private static boolean isAtext(int point) {
+    private static boolean isAllowedInLocalPart(int point) {
         if (point >= ASCII_LIMIT) {
             return Character.isLetter(point) && !FILLERS.contains(point);
         }
@@ -145,7 +145,7 @@ public final class EmailAddress implements PersonalData {
     }
 
     /** BR-45 folds ASCII letters only, so a non-ASCII letter keeps its case. */
-    private static String foldAscii(String text) {
+    private static String lowerCaseAsciiLetters(String text) {
         StringBuilder folded = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char current = text.charAt(i);
@@ -154,7 +154,7 @@ public final class EmailAddress implements PersonalData {
         return folded.toString();
     }
 
-    private static RuleViolation invalid() {
+    private static RuleViolation invalidEmailError() {
         return new RuleViolation(new InvalidEmail());
     }
 

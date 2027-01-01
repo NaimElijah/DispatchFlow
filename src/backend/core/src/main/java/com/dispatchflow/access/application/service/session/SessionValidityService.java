@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Access's implementation of {@code SessionValidity}: whether an access token's account and session
  * generations are still current, for the security filter and the stream's heartbeat (ADR-045,
  * NFR-177, NFR-267). It reads through two narrow reads, never a whole aggregate: {@code
- * UserAccountRepository.activeGenerationOf} and {@code SessionRepository.liveGenerationOf}. The
+ * UserAccountRepository.findActiveGeneration} and {@code SessionRepository.findLiveGeneration}. The
  * persistence adapter caches those reads (ADR-045), so this stays the one implementation of {@code
  * SessionValidity}, cached or not.
  *

@@ -118,7 +118,7 @@ class StopMessagesPersistenceIT {
         });
 
         StopMessages loaded =
-                transactions.inTransaction(() -> repository.get(stop(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(stop(n)).orElseThrow());
 
         assertThat(MessageDescription.everyMessageOf(loaded)).isEqualTo(MessageDescription.everyMessageOf(added));
         assertThat(loaded.stop()).isEqualTo(stop(n));
@@ -129,7 +129,7 @@ class StopMessagesPersistenceIT {
 
     @Test
     void GivenNoTriggerForAStop_WhenItsMessagesAreLoaded_ThenThereAreNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(stop(4)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(stop(4)))).isEmpty();
     }
 
     // --- versions and conflicts
@@ -142,14 +142,14 @@ class StopMessagesPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            StopMessages messages = repository.get(stop(n)).orElseThrow();
+            StopMessages messages = repository.find(stop(n)).orElseThrow();
             messages.claim(messageId(n, 1), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(ten, 1));
             repository.save(messages);
         });
         long claimed = storedVersion(n);
         transactions.inTransaction(() -> {
-            StopMessages messages = repository.get(stop(n)).orElseThrow();
-            messages.accepted(messageId(n, 1), REFERENCE, at(ten, 2));
+            StopMessages messages = repository.find(stop(n)).orElseThrow();
+            messages.markAccepted(messageId(n, 1), REFERENCE, at(ten, 2));
             repository.save(messages);
         });
 
@@ -163,9 +163,9 @@ class StopMessagesPersistenceIT {
         transactions.inTransaction(() -> repository.add(pendingOutForDelivery(n, ten, phone(n))));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    StopMessages mine = repository.get(stop(n)).orElseThrow();
+                    StopMessages mine = repository.find(stop(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        StopMessages theirs = repository.get(stop(n)).orElseThrow();
+                        StopMessages theirs = repository.find(stop(n)).orElseThrow();
                         theirs.claim(messageId(n, 1), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(ten, 1));
                         repository.save(theirs);
                     });
@@ -193,9 +193,9 @@ class StopMessagesPersistenceIT {
         transactions.inTransaction(() -> repository.add(pendingOutForDelivery(n, ten, phone(n))));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    StopMessages mine = repository.get(stop(n)).orElseThrow();
+                    StopMessages mine = repository.find(stop(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        StopMessages theirs = repository.get(stop(n)).orElseThrow();
+                        StopMessages theirs = repository.find(stop(n)).orElseThrow();
                         theirs.onDeliveryChanged(
                                 messageId(n, 2),
                                 to,
@@ -236,7 +236,7 @@ class StopMessagesPersistenceIT {
         transactions.inTransaction(() -> repository.add(pendingOutForDelivery(n, ten, phone(n))));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    StopMessages messages = repository.get(stop(n)).orElseThrow();
+                    StopMessages messages = repository.find(stop(n)).orElseThrow();
                     messages.onDeliveryChanged(
                             messageId(n, 2),
                             to,
@@ -244,7 +244,7 @@ class StopMessagesPersistenceIT {
                             RouteProgress.IN_PROGRESS,
                             StopProgress.NOT_REACHED,
                             at(ten, 1));
-                    repository.capOn(dayOf(n));
+                    repository.readDailyCapUnderLock(dayOf(n));
                     repository.save(messages);
                 }))
                 .isInstanceOf(AssertionError.class)
@@ -285,15 +285,15 @@ class StopMessagesPersistenceIT {
         transactions.inTransaction(() -> {
             repository.add(pendingOutForDelivery(pendingLater, at(ten, 5), phone(n)));
             StopMessages unknown = claimed(unknownEarlier, ten, phone(n));
-            unknown.outcomeUnknown(messageId(unknownEarlier, 1), ProviderRepeats.DROPPED_BY_REFERENCE, at(ten, 2));
+            unknown.markOutcomeUnknown(messageId(unknownEarlier, 1), ProviderRepeats.DROPPED_BY_REFERENCE, at(ten, 2));
             repository.add(unknown);
             StopMessages accepted = claimed(acceptedOnly, at(ten, -1), phone(n));
-            accepted.accepted(messageId(acceptedOnly, 1), REFERENCE, at(ten, 1));
+            accepted.markAccepted(messageId(acceptedOnly, 1), REFERENCE, at(ten, 1));
             repository.add(accepted);
         });
         Set<StopId> ours = Set.of(stop(pendingLater), stop(unknownEarlier), stop(acceptedOnly));
 
-        List<StopId> claimable = transactions.inTransaction(() -> repository.withPendingMessages());
+        List<StopId> claimable = transactions.inTransaction(() -> repository.listStopsWithMessagesToSend());
 
         assertThat(claimable).filteredOn(ours::contains).containsExactly(stop(unknownEarlier), stop(pendingLater));
     }
@@ -311,17 +311,18 @@ class StopMessagesPersistenceIT {
             repository.add(pendingOutForDelivery(100 + n, tenOn(n), phone(n)));
             repository.add(claimed(200 + n, tenOn(n).minus(oneDay), phone(n)));
             repository.add(claimed(300 + n, tenOn(n).plus(oneDay), phone(n)));
-            repository.countAnswer(answerId(n, 1), day);
-            repository.countAnswer(answerId(n, 2), day);
-            repository.countAnswer(answerId(n, 3), day.plusDays(1));
+            repository.addAnswerIfCapHasRoom(answerId(n, 1), day);
+            repository.addAnswerIfCapHasRoom(answerId(n, 2), day);
+            repository.addAnswerIfCapHasRoom(answerId(n, 3), day.plusDays(1));
         });
 
-        assertThat(transactions.inTransaction(() -> repository.capOn(day))).isEqualTo(new DailySendCap(7));
+        assertThat(transactions.inTransaction(() -> repository.readDailyCapUnderLock(day)))
+                .isEqualTo(new DailySendCap(7));
     }
 
     @Test
     void GivenADayWithNoMessageAndNoAnswer_WhenItsCapIsRead_ThenNothingCounts() {
-        assertThat(transactions.inTransaction(() -> repository.capOn(dayOf(10))))
+        assertThat(transactions.inTransaction(() -> repository.readDailyCapUnderLock(dayOf(10))))
                 .isEqualTo(new DailySendCap(0));
     }
 
@@ -330,11 +331,12 @@ class StopMessagesPersistenceIT {
         int n = 11;
         LocalDate day = dayOf(n);
 
-        boolean first = transactions.inTransaction(() -> repository.countAnswer(answerId(n, 1), day));
-        boolean again = transactions.inTransaction(() -> repository.countAnswer(answerId(n, 1), day));
+        boolean first = transactions.inTransaction(() -> repository.addAnswerIfCapHasRoom(answerId(n, 1), day));
+        boolean again = transactions.inTransaction(() -> repository.addAnswerIfCapHasRoom(answerId(n, 1), day));
 
         assertThat(List.of(first, again)).containsExactly(true, true);
-        assertThat(transactions.inTransaction(() -> repository.capOn(day))).isEqualTo(new DailySendCap(1));
+        assertThat(transactions.inTransaction(() -> repository.readDailyCapUnderLock(day)))
+                .isEqualTo(new DailySendCap(1));
     }
 
     @Test
@@ -343,12 +345,12 @@ class StopMessagesPersistenceIT {
         LocalDate day = dayOf(n);
         storeCountedAnswers(n, day, DailySendCap.LIMIT - 1);
 
-        boolean last = transactions.inTransaction(() -> repository.countAnswer(answerId(n, 1), day));
-        boolean over = transactions.inTransaction(() -> repository.countAnswer(answerId(n, 2), day));
-        boolean overAgain = transactions.inTransaction(() -> repository.countAnswer(answerId(n, 2), day));
+        boolean last = transactions.inTransaction(() -> repository.addAnswerIfCapHasRoom(answerId(n, 1), day));
+        boolean over = transactions.inTransaction(() -> repository.addAnswerIfCapHasRoom(answerId(n, 2), day));
+        boolean overAgain = transactions.inTransaction(() -> repository.addAnswerIfCapHasRoom(answerId(n, 2), day));
 
         assertThat(List.of(last, over, overAgain)).containsExactly(true, false, false);
-        assertThat(transactions.inTransaction(() -> repository.capOn(day)))
+        assertThat(transactions.inTransaction(() -> repository.readDailyCapUnderLock(day)))
                 .isEqualTo(new DailySendCap(DailySendCap.LIMIT));
     }
 
@@ -356,12 +358,12 @@ class StopMessagesPersistenceIT {
     void GivenAnAnswerCountedBeforeTheCapFilled_WhenItIsCountedAgain_ThenItStillMayBeSent() {
         int n = 13;
         LocalDate day = dayOf(n);
-        transactions.inTransaction(() -> repository.countAnswer(answerId(n, 1), day));
+        transactions.inTransaction(() -> repository.addAnswerIfCapHasRoom(answerId(n, 1), day));
         storeCountedAnswers(n, day, DailySendCap.LIMIT - 1);
 
-        assertThat(transactions.inTransaction(() -> repository.countAnswer(answerId(n, 1), day)))
+        assertThat(transactions.inTransaction(() -> repository.addAnswerIfCapHasRoom(answerId(n, 1), day)))
                 .isTrue();
-        assertThat(transactions.inTransaction(() -> repository.capOn(day)))
+        assertThat(transactions.inTransaction(() -> repository.readDailyCapUnderLock(day)))
                 .isEqualTo(new DailySendCap(DailySendCap.LIMIT));
     }
 
@@ -371,36 +373,38 @@ class StopMessagesPersistenceIT {
         LocalDate day = dayOf(n);
 
         transactions.inTransaction(() -> {
-            repository.capOn(day);
+            repository.readDailyCapUnderLock(day);
             assertThatThrownBy(() -> transactions.inANewTransaction(() -> {
                         shortLockTimeout();
-                        repository.capOn(day);
+                        repository.readDailyCapUnderLock(day);
                     }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
             assertThatThrownBy(() -> transactions.inANewTransaction(() -> {
                         shortLockTimeout();
-                        repository.countAnswer(answerId(n, 1), day);
+                        repository.addAnswerIfCapHasRoom(answerId(n, 1), day);
                     }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
             transactions.inANewTransaction(() -> {
                 shortLockTimeout();
-                assertThat(repository.capOn(day.plusDays(1))).isEqualTo(new DailySendCap(0));
+                assertThat(repository.readDailyCapUnderLock(day.plusDays(1))).isEqualTo(new DailySendCap(0));
             });
         });
 
-        assertThat(transactions.inTransaction(() -> repository.capOn(day))).isEqualTo(new DailySendCap(0));
+        assertThat(transactions.inTransaction(() -> repository.readDailyCapUnderLock(day)))
+                .isEqualTo(new DailySendCap(0));
     }
 
     /** A lock taken in a transaction of the call's own would be gone before the caller acts. */
     @Test
     void GivenNoTransaction_WhenADaysCapIsRead_ThenTheCallIsRefused() {
-        assertThatThrownBy(() -> repository.capOn(dayOf(15))).isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> repository.readDailyCapUnderLock(dayOf(15)))
+                .isInstanceOf(IllegalTransactionStateException.class);
     }
 
     /** A day's lock taken in a transaction of the call's own would be gone before the count is written. */
     @Test
     void GivenNoTransaction_WhenAnAnswerIsCounted_ThenTheCallIsRefused() {
-        assertThatThrownBy(() -> repository.countAnswer(answerId(50, 1), dayOf(50)))
+        assertThatThrownBy(() -> repository.addAnswerIfCapHasRoom(answerId(50, 1), dayOf(50)))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(jdbc.sql("SELECT count(*) FROM messaging.counted_answer WHERE answer_id = ?")
                         .param(answerId(50, 1).value())
@@ -419,11 +423,11 @@ class StopMessagesPersistenceIT {
             // Accepted at 10:02, 10:07 and 10:12.
             repository.add(everyState(n, ten, phone(n)));
             StopMessages later = claimed(100 + n, at(ten, 60), phone(100 + n));
-            later.accepted(messageId(100 + n, 1), REFERENCE, at(ten, 62));
+            later.markAccepted(messageId(100 + n, 1), REFERENCE, at(ten, 62));
             repository.add(later);
         });
 
-        assertThat(transactions.inTransaction(() -> repository.lastAcceptedTo(phone(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLastAcceptedTime(phone(n))))
                 .contains(at(ten, 12));
     }
 
@@ -432,9 +436,9 @@ class StopMessagesPersistenceIT {
         int n = 16;
         transactions.inTransaction(() -> repository.add(claimed(n, tenOn(n), phone(n))));
 
-        assertThat(transactions.inTransaction(() -> repository.lastAcceptedTo(phone(n))))
+        assertThat(transactions.inTransaction(() -> repository.findLastAcceptedTime(phone(n))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.lastAcceptedTo(phone(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.findLastAcceptedTime(phone(100 + n))))
                 .isEmpty();
     }
 
@@ -463,12 +467,12 @@ class StopMessagesPersistenceIT {
 
         assertThat(end).isEqualTo(lastState.plus(Duration.ofDays(90)).minus(Duration.ofHours(1)));
         assertThat(List.of(beforeTheEnd, atTheEnd)).containsExactly(0, 1);
-        assertThat(transactions.inTransaction(() -> repository.get(stop(expiring))))
+        assertThat(transactions.inTransaction(() -> repository.find(stop(expiring))))
                 .isEmpty();
         assertThat(storedMessages(expiring)).isZero();
-        assertThat(transactions.inTransaction(() -> repository.get(stop(dayLater))))
+        assertThat(transactions.inTransaction(() -> repository.find(stop(dayLater))))
                 .isPresent();
-        assertThat(transactions.inTransaction(() -> repository.get(stop(noMessage))))
+        assertThat(transactions.inTransaction(() -> repository.find(stop(noMessage))))
                 .isPresent();
     }
 
@@ -542,7 +546,7 @@ class StopMessagesPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(stop(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(stop(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("StopMessages");
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -566,7 +570,7 @@ class StopMessagesPersistenceIT {
         Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(stop(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(stop(n)))).isPresent();
     }
 
     /** The valid states the damage cases start from: message 1 is "out for delivery", pending. */
@@ -663,15 +667,15 @@ class StopMessagesPersistenceIT {
     private static StopMessages everyState(int s, Instant ten, PhoneNumber phone) {
         RecipientPhone to = new RecipientPhone.Known(phone);
         StopMessages messages = claimed(s, ten, phone);
-        messages.accepted(messageId(s, 1), REFERENCE, at(ten, 2));
+        messages.markAccepted(messageId(s, 1), REFERENCE, at(ten, 2));
         messages.onArrivalProjected(ids(s, 2), to, MESSAGES_ON, inProgress(at(ten, 100)), at(ten, 5));
         messages.claim(messageId(s, 2), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(ten, 6));
-        messages.accepted(messageId(s, 2), new ProviderReference("provider-2"), at(ten, 7));
+        messages.markAccepted(messageId(s, 2), new ProviderReference("provider-2"), at(ten, 7));
         messages.onArrivalProjected(ids(s, 3, 4), to, MESSAGES_ON, inProgress(at(ten, 20)), at(ten, 10));
         messages.claim(messageId(s, 3), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(ten, 11));
-        messages.outcomeUnknown(messageId(s, 3), ProviderRepeats.DROPPED_BY_REFERENCE, at(ten, 12));
+        messages.markOutcomeUnknown(messageId(s, 3), ProviderRepeats.DROPPED_BY_REFERENCE, at(ten, 12));
         messages.claim(messageId(s, 4), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(ten, 11));
-        messages.accepted(messageId(s, 4), new ProviderReference("provider-4"), at(ten, 12));
+        messages.markAccepted(messageId(s, 4), new ProviderReference("provider-4"), at(ten, 12));
         messages.onDeliveryChanged(
                 messageId(s, 5), to, MESSAGES_ON, RouteProgress.IN_PROGRESS, StopProgress.NOT_REACHED, at(ten, 13));
         messages.claim(messageId(s, 5), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(ten, 14));
@@ -686,7 +690,7 @@ class StopMessagesPersistenceIT {
      */
     private static StopMessages toTwoPhones(int s, Instant ten) {
         StopMessages messages = claimed(s, ten, phone(s));
-        messages.accepted(messageId(s, 1), REFERENCE, at(ten, 2));
+        messages.markAccepted(messageId(s, 1), REFERENCE, at(ten, 2));
         messages.onOutcome(
                 messageId(s, 2),
                 new RecipientPhone.Known(phone(100 + s)),
@@ -694,7 +698,7 @@ class StopMessagesPersistenceIT {
                 new ReportedOutcome.Failed(),
                 at(ten, 3));
         messages.claim(messageId(s, 2), ROOM, PhoneConsent.MAY_BE_MESSAGED, at(ten, 4));
-        messages.accepted(messageId(s, 2), new ProviderReference("provider-2"), at(ten, 5));
+        messages.markAccepted(messageId(s, 2), new ProviderReference("provider-2"), at(ten, 5));
         return messages;
     }
 

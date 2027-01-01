@@ -4,7 +4,8 @@ import java.util.Objects;
 
 /**
  * What a message trigger or a reply is judged by and written with: the messaging settings at that
- * moment ({@link com.dispatchflow.messaging.domain.settings.MessagingSettings#conditions}), the
+ * moment ({@link
+ * com.dispatchflow.messaging.domain.settings.MessagingSettings#buildSendingConditions}), the
  * company's name and language from Access, and the phone's opt-out status from its history (DL
  * §4.6).
  *

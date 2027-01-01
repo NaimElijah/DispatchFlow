@@ -50,7 +50,7 @@ public final class AlertRoutesNotStarted {
      * @param call the job's server step
      * @return how many alerts were raised; one whose key was taken doesn't count
      */
-    public int alertDue(CallContext call) {
+    public int raiseDueAlerts(CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

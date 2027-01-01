@@ -45,7 +45,7 @@ public final class ProofFormatRefused extends RuntimeException implements Applic
      *
      * @return the declared type
      */
-    public ProofMediaType declared() {
+    public ProofMediaType declaredType() {
         return declared;
     }
 }

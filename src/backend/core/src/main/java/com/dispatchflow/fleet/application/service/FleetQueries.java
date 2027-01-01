@@ -68,7 +68,7 @@ public class FleetQueries {
     public List<DriverAccount> listUnlinkedDriverAccounts(Actor actor) {
         Set<AccountId> linked =
                 views.listDrivers().stream().map(DriverView::driver).collect(Collectors.toSet());
-        return accounts.activeDriverAccounts().stream()
+        return accounts.listActiveDrivers().stream()
                 .filter(account -> !linked.contains(account.account()))
                 .toList();
     }

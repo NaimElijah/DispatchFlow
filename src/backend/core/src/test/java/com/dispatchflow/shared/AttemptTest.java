@@ -25,7 +25,7 @@ class AttemptTest {
 
     @Test
     void GivenAStoredNumberBelowOne_WhenRestored_ThenStoredStateInvalidNamesTheErrorCode() {
-        assertThatThrownBy(() -> StoredStateInvalid.whileRestoring(Attempt.class, () -> Attempt.of(0)))
+        assertThatThrownBy(() -> StoredStateInvalid.restoreOrThrow(Attempt.class, () -> Attempt.of(0)))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Attempt");
                     assertThat(invalid.detail()).contains("INVALID_ATTEMPT");

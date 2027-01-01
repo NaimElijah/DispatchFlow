@@ -15,7 +15,7 @@ import org.springframework.data.repository.Repository;
 /**
  * The Spring Data interface behind {@link JpaDeliveryRepository}: {@code save}, and the lookups the
  * port needs. The lookups that find a delivery answer its key alone, so that {@link #findById} and
- * {@link #withHeldReports} load it whole. The fetch of the held reports runs although the
+ * {@link #fetchHeldReports} load it whole. The fetch of the held reports runs although the
  * delivery's load check reads them while the delivery loads: loading whole must not depend on
  * what the check reads, because Jakarta Persistence calls touching a relationship in a lifecycle
  * callback unportable.
@@ -31,7 +31,7 @@ interface Deliveries extends Repository<Delivery, UUID> {
     Delivery save(Delivery delivery);
 
     /**
-     * Loads a delivery with its outcome records; {@link #withHeldReports} then fetches its held
+     * Loads a delivery with its outcome records; {@link #fetchHeldReports} then fetches its held
      * reports, so the two collections don't multiply each other's rows.
      *
      * @param stop the stop's UUID
@@ -48,10 +48,10 @@ interface Deliveries extends Repository<Delivery, UUID> {
      * @return the delivery, or empty
      */
     @Query("select d from Delivery d left join fetch d.heldReports where d.id = :stop")
-    Optional<Delivery> withHeldReports(UUID stop);
+    Optional<Delivery> fetchHeldReports(UUID stop);
 
     /**
-     * Loads several deliveries with their outcome records; {@link #withHeldReportsIn} then fetches
+     * Loads several deliveries with their outcome records; {@link #fetchHeldReports(Collection)} then fetches
      * their held reports.
      *
      * @param stops the stops' UUIDs
@@ -68,7 +68,7 @@ interface Deliveries extends Repository<Delivery, UUID> {
      * @return the deliveries found, each once, in no order
      */
     @Query("select d from Delivery d left join fetch d.heldReports where d.id in :stops")
-    List<Delivery> withHeldReportsIn(Collection<UUID> stops);
+    List<Delivery> fetchHeldReports(Collection<UUID> stops);
 
     /**
      * The stop of one attempt of an order.
@@ -78,13 +78,13 @@ interface Deliveries extends Repository<Delivery, UUID> {
      * @return the stop's UUID, or empty when no delivery is recorded for it
      */
     @Query("select d.id from Delivery d where d.order = :order and d.attempt = :attempt")
-    Optional<UUID> stopOf(OrderId order, Attempt attempt);
+    Optional<UUID> findStopOf(OrderId order, Attempt attempt);
 
     /**
      * The stops whose delivery still holds personal data recorded at or before its cutoff: a
      * proof's file, or the text of an <em>other</em> reason, or of a correction's reason. An
      * outcome's personal data counts from when it reached the server, as {@code
-     * Delivery.eraseExpired} reads it: its report's receipt, its held report's receipt once
+     * Delivery.eraseExpiredData} reads it: its report's receipt, its held report's receipt once
      * confirmed, the record's own time on a driver's behalf, and the correction's time.
      *
      * @param proofCutoff the latest receipt time whose proofs are due
@@ -107,5 +107,5 @@ interface Deliveries extends Repository<Delivery, UUID> {
             WHERE (h.proof_file IS NOT NULL AND h.received_at <= :proofCutoff)
                OR (h.failure_text IS NOT NULL AND h.received_at <= :reasonCutoff)
             """, nativeQuery = true)
-    List<UUID> withPersonalDataRecordedBy(Instant proofCutoff, Instant reasonCutoff);
+    List<UUID> listStopsWithExpiredData(Instant proofCutoff, Instant reasonCutoff);
 }

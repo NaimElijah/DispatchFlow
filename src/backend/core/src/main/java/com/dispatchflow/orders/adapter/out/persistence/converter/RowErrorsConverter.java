@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ArrayNode;
  * make it load or build any other class. It checks the package before it loads the class, and loads
  * it without initializing it. Anything else, and any text not in this form, is {@link
  * StoredStateInvalid}. An error its record now refuses is too, through {@code
- * StoredStateInvalid.whileRestoring}, which the base class runs.
+ * StoredStateInvalid.restoreOrThrow}, which the base class runs.
  *
  * <p>Writing refuses with {@link AssertionError} an error the reader would refuse, so no row is
  * stored that can't be loaded again. It checks the type first, then reads its own text back: a
@@ -115,7 +115,7 @@ public final class RowErrorsConverter extends StoredValueConverter<RowErrors, St
         try {
             return JSON.treeToValue(value, errorType);
         } catch (JacksonException unreadable) {
-            // A record's own rule refused the stored components: rethrown for whileRestoring, which
+            // A record's own rule refused the stored components: rethrown for restoreOrThrow, which
             // names the rule. Jackson's message quotes the stored text, so no other cause is kept.
             throw ruleViolationIn(unreadable)
                     .orElseThrow(() -> new StoredStateInvalid(RowErrors.class, NOT_WELL_FORMED));

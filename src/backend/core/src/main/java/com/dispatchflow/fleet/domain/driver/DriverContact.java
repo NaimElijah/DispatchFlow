@@ -12,7 +12,7 @@ import java.util.Objects;
  *
  * <p>A driver embeds it in two columns, {@code name} and {@code phone}, both null once the driver is
  * anonymized. Its constructor only checks both parts are present, and each part's converter
- * rebuilds it through {@code StoredStateInvalid.whileRestoring}, so Hibernate's own record
+ * rebuilds it through {@code StoredStateInvalid.restoreOrThrow}, so Hibernate's own record
  * instantiator builds it (ADR-126).
  *
  * @param name the driver's name

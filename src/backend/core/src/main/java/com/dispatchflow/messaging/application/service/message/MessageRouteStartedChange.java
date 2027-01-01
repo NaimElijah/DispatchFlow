@@ -84,7 +84,7 @@ public class MessageRouteStartedChange {
 
     /**
      * Reads the started route's stops and orders from {@link PublishedRoutes}, each stop's arrival
-     * and progress from {@link ArrivalProjections#of}, and the phones from {@link
+     * and progress from {@link ArrivalProjections#findStopArrival}, and the phones from {@link
      * RecipientContacts} in one call for the route's orders. A stop the plan took off meanwhile has
      * no projection, and is left out.
      *
@@ -96,7 +96,7 @@ public class MessageRouteStartedChange {
      * @throws NotFound when a stop's order is gone, so the delivery is retried
      */
     @Transactional(readOnly = true)
-    public List<Stop> stopsOf(RouteStarted event, Instant now) {
+    public List<Stop> listRouteStops(RouteStarted event, Instant now) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -106,7 +106,7 @@ public class MessageRouteStartedChange {
      *
      * <p>To Be Implemented.
      *
-     * @param stop the stop, as {@link #stopsOf} read it
+     * @param stop the stop, as {@link #listRouteStops} read it
      * @param now when the trigger is recorded, the time the arrival was projected for
      * @param call the listener's server step
      * @throws StaleVersion when another trigger or the sender saved the stop's messages meanwhile;
@@ -117,17 +117,17 @@ public class MessageRouteStartedChange {
     }
 
     /**
-     * One stop of the started route, as {@link #stopsOf} read it. It holds the phones, so it prints
-     * redacted.
+     * One stop of the started route, as {@link #listRouteStops} read it. It holds the phones, so it
+     * prints redacted.
      *
-     * @param arrival the stop's arrival and progress, from Live Operations
+     * @param arrivalFact the stop's arrival and progress, from Live Operations
      * @param contact the phones of the stop's order, from Customers &amp; Orders
      */
-    public record Stop(StopArrivalFact arrival, RecipientContactFact contact) implements PersonalData {
+    public record Stop(StopArrivalFact arrivalFact, RecipientContactFact contact) implements PersonalData {
 
         /** Checks every part is present. */
         public Stop {
-            Objects.requireNonNull(arrival, "arrival");
+            Objects.requireNonNull(arrivalFact, "arrivalFact");
             Objects.requireNonNull(contact, "contact");
         }
 

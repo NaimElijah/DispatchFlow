@@ -57,17 +57,18 @@ public record DriverDayView(DeliveryDate date, AccountId driver, List<DriverRout
      * @param vehicle its vehicle
      * @param planRevision the plan's current revision, which the phone confirms after a change
      *     (FR-97)
-     * @param run where its run stands (FR-244)
+     * @param runState where its run stands (FR-244)
      * @param stops its stops, in planned order
      */
-    public record DriverRoute(RouteId route, VehicleId vehicle, int planRevision, RunState run, List<DriverStop> stops)
+    public record DriverRoute(
+            RouteId route, VehicleId vehicle, int planRevision, RunState runState, List<DriverStop> stops)
             implements PersonalData {
 
         /** Checks every part is present, and copies the stops. */
         public DriverRoute {
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(vehicle, "vehicle");
-            Objects.requireNonNull(run, "run");
+            Objects.requireNonNull(runState, "runState");
             stops = List.copyOf(stops);
         }
 
@@ -78,7 +79,7 @@ public record DriverDayView(DeliveryDate date, AccountId driver, List<DriverRout
          */
         @Override
         public String toString() {
-            return "DriverRoute[route=" + route + ", run=" + run + ", redacted]";
+            return "DriverRoute[route=" + route + ", runState=" + runState + ", redacted]";
         }
     }
 
@@ -90,13 +91,13 @@ public record DriverDayView(DeliveryDate date, AccountId driver, List<DriverRout
      * @param stop the stop
      * @param order its order
      * @param status its delivery's status
-     * @param eta its projected arrival, or its planned one before the route moves (FR-27, FR-96,
-     *     FR-254); empty when it has an outcome or is not timed
+     * @param projectedArrival its projected arrival, or its planned one before the route moves
+     *     (FR-27, FR-96, FR-254); empty when it has an outcome or is not timed
      * @param window its time window, whose end the screen counts down to (FR-154)
      * @param location the stop's stored coordinates, which Navigate sends to Waze or Google Maps,
      *     so a location placed by hand is honoured (FR-28, FR-325); empty when they are not known
      * @param leaveAtDoor whether it may be left at the door (FR-364)
-     * @param atRisk whether it is at risk, marked as on the dispatcher's list (FR-251)
+     * @param isAtRisk whether it is at risk, marked as on the dispatcher's list (FR-251)
      * @param details the customer's details and the notes the driver reads (FR-27, FR-86, FR-87,
      *     FR-135)
      */
@@ -104,11 +105,11 @@ public record DriverDayView(DeliveryDate date, AccountId driver, List<DriverRout
             StopId stop,
             OrderId order,
             DeliveryStatus status,
-            Optional<Instant> eta,
+            Optional<Instant> projectedArrival,
             TimeWindow window,
             Optional<GeoPoint> location,
             boolean leaveAtDoor,
-            boolean atRisk,
+            boolean isAtRisk,
             StopDetails details)
             implements PersonalData {
 
@@ -117,7 +118,7 @@ public record DriverDayView(DeliveryDate date, AccountId driver, List<DriverRout
             Objects.requireNonNull(stop, "stop");
             Objects.requireNonNull(order, "order");
             Objects.requireNonNull(status, "status");
-            Objects.requireNonNull(eta, "eta");
+            Objects.requireNonNull(projectedArrival, "projectedArrival");
             Objects.requireNonNull(window, "window");
             Objects.requireNonNull(location, "location");
             Objects.requireNonNull(details, "details");

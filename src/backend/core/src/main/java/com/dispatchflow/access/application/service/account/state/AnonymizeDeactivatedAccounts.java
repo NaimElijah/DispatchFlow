@@ -12,8 +12,8 @@ import com.dispatchflow.audit.application.api.CallContext;
  * rest; the next night retries it.
  *
  * <p><b>The transactions.</b> The job lists the due accounts through {@link
- * AnonymizeDeactivatedAccountsChange#due}, a read-only transaction, then hands each to {@link
- * AnonymizeDeactivatedAccountsChange#apply}, one account's transaction (ADR-129). A {@code
+ * AnonymizeDeactivatedAccountsChange#listDueAccounts}, a read-only transaction, then hands each to
+ * {@link AnonymizeDeactivatedAccountsChange#apply}, one account's transaction (ADR-129). A {@code
  * StaleVersion} from one account is left for the next night, and the job goes on to the next.
  *
  * <p>To Be Implemented. It comes with the whole nightly retention run (ADR-121).

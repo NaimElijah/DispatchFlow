@@ -94,8 +94,8 @@ class AuditLogServiceTest {
     }
 
     @Test
-    void GivenASignedInCall_WhenSucceeded_ThenTheRecordHoldsItsUserSessionAppOperationRecordsAndTraceId() {
-        auditLog.succeeded(aSignedInCall(), AT, List.of(AuditedRecord.of(PLAN), AuditedRecord.of(ORDER)));
+    void GivenASignedInCall_WhenItsSuccessIsRecorded_ThenTheRecordHoldsItsUserSessionAppOperationRecordsAndTraceId() {
+        auditLog.recordSuccess(aSignedInCall(), AT, List.of(AuditedRecord.of(PLAN), AuditedRecord.of(ORDER)));
 
         assertThat(appended.records())
                 .containsExactly(new AuditRecord(
@@ -110,8 +110,8 @@ class AuditLogServiceTest {
     }
 
     @Test
-    void GivenAServerStep_WhenSucceeded_ThenNoUserSessionOrAppIsRecorded() {
-        auditLog.succeeded(CallContext.serverStep("purgeExpiredAuditRecords", TRACE), AT, List.of());
+    void GivenAServerStep_WhenItsSuccessIsRecorded_ThenNoUserSessionOrAppIsRecorded() {
+        auditLog.recordSuccess(CallContext.serverStep("purgeExpiredAuditRecords", TRACE), AT, List.of());
 
         assertThat(appended.records())
                 .containsExactly(new AuditRecord(
@@ -127,16 +127,16 @@ class AuditLogServiceTest {
 
     @ParameterizedTest
     @CsvSource({"WEB, WEB", "PHONE, PHONE"})
-    void GivenEachClient_WhenSucceeded_ThenItsAppAndVersionAreRecorded(ClientKind kind, ClientApp app) {
-        auditLog.succeeded(aCallFrom(new ClientRelease(kind, "3.0.12")), AT, List.of());
+    void GivenEachClient_WhenItsSuccessIsRecorded_ThenItsAppAndVersionAreRecorded(ClientKind kind, ClientApp app) {
+        auditLog.recordSuccess(aCallFrom(new ClientRelease(kind, "3.0.12")), AT, List.of());
 
         assertThat(appended.only().app()).contains(new DeclaredApp(app, new AppVersion(3, 0, 12)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"1.4", "v1.4.2", "1.4.2-beta.1", "01.2.3", " 1.2.3", "2147483648.0.0", ""})
-    void GivenAClientVersionThatDoesNotParse_WhenSucceeded_ThenTheAppIsLeftOut(String version) {
-        auditLog.succeeded(
+    void GivenAClientVersionThatDoesNotParse_WhenItsSuccessIsRecorded_ThenTheAppIsLeftOut(String version) {
+        auditLog.recordSuccess(
                 aCallFrom(new ClientRelease(ClientKind.PHONE, version)), AT, List.of(AuditedRecord.of(PLAN)));
 
         AuditRecord record = appended.only();
@@ -146,8 +146,8 @@ class AuditLogServiceTest {
     }
 
     @Test
-    void GivenAClientVersionThatDoesNotParse_WhenRefused_ThenTheRefusalIsStillRecordedWithoutTheApp() {
-        auditLog.refused(
+    void GivenAClientVersionThatDoesNotParse_WhenTheRefusalIsRecorded_ThenTheRefusalIsStillRecordedWithoutTheApp() {
+        auditLog.recordRefusal(
                 aCallFrom(new ClientRelease(ClientKind.WEB, "1.4.2-beta.1")), AT, List.of(), PLAN_HAS_VIOLATIONS);
 
         AuditRecord record = appended.only();
@@ -156,8 +156,8 @@ class AuditLogServiceTest {
     }
 
     @Test
-    void GivenARefusal_WhenRefused_ThenOnlyItsCodeIsKept() {
-        auditLog.refused(aSignedInCall(), AT, List.of(AuditedRecord.of(PLAN)), PLAN_HAS_VIOLATIONS);
+    void GivenARefusal_WhenTheRefusalIsRecorded_ThenOnlyItsCodeIsKept() {
+        auditLog.recordRefusal(aSignedInCall(), AT, List.of(AuditedRecord.of(PLAN)), PLAN_HAS_VIOLATIONS);
 
         assertThat(appended.records())
                 .containsExactly(new AuditRecord(
@@ -172,7 +172,7 @@ class AuditLogServiceTest {
     }
 
     @Test
-    void GivenARefusedSignInThatKnowsNoUserOrSession_WhenRefused_ThenEachIsLeftOut() {
+    void GivenARefusedSignInThatKnowsNoUserOrSession_WhenTheRefusalIsRecorded_ThenEachIsLeftOut() {
         CallContext signIn = new CallContext(
                 Optional.empty(),
                 Optional.empty(),
@@ -180,7 +180,7 @@ class AuditLogServiceTest {
                 "signIn",
                 TRACE);
 
-        auditLog.refused(signIn, AT, List.of(), "ADDRESS_HAS_NO_ACCOUNT");
+        auditLog.recordRefusal(signIn, AT, List.of(), "ADDRESS_HAS_NO_ACCOUNT");
 
         AuditRecord record = appended.only();
         assertThat(record.user()).isEmpty();
@@ -190,8 +190,10 @@ class AuditLogServiceTest {
 
     @ParameterizedTest
     @MethodSource("malformedErrorCodes")
-    void GivenAMalformedErrorCode_WhenRefused_ThenItFailsAsABugCausedByMalformedErrorCode(String errorCode) {
-        assertABugCausedBy(() -> auditLog.refused(aSignedInCall(), AT, List.of(), errorCode), new MalformedErrorCode());
+    void GivenAMalformedErrorCode_WhenTheRefusalIsRecorded_ThenItFailsAsABugCausedByMalformedErrorCode(
+            String errorCode) {
+        assertABugCausedBy(
+                () -> auditLog.recordRefusal(aSignedInCall(), AT, List.of(), errorCode), new MalformedErrorCode());
         assertThat(appended.records()).isEmpty();
     }
 
@@ -201,34 +203,35 @@ class AuditLogServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "publish plan", "1publishPlan", "publishPlan()"})
-    void GivenAMalformedOperation_WhenSucceeded_ThenItFailsAsABugCausedByMalformedOperationName(String operation) {
+    void GivenAMalformedOperation_WhenItsSuccessIsRecorded_ThenItFailsAsABugCausedByMalformedOperationName(
+            String operation) {
         assertABugCausedBy(
-                () -> auditLog.succeeded(aCallAs(operation, TRACE), AT, List.of()), new MalformedOperationName());
+                () -> auditLog.recordSuccess(aCallAs(operation, TRACE), AT, List.of()), new MalformedOperationName());
         assertThat(appended.records()).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "00000000000000000000000000000000", "4BF92F3577B34DA6A3CE929D0E0E4736", "4bf92f35"})
-    void GivenAnInvalidTraceId_WhenRefused_ThenItFailsAsABugCausedByInvalidTraceId(String traceId) {
+    void GivenAnInvalidTraceId_WhenTheRefusalIsRecorded_ThenItFailsAsABugCausedByInvalidTraceId(String traceId) {
         assertABugCausedBy(
-                () -> auditLog.refused(aCallAs(PUBLISH_PLAN, traceId), AT, List.of(), PLAN_HAS_VIOLATIONS),
+                () -> auditLog.recordRefusal(aCallAs(PUBLISH_PLAN, traceId), AT, List.of(), PLAN_HAS_VIOLATIONS),
                 new InvalidTraceId());
         assertThat(appended.records()).isEmpty();
     }
 
     @Test
-    void GivenFiveHundredAndOneRecords_WhenSucceeded_ThenItFailsAsABugCausedByTooManyNamedRecords() {
+    void GivenFiveHundredAndOneRecords_WhenItsSuccessIsRecorded_ThenItFailsAsABugCausedByTooManyNamedRecords() {
         assertABugCausedBy(
-                () -> auditLog.succeeded(aSignedInCall(), AT, stops(AuditRecord.MAX_RECORDS + 1)),
+                () -> auditLog.recordSuccess(aSignedInCall(), AT, stops(AuditRecord.MAX_RECORDS + 1)),
                 new TooManyNamedRecords());
         assertThat(appended.records()).isEmpty();
     }
 
     @Test
-    void GivenFiveHundredRecords_WhenSucceeded_ThenEachIsKeptInOrder() {
+    void GivenFiveHundredRecords_WhenItsSuccessIsRecorded_ThenEachIsKeptInOrder() {
         List<AuditedRecord> named = stops(AuditRecord.MAX_RECORDS);
 
-        auditLog.succeeded(aSignedInCall(), AT, named);
+        auditLog.recordSuccess(aSignedInCall(), AT, named);
 
         assertThat(appended.only().records())
                 .containsExactlyElementsOf(named.stream()
@@ -258,9 +261,9 @@ class AuditLogServiceTest {
 
     @ParameterizedTest
     @MethodSource("eachKernelId")
-    void GivenEachKernelIdNamed_WhenSucceeded_ThenTheRecordNamesItAsTheDomainDoes(
+    void GivenEachKernelIdNamed_WhenItsSuccessIsRecorded_ThenTheRecordNamesItAsTheDomainDoes(
             AuditedRecord named, NamedRecord expected) {
-        auditLog.succeeded(aSignedInCall(), AT, List.of(named));
+        auditLog.recordSuccess(aSignedInCall(), AT, List.of(named));
 
         assertThat(appended.only().records()).containsExactly(expected);
     }
@@ -279,48 +282,48 @@ class AuditLogServiceTest {
     void GivenTheNamedRecordsChangeAfterTheCall_WhenRead_ThenTheRecordKeepsItsOwnCopy() {
         List<AuditedRecord> named = new ArrayList<>(List.of(AuditedRecord.of(PLAN)));
 
-        auditLog.succeeded(aSignedInCall(), AT, named);
+        auditLog.recordSuccess(aSignedInCall(), AT, named);
         named.add(AuditedRecord.of(ORDER));
 
         assertThat(appended.only().records()).containsExactly(NamedRecord.of(PLAN));
     }
 
     @Test
-    void GivenNoCall_WhenSucceeded_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> auditLog.succeeded(nothing(), AT, List.of()))
+    void GivenNoCall_WhenItsSuccessIsRecorded_ThenItFailsLoudlyNamingIt() {
+        assertThatThrownBy(() -> auditLog.recordSuccess(nothing(), AT, List.of()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("call");
         assertThat(appended.records()).isEmpty();
     }
 
     @Test
-    void GivenNoTime_WhenRefused_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> auditLog.refused(aSignedInCall(), nothing(), List.of(), PLAN_HAS_VIOLATIONS))
+    void GivenNoTime_WhenTheRefusalIsRecorded_ThenItFailsLoudlyNamingIt() {
+        assertThatThrownBy(() -> auditLog.recordRefusal(aSignedInCall(), nothing(), List.of(), PLAN_HAS_VIOLATIONS))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("at");
         assertThat(appended.records()).isEmpty();
     }
 
     @Test
-    void GivenNoRecords_WhenSucceeded_ThenItFailsLoudlyNamingThem() {
-        assertThatThrownBy(() -> auditLog.succeeded(aSignedInCall(), AT, nothing()))
+    void GivenNoRecords_WhenItsSuccessIsRecorded_ThenItFailsLoudlyNamingThem() {
+        assertThatThrownBy(() -> auditLog.recordSuccess(aSignedInCall(), AT, nothing()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("records");
         assertThat(appended.records()).isEmpty();
     }
 
     @Test
-    void GivenANullAmongTheRecords_WhenSucceeded_ThenItFailsLoudly() {
+    void GivenANullAmongTheRecords_WhenItsSuccessIsRecorded_ThenItFailsLoudly() {
         List<AuditedRecord> named = Collections.singletonList(nothing());
 
-        assertThatThrownBy(() -> auditLog.succeeded(aSignedInCall(), AT, named))
+        assertThatThrownBy(() -> auditLog.recordSuccess(aSignedInCall(), AT, named))
                 .isInstanceOf(NullPointerException.class);
         assertThat(appended.records()).isEmpty();
     }
 
     @Test
-    void GivenNoErrorCode_WhenRefused_ThenItFailsLoudlyNamingIt() {
-        assertThatThrownBy(() -> auditLog.refused(aSignedInCall(), AT, List.of(), nothing()))
+    void GivenNoErrorCode_WhenTheRefusalIsRecorded_ThenItFailsLoudlyNamingIt() {
+        assertThatThrownBy(() -> auditLog.recordRefusal(aSignedInCall(), AT, List.of(), nothing()))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("errorCode");
         assertThat(appended.records()).isEmpty();

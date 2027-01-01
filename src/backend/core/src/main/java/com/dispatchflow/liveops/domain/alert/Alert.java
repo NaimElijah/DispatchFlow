@@ -96,7 +96,7 @@ public class Alert extends AggregateRoot {
         this.id = id.value();
         this.raisedAt = raisedAt;
         this.state = StateKind.OPEN;
-        about(subject);
+        storeSubject(subject);
         this.dedupeKey = subject.dedupeKey(id);
     }
 
@@ -264,7 +264,7 @@ public class Alert extends AggregateRoot {
     }
 
     /** Sets the subject's columns: the kind, and the parts that kind names. */
-    private void about(AlertSubject subject) {
+    private void storeSubject(AlertSubject subject) {
         this.kind = subject.kind();
         this.plan = subject.plan();
         switch (subject) {
@@ -288,7 +288,7 @@ public class Alert extends AggregateRoot {
                 revision = unconfirmed.revision();
             }
             case AlertSubject.LateReport late -> {
-                route = late.servedOn();
+                route = late.routeServedOn();
                 stop = late.stop();
                 leftRoute = late.leftRoute().orElse(null);
             }
@@ -301,7 +301,7 @@ public class Alert extends AggregateRoot {
                 route = refused.route();
                 stop = refused.stop();
                 driver = refused.driver();
-                refusedFact = refused.refused();
+                refusedFact = refused.refusedFact();
             }
             case AlertSubject.RouteFinishedWithPendingStops finished -> route = finished.route();
             case AlertSubject.LowRating low -> {

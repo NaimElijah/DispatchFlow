@@ -107,7 +107,7 @@ class BaselinePersistenceIT {
             return BaselineDescription.of(baseline);
         });
 
-        Baseline loaded = transactions.inTransaction(() -> repository.get(plan).orElseThrow());
+        Baseline loaded = transactions.inTransaction(() -> repository.find(plan).orElseThrow());
 
         // Read outside the transaction, so a collection the load left unfetched fails here.
         assertThat(BaselineDescription.of(loaded)).isEqualTo(added);
@@ -118,7 +118,7 @@ class BaselinePersistenceIT {
 
     @Test
     void GivenNoBaselineOfAPlan_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(plan(9)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(plan(9)))).isEmpty();
     }
 
     // --- versions and conflicts
@@ -130,20 +130,20 @@ class BaselinePersistenceIT {
         long added = storedVersion(plan);
 
         transactions.inTransaction(() -> {
-            Baseline baseline = repository.get(plan).orElseThrow();
+            Baseline baseline = repository.find(plan).orElseThrow();
             baseline.recompute(List.of(), List.of(ORDER_D), BASELINE_WITH_ADDED_ORDER, REVISED_AT);
             repository.save(baseline);
         });
         long grown = storedVersion(plan);
         transactions.inTransaction(() -> {
-            Baseline baseline = repository.get(plan).orElseThrow();
+            Baseline baseline = repository.find(plan).orElseThrow();
             baseline.recompute(List.of(UNAVAILABLE_1), List.of(ORDER_C), RECOMPUTED_FIGURES, REVISED_AGAIN_AT);
             repository.save(baseline);
         });
 
         assertThat(List.of(added, grown, storedVersion(plan))).containsExactly(0L, 1L, 2L);
         assertThat(transactions.inTransaction(
-                        () -> BaselineDescription.of(repository.get(plan).orElseThrow())))
+                        () -> BaselineDescription.of(repository.find(plan).orElseThrow())))
                 .isEqualTo(new BaselineDescription(
                         plan,
                         Optional.of(Version.of(2)),
@@ -161,20 +161,20 @@ class BaselinePersistenceIT {
         PlanId plan = plan(13);
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
         transactions.inTransaction(() -> {
-            Baseline baseline = repository.get(plan).orElseThrow();
+            Baseline baseline = repository.find(plan).orElseThrow();
             baseline.recompute(List.of(UNAVAILABLE_1), List.of(), RECOMPUTED_FIGURES, REVISED_AT);
             repository.save(baseline);
         });
 
         transactions.inTransaction(() -> {
-            Baseline baseline = repository.get(plan).orElseThrow();
+            Baseline baseline = repository.find(plan).orElseThrow();
             baseline.recompute(
                     List.of(SHIFT_RAN_OUT_2, UNAVAILABLE_1), List.of(), RECOMPUTED_FIGURES, REVISED_AGAIN_AT);
             repository.save(baseline);
         });
 
         assertThat(transactions.inTransaction(
-                        () -> repository.get(plan).orElseThrow().cause()))
+                        () -> repository.find(plan).orElseThrow().cause()))
                 .isEqualTo(new BaselineCause.Recomputed(List.of(UNAVAILABLE_1, SHIFT_RAN_OUT_2), List.of()));
     }
 
@@ -184,9 +184,9 @@ class BaselinePersistenceIT {
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Baseline mine = repository.get(plan).orElseThrow();
+                    Baseline mine = repository.find(plan).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Baseline theirs = repository.get(plan).orElseThrow();
+                        Baseline theirs = repository.find(plan).orElseThrow();
                         theirs.recompute(List.of(UNAVAILABLE_1), List.of(), RECOMPUTED_FIGURES, REVISED_AT);
                         repository.save(theirs);
                     });
@@ -200,7 +200,7 @@ class BaselinePersistenceIT {
 
         assertThat(storedVersion(plan)).isEqualTo(1L);
         assertThat(transactions.inTransaction(
-                        () -> repository.get(plan).orElseThrow().cause()))
+                        () -> repository.find(plan).orElseThrow().cause()))
                 .isEqualTo(new BaselineCause.Recomputed(List.of(UNAVAILABLE_1), List.of()));
     }
 
@@ -220,7 +220,7 @@ class BaselinePersistenceIT {
                 });
 
         assertThat(transactions.inTransaction(
-                        () -> repository.get(plan).orElseThrow().result()))
+                        () -> repository.find(plan).orElseThrow().result()))
                 .isEqualTo(RECOMPUTED_FIGURES);
     }
 
@@ -233,13 +233,14 @@ class BaselinePersistenceIT {
 
         transactions.inTransaction(() -> repository.recordRefusal(plan, cause));
 
-        assertThat(transactions.inTransaction(() -> repository.refusalOf(plan))).contains(cause);
-        assertThat(transactions.inTransaction(() -> repository.get(plan))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.findRefusal(plan)))
+                .contains(cause);
+        assertThat(transactions.inTransaction(() -> repository.find(plan))).isEmpty();
     }
 
     @Test
     void GivenAPlanWithNeitherABaselineNorARefusal_WhenItsRefusalIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.refusalOf(plan(29))))
+        assertThat(transactions.inTransaction(() -> repository.findRefusal(plan(29))))
                 .isEmpty();
     }
 
@@ -248,7 +249,8 @@ class BaselinePersistenceIT {
         PlanId plan = plan(30);
         transactions.inTransaction(() -> repository.add(Baseline.compute(plan, BASELINE_FIGURES, PUBLISHED_AT)));
 
-        assertThat(transactions.inTransaction(() -> repository.refusalOf(plan))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.findRefusal(plan)))
+                .isEmpty();
     }
 
     @Test
@@ -263,8 +265,9 @@ class BaselinePersistenceIT {
                     assertThat(stale.id()).isEqualTo(plan.value());
                 });
 
-        assertThat(transactions.inTransaction(() -> repository.get(plan))).isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.refusalOf(plan))).contains(RefusalCause.SOLVER_FAILED);
+        assertThat(transactions.inTransaction(() -> repository.find(plan))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.findRefusal(plan)))
+                .contains(RefusalCause.SOLVER_FAILED);
     }
 
     @Test
@@ -279,8 +282,9 @@ class BaselinePersistenceIT {
                     assertThat(stale.id()).isEqualTo(plan.value());
                 });
 
-        assertThat(transactions.inTransaction(() -> repository.refusalOf(plan))).isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.get(plan))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.findRefusal(plan)))
+                .isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(plan))).isPresent();
     }
 
     @Test
@@ -296,7 +300,8 @@ class BaselinePersistenceIT {
                     assertThat(stale.id()).isEqualTo(plan.value());
                 });
 
-        assertThat(transactions.inTransaction(() -> repository.refusalOf(plan))).contains(RefusalCause.SOLVER_FAILED);
+        assertThat(transactions.inTransaction(() -> repository.findRefusal(plan)))
+                .contains(RefusalCause.SOLVER_FAILED);
     }
 
     // --- the load check (ADR-127 decision 1), mirroring the domain's damaged snapshots
@@ -390,7 +395,7 @@ class BaselinePersistenceIT {
 
         damage.apply(new Rows(owner, plan));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(plan)))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(plan)))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -425,7 +430,7 @@ class BaselinePersistenceIT {
         Rows rows = new Rows(owner, plan);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(plan))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(plan))).isPresent();
     }
 
     @Test
@@ -437,7 +442,7 @@ class BaselinePersistenceIT {
                         INSERT INTO reporting.baseline (id, version, distance, driver_hours, cause, computed_at)
                         VALUES (?, 0, 0, 0, 'PUBLISHED', now())
                         """)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(plan))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(plan))).isEmpty();
     }
 
     /** One damage done with SQL to a stored plan's rows. */

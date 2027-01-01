@@ -30,7 +30,7 @@ class CompanyServiceTest {
 
     @Test
     void GivenNoProfileRow_WhenProfileIsRead_ThenItFailsNamingTheMissingRow() {
-        assertThatThrownBy(service::profile)
+        assertThatThrownBy(service::getProfile)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("company profile row is missing")
                 .hasMessageContaining("CompanyProfile.KEY")
@@ -41,14 +41,14 @@ class CompanyServiceTest {
     void GivenAProfileWithoutAServiceTime_WhenRead_ThenTheFactsHaveNone() {
         profiles.store(CompanyProfile.create(NAME, Language.HEBREW, EIGHT_TO_EIGHT));
 
-        assertThat(service.profile().defaultServiceTime()).isEmpty();
+        assertThat(service.getProfile().defaultServiceTime()).isEmpty();
     }
 
     @Test
     void GivenAStoredProfile_WhenRead_ThenTheFactsCarryItsNameAndWindow() {
         profiles.store(CompanyProfile.create(NAME, Language.HEBREW, EIGHT_TO_EIGHT));
 
-        CompanyFacts facts = service.profile();
+        CompanyFacts facts = service.getProfile();
 
         assertThat(facts.name()).isEqualTo("DispatchFlow");
         assertThat(facts.defaultWindowOpens()).isEqualTo(LocalTime.of(8, 0));
@@ -61,21 +61,21 @@ class CompanyServiceTest {
         profile.changeDefaultServiceTime(new DefaultServiceTime(240));
         profiles.store(profile);
 
-        assertThat(service.profile().defaultServiceTime()).contains(Duration.ofSeconds(240));
+        assertThat(service.getProfile().defaultServiceTime()).contains(Duration.ofSeconds(240));
     }
 
     @Test
     void GivenAHebrewProfile_WhenRead_ThenItsLanguageIsHebrew() {
         profiles.store(CompanyProfile.create(NAME, Language.HEBREW, EIGHT_TO_EIGHT));
 
-        assertThat(service.profile().language()).isEqualTo(CompanyLanguage.HEBREW);
+        assertThat(service.getProfile().language()).isEqualTo(CompanyLanguage.HEBREW);
     }
 
     @Test
     void GivenAnEnglishProfile_WhenRead_ThenItsLanguageIsEnglish() {
         profiles.store(CompanyProfile.create(NAME, Language.ENGLISH, EIGHT_TO_EIGHT));
 
-        assertThat(service.profile().language()).isEqualTo(CompanyLanguage.ENGLISH);
+        assertThat(service.getProfile().language()).isEqualTo(CompanyLanguage.ENGLISH);
     }
 
     /** An in-memory stand-in for the one profile row the migration creates. */
@@ -88,7 +88,7 @@ class CompanyServiceTest {
         }
 
         @Override
-        public Optional<CompanyProfile> get() {
+        public Optional<CompanyProfile> find() {
             return profile;
         }
 

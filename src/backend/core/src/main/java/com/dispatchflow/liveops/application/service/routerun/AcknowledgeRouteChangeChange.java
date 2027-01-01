@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link AcknowledgeRouteChange} (FR-97, FR-250): it reads the route's current
  * driver and the plan's current revision from Planning's {@link PublishedRoutes}, and calls {@code
- * RouteRun.acknowledge} with the audit record (ADR-107, NFR-23).
+ * RouteRun.confirmRevision} with the audit record (ADR-107, NFR-23).
  *
  * <p>To Be Implemented.
  */

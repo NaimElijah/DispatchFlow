@@ -35,6 +35,6 @@ public record RouteRunDescription(
      */
     public static RouteRunDescription of(RouteRun run) {
         return new RouteRunDescription(
-                run.route(), run.startedBy(), run.cause(), run.startedAt(), run.status(), run.confirmed());
+                run.route(), run.startedBy(), run.cause(), run.startedAt(), run.status(), run.confirmedRevision());
     }
 }

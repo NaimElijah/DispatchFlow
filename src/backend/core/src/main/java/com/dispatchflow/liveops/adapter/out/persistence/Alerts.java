@@ -63,5 +63,5 @@ interface Alerts extends Repository<Alert, UUID> {
     @Query(
             value = "UPDATE liveops.alert SET delivery_date = :date WHERE id = :alert AND delivery_date IS NULL",
             nativeQuery = true)
-    int keepDate(UUID alert, LocalDate date);
+    int storeDeliveryDate(UUID alert, LocalDate date);
 }

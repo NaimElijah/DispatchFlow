@@ -200,7 +200,7 @@ class FleetRosterController implements FleetRostersApi {
     }
 
     private static SkippedDriverDto toSkippedDriverDto(SkippedDriver skipped) {
-        ProblemItem refusal = ProblemItem.refusal(skipped.reason());
+        ProblemItem refusal = ProblemItem.ofRefusal(skipped.reason());
         return new SkippedDriverDto(skipped.driver().value(), refusal.code(), refusal.params());
     }
 

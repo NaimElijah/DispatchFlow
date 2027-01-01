@@ -31,7 +31,7 @@ class RefusalsTest {
     private final RecordingAuditLog auditLog = new RecordingAuditLog();
 
     private <T> T recorded(Supplier<T> attempt) {
-        return Refusals.recordedBy(auditLog, CALL, AT, RECORDS, attempt);
+        return Refusals.runAndRecordAnyRefusal(auditLog, CALL, AT, RECORDS, attempt);
     }
 
     @Test
@@ -121,7 +121,7 @@ class RefusalsTest {
         AuditLog failing = new FailingAuditLog(down);
         RuleViolation refusal = new RuleViolation(new OrdersError.DateInPast(DATE));
 
-        assertThatThrownBy(() -> Refusals.recordedBy(failing, CALL, AT, RECORDS, () -> {
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(failing, CALL, AT, RECORDS, () -> {
                     throw refusal;
                 }))
                 .isSameAs(down)
@@ -136,8 +136,8 @@ class RefusalsTest {
             throw new NotFound("Plan", ID);
         };
 
-        Refusals.recordedBy(auditLog, CALL, AT, RECORDS, succeeds);
-        assertThatThrownBy(() -> Refusals.recordedBy(auditLog, CALL, AT, RECORDS, refused))
+        Refusals.runAndRecordAnyRefusal(auditLog, CALL, AT, RECORDS, succeeds);
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(auditLog, CALL, AT, RECORDS, refused))
                 .isInstanceOf(NotFound.class);
 
         assertThat(ran).containsExactly("planned");
@@ -152,22 +152,22 @@ class RefusalsTest {
             return "planned";
         };
 
-        assertThatThrownBy(() -> Refusals.recordedBy(null, CALL, AT, RECORDS, attempt))
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(null, CALL, AT, RECORDS, attempt))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("auditLog");
-        assertThatThrownBy(() -> Refusals.recordedBy(auditLog, null, AT, RECORDS, attempt))
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(auditLog, null, AT, RECORDS, attempt))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("call");
-        assertThatThrownBy(() -> Refusals.recordedBy(auditLog, CALL, null, RECORDS, attempt))
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(auditLog, CALL, null, RECORDS, attempt))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("at");
-        assertThatThrownBy(() -> Refusals.recordedBy(auditLog, CALL, AT, null, attempt))
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(auditLog, CALL, AT, null, attempt))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("records");
-        assertThatThrownBy(() -> Refusals.recordedBy(auditLog, CALL, AT, RECORDS, (Supplier<String>) null))
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(auditLog, CALL, AT, RECORDS, (Supplier<String>) null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("attempt");
-        assertThatThrownBy(() -> Refusals.recordedBy(auditLog, CALL, AT, RECORDS, (Runnable) null))
+        assertThatThrownBy(() -> Refusals.runAndRecordAnyRefusal(auditLog, CALL, AT, RECORDS, (Runnable) null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("attempt");
         assertThat(ran).isEmpty();
@@ -205,12 +205,12 @@ class RefusalsTest {
         final List<Refusal> refusals = new ArrayList<>();
 
         @Override
-        public void succeeded(CallContext call, Instant at, List<AuditedRecord> records) {
+        public void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records) {
             throw new AssertionError("the helper records no success");
         }
 
         @Override
-        public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
+        public void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
             refusals.add(new Refusal(call, at, records, errorCode));
         }
     }
@@ -225,12 +225,12 @@ class RefusalsTest {
         }
 
         @Override
-        public void succeeded(CallContext call, Instant at, List<AuditedRecord> records) {
+        public void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records) {
             throw new AssertionError("the helper records no success");
         }
 
         @Override
-        public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
+        public void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
             throw failure;
         }
     }

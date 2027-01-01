@@ -37,16 +37,16 @@ public record DriverRoutesAheadView(AccountId driver, DeliveryDate from, List<Da
      * @param date the route's delivery date
      * @param route the route
      * @param vehicle its vehicle
-     * @param run where its run stands (FR-244)
+     * @param runState where its run stands (FR-244)
      */
-    public record DatedRoute(DeliveryDate date, RouteId route, VehicleId vehicle, RunState run) {
+    public record DatedRoute(DeliveryDate date, RouteId route, VehicleId vehicle, RunState runState) {
 
         /** Checks every part is present. */
         public DatedRoute {
             Objects.requireNonNull(date, "date");
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(vehicle, "vehicle");
-            Objects.requireNonNull(run, "run");
+            Objects.requireNonNull(runState, "runState");
         }
     }
 }

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * An Admin changes the messaging part of the company settings: messages on or off, the rating
  * question on or off, and the dispatch phone (FR-125, FR-199, FR-350, FR-375, FR-382, placement P7).
  * A change applies to the messages triggered after it (FR-350). One transaction calls {@code
- * MessagingSettings.changeMessages}, {@code changeRatingQuestion} and {@code changeDispatchPhone},
+ * MessagingSettings.turnMessages}, {@code turnRatingQuestion} and {@code changeDispatchPhone},
  * or creates the settings on the first change, with the audit record (FR-186).
  *
  * <p>The change is Admin-only, so before anything else it asks Access's {@link StepUp} that the

@@ -46,7 +46,7 @@ public record StopFact(StopId stop, Optional<Instant> arrivedAt, Optional<Instan
      *
      * @return the later of the arrival and the outcome, or empty when neither is recorded
      */
-    public Optional<Instant> latest() {
+    public Optional<Instant> latestEventTime() {
         if (arrivedAt.isPresent() && outcomeAt.isPresent()) {
             return Optional.of(arrivedAt.get().isAfter(outcomeAt.get()) ? arrivedAt.get() : outcomeAt.get());
         }

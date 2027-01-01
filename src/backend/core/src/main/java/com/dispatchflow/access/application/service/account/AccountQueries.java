@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  * (FR-03, FR-181, FR-299; the permission matrix, "Read the company's details and its users").
  *
  * <p>A Driver whose other roles allow no more reads only their own account: {@link #list} answers
- * only it, and {@link #show} answers {@code NotFound} for any other, so it learns nothing of the
+ * only it, and {@link #get} answers {@code NotFound} for any other, so it learns nothing of the
  * rest (the permission matrix; BR-02).
  *
  * <p>To Be Implemented.
@@ -43,7 +43,7 @@ public class AccountQueries {
      * @return the view
      * @throws NotFound when the actor's account no longer exists
      */
-    public MeView me(Actor actor) {
+    public MeView getMyAccount(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -70,7 +70,7 @@ public class AccountQueries {
      * @throws NotFound when no account has the ID, or the actor may read only their own and this is
      *     another
      */
-    public AccountView show(Actor actor, AccountId account) {
+    public AccountView get(Actor actor, AccountId account) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

@@ -57,7 +57,7 @@ public final class ExpireImportPreviewsSchedule {
     /** Runs the sweep once, and logs how many previews it expired, when any. */
     @Scheduled(cron = HOURLY, zone = ZONE)
     public void expireDue() {
-        String traceId = TraceIds.fresh();
+        String traceId = TraceIds.generate();
         try (MDC.MDCCloseable ignored = MDC.putCloseable(Problems.TRACE_ID, traceId)) {
             runOnce(traceId);
         }

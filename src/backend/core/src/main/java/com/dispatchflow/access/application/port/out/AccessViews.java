@@ -20,7 +20,7 @@ public interface AccessViews {
      * @param account the signed-in account
      * @return the view, or empty when no account has the ID
      */
-    Optional<MeView> me(AccountId account);
+    Optional<MeView> findMyAccount(AccountId account);
 
     /**
      * Every account, anonymized ones included (the permission matrix, "Read the company's details
@@ -30,7 +30,7 @@ public interface AccessViews {
      *
      * @return the accounts, in the order the screen lists them
      */
-    List<AccountView> accounts();
+    List<AccountView> listAccounts();
 
     /**
      * One account.
@@ -40,7 +40,7 @@ public interface AccessViews {
      * @param account the account
      * @return the account, or empty when no account has the ID
      */
-    Optional<AccountView> account(AccountId account);
+    Optional<AccountView> findAccount(AccountId account);
 
     /**
      * The company's details (FR-125).
@@ -50,7 +50,7 @@ public interface AccessViews {
      * @return the details with the profile's version, which every save sends as {@code If-Match};
      *     the migration creates the profile (#182), so a built view always answers it
      */
-    CompanyView company();
+    CompanyView getCompany();
 
     /**
      * How many active accounts hold the Admin role, for FR-299's warning (BR-19). It takes no lock:
@@ -60,5 +60,5 @@ public interface AccessViews {
      *
      * @return the count
      */
-    int activeAdminCount();
+    int countActiveAdmins();
 }

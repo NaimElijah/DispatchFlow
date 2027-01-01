@@ -82,12 +82,13 @@ public final class RequestSolve {
      */
     public JobId request(
             Actor actor, PlanId plan, Optional<SolverName> solver, Optional<SolveLimit> limit, Version expected) {
-        JobId job = Refusals.recordedBy(auditLog, actor.call(), clock.now(), List.of(AuditedRecord.of(plan)), () -> {
-            solver.filter(name -> !name.equals(SolverName.OR_TOOLS)).ifPresent(name -> {
-                throw new SolverNotOffered(name);
-            });
-            return change.apply(actor, plan, solver, limit, expected);
-        });
+        JobId job = Refusals.runAndRecordAnyRefusal(
+                auditLog, actor.callContext(), clock.now(), List.of(AuditedRecord.of(plan)), () -> {
+                    solver.filter(name -> !name.equals(SolverName.OR_TOOLS)).ifPresent(name -> {
+                        throw new SolverNotOffered(name);
+                    });
+                    return change.apply(actor, plan, solver, limit, expected);
+                });
         liveUpdates.sendJobChanged(job, plan);
         liveUpdates.sendPlanChanged(plan);
         return job;

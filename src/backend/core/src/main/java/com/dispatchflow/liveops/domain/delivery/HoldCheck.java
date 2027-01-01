@@ -43,9 +43,9 @@ public record HoldCheck(StopWhereabouts where, List<Instant> contacts) {
      * @param time the report's corrected time
      * @return {@code true} when the report is held
      */
-    public boolean holds(CorrectedTime time) {
+    public boolean shouldHoldReport(CorrectedTime time) {
         boolean movesOrOverrides = where instanceof StopWhereabouts.OnAnotherRoute
-                || where.cancelledAfter(time).isPresent();
+                || where.cancellationAfter(time).isPresent();
         return movesOrOverrides
                 && time.contactWindow()
                         .map(window -> contacts.stream().anyMatch(window::contains))

@@ -59,7 +59,7 @@ public class OpenPlanChange {
         Instant now = clock.now();
         Plan plan = Plan.open(PlanId.of(ids.next()), date, plans.findUncancelledIdOn(date), clock.today(), now);
         plans.add(plan);
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(plan.id())));
+        auditLog.recordSuccess(actor.callContext(), now, List.of(AuditedRecord.of(plan.id())));
         return new OpenedPlan(plan.id(), plan.version());
     }
 }

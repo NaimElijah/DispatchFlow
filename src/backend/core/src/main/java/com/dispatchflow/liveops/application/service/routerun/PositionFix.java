@@ -12,14 +12,14 @@ import java.util.Objects;
  *
  * <p>To Be Implemented.
  *
- * @param at where the device was
+ * @param coordinates where the device was
  * @param time when the device recorded it, and the device's clock when it sent the batch
  */
-public record PositionFix(GeoPoint at, DeviceClock time) implements PersonalData {
+public record PositionFix(GeoPoint coordinates, DeviceClock time) implements PersonalData {
 
     /** Checks both parts are present. */
     public PositionFix {
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(coordinates, "coordinates");
         Objects.requireNonNull(time, "time");
     }
 

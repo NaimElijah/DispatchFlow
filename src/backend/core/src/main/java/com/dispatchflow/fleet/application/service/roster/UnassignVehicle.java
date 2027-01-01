@@ -60,9 +60,9 @@ public final class UnassignVehicle {
      *     save (BR-76)
      */
     public Version unassign(Actor actor, LocalDate date, AccountId driver, Optional<Version> expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(driver)),
                 () -> change.apply(actor, DeliveryDate.of(date), driver, expected));

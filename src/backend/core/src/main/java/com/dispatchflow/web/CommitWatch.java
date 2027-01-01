@@ -39,7 +39,7 @@ class CommitWatch implements TransactionExecutionListener {
         private volatile boolean committed;
 
         /** Whether a read-write transaction of this try committed, or tried to. */
-        boolean committed() {
+        boolean mayHaveCommitted() {
             return committed;
         }
 

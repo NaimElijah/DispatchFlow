@@ -16,8 +16,8 @@ class UuidV7GeneratorTest {
     private final UuidV7Generator generator = new UuidV7Generator();
 
     @Test
-    void GivenACountOfThree_WhenFreshIsAsked_ThenThreeDistinctVersion7Ids() {
-        FreshIds ids = generator.fresh(3);
+    void GivenACountOfThree_WhenNextIdsAreAsked_ThenThreeDistinctVersion7Ids() {
+        FreshIds ids = generator.nextIds(3);
 
         Set<UUID> drawn = new HashSet<>();
         while (ids.remaining() > 0) {
@@ -27,13 +27,13 @@ class UuidV7GeneratorTest {
     }
 
     @Test
-    void GivenZero_WhenFreshIsAsked_ThenAnEmptySupply() {
-        assertThat(generator.fresh(0).remaining()).isZero();
+    void GivenZero_WhenNextIdsAreAsked_ThenAnEmptySupply() {
+        assertThat(generator.nextIds(0).remaining()).isZero();
     }
 
     @Test
-    void GivenANegativeCount_WhenFreshIsAsked_ThenIllegalArgumentException() {
-        assertThatThrownBy(() -> generator.fresh(-1))
+    void GivenANegativeCount_WhenNextIdsAreAsked_ThenIllegalArgumentException() {
+        assertThatThrownBy(() -> generator.nextIds(-1))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("count is negative: -1");
     }

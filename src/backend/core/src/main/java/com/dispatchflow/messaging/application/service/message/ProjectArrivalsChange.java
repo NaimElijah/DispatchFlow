@@ -81,9 +81,9 @@ public class ProjectArrivalsChange {
     }
 
     /**
-     * Reads today's stops from {@link ArrivalProjections#projectedOn}, their orders from {@link
-     * PublishedRoutes}, and their phones from {@link RecipientContacts} in one call for the day's
-     * orders.
+     * Reads today's stops from {@link ArrivalProjections#listStopArrivals}, their orders from
+     * {@link PublishedRoutes}, and their phones from {@link RecipientContacts} in one call for the
+     * day's orders.
      *
      * <p>To Be Implemented.
      *
@@ -91,7 +91,7 @@ public class ProjectArrivalsChange {
      * @return today's stops, each with its projection and its order's phones
      */
     @Transactional(readOnly = true)
-    public List<Stop> stopsOn(Instant now) {
+    public List<Stop> listTodaysStops(Instant now) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -101,7 +101,7 @@ public class ProjectArrivalsChange {
      *
      * <p>To Be Implemented.
      *
-     * @param stop the stop, as {@link #stopsOn} read it
+     * @param stop the stop, as {@link #listTodaysStops} read it
      * @param now when the projection was made
      * @param call the job's server step
      * @return how many messages it added, 0 to 2
@@ -113,17 +113,18 @@ public class ProjectArrivalsChange {
     }
 
     /**
-     * One of today's stops, as {@link #stopsOn} read it. It holds the phones, so it prints
+     * One of today's stops, as {@link #listTodaysStops} read it. It holds the phones, so it prints
      * redacted.
      *
-     * @param arrival the stop's projection, its route and the stop before it, from Live Operations
+     * @param arrivalFact the stop's projection, its route and the stop before it, from Live
+     *     Operations
      * @param contact the phones of the stop's order, from Customers &amp; Orders
      */
-    public record Stop(StopArrivalFact arrival, RecipientContactFact contact) implements PersonalData {
+    public record Stop(StopArrivalFact arrivalFact, RecipientContactFact contact) implements PersonalData {
 
         /** Checks every part is present. */
         public Stop {
-            Objects.requireNonNull(arrival, "arrival");
+            Objects.requireNonNull(arrivalFact, "arrivalFact");
             Objects.requireNonNull(contact, "contact");
         }
 

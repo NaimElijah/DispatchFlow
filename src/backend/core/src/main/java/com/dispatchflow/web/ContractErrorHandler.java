@@ -76,12 +76,12 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <p>A changing call it refuses before its handler runs leaves one refused audit record, with the
  * answer's code and no records, written once every transaction of the call has ended (NFR-23,
  * ADR-150 decision 4). That holds for a 4xx of the request's own dispatch whose caller the access
- * interceptor kept, under {@code /api}, that may change something ({@link Caller#mayChange}), and
- * whose handler the call wrapper hadn't started: a 406 for an answer the handler already produced
- * writes no second record. A failed write answers 500 at ERROR, with the failure, the refusal's
- * code and its exception's type, never that exception, whose message can quote a refused value: an
- * exception thrown here would leave only Spring's WARN line, and Spring would then answer the
- * original exception itself.
+ * interceptor kept, under {@code /api}, that may change something ({@link
+ * Caller#canRequestChangeData}), and whose handler the call wrapper hadn't started: a 406 for an
+ * answer the handler already produced writes no second record. A failed write answers 500 at ERROR,
+ * with the failure, the refusal's code and its exception's type, never that exception, whose
+ * message can quote a refused value: an exception thrown here would leave only Spring's WARN line,
+ * and Spring would then answer the original exception itself.
  */
 @RestControllerAdvice
 @Order(HandlerOrder.CONTRACT)
@@ -232,7 +232,8 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         List<ProblemItem> items = invalid ? itemsOf(thrown) : List.of();
         ProblemDetail problem = invalid ? Problems.invalidRequest(items) : Problems.of(chosen, code);
         log(thrown, valueFree, chosen, code, items);
-        return super.handleExceptionInternal(valueFree, problem, withHeadersOf(headers, chosen), chosen, request);
+        return super.handleExceptionInternal(
+                valueFree, problem, withRetryOrChallengeHeader(headers, chosen), chosen, request);
     }
 
     /**
@@ -245,45 +246,46 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         }
         HttpServletRequest http = servlet.getRequest();
         if (http.getDispatcherType() != DispatcherType.REQUEST
-                || !Caller.mayChange(http)
-                || CallWrapper.handlerStarted(http)) {
+                || !Caller.canRequestChangeData(http)
+                || CallWrapper.hasHandlerStarted(http)) {
             return;
         }
         Optional<Caller> caller = Caller.of(http);
         if (caller.isPresent()) {
-            auditLog.refused(caller.get().call(), clock.now(), List.of(), code);
+            auditLog.recordRefusal(caller.get().call(), clock.now(), List.of(), code);
         }
     }
 
     /** The failing items of a 400, never none: the whole request when the exception names none. */
     private static List<ProblemItem> itemsOf(Exception thrown) {
         List<ProblemItem> items = namedItemsOf(thrown);
-        return items.isEmpty() ? List.of(ContractBreaks.wholeRequest()) : items;
+        return items.isEmpty() ? List.of(ContractBreaks.buildWholeRequestItem()) : items;
     }
 
     private static List<ProblemItem> namedItemsOf(Exception thrown) {
         return switch (thrown) {
-            case HttpMessageNotReadableException unreadable -> ContractBreaks.unreadable(unreadable);
-            case MethodArgumentNotValidException invalid -> ContractBreaks.invalidFields(invalid.getBindingResult());
-            case HandlerMethodValidationException invalid -> ContractBreaks.invalidParameters(invalid);
+            case HttpMessageNotReadableException unreadable -> ContractBreaks.toUnreadableBodyItems(unreadable);
+            case MethodArgumentNotValidException invalid ->
+                ContractBreaks.toInvalidFieldItems(invalid.getBindingResult());
+            case HandlerMethodValidationException invalid -> ContractBreaks.toInvalidParameterItems(invalid);
             case MissingRequestHeaderException missing ->
-                List.of(ProblemItem.parameter(WebCodes.MISSING_PARAMETER, missing.getHeaderName(), Place.HEADER));
+                List.of(ProblemItem.atParameter(WebCodes.MISSING_PARAMETER, missing.getHeaderName(), Place.HEADER));
             case MissingRequestCookieException missing ->
-                List.of(ProblemItem.parameter(WebCodes.MISSING_PARAMETER, missing.getCookieName(), Place.COOKIE));
+                List.of(ProblemItem.atParameter(WebCodes.MISSING_PARAMETER, missing.getCookieName(), Place.COOKIE));
             case MissingServletRequestParameterException missing ->
-                List.of(ProblemItem.parameter(WebCodes.MISSING_PARAMETER, missing.getParameterName(), Place.QUERY));
-            case TypeMismatchException mismatch -> List.of(ContractBreaks.wrongType(mismatch));
+                List.of(ProblemItem.atParameter(WebCodes.MISSING_PARAMETER, missing.getParameterName(), Place.QUERY));
+            case TypeMismatchException mismatch -> List.of(ContractBreaks.toWrongTypeItem(mismatch));
             case MissingServletRequestPartException missing ->
-                List.of(ContractBreaks.missingPart(missing.getRequestPartName()));
-            case MultipartException unreadable -> List.of(ProblemItem.pointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY));
+                List.of(ContractBreaks.toMissingPartItem(missing.getRequestPartName()));
+            case MultipartException unreadable -> List.of(ProblemItem.atPointer(WebCodes.UNREADABLE_BODY, WHOLE_BODY));
             case ConflictingPreconditions ignored ->
-                List.of(ProblemItem.parameter(WebCodes.INVALID_VALUE, HttpHeaders.IF_NONE_MATCH, Place.HEADER));
+                List.of(ProblemItem.atParameter(WebCodes.INVALID_VALUE, HttpHeaders.IF_NONE_MATCH, Place.HEADER));
             default -> List.of();
         };
     }
 
     /** Spring's headers, with {@code Retry-After} on a 503 and the bare challenge on a 401. */
-    private static HttpHeaders withHeadersOf(HttpHeaders headers, HttpStatusCode status) {
+    private static HttpHeaders withRetryOrChallengeHeader(HttpHeaders headers, HttpStatusCode status) {
         int value = status.value();
         if (value != HttpStatus.SERVICE_UNAVAILABLE.value() && value != HttpStatus.UNAUTHORIZED.value()) {
             return headers;
@@ -343,9 +345,9 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         String pointer = item.pointer();
         String place;
         if (parameter != null) {
-            place = parameter.name() + " in " + parameter.in().wireName();
+            place = parameter.name() + " in " + parameter.place().contractName();
         } else if (pointer != null && CLIENTS_OWN_KEYS.contains(item.code())) {
-            place = keyWithin(pointer);
+            place = describeKeyWithoutNamingIt(pointer);
         } else if (pointer != null) {
             place = pointer;
         } else {
@@ -359,7 +361,7 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
      * when it was cut, in an ancestor of it; either way the key lies within what is left once the
      * last token goes.
      */
-    private static String keyWithin(String pointer) {
+    private static String describeKeyWithoutNamingIt(String pointer) {
         String object = pointer.substring(0, Math.max(pointer.lastIndexOf(POINTER_STEP), 0));
         return KEY_WITHIN + (object.isEmpty() ? THE_BODY : object);
     }

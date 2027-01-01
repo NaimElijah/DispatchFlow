@@ -19,7 +19,7 @@ public interface AlertRepository {
      * @param alert the alert's ID
      * @return the alert, or empty when no alert has the ID
      */
-    Optional<Alert> get(AlertId alert);
+    Optional<Alert> find(AlertId alert);
 
     /**
      * Stores a new alert unless an alert with its dedupe key exists, open or acknowledged
@@ -27,8 +27,8 @@ public interface AlertRepository {
      *
      * <p>An alert names its plan but not the plan's date, and no SQL reads Planning's schema (DL
      * §2.3 rule 3), so the caller passes the date from Planning's answer and the adapter keeps it
-     * beside the alert. {@link LiveOpsViews#unacknowledgedAt} reads it to tell whether the plan has
-     * completed (FR-261, BR-102).
+     * beside the alert. {@link LiveOpsViews#listOpenAlertsAsOf} reads it to tell whether the plan
+     * has completed (FR-261, BR-102).
      *
      * @param alert the raised alert, never saved
      * @param date the delivery date of the alert's plan, from Planning's answer: {@code

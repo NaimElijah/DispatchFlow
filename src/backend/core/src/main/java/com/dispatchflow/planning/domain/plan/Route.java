@@ -147,7 +147,7 @@ class Route {
         }
         DeliveryDate date = confirmedReturnDate;
         long seconds = confirmedReturnSeconds;
-        return Optional.of(StoredStateInvalid.whileRestoring(SolveTime.class, () -> SolveTime.of(date, seconds)));
+        return Optional.of(StoredStateInvalid.restoreOrThrow(SolveTime.class, () -> SolveTime.of(date, seconds)));
     }
 
     /**

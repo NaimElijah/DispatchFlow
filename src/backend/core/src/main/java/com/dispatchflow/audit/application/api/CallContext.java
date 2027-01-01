@@ -41,8 +41,8 @@ public record CallContext(
     /**
      * The context of a step that no client made and no user started, such as a job, a listener or
      * FR-292's written-request step (ADR-110): no user, no session and no client. A job makes its
-     * trace-id with {@code TraceIds.fresh()}, as the trace filter does for a request that brought
-     * none; a provider callback takes the trace filter's MDC entry (ADR-140 decision 4).
+     * trace-id with {@code TraceIds.generate()}, as the trace filter does for a request that
+     * brought none; a provider callback takes the trace filter's MDC entry (ADR-140 decision 4).
      *
      * @param step the step's name, recorded as the operation; Audit checks it as it checks an
      *     operation ID

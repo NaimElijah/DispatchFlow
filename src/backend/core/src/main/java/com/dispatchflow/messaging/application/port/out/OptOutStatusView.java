@@ -14,14 +14,14 @@ import java.util.Optional;
  * <p>To Be Implemented.
  *
  * @param consent whether messages may go to the phone
- * @param latest the latest entry of its history, which decides; empty when it has none
+ * @param latestEntry the latest entry of its history, which decides; empty when it has none
  */
-public record OptOutStatusView(PhoneConsent consent, Optional<OptOutRecord> latest) implements PersonalData {
+public record OptOutStatusView(PhoneConsent consent, Optional<OptOutRecord> latestEntry) implements PersonalData {
 
     /** Checks both parts are present, possibly empty. */
     public OptOutStatusView {
         Objects.requireNonNull(consent, "consent");
-        Objects.requireNonNull(latest, "latest");
+        Objects.requireNonNull(latestEntry, "latestEntry");
     }
 
     /**

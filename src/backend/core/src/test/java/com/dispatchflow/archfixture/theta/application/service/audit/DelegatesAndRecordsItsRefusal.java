@@ -26,7 +26,7 @@ public final class DelegatesAndRecordsItsRefusal {
         try {
             solve.solve();
         } catch (IllegalStateException refusal) {
-            auditLog.refused();
+            auditLog.recordRefusal();
             throw refusal;
         }
     }

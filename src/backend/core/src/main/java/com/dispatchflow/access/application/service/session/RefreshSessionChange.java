@@ -91,14 +91,14 @@ public class RefreshSessionChange {
      * <p>To Be Implemented.
      *
      * @param answer new tokens, or the one refusal
-     * @param revoked the session the exchange revoked, or empty when it revoked none
+     * @param revokedSessionId the session the exchange revoked, or empty when it revoked none
      */
-    public record Exchanged(RefreshAnswer answer, Optional<SessionId> revoked) implements PersonalData {
+    public record Exchanged(RefreshAnswer answer, Optional<SessionId> revokedSessionId) implements PersonalData {
 
         /** Checks every part is present, possibly empty. */
         public Exchanged {
             Objects.requireNonNull(answer, "answer");
-            Objects.requireNonNull(revoked, "revoked");
+            Objects.requireNonNull(revokedSessionId, "revokedSessionId");
         }
 
         /**

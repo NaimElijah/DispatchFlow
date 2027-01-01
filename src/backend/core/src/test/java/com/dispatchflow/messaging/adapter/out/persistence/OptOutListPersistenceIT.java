@@ -45,7 +45,7 @@ class OptOutListPersistenceIT {
 
     @Test
     void GivenAPhoneWithNoEntry_WhenItsHistoryIsRead_ThenItIsEmpty() {
-        assertThat(transactions.inTransaction(() -> optOuts.historyOf(hashes(hash("1")))))
+        assertThat(transactions.inTransaction(() -> optOuts.listHistory(hashes(hash("1")))))
                 .isEmpty();
     }
 
@@ -63,7 +63,7 @@ class OptOutListPersistenceIT {
             optOuts.append(recordedEarliest);
         });
 
-        List<OptOutRecord> history = transactions.inTransaction(() -> optOuts.historyOf(hashes(phone)));
+        List<OptOutRecord> history = transactions.inTransaction(() -> optOuts.listHistory(hashes(phone)));
 
         assertThat(history).containsExactly(byReply, removedEarlier, recordedEarliest);
     }
@@ -82,7 +82,7 @@ class OptOutListPersistenceIT {
         });
 
         List<OptOutRecord> history =
-                transactions.inTransaction(() -> optOuts.historyOf(new PhoneHashes(current, List.of(older))));
+                transactions.inTransaction(() -> optOuts.listHistory(new PhoneHashes(current, List.of(older))));
 
         assertThat(history).containsExactly(underOlder, underCurrent);
     }

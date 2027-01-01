@@ -23,7 +23,7 @@ class DatabaseSessionGuardTest {
 
     @Test
     void GivenAppsSession_WhenTheGuardDecides_ThenNothingIsRefused() {
-        assertThat(app().refusal()).isEmpty();
+        assertThat(app().findReasonToRefuse()).isEmpty();
     }
 
     /** A superuser carries every attribute; each is named, so the fix is plain from the message. */
@@ -32,7 +32,7 @@ class DatabaseSessionGuardTest {
         Session superuser =
                 new Session("postgres", "postgres", true, true, true, true, true, null, false, UNTRANSLATED);
 
-        assertThat(superuser.refusal())
+        assertThat(superuser.findReasonToRefuse())
                 .hasValueSatisfying(message -> assertThat(message)
                         .contains("postgres")
                         .contains("SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS"));
@@ -44,7 +44,7 @@ class DatabaseSessionGuardTest {
         Session switched =
                 new Session("dispatchflow_owner", "app", false, false, false, false, false, null, false, UNTRANSLATED);
 
-        assertThat(switched.refusal())
+        assertThat(switched.findReasonToRefuse())
                 .hasValueSatisfying(
                         message -> assertThat(message).contains("logs in as dispatchflow_owner and switches to app"));
     }
@@ -54,7 +54,7 @@ class DatabaseSessionGuardTest {
     void GivenASessionWhoseLoginTheServerDoesNotShow_WhenTheGuardDecides_ThenItRefuses() {
         Session unknown = new Session(null, "app", false, false, false, false, false, null, false, UNTRANSLATED);
 
-        assertThat(unknown.refusal())
+        assertThat(unknown.findReasonToRefuse())
                 .hasValueSatisfying(message -> assertThat(message).contains("shows no login"));
     }
 
@@ -63,7 +63,7 @@ class DatabaseSessionGuardTest {
         Session member =
                 new Session("app", "app", false, false, false, false, false, "dispatchflow_owner", false, UNTRANSLATED);
 
-        assertThat(member.refusal())
+        assertThat(member.findReasonToRefuse())
                 .hasValueSatisfying(message -> assertThat(message).contains("member of dispatchflow_owner"));
     }
 
@@ -81,7 +81,7 @@ class DatabaseSessionGuardTest {
                 true,
                 UNTRANSLATED);
 
-        assertThat(owner.refusal())
+        assertThat(owner.findReasonToRefuse())
                 .hasValueSatisfying(message -> assertThat(message).contains("dispatchflow_owner owns an object"));
     }
 
@@ -90,7 +90,7 @@ class DatabaseSessionGuardTest {
     void GivenAServerWhoseMessagesAreHebrew_WhenTheGuardDecides_ThenItRefusesNamingTheSetting() {
         Session hebrew = new Session("app", "app", false, false, false, false, false, null, false, "he_IL.UTF-8");
 
-        assertThat(hebrew.refusal())
+        assertThat(hebrew.findReasonToRefuse())
                 .hasValueSatisfying(message -> assertThat(message).contains("lc_messages is 'he_IL.UTF-8'"));
     }
 

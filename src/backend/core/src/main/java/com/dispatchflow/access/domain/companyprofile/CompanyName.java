@@ -54,6 +54,6 @@ public record CompanyName(String value) {
      * @throws StoredStateInvalid when the name's rules refuse the stored text
      */
     public static CompanyName ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(CompanyName.class, () -> new CompanyName(stored));
+        return StoredStateInvalid.restoreOrThrow(CompanyName.class, () -> new CompanyName(stored));
     }
 }

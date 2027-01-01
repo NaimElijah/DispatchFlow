@@ -9,8 +9,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Rebuilds a multi-column value from its stored columns through {@link
- * StoredStateInvalid#whileRestoring} (ADR-126), so a stored value its type refuses is an incident, not a
- * refusal. All columns null is a null value; some of them null is a damaged row. The kernel's
+ * StoredStateInvalid#restoreOrThrow} (ADR-126), so a stored value its type refuses is an incident,
+ * not a refusal. All columns null is a null value; some of them null is a damaged row. The kernel's
  * instantiators extend it, and so does a module's own when its value's constructor checks a rule
  * (ADR-127); a value whose parts may be null on their own needs another instantiator.
  *
@@ -56,7 +56,7 @@ public abstract class StoredEmbeddableInstantiator<T> implements EmbeddableInsta
         if (Arrays.stream(stored).anyMatch(Objects::isNull)) {
             throw new StoredStateInvalid(type, "a stored value lacks some of its columns");
         }
-        return StoredStateInvalid.whileRestoring(type, () -> rebuild(values));
+        return StoredStateInvalid.restoreOrThrow(type, () -> rebuild(values));
     }
 
     @Override

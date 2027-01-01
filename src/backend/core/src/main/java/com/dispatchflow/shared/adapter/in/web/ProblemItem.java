@@ -44,7 +44,7 @@ public record ProblemItem(
         if (pointer != null && parameter != null) {
             throw new IllegalArgumentException("An item fails at a pointer or at a parameter, never both");
         }
-        pointer = pointer == null ? null : cut(pointer);
+        pointer = pointer == null ? null : shortenPointer(pointer);
         params = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(params, "params")));
     }
 
@@ -56,8 +56,8 @@ public record ProblemItem(
      *     Problems#MAX_POINTER_LENGTH} code points is cut to its deepest ancestor within that length
      * @return the item
      */
-    public static ProblemItem pointer(String code, String jsonPointer) {
-        return pointer(code, jsonPointer, Map.of());
+    public static ProblemItem atPointer(String code, String jsonPointer) {
+        return atPointer(code, jsonPointer, Map.of());
     }
 
     /**
@@ -69,7 +69,7 @@ public record ProblemItem(
      * @param params the values the code's text needs, such as a constraint's {@code min}
      * @return the item
      */
-    public static ProblemItem pointer(String code, String jsonPointer, Map<String, ?> params) {
+    public static ProblemItem atPointer(String code, String jsonPointer, Map<String, ?> params) {
         Objects.requireNonNull(jsonPointer, "jsonPointer");
         return new ProblemItem(code, jsonPointer, null, new LinkedHashMap<String, Object>(params));
     }
@@ -82,8 +82,8 @@ public record ProblemItem(
      * @param in where the parameter is
      * @return the item
      */
-    public static ProblemItem parameter(String code, String name, Place in) {
-        return parameter(code, name, in, Map.of());
+    public static ProblemItem atParameter(String code, String name, Place in) {
+        return atParameter(code, name, in, Map.of());
     }
 
     /**
@@ -95,7 +95,7 @@ public record ProblemItem(
      * @param params the values the code's text needs, such as a constraint's {@code min}
      * @return the item
      */
-    public static ProblemItem parameter(String code, String name, Place in, Map<String, ?> params) {
+    public static ProblemItem atParameter(String code, String name, Place in, Map<String, ?> params) {
         return new ProblemItem(code, null, new Parameter(name, in), new LinkedHashMap<String, Object>(params));
     }
 
@@ -107,7 +107,7 @@ public record ProblemItem(
      * @param code the item's code, such as {@code INVALID_VALUE}
      * @return the item, with empty params
      */
-    public static ProblemItem request(String code) {
+    public static ProblemItem forWholeRequest(String code) {
         return new ProblemItem(code, null, null, Map.of());
     }
 
@@ -119,7 +119,7 @@ public record ProblemItem(
      * @throws IllegalStateException when the error's components have no mapping, as {@link
      *     Problems#of(org.springframework.http.HttpStatusCode, DomainError)} says
      */
-    public static ProblemItem refusal(DomainError error) {
+    public static ProblemItem ofRefusal(DomainError error) {
         return new ProblemItem(error.code(), null, null, ErrorParams.of(error));
     }
 
@@ -137,7 +137,7 @@ public record ProblemItem(
         if (parameter != null) {
             Map<String, Object> place = new LinkedHashMap<>();
             place.put(NAME, parameter.name());
-            place.put(IN, parameter.in().wireName());
+            place.put(IN, parameter.place().contractName());
             item.put(PARAMETER, place);
         }
         item.put(PARAMS, params);
@@ -150,7 +150,7 @@ public record ProblemItem(
      * ancestor, the whole body at worst. A cut at the limit itself could end inside a token or a
      * {@code ~} escape, which would point somewhere else or nowhere.
      */
-    private static String cut(String pointer) {
+    private static String shortenPointer(String pointer) {
         if (pointer.codePointCount(0, pointer.length()) <= Problems.MAX_POINTER_LENGTH) {
             return pointer;
         }
@@ -163,14 +163,14 @@ public record ProblemItem(
      * A failing parameter.
      *
      * @param name the parameter's name, as the contract declares it
-     * @param in where the parameter is
+     * @param place where the parameter is
      */
-    public record Parameter(String name, Place in) {
+    public record Parameter(String name, Place place) {
 
         /** Checks both parts are present. */
         public Parameter {
             Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(in, "in");
+            Objects.requireNonNull(place, "place");
         }
     }
 
@@ -190,7 +190,7 @@ public record ProblemItem(
          *
          * @return the constant's name in lower case, such as {@code header}
          */
-        public String wireName() {
+        public String contractName() {
             return name().toLowerCase(Locale.ROOT);
         }
     }

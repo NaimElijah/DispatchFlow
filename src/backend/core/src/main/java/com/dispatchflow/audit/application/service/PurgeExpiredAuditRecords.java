@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
  * the database function that computes its own cutoff (NFR-258, ADR-075, ADR-110 point 2). The
  * scheduler calls it at 03:00 {@code Asia/Jerusalem} (TS §6.3).
  *
- * <p>It records its own run through {@link AuditLog#succeeded}, in the purge's transaction and
+ * <p>It records its own run through {@link AuditLog#recordSuccess}, in the purge's transaction and
  * naming no record, as every other step of the nightly run records its own: so an Admin can see
  * that the purge ran, and when (NFR-93, FR-126). The new record is never older than a year, so the
  * purge never deletes it.

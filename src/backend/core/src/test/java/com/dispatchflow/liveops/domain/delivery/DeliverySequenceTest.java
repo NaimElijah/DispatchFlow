@@ -246,9 +246,9 @@ class DeliverySequenceTest {
         HoldCheck check = HoldCheck.of(where, contacts);
         HeldReportId next = HeldReportId.of(uuid(1_000 + step));
         switch (command) {
-            case "arrive" -> delivery.arrive(report, entitlement, where);
+            case "arrive" -> delivery.recordArrival(report, entitlement, where);
             case "deliver" ->
-                delivery.deliver(
+                delivery.recordOrHoldDelivered(
                         report,
                         Optional.of(random.nextBoolean() ? SIGNATURE : PHOTO),
                         false,
@@ -257,7 +257,7 @@ class DeliverySequenceTest {
                         check,
                         next,
                         now);
-            case "fail" -> delivery.fail(report, ABSENT, entitlement, check, next, now);
+            case "fail" -> delivery.recordOrHoldFailed(report, ABSENT, entitlement, check, next, now);
             case "onBehalf" ->
                 delivery.recordOnBehalf(
                         DISPATCHER,
@@ -284,14 +284,14 @@ class DeliverySequenceTest {
                 return later instanceof LaterAttempt.WithoutOutcome;
             }
             case "confirm" -> {
-                delivery.confirmHeld(pickHeld(delivery, random, next), DISPATCHER, now);
+                delivery.confirmHeldReport(pickHeld(delivery, random, next), DISPATCHER, now);
                 counts.confirmed++;
             }
             case "refuse" -> {
-                delivery.refuseHeld(pickHeld(delivery, random, next), DISPATCHER, now);
+                delivery.refuseHeldReport(pickHeld(delivery, random, next), DISPATCHER, now);
                 counts.refused++;
             }
-            case "erase" -> delivery.eraseExpired(now.plus(Duration.ofDays(random.nextInt(2) * 120L)));
+            case "erase" -> delivery.eraseExpiredData(now.plus(Duration.ofDays(random.nextInt(2) * 120L)));
             default -> throw new AssertionError("unknown command " + command);
         }
         return false;

@@ -56,7 +56,7 @@ class OptOutStatusTest {
         OptOutRecord optOut = OptOutRecord.byReply(PHONE, eight);
         OptOutRecord optIn = OptOutRecord.removedBy(PHONE, DISPATCHER, TEN);
 
-        ReplyOptOut lateStop = history(optOut, optIn).optOutByReply(nine, Optional.of(eight), Switch.ON);
+        ReplyOptOut lateStop = history(optOut, optIn).createOptOutByReply(nine, Optional.of(eight), Switch.ON);
 
         assertThat(lateStop).isEqualTo(new ReplyOptOut(Optional.of(OptOutRecord.byReply(PHONE, nine)), true));
         assertThat(history(optOut, optIn, lateStop.entry().orElseThrow()).consent())
@@ -77,27 +77,31 @@ class OptOutStatusTest {
 
     @Test
     void GivenAPhoneMessaged48HoursBeforeItsOptOut_WhenItRepliesStop_ThenItOptsOutAndGetsTheConfirmation() {
-        ReplyOptOut result = history().optOutByReply(LATER, Optional.of(LATER.minusSeconds(48 * 3_600)), Switch.ON);
+        ReplyOptOut result =
+                history().createOptOutByReply(LATER, Optional.of(LATER.minusSeconds(48 * 3_600)), Switch.ON);
 
         assertThat(result).isEqualTo(new ReplyOptOut(Optional.of(OptOutRecord.byReply(PHONE, LATER)), true));
     }
 
     @Test
     void GivenAPhoneMessagedJustOver48HoursBefore_WhenItRepliesStop_ThenItOptsOutWithNoConfirmation() {
-        ReplyOptOut result = history().optOutByReply(LATER, Optional.of(LATER.minusSeconds(48 * 3_600 + 1)), Switch.ON);
+        ReplyOptOut result =
+                history().createOptOutByReply(LATER, Optional.of(LATER.minusSeconds(48 * 3_600 + 1)), Switch.ON);
 
         assertThat(result).isEqualTo(new ReplyOptOut(Optional.of(OptOutRecord.byReply(PHONE, LATER)), false));
     }
 
     @Test
     void GivenAPhoneNeverMessaged_WhenItRepliesStop_ThenItOptsOutWithNoConfirmation() {
-        assertThat(history().optOutByReply(LATER, Optional.empty(), Switch.ON).confirmationDue())
+        assertThat(history()
+                        .createOptOutByReply(LATER, Optional.empty(), Switch.ON)
+                        .isConfirmationDue())
                 .isFalse();
     }
 
     @Test
     void GivenMessagesTurnedOff_WhenARecentlyMessagedPhoneRepliesStop_ThenItOptsOutWithNoConfirmation() {
-        ReplyOptOut result = history().optOutByReply(LATER, Optional.of(TEN), Switch.OFF);
+        ReplyOptOut result = history().createOptOutByReply(LATER, Optional.of(TEN), Switch.OFF);
 
         assertThat(result).isEqualTo(new ReplyOptOut(Optional.of(OptOutRecord.byReply(PHONE, LATER)), false));
     }
@@ -105,28 +109,29 @@ class OptOutStatusTest {
     @Test
     void GivenAPhoneAlreadyOptedOut_WhenItRepliesStopAgain_ThenNothingIsAppendedAndNothingConfirmed() {
         ReplyOptOut result =
-                history(OptOutRecord.byReply(PHONE, TEN)).optOutByReply(LATER, Optional.of(TEN), Switch.ON);
+                history(OptOutRecord.byReply(PHONE, TEN)).createOptOutByReply(LATER, Optional.of(TEN), Switch.ON);
 
         assertThat(result).isEqualTo(new ReplyOptOut(Optional.empty(), false));
     }
 
     @Test
     void GivenAPhoneNotOptedOut_WhenADispatcherRecordsAnOptOut_ThenItIsAppendedWithWhoAndWhen() {
-        Optional<OptOutRecord> entry = history().recordByDispatcher(DISPATCHER, LATER);
+        Optional<OptOutRecord> entry = history().createOptOutByDispatcher(DISPATCHER, LATER);
 
         assertThat(entry).contains(OptOutRecord.recordedBy(PHONE, DISPATCHER, LATER));
         assertThat(entry.get().dispatcher()).contains(DISPATCHER);
-        assertThat(history(OptOutRecord.byReply(PHONE, TEN)).recordByDispatcher(DISPATCHER, LATER))
+        assertThat(history(OptOutRecord.byReply(PHONE, TEN)).createOptOutByDispatcher(DISPATCHER, LATER))
                 .isEmpty();
     }
 
     @Test
     void GivenAnOptedOutPhone_WhenADispatcherRemovesTheOptOut_ThenAnOptInIsAppendedWithWhoAndWhen() {
-        Optional<OptOutRecord> entry = history(OptOutRecord.byReply(PHONE, TEN)).removeByDispatcher(DISPATCHER, LATER);
+        Optional<OptOutRecord> entry =
+                history(OptOutRecord.byReply(PHONE, TEN)).createOptInByDispatcher(DISPATCHER, LATER);
 
         assertThat(entry).contains(OptOutRecord.removedBy(PHONE, DISPATCHER, LATER));
         assertThat(entry.get().change()).isEqualTo(OptOutRecord.Change.OPTED_IN);
-        assertThat(history().removeByDispatcher(DISPATCHER, LATER)).isEmpty();
+        assertThat(history().createOptInByDispatcher(DISPATCHER, LATER)).isEmpty();
     }
 
     @Test

@@ -48,7 +48,7 @@ public final class DriverNote implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses it, or nothing visible is left
      */
     public static DriverNote ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(DriverNote.class, () -> of(stored))
+        return StoredStateInvalid.restoreOrThrow(DriverNote.class, () -> of(stored))
                 .orElseThrow(() -> new StoredStateInvalid(DriverNote.class, "a stored note is blank"));
     }
 

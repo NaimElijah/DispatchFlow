@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * messaging settings and the stop's phone, chosen from Customers &amp; Orders' {@link
  * RecipientContacts} as {@code RecipientPhone.choose} does (FR-348).
  *
- * <p>{@link #whyNoMessages} finds the stop's order through {@code PublishedRoutes.findRouteOfStop}.
+ * <p>{@link #explainWhyNoMessages} finds the stop's order through {@code
+ * PublishedRoutes.findRouteOfStop}.
  *
  * <p>To Be Implemented. Rows: FR-378, FR-380.
  */
@@ -65,7 +66,7 @@ public class OptOutQueries {
      * @param phone the phone, as shown on the customer or the order
      * @return whether it may be messaged, and the latest entry of its history
      */
-    public OptOutStatusView statusOf(Actor actor, PhoneNumber phone) {
+    public OptOutStatusView getStatus(Actor actor, PhoneNumber phone) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -79,7 +80,7 @@ public class OptOutQueries {
      * @return the first reason that applies, or that messages may go
      * @throws NotFound when no plan holds the stop, or its order is gone
      */
-    public WhyNoMessagesView whyNoMessages(Actor actor, StopId stop) {
+    public WhyNoMessagesView explainWhyNoMessages(Actor actor, StopId stop) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

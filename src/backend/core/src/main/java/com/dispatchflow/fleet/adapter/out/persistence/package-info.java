@@ -8,7 +8,7 @@
  *
  * <p>Hibernate reads the registrations below when it scans this package, so {@code ShiftHours} and
  * {@code DepotHours}, whose constructors check a rule, are rebuilt through {@code
- * StoredStateInvalid.whileRestoring}: stored hours a since-tightened rule refuses are an incident,
+ * StoredStateInvalid.restoreOrThrow}: stored hours a since-tightened rule refuses are an incident,
  * not a user's refusal. Fleet's other multi-column values ({@code DriverContact}, {@code
  * VehicleDetails}, {@code Capacity}) only check their parts are present, so Hibernate builds them
  * through their canonical constructors.

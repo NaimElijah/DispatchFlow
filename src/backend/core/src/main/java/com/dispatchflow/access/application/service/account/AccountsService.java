@@ -30,7 +30,7 @@ public class AccountsService implements Accounts {
     /** The kind a {@code NotFound} names. */
     private static final String KIND = UserAccount.class.getSimpleName();
 
-    private static final Comparator<DriverAccount> BY_ADDRESS = Comparator.comparing(DriverAccount::address);
+    private static final Comparator<DriverAccount> BY_ADDRESS = Comparator.comparing(DriverAccount::email);
 
     private final UserAccountRepository accounts;
 
@@ -45,7 +45,7 @@ public class AccountsService implements Accounts {
 
     @Override
     public boolean isActiveDriver(AccountId account) {
-        return accounts.get(account)
+        return accounts.find(account)
                 .map(AccountsService::isActiveAndHoldsDriverRole)
                 .orElseThrow(() -> new NotFound(KIND, account.value()));
     }
@@ -62,7 +62,7 @@ public class AccountsService implements Accounts {
             return Collections.emptySet();
         }
         Map<AccountId, UserAccount> found =
-                accounts.getAll(asked).stream().collect(Collectors.toMap(UserAccount::id, Function.identity()));
+                accounts.listByIds(asked).stream().collect(Collectors.toMap(UserAccount::id, Function.identity()));
         Set<AccountId> activeDrivers = new LinkedHashSet<>();
         for (AccountId id : asked) {
             UserAccount account = found.get(id);
@@ -83,10 +83,10 @@ public class AccountsService implements Accounts {
      * rules.
      */
     @Override
-    public List<DriverAccount> activeDriverAccounts() {
-        return accounts.activeHoldersOf(Role.DRIVER).stream()
+    public List<DriverAccount> listActiveDrivers() {
+        return accounts.listActiveAccountsWithRole(Role.DRIVER).stream()
                 .map(holder ->
-                        new DriverAccount(holder.account(), holder.address().value()))
+                        new DriverAccount(holder.account(), holder.email().value()))
                 .sorted(BY_ADDRESS)
                 .toList();
     }

@@ -47,7 +47,7 @@ public final class ExternalReference implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses it, or nothing visible is left
      */
     public static ExternalReference ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(ExternalReference.class, () -> of(stored))
+        return StoredStateInvalid.restoreOrThrow(ExternalReference.class, () -> of(stored))
                 .orElseThrow(() -> new StoredStateInvalid(ExternalReference.class, "a stored reference is blank"));
     }
 

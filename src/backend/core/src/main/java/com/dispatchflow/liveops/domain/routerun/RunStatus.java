@@ -20,15 +20,15 @@ public sealed interface RunStatus {
      *
      * @param at when, the finish report's corrected time
      * @param by the driver
-     * @param pending the stops with no outcome when it finished, in the route's order
+     * @param pendingStops the stops with no outcome when it finished, in the route's order
      */
-    record Finished(Instant at, AccountId by, List<StopId> pending) implements RunStatus {
+    record Finished(Instant at, AccountId by, List<StopId> pendingStops) implements RunStatus {
 
         /** Checks every part is present, and copies the stops. */
         public Finished {
             Objects.requireNonNull(at, "at");
             Objects.requireNonNull(by, "by");
-            pending = List.copyOf(pending);
+            pendingStops = List.copyOf(pendingStops);
         }
     }
 }

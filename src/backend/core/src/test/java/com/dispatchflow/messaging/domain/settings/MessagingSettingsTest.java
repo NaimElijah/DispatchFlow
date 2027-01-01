@@ -23,7 +23,7 @@ class MessagingSettingsTest {
         assertThat(settings.ratingQuestion()).isEqualTo(Switch.OFF);
         assertThat(settings.dispatchPhone()).isEqualTo(DISPATCH);
         assertThat(settings.savedVersion()).isEmpty();
-        assertThat(settings.conditions(COMPANY, MessageLanguage.HEBREW, PhoneConsent.MAY_BE_MESSAGED)
+        assertThat(settings.buildSendingConditions(COMPANY, MessageLanguage.HEBREW, PhoneConsent.MAY_BE_MESSAGED)
                         .mayMessage())
                 .isFalse();
     }
@@ -33,8 +33,8 @@ class MessagingSettingsTest {
         MessagingSettings settings = MessagingSettings.create(DISPATCH);
         DispatchPhone mobile = DispatchPhone.of(MOBILE);
 
-        settings.changeMessages(Switch.ON);
-        settings.changeRatingQuestion(Switch.ON);
+        settings.turnMessages(Switch.ON);
+        settings.turnRatingQuestion(Switch.ON);
         settings.changeDispatchPhone(mobile);
 
         assertThat(settings.messages()).isEqualTo(Switch.ON);
@@ -46,9 +46,10 @@ class MessagingSettingsTest {
     @Test
     void GivenMessagesOn_WhenConditionsAreTakenForEachPhoneOptOutStatus_ThenOnlyAPhoneNotOptedOutMayBeMessaged() {
         MessagingSettings settings = MessagingSettings.create(DISPATCH);
-        settings.changeMessages(Switch.ON);
+        settings.turnMessages(Switch.ON);
 
-        SendingConditions allowed = settings.conditions(COMPANY, MessageLanguage.ENGLISH, PhoneConsent.MAY_BE_MESSAGED);
+        SendingConditions allowed =
+                settings.buildSendingConditions(COMPANY, MessageLanguage.ENGLISH, PhoneConsent.MAY_BE_MESSAGED);
 
         assertThat(allowed)
                 .isEqualTo(new SendingConditions(
@@ -59,7 +60,7 @@ class MessagingSettingsTest {
                         MessageLanguage.ENGLISH,
                         PhoneConsent.MAY_BE_MESSAGED));
         assertThat(allowed.mayMessage()).isTrue();
-        assertThat(settings.conditions(COMPANY, MessageLanguage.ENGLISH, PhoneConsent.OPTED_OUT)
+        assertThat(settings.buildSendingConditions(COMPANY, MessageLanguage.ENGLISH, PhoneConsent.OPTED_OUT)
                         .mayMessage())
                 .isFalse();
     }

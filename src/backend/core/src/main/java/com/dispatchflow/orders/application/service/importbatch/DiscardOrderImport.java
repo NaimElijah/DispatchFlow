@@ -53,9 +53,9 @@ public final class DiscardOrderImport {
      *     ImportExpired}, once its refused record is stored
      */
     public void discard(Actor actor, ImportBatchId batch, Version expected) {
-        Refusals.recordedBy(
+        Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(batch)),
                 () -> change.apply(actor, batch, expected));

@@ -17,8 +17,8 @@ import com.dispatchflow.shared.application.StaleVersion;
  * step, and it refuses every access token signed before the restore, whereas the revocations are
  * one transaction each. So a step that stops part way has already closed the widest gap, and
  * running it again finishes the rest. Then it revokes each session {@code
- * SessionRepository.allLive} names, and voids the links of each account {@code
- * UserAccountRepository.withOpenLinks} names, each in its own transaction.
+ * SessionRepository.listLiveIds} names, and voids the links of each account {@code
+ * UserAccountRepository.listIdsWithOpenLinks} names, each in its own transaction.
  *
  * <p><b>The transactions.</b> The key's rotation runs before any transaction. {@link
  * SecureAfterRestoreChange} lists the live sessions and the accounts with open links, each in a

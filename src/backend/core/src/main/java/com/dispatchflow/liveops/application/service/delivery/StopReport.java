@@ -60,8 +60,8 @@ public sealed interface StopReport {
      *
      * @param route the route the report was sent for
      * @param stop the stop
-     * @param proof the proof of delivery, if one was sent; {@code Delivery.deliver} refuses its
-     *     absence (FR-367)
+     * @param proof the proof of delivery, if one was sent; {@code Delivery.recordOrHoldDelivered}
+     *     refuses its absence (FR-367)
      * @param leftAtDoor whether the goods were left at the door (FR-366)
      */
     record Delivered(RouteId route, StopId stop, Optional<Proof> proof, boolean leftAtDoor)

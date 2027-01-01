@@ -186,7 +186,7 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
      *     lane was empty, {@link #FAILURE_PAUSE} after a failure that names no job
      */
     Duration runNextJob(Lane lane) {
-        String traceId = TraceIds.fresh();
+        String traceId = TraceIds.generate();
         try (MDC.MDCCloseable ignored = MDC.putCloseable(Problems.TRACE_ID, traceId)) {
             return runNextJobInTrace(lane, traceId);
         }

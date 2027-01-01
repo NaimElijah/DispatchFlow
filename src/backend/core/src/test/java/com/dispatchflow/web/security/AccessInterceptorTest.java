@@ -217,11 +217,11 @@ class AccessInterceptorTest {
             Actor actor = fixture.controller().actor.get();
             assertThat(actor.account()).isEqualTo(TestActors.dispatcher().account());
             assertThat(actor.roles()).containsExactly(ActorRole.DISPATCHER);
-            assertThat(actor.call().user()).contains(actor.account());
-            assertThat(actor.call().session()).contains(StandInSession.SESSION);
-            assertThat(actor.call().operation()).isEqualTo("readTheCaller");
-            assertThat(actor.call().traceId()).hasSize(32);
-            assertThat(fixture.controller().call.get()).isSameAs(actor.call());
+            assertThat(actor.callContext().user()).contains(actor.account());
+            assertThat(actor.callContext().session()).contains(StandInSession.SESSION);
+            assertThat(actor.callContext().operation()).isEqualTo("readTheCaller");
+            assertThat(actor.callContext().traceId()).hasSize(32);
+            assertThat(fixture.controller().call.get()).isSameAs(actor.callContext());
             assertThat(fixture.controller().accountInTheMdc.get())
                     .isEqualTo(actor.account().value().toString());
         });
@@ -250,7 +250,7 @@ class AccessInterceptorTest {
                     .header(Caller.X_APP_VERSION, "1.4.0")
                     .exchange();
 
-            assertThat(fixture.controller().actor.get().call().client())
+            assertThat(fixture.controller().actor.get().callContext().client())
                     .contains(new ClientRelease(ClientKind.WEB, "1.4.0"));
         });
     }
@@ -266,7 +266,7 @@ class AccessInterceptorTest {
                     .exchange();
 
             assertThat(result).hasStatusOk();
-            assertThat(fixture.controller().actor.get().call().client()).isEmpty();
+            assertThat(fixture.controller().actor.get().callContext().client()).isEmpty();
         });
     }
 
@@ -441,7 +441,7 @@ class AccessInterceptorTest {
                     .with(request -> {
                         MDC.put(Problems.TRACE_ID, TestActors.TRACE_ID);
                         Caller.build(request, Optional.of(SIGNED_IN), "sendANote")
-                                .keepFor(request);
+                                .storeInRequestAndMdc(request);
                         MDC.clear();
                         request.setDispatcherType(DispatcherType.ERROR);
                         return request;
@@ -855,7 +855,7 @@ class AccessInterceptorTest {
                     .with(request -> {
                         MDC.put(Problems.TRACE_ID, TestActors.TRACE_ID);
                         Caller.build(request, Optional.of(SIGNED_IN), "readTheCaller")
-                                .keepFor(request);
+                                .storeInRequestAndMdc(request);
                         MDC.clear();
                         request.setDispatcherType(DispatcherType.ERROR);
                         return request;
@@ -878,7 +878,7 @@ class AccessInterceptorTest {
                     .with(request -> {
                         MDC.put(Problems.TRACE_ID, TestActors.TRACE_ID);
                         Caller.build(request, Optional.of(SIGNED_IN), "readTheCaller")
-                                .keepFor(request);
+                                .storeInRequestAndMdc(request);
                         MDC.clear();
                         request.setDispatcherType(DispatcherType.ERROR);
                         return request;
@@ -902,7 +902,7 @@ class AccessInterceptorTest {
                     .uri(OUTSIDE)
                     .with(request -> {
                         MDC.put(Problems.TRACE_ID, TestActors.TRACE_ID);
-                        Caller.build(request, Optional.empty(), "readOpen").keepFor(request);
+                        Caller.build(request, Optional.empty(), "readOpen").storeInRequestAndMdc(request);
                         MDC.clear();
                         return request;
                     })
@@ -1123,12 +1123,12 @@ class AccessInterceptorTest {
         volatile boolean failing;
 
         @Override
-        public void succeeded(CallContext call, Instant at, List<AuditedRecord> records) {
+        public void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records) {
             throw new AssertionError("no success is recorded here");
         }
 
         @Override
-        public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
+        public void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
             if (failing) {
                 throw new IllegalStateException("the audit log failed");
             }
@@ -1144,12 +1144,12 @@ class AccessInterceptorTest {
     private static final class NeverCalledAuditLog implements AuditLog {
 
         @Override
-        public void succeeded(CallContext call, Instant at, List<AuditedRecord> records) {
+        public void recordSuccess(CallContext call, Instant at, List<AuditedRecord> records) {
             throw new AssertionError("a preflight is never audited");
         }
 
         @Override
-        public void refused(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
+        public void recordRefusal(CallContext call, Instant at, List<AuditedRecord> records, String errorCode) {
             throw new AssertionError("a preflight is never audited");
         }
     }

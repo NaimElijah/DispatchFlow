@@ -178,6 +178,6 @@ class StoredDropReason {
     private SolveTime earliest() {
         DeliveryDate date = Objects.requireNonNull(earliestDate, "the drop's fact has an earliest time");
         long seconds = Objects.requireNonNull(earliestSeconds, "the drop's fact has an earliest time");
-        return StoredStateInvalid.whileRestoring(DroppedOrder.class, () -> SolveTime.of(date, seconds));
+        return StoredStateInvalid.restoreOrThrow(DroppedOrder.class, () -> SolveTime.of(date, seconds));
     }
 }

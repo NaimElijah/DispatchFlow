@@ -18,7 +18,7 @@ public interface BaselineRepository {
      * @param plan the plan
      * @return the baseline at its stored version, or empty while none was computed
      */
-    Optional<Baseline> get(PlanId plan);
+    Optional<Baseline> find(PlanId plan);
 
     /**
      * Stores a new baseline, in the caller's transaction. The plan keys it, so the store refuses a
@@ -60,5 +60,5 @@ public interface BaselineRepository {
      * @param plan the plan
      * @return the refusal's cause, or empty when none was recorded
      */
-    Optional<RefusalCause> refusalOf(PlanId plan);
+    Optional<RefusalCause> findRefusal(PlanId plan);
 }

@@ -143,7 +143,7 @@ class SchedulingConfigurationTest {
                         .isEqualTo(Map.of(
                                 job + ".resubmitFailed",
                                         new Schedule("fixed delay", Duration.ZERO, Duration.ofMinutes(1)),
-                                job + ".purgeCompleted",
+                                job + ".deleteOldCompleted",
                                         new Schedule("fixed delay", Duration.ZERO, Duration.ofHours(1)))));
     }
 

@@ -21,7 +21,7 @@ public interface OptOutList {
      * @param phone the phone's keyed hashes, the current one and the older ones still in use
      * @return its entries under all of them, in the order they were appended; empty when it has none
      */
-    List<OptOutRecord> historyOf(PhoneHashes phone);
+    List<OptOutRecord> listHistory(PhoneHashes phone);
 
     /**
      * Appends an entry, in the caller's transaction.

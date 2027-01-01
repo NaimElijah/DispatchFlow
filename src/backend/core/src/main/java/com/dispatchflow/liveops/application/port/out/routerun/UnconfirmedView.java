@@ -33,27 +33,27 @@ public record UnconfirmedView(DeliveryDate date, List<UnconfirmedRoute> routes) 
      *
      * @param route the route
      * @param driver its current driver
-     * @param changedIn the revision that last changed it
+     * @param changedInRevision the revision that last changed it
      * @param changedAt when that revision took effect
-     * @param confirmed the last revision the driver confirmed, or empty when none
-     * @param overdue whether the confirmation is 10 minutes or more late, so the dispatcher was
+     * @param confirmedRevision the last revision the driver confirmed, or empty when none
+     * @param isOverdue whether the confirmation is 10 minutes or more late, so the dispatcher was
      *     alerted (FR-157, ADR-107)
      */
     public record UnconfirmedRoute(
             RouteId route,
             AccountId driver,
-            RevisionNo changedIn,
+            RevisionNo changedInRevision,
             Instant changedAt,
-            Optional<RevisionNo> confirmed,
-            boolean overdue) {
+            Optional<RevisionNo> confirmedRevision,
+            boolean isOverdue) {
 
         /** Checks every part is present, possibly empty. */
         public UnconfirmedRoute {
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(driver, "driver");
-            Objects.requireNonNull(changedIn, "changedIn");
+            Objects.requireNonNull(changedInRevision, "changedInRevision");
             Objects.requireNonNull(changedAt, "changedAt");
-            Objects.requireNonNull(confirmed, "confirmed");
+            Objects.requireNonNull(confirmedRevision, "confirmedRevision");
         }
     }
 }

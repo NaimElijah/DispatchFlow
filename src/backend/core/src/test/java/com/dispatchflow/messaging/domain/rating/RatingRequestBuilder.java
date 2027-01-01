@@ -40,7 +40,7 @@ final class RatingRequestBuilder {
 
     /** A bare rating, which also sends the thank-you when it is the first. */
     RatingRequestBuilder rated(int value, Instant at) {
-        steps.add(request -> request.answer(Reply.parse(Integer.toString(value)), on(), at));
+        steps.add(request -> request.receiveReply(Reply.parse(Integer.toString(value)), on(), at));
         return this;
     }
 
@@ -50,7 +50,7 @@ final class RatingRequestBuilder {
      */
     RatingRequestBuilder withComment(String text, Instant at) {
         steps.add(request -> {
-            if (request.answer(Reply.parse(text), on(), at).counted() != Counted.COMMENT) {
+            if (request.receiveReply(Reply.parse(text), on(), at).countedAs() != Counted.COMMENT) {
                 throw new AssertionError("a builder comment is kept as a comment alone");
             }
         });
@@ -59,7 +59,7 @@ final class RatingRequestBuilder {
 
     /** The retention job's run at {@code now}, which removes whatever personal data is due. */
     RatingRequestBuilder personalDataRemoved(Instant now) {
-        steps.add(request -> request.removePersonalData(now));
+        steps.add(request -> request.eraseExpiredData(now));
         return this;
     }
 

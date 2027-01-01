@@ -30,11 +30,11 @@ class JpaOptOutList implements OptOutList {
     }
 
     @Override
-    public List<OptOutRecord> historyOf(PhoneHashes phone) {
+    public List<OptOutRecord> listHistory(PhoneHashes phone) {
         List<PhoneHash> hashes = Stream.concat(Stream.of(phone.current()), phone.older().stream())
                 .toList();
         return optOuts.findByPhoneInOrderByAppended(hashes).stream()
-                .map(StoredOptOut::toRecord)
+                .map(StoredOptOut::toOptOutRecord)
                 .toList();
     }
 

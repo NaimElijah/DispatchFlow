@@ -17,6 +17,6 @@ public class RecordsASuccessWithoutATransaction {
 
     /** Records a success with no change around it. */
     public void apply() {
-        auditLog.succeeded();
+        auditLog.recordSuccess();
     }
 }

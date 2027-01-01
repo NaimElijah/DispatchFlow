@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link RefuseHeldReport} (BR-132, BR-135): it calls {@code
- * Delivery.refuseHeld} with the audit record (NFR-23).
+ * Delivery.refuseHeldReport} with the audit record (NFR-23).
  *
  * <p>To Be Implemented.
  */

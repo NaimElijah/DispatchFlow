@@ -1,6 +1,6 @@
 package com.dispatchflow.orders.application.service.order;
 
-import static com.dispatchflow.shared.RuleViolation.inField;
+import static com.dispatchflow.shared.RuleViolation.buildOrRefuseField;
 
 import com.dispatchflow.access.application.api.Actor;
 import com.dispatchflow.audit.application.api.AuditLog;
@@ -110,7 +110,7 @@ public class PlaceOrderChange {
         Order order =
                 Order.place(OrderId.of(ids.next()), customer.id(), details, defaults, capacity, clock.today(), now);
         orders.add(order);
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(order.id())));
+        auditLog.recordSuccess(actor.callContext(), now, List.of(AuditedRecord.of(order.id())));
         return new PlacedOrder(order.id(), order.version());
     }
 
@@ -128,16 +128,17 @@ public class PlaceOrderChange {
                 command.serviceTimeMinutes().map(minutes -> ServiceTime.ofSeconds(minutes * SECONDS_PER_MINUTE));
         Priority priority = command.priority().map(Priority::of).orElseGet(Priority::byDefault);
         Optional<ExternalReference> reference =
-                inField("reference", () -> command.reference().flatMap(ExternalReference::of));
-        Optional<DriverNote> note = inField("note", () -> command.note().flatMap(DriverNote::of));
-        Optional<ContactName> recipientName =
-                inField("recipientName", () -> command.recipientName().map(ContactName::of));
-        Optional<PhoneNumber> recipientPhone =
-                inField("recipientPhone", () -> command.recipientPhone().map(PhoneNumber::parse));
+                buildOrRefuseField("reference", () -> command.reference().flatMap(ExternalReference::of));
+        Optional<DriverNote> note =
+                buildOrRefuseField("note", () -> command.note().flatMap(DriverNote::of));
+        Optional<ContactName> recipientName = buildOrRefuseField(
+                "recipientName", () -> command.recipientName().map(ContactName::of));
+        Optional<PhoneNumber> recipientPhone = buildOrRefuseField(
+                "recipientPhone", () -> command.recipientPhone().map(PhoneNumber::parse));
         AccessDetails access = new AccessDetails(
-                inField("floor", () -> command.floor().flatMap(Floor::of)),
-                inField("apartment", () -> command.apartment().flatMap(Apartment::of)),
-                inField("entranceCode", () -> command.entranceCode().flatMap(EntranceCode::of)));
+                buildOrRefuseField("floor", () -> command.floor().flatMap(Floor::of)),
+                buildOrRefuseField("apartment", () -> command.apartment().flatMap(Apartment::of)),
+                buildOrRefuseField("entranceCode", () -> command.entranceCode().flatMap(EntranceCode::of)));
         return new OrderDetails(
                 window,
                 weight,

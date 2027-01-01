@@ -28,7 +28,7 @@ interface Sessions extends Repository<Session, UUID> {
     Session save(Session session);
 
     /**
-     * Loads a session with its refresh tokens; {@link #withContactTimes} then loads its contact
+     * Loads a session with its refresh tokens; {@link #fetchContactTimes} then loads its contact
      * times, so the two collections don't multiply each other's rows.
      *
      * @param id the session's UUID
@@ -44,7 +44,7 @@ interface Sessions extends Repository<Session, UUID> {
      * @return the session, or empty
      */
     @Query("select s from Session s left join fetch s.contactTimes where s.id = :id")
-    Optional<Session> withContactTimes(UUID id);
+    Optional<Session> fetchContactTimes(UUID id);
 
     /**
      * A live session's generation alone, as its stored count. A native query, because Spring Data
@@ -54,7 +54,7 @@ interface Sessions extends Repository<Session, UUID> {
      * @return the count, or empty when no session has the key or it is revoked
      */
     @Query(value = "SELECT generation FROM access.session WHERE id = :id AND state = 'LIVE'", nativeQuery = true)
-    Optional<Long> liveGenerationOf(UUID id);
+    Optional<Long> findLiveGeneration(UUID id);
 
     /**
      * The session whose chain keeps a refresh token with a hash, whatever its state.
@@ -63,7 +63,7 @@ interface Sessions extends Repository<Session, UUID> {
      * @return the session's UUID, or empty
      */
     @Query("select s.id from Session s join s.tokens t where t.tokenHash = :tokenHash")
-    Optional<UUID> holdingToken(TokenHash tokenHash);
+    Optional<UUID> findIdByRefreshToken(TokenHash tokenHash);
 
     /**
      * An account's sessions begun under a generation older than another, live or revoked after an
@@ -79,7 +79,7 @@ interface Sessions extends Repository<Session, UUID> {
             WHERE account = :account AND account_generation < :revokedTo
               AND (state = 'LIVE' OR revoked_at > :revokedAt)
             """, nativeQuery = true)
-    List<UUID> endedByRevocation(UUID account, long revokedTo, Instant revokedAt);
+    List<UUID> listIdsEndedByRevocation(UUID account, long revokedTo, Instant revokedAt);
 
     /**
      * Every live session.
@@ -87,7 +87,7 @@ interface Sessions extends Repository<Session, UUID> {
      * @return their UUIDs, in no order
      */
     @Query("select s.id from Session s where s.state = LIVE")
-    List<UUID> allLive();
+    List<UUID> listLiveIds();
 
     /**
      * The contact times of an account's sessions within a span, both ends included.
@@ -102,7 +102,7 @@ interface Sessions extends Repository<Session, UUID> {
             where s.account = :account and c between :from and :to
             order by c
             """)
-    List<Instant> contactsOf(AccountId account, Instant from, Instant to);
+    List<Instant> listContactTimes(AccountId account, Instant from, Instant to);
 
     /**
      * Writes a revocation over a stored session that is still live, and moves its version, with no
@@ -141,7 +141,7 @@ interface Sessions extends Repository<Session, UUID> {
                      WHERE t.session_id = s.id AND t.state = 'CURRENT')) <= :cutoff
             RETURNING s.id
             """, nativeQuery = true)
-    List<UUID> deleteEndedBy(Instant cutoff, String lifetime);
+    List<UUID> deleteEndedUpTo(Instant cutoff, String lifetime);
 
     /**
      * The sessions holding a contact time before an instant.
@@ -150,5 +150,5 @@ interface Sessions extends Repository<Session, UUID> {
      * @return their UUIDs, each once, in no order
      */
     @Query("select distinct s.id from Session s join s.contactTimes c where c < :cutoff")
-    List<UUID> withContactsBefore(Instant cutoff);
+    List<UUID> listIdsWithContactsBefore(Instant cutoff);
 }

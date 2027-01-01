@@ -122,7 +122,7 @@ class SeedAccountsAtStartupTest {
         assertThat(accounts.all()).hasSameSizeAs(entries(list));
         for (String entry : entries(list)) {
             AccountId id = AccountId.of(UUID.fromString(list.getProperty(PREFIX + entry + ".id")));
-            assertThat(accounts.get(id)).as(entry).hasValueSatisfying(account -> {
+            assertThat(accounts.find(id)).as(entry).hasValueSatisfying(account -> {
                 assertThat(account.state()).isEqualTo(new AccountState.Active());
                 assertThat(account.roles()).isEqualTo(roles(list.getProperty(PREFIX + entry + ".roles")));
                 assertThat(account.email()).contains(EmailAddress.parse(list.getProperty(PREFIX + entry + ".address")));

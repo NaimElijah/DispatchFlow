@@ -31,5 +31,5 @@ interface StoredPositions extends Repository<StoredPosition, UUID> {
      */
     @Modifying
     @Query(value = "DELETE FROM liveops.kept_position WHERE received_at <= :cutoff", nativeQuery = true)
-    int deleteReceivedBy(Instant cutoff);
+    int deleteReceivedUpTo(Instant cutoff);
 }

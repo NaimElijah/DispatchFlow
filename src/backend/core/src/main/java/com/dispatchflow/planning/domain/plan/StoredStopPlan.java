@@ -13,7 +13,7 @@ import java.time.Duration;
  * The columns one {@link StopPlan} is stored in, inside its stop's row (ADR-127 decision 3): the
  * date its three times count from, each time's seconds, and the leg into the stop. {@link
  * StopTimes} keeps its three times on one date, so the date is stored once. Its values check rules,
- * so {@link #toStopPlan()} rebuilds them through {@link StoredStateInvalid#whileRestoring}. A
+ * so {@link #toStopPlan()} rebuilds them through {@link StoredStateInvalid#restoreOrThrow}. A
  * plan's stop and a solved stop are stored this way, so it is not nested in one of them. It is
  * public only for the module's read side, which selects it and calls that getter; only Hibernate
  * and this package's aggregates make one (ADR-178 decision 2).
@@ -58,7 +58,7 @@ public class StoredStopPlan {
      *     negative
      */
     public StopPlan toStopPlan() {
-        return StoredStateInvalid.whileRestoring(
+        return StoredStateInvalid.restoreOrThrow(
                 StopPlan.class,
                 () -> new StopPlan(
                         StopTimes.of(

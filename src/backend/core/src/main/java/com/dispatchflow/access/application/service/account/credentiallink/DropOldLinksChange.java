@@ -10,10 +10,10 @@ import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The transactions of {@link DropOldLinks} (ADR-129): {@link #due} lists the accounts holding an
- * old link, read-only, and {@link #apply} is one account's transaction: it loads the account, drops
- * its links sent more than {@code UserAccount.LINK_KEPT_FOR} before the clock's instant, saves it,
- * and writes its audit record naming the account (NFR-93).
+ * The transactions of {@link DropOldLinks} (ADR-129): {@link #listAccountsWithOldLinks} lists the
+ * accounts holding an old link, read-only, and {@link #apply} is one account's transaction: it
+ * loads the account, drops its links sent more than {@code UserAccount.LINK_KEPT_FOR} before the
+ * clock's instant, saves it, and writes its audit record naming the account (NFR-93).
  *
  * <p>To Be Implemented. It comes with the whole nightly retention run (ADR-121).
  */
@@ -39,14 +39,14 @@ public class DropOldLinksChange {
 
     /**
      * The accounts holding a link sent more than {@code UserAccount.LINK_KEPT_FOR} before the
-     * clock's instant, through {@code UserAccountRepository.withLinksSentBefore}.
+     * clock's instant, through {@code UserAccountRepository.listIdsWithOldLinks}.
      *
      * <p>To Be Implemented.
      *
      * @return their IDs, in any order
      */
     @Transactional(readOnly = true)
-    public List<AccountId> due() {
+    public List<AccountId> listAccountsWithOldLinks() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -55,7 +55,7 @@ public class DropOldLinksChange {
      *
      * <p>To Be Implemented.
      *
-     * @param account an account {@link #due} listed
+     * @param account an account {@link #listAccountsWithOldLinks} listed
      * @param call the job's server step
      * @return whether the account dropped any link; {@code false} when a new link dropped them
      *     after the job listed it

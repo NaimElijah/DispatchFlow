@@ -44,18 +44,18 @@ public final class TraceIds {
      *
      * @return 32 lower-case hex digits
      */
-    public static String fresh() {
-        return fresh(RANDOM::nextBytes);
+    public static String generate() {
+        return generate(RANDOM::nextBytes);
     }
 
     /**
      * A trace-id from a given source of bytes, drawn again while it is all zeros, for tests: the
-     * strong source makes an all-zero draw too rare to test through {@link #fresh()}.
+     * strong source makes an all-zero draw too rare to test through {@link #generate()}.
      *
      * @param source fills a 16-byte array with the next draw
      * @return 32 lower-case hex digits, never all zeros
      */
-    static String fresh(Consumer<byte[]> source) {
+    static String generate(Consumer<byte[]> source) {
         byte[] traceId = new byte[TRACE_ID_BYTES];
         do {
             source.accept(traceId);

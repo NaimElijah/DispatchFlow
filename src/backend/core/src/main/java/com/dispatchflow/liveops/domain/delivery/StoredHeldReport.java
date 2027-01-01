@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * One report held for a dispatcher, an entity inside {@link Delivery} keyed by its {@link
  * HeldReportId} (BR-132, ADR-126). Only the delivery changes it: a decision moves its state, and
- * retention erases its outcome's personal data. {@link #report()} builds the public {@link
+ * retention erases its outcome's personal data. {@link #toHeldReport()} builds the public {@link
  * HeldReport} every caller sees.
  *
  * <p>It is mapped for JPA (ADR-126): its outcome is stored as {@link StoredOutcome}'s columns, and
@@ -82,7 +82,7 @@ class StoredHeldReport {
         this.route = report.route();
         this.revision = report.revision();
         this.time = report.time();
-        this.overrides = report.overrides().orElse(null);
+        this.overrides = report.overriddenCancellation().orElse(null);
         moveTo(report.state());
     }
 
@@ -93,10 +93,10 @@ class StoredHeldReport {
      * @throws com.dispatchflow.shared.StoredStateInvalid when its stored reason, proof or note is
      *     refused by its own rules
      */
-    HeldReport report() {
+    HeldReport toHeldReport() {
         return new HeldReport(
                 HeldReportId.of(id),
-                stated.outcome(),
+                stated.toOutcome(),
                 driver,
                 route,
                 revision,
@@ -156,7 +156,7 @@ class StoredHeldReport {
      *
      * @param erased the outcome with its personal data removed
      */
-    void restate(Outcome erased) {
+    void replaceOutcome(Outcome erased) {
         stated = new StoredOutcome(Objects.requireNonNull(erased, "erased"));
     }
 

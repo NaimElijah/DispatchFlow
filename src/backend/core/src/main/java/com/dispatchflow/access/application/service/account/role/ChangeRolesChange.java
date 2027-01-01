@@ -18,8 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link ChangeRoles} (ADR-129): it checks the acting session's step-up, changes
  * the roles through the account, saves it, reads the Admins' addresses through {@code
- * UserAccountRepository.activeAdminRecipients} when it gains the Admin role (FR-389), and writes the
- * audit record (NFR-23). The use case evicts the account and sends the notice after the commit.
+ * UserAccountRepository.listActiveAdminRecipients} when it gains the Admin role (FR-389), and
+ * writes the audit record (NFR-23). The use case evicts the account and sends the notice after the
+ * commit.
  *
  * <p>To Be Implemented.
  */

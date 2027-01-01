@@ -25,8 +25,8 @@ import org.jspecify.annotations.Nullable;
  * The columns one {@link OutcomeRecord} is stored in, a row of its {@link Delivery}'s outcome table
  * (ADR-127 decision 3). A record has no ID of its own, and its outcome and its {@link Origin} are
  * sealed, so it is stored as this embeddable: the outcome's columns, and the origin as a kind plus
- * the nullable columns each kind needs. {@link #record()} builds the public record every caller
- * sees. Only {@code Delivery} makes one.
+ * the nullable columns each kind needs. {@link #toOutcomeRecord()} builds the public record every
+ * caller sees. Only {@code Delivery} makes one.
  */
 @Embeddable
 class StoredOutcomeRecord {
@@ -88,7 +88,7 @@ class StoredOutcomeRecord {
                 this.route = reported.route();
                 this.revision = reported.revision();
                 this.reportTime = reported.time();
-                this.servedAfter = reported.servedAfter().orElse(null);
+                this.servedAfter = reported.overriddenCancellation().orElse(null);
                 yield OriginKind.REPORTED;
             }
             case Origin.ConfirmedHeld confirmed -> {
@@ -114,7 +114,7 @@ class StoredOutcomeRecord {
      * @throws com.dispatchflow.shared.StoredStateInvalid when a stored reason, proof or note is
      *     refused by its own rules
      */
-    OutcomeRecord record() {
+    OutcomeRecord toOutcomeRecord() {
         Origin built = switch (origin) {
             case REPORTED ->
                 new Origin.Reported(
@@ -131,6 +131,6 @@ class StoredOutcomeRecord {
                         CorrectionReason.ofStored(Optional.ofNullable(correctionReason)),
                         Objects.requireNonNull(correctedAt, "a correction has its time"));
         };
-        return new OutcomeRecord(stated.outcome(), by, factTime, built);
+        return new OutcomeRecord(stated.toOutcome(), by, factTime, built);
     }
 }

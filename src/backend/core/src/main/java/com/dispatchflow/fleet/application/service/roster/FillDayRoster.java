@@ -64,7 +64,11 @@ public final class FillDayRoster {
      *     Retry-After} (ADR-121)
      */
     public FilledRoster fill(Actor actor, LocalDate date) {
-        return Refusals.recordedBy(
-                auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, DeliveryDate.of(date)));
+        return Refusals.runAndRecordAnyRefusal(
+                auditLog,
+                actor.callContext(),
+                clock.now(),
+                List.of(),
+                () -> change.apply(actor, DeliveryDate.of(date)));
     }
 }

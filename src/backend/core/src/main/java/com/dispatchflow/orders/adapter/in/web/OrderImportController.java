@@ -133,14 +133,17 @@ class OrderImportController implements OrdersImportsApi {
         Actor actor = CurrentActor.get();
         Optional<ProblemItem> extra = UploadParts.extraPart(currentRequest());
         if (extra.isPresent()) {
-            auditLog.refused(actor.call(), clock.now(), List.of(), Problems.INVALID_REQUEST);
+            auditLog.recordRefusal(actor.callContext(), clock.now(), List.of(), Problems.INVALID_REQUEST);
             throw new UploadPartsRefused(extra.get());
         }
         OrderFileReadResult.Read read = switch (reader.read(bytesOf(file))) {
             case OrderFileReadResult.Read readable -> readable;
             case OrderFileReadResult.Refused refused -> {
-                auditLog.refused(
-                        actor.call(), clock.now(), List.of(), refused.refusal().code());
+                auditLog.recordRefusal(
+                        actor.callContext(),
+                        clock.now(),
+                        List.of(),
+                        refused.refusal().code());
                 throw new ImportFileRefused(refused.refusal());
             }
         };
@@ -236,7 +239,7 @@ class OrderImportController implements OrdersImportsApi {
     }
 
     private static OrderImportRowErrorDto toDto(DomainError error, Map<CustomerId, CustomerSummary> matches) {
-        ProblemItem refusal = ProblemItem.refusal(error);
+        ProblemItem refusal = ProblemItem.ofRefusal(error);
         List<ImportAddressMatchDto> found = error instanceof AmbiguousAddress ambiguous
                 ? ambiguous.customers().stream()
                         .filter(matches::containsKey)
@@ -288,7 +291,7 @@ class OrderImportController implements OrdersImportsApi {
         return new RejectedImportRowDto(
                 rejected.rowNumber().value(),
                 rejected.errors().errors().stream()
-                        .map(ProblemItem::refusal)
+                        .map(ProblemItem::ofRefusal)
                         .map(refusal -> new ImportRowReasonDto(refusal.code(), refusal.params()))
                         .toList());
     }

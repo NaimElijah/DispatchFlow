@@ -58,7 +58,7 @@ public record Address(String text) implements PersonalData {
      * @throws StoredStateInvalid when the rule refuses it
      */
     public static Address ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(Address.class, () -> new Address(stored));
+        return StoredStateInvalid.restoreOrThrow(Address.class, () -> new Address(stored));
     }
 
     /**

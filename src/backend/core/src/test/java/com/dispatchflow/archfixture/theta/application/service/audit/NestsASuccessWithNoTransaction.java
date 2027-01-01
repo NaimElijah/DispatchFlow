@@ -29,7 +29,7 @@ public final class NestsASuccessWithNoTransaction {
 
         /** Records a success. */
         void record() {
-            auditLog.succeeded();
+            auditLog.recordSuccess();
         }
     }
 }

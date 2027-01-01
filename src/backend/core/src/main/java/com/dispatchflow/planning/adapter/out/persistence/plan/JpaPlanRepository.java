@@ -113,7 +113,7 @@ class JpaPlanRepository implements PlanRepository {
     @Override
     public Optional<DeliveryDate> findDate(PlanId id) {
         return plans.findDate(id.value())
-                .map(date -> StoredStateInvalid.whileRestoring(DeliveryDate.class, () -> DeliveryDate.of(date)));
+                .map(date -> StoredStateInvalid.restoreOrThrow(DeliveryDate.class, () -> DeliveryDate.of(date)));
     }
 
     @Override

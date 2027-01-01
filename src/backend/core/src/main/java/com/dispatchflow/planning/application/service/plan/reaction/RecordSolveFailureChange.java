@@ -61,7 +61,7 @@ public class RecordSolveFailureChange {
         }
         plan.endFailedSolve(event.job());
         plans.save(plan);
-        auditLog.succeeded(call, clock.now(), List.of(AuditedRecord.of(plan.id()), AuditedRecord.of(event.job())));
+        auditLog.recordSuccess(call, clock.now(), List.of(AuditedRecord.of(plan.id()), AuditedRecord.of(event.job())));
         return true;
     }
 }

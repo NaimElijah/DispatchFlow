@@ -71,7 +71,7 @@ public class AddVehicleChange {
         VehicleId vehicle = VehicleId.of(ids.next());
         register.addVehicle(vehicle, details);
         registers.save(register);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(vehicle)));
+        auditLog.recordSuccess(actor.callContext(), clock.now(), List.of(AuditedRecord.of(vehicle)));
         return new AddedVehicle(vehicle, register.version());
     }
 }

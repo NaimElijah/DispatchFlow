@@ -91,7 +91,8 @@ public class ChangeShiftChange {
         RosterStore.requireCurrent(roster, expected);
         roster.changeShift(driver, hours, state, today);
         Version version = RosterStore.addOrSave(rosters, roster);
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
+        auditLog.recordSuccess(
+                actor.callContext(), now, List.of(AuditedRecord.of(roster.id()), AuditedRecord.of(driver)));
         return version;
     }
 }

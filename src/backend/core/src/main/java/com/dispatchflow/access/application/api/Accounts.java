@@ -43,5 +43,5 @@ public interface Accounts {
      * @return the accounts, in the order of their addresses' characters ({@link
      *     String#compareTo}), so the order is the same in every database; empty when none
      */
-    List<DriverAccount> activeDriverAccounts();
+    List<DriverAccount> listActiveDrivers();
 }

@@ -9,14 +9,14 @@
  * <p>{@code JpaPlanningViews} is Planning's read side over the same tables. It loads no aggregate
  * (ADR-178), and so far it builds the reads of the planning screen and of a solve's progress.
  *
- * <p>Hibernate reads the registrations below when it scans this package, so {@code TravelBucket} and
- * {@code TravelBuckets}, whose constructors check a rule, are rebuilt through {@code
- * StoredStateInvalid.whileRestoring}: stored buckets a since-tightened rule refuses are an incident,
- * not a user's refusal. Planning's other multi-column values ({@code ProposalBasis}, {@code
- * ObjectiveTerms}, {@code ExcludedVehicle}, {@code VehicleWithdrawal}, {@code LateStop}) only check
- * their parts are present, so Hibernate builds them through their canonical constructors. The values
- * with sealed or optional parts are stored through the domain's own private embeddables, which
- * rebuild them (ADR-127 decision 3).
+ * <p>Hibernate reads the registrations below when it scans this package, so {@code TravelBucket}
+ * and {@code TravelBuckets}, whose constructors check a rule, are rebuilt through {@code
+ * StoredStateInvalid.restoreOrThrow}: stored buckets a since-tightened rule refuses are an
+ * incident, not a user's refusal. Planning's other multi-column values ({@code ProposalBasis},
+ * {@code ObjectiveTerms}, {@code ExcludedVehicle}, {@code VehicleWithdrawal}, {@code LateStop})
+ * only check their parts are present, so Hibernate builds them through their canonical
+ * constructors. The values with sealed or optional parts are stored through the domain's own
+ * private embeddables, which rebuild them (ADR-127 decision 3).
  */
 @NullMarked
 @EmbeddableInstantiatorRegistration(embeddableClass = TravelBucket.class, instantiator = TravelBucketInstantiator.class)

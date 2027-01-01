@@ -14,7 +14,7 @@ import java.util.Optional;
  *
  * <p>A run does not hold its route's delivery date, and no SQL reads Planning's schema (DL §2.3 rule
  * 3), so {@link #add} takes the date from Planning's answer and the adapter keeps it beside the run
- * for {@link #startedOn}.
+ * for {@link #listForDate}.
  */
 public interface RouteRunRepository {
 
@@ -24,7 +24,7 @@ public interface RouteRunRepository {
      * @param route the route
      * @return the run, or empty when the route has not started
      */
-    Optional<RouteRun> get(RouteId route);
+    Optional<RouteRun> find(RouteId route);
 
     /**
      * Stores a route's new run, in the caller's transaction.
@@ -52,5 +52,5 @@ public interface RouteRunRepository {
      * @param date the date
      * @return the runs, each once; a route left out has not started
      */
-    List<RouteRun> startedOn(DeliveryDate date);
+    List<RouteRun> listForDate(DeliveryDate date);
 }

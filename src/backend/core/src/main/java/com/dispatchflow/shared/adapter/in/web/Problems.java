@@ -155,7 +155,7 @@ public final class Problems {
         problem.setProperty(
                 ERRORS,
                 violations.errors().stream()
-                        .map(error -> ProblemItem.refusal(error).asMap())
+                        .map(error -> ProblemItem.ofRefusal(error).asMap())
                         .toList());
         return problem;
     }
@@ -209,7 +209,7 @@ public final class Problems {
      * @return the same problem; its {@code instance} is left unset, with a WARN line, only for a
      *     path {@code java.net.URI} still refuses once quoted, which no path Tomcat accepts is
      */
-    public static ProblemDetail at(ProblemDetail problem, String requestPath) {
+    public static ProblemDetail setInstanceToRequestPath(ProblemDetail problem, String requestPath) {
         String quoted = MALFORMED_PERCENT
                 .matcher(requestPath)
                 .replaceAll(QUOTED_PERCENT)
@@ -228,7 +228,7 @@ public final class Problems {
         if (traceId != null) {
             return traceId;
         }
-        String fresh = TraceIds.fresh();
+        String fresh = TraceIds.generate();
         log.atWarn().addKeyValue(TRACE_ID, fresh).log("A problem was made outside a traced request");
         return fresh;
     }

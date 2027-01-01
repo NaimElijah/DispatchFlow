@@ -31,7 +31,7 @@ public final class ActiveAdmins {
      *
      * <p>Row locks cover only rows that exist. With no active Admin they cover nothing, so two
      * concurrent first-Admin steps (FR-291) would both read an empty snapshot and both pass {@code
-     * checkNoneActive}. The adapter therefore takes a table lock or a transaction-scoped advisory
+     * requireNoneActive}. The adapter therefore takes a table lock or a transaction-scoped advisory
      * lock, not row locks alone, whenever the read can find no active Admin.
      *
      * @param activeAdmins the active accounts holding the Admin role; repeats count once
@@ -60,7 +60,7 @@ public final class ActiveAdmins {
      * @throws AssertionError when the snapshot lacks the account: the caller read the wrong rows, a
      *     bug rather than a refusal
      */
-    void checkCanLose(AccountId account) {
+    void requireEnoughWithout(AccountId account) {
         if (!admins.contains(account)) {
             throw new AssertionError("the active Admins read under lock must include the active Admin that changes");
         }
@@ -75,7 +75,7 @@ public final class ActiveAdmins {
      *
      * @throws RuleViolation with {@link ActiveAdminExists} when one does
      */
-    void checkNoneActive() {
+    void requireNoneActive() {
         if (!admins.isEmpty()) {
             throw new RuleViolation(new ActiveAdminExists());
         }

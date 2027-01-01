@@ -56,9 +56,9 @@ public final class ChangeDriverDetails {
      *     before the save (BR-76)
      */
     public Version change(Actor actor, AccountId account, ProposedDriver proposed, Version expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(account)),
                 () -> change.apply(

@@ -136,7 +136,7 @@ class CompanyProfilePersistenceIT {
         insertMigratedRow();
 
         CompanyProfile loaded =
-                transactions.inTransaction(() -> repository.get().orElseThrow());
+                transactions.inTransaction(() -> repository.find().orElseThrow());
 
         assertThat(Stored.of(loaded))
                 .isEqualTo(new Stored(
@@ -155,7 +155,7 @@ class CompanyProfilePersistenceIT {
                 .param("12345678901234567890")
                 .update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get()))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find()))
                 .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo("CompanyName")));
@@ -178,7 +178,7 @@ class CompanyProfilePersistenceIT {
         });
 
         CompanyProfile loaded =
-                transactions.inTransaction(() -> repository.get().orElseThrow());
+                transactions.inTransaction(() -> repository.find().orElseThrow());
 
         assertThat(Stored.of(loaded)).isEqualTo(added);
         assertThat(Stored.of(loaded))
@@ -195,12 +195,12 @@ class CompanyProfilePersistenceIT {
         long added = storedVersion();
 
         transactions.inTransaction(() -> {
-            CompanyProfile profile = repository.get().orElseThrow();
+            CompanyProfile profile = repository.find().orElseThrow();
             profile.changeDefaultWindow(EIGHT_TO_NOON);
             repository.save(profile);
         });
         long changed = storedVersion();
-        transactions.inTransaction(() -> repository.save(repository.get().orElseThrow()));
+        transactions.inTransaction(() -> repository.save(repository.find().orElseThrow()));
 
         assertThat(List.of(added, changed, storedVersion())).containsExactly(0L, 1L, 2L);
     }
@@ -210,9 +210,9 @@ class CompanyProfilePersistenceIT {
         transactions.inTransaction(() -> repository.add(CompanyProfile.create(NAME, Language.HEBREW, NINE_TO_FIVE)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    CompanyProfile mine = repository.get().orElseThrow();
+                    CompanyProfile mine = repository.find().orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        CompanyProfile theirs = repository.get().orElseThrow();
+                        CompanyProfile theirs = repository.find().orElseThrow();
                         theirs.changeLanguage(Language.ENGLISH);
                         repository.save(theirs);
                     });
@@ -224,7 +224,7 @@ class CompanyProfilePersistenceIT {
                     assertThat(stale.id()).isEqualTo(CompanyProfile.KEY);
                 });
 
-        assertThat(transactions.inTransaction(() -> Stored.of(repository.get().orElseThrow())))
+        assertThat(transactions.inTransaction(() -> Stored.of(repository.find().orElseThrow())))
                 .isEqualTo(new Stored(Version.of(1), NAME, Language.ENGLISH, NINE_TO_FIVE, Optional.empty()));
     }
 
@@ -241,7 +241,7 @@ class CompanyProfilePersistenceIT {
                     assertThat(stale.id()).isEqualTo(CompanyProfile.KEY);
                 });
 
-        assertThat(transactions.inTransaction(() -> Stored.of(repository.get().orElseThrow())))
+        assertThat(transactions.inTransaction(() -> Stored.of(repository.find().orElseThrow())))
                 .isEqualTo(new Stored(Version.of(0), NAME, Language.ENGLISH, EIGHT_TO_NOON, Optional.empty()));
     }
 
@@ -265,7 +265,7 @@ class CompanyProfilePersistenceIT {
         // The damage is the test's own constant SQL.
         owner.sql("UPDATE access.company_profile SET " + damage).update();
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get()))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find()))
                 .satisfies(thrown -> assertThat(storedStateInvalidIn(thrown))
                         .hasValueSatisfying(
                                 invalid -> assertThat(invalid.subject()).isEqualTo(refusedBy)));

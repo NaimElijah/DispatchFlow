@@ -49,7 +49,7 @@ public class EraseExpiredExecutionDataChange {
      * @param call the job's server step
      * @return how many positions were deleted
      */
-    public int deletePositions(CallContext call) {
+    public int deleteExpiredPositions(CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -62,14 +62,14 @@ public class EraseExpiredExecutionDataChange {
      * @return the stops, each once; none when nothing is due
      */
     @Transactional(readOnly = true)
-    public List<StopId> dueStops() {
+    public List<StopId> listStopsWithExpiredData() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
-     * Erases one stop's delivery through {@code Delivery.eraseExpired}, keeping every record and
-     * kind, and writes the audit record. It loads the delivery again, since {@link #dueStops} read
-     * it in a transaction that has ended.
+     * Erases one stop's delivery through {@code Delivery.eraseExpiredData}, keeping every record
+     * and kind, and writes the audit record. It loads the delivery again, since {@link
+     * #listStopsWithExpiredData} read it in a transaction that has ended.
      *
      * <p>To Be Implemented.
      *

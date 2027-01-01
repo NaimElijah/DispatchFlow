@@ -18,8 +18,9 @@ import org.springframework.stereotype.Component;
  * Keeps each stop's {@link Delivery} in {@code liveops.delivery}, its outcome records in {@code
  * liveops.delivery_outcome} and its held reports in {@code liveops.held_report}.
  *
- * <p>{@link #withExpiredData} binds the cutoffs {@link RetentionPeriods} computes, the ones {@code
- * Delivery.eraseExpired} compares with, so the job loads exactly the deliveries that erasure changes.
+ * <p>{@link #listStopsWithExpiredData} binds the cutoffs {@link RetentionPeriods} computes, the
+ * ones {@code Delivery.eraseExpiredData} compares with, so the job loads exactly the deliveries
+ * that erasure changes.
  */
 @Component
 class JpaDeliveryRepository implements DeliveryRepository {
@@ -39,7 +40,7 @@ class JpaDeliveryRepository implements DeliveryRepository {
     }
 
     @Override
-    public Optional<Delivery> get(StopId stop) {
+    public Optional<Delivery> find(StopId stop) {
         return load(stop.value());
     }
 
@@ -60,7 +61,7 @@ class JpaDeliveryRepository implements DeliveryRepository {
     }
 
     @Override
-    public List<Delivery> ofStops(List<StopId> stops) {
+    public List<Delivery> listForStops(List<StopId> stops) {
         if (stops.isEmpty()) {
             return List.of();
         }
@@ -68,7 +69,7 @@ class JpaDeliveryRepository implements DeliveryRepository {
         List<Delivery> found = deliveries.findByIdIn(keys);
         // Fills the held reports of the instances just loaded, whatever their load checks read; the
         // list it answers is the same.
-        deliveries.withHeldReportsIn(keys);
+        deliveries.fetchHeldReports(keys);
         return found;
     }
 
@@ -79,14 +80,14 @@ class JpaDeliveryRepository implements DeliveryRepository {
      *     attempt both have a delivery, which the port leaves undecided
      */
     @Override
-    public Optional<Delivery> ofAttempt(OrderId order, Attempt attempt) {
-        return deliveries.stopOf(order, attempt).flatMap(this::load);
+    public Optional<Delivery> findForAttempt(OrderId order, Attempt attempt) {
+        return deliveries.findStopOf(order, attempt).flatMap(this::load);
     }
 
     @Override
-    public List<StopId> withExpiredData(Instant now) {
+    public List<StopId> listStopsWithExpiredData(Instant now) {
         return deliveries
-                .withPersonalDataRecordedBy(RetentionPeriods.proofCutoff(now), RetentionPeriods.reasonCutoff(now))
+                .listStopsWithExpiredData(RetentionPeriods.proofCutoff(now), RetentionPeriods.reasonCutoff(now))
                 .stream()
                 .map(StopId::of)
                 .toList();
@@ -100,7 +101,7 @@ class JpaDeliveryRepository implements DeliveryRepository {
      */
     private Optional<Delivery> load(UUID stop) {
         Optional<Delivery> delivery = deliveries.findById(stop);
-        delivery.ifPresent(found -> deliveries.withHeldReports(stop));
+        delivery.ifPresent(found -> deliveries.fetchHeldReports(stop));
         return delivery;
     }
 }

@@ -110,7 +110,7 @@ public class PlanningSettings extends AggregateRoot {
      */
     @PostLoad
     void checkStored() {
-        StoredStateInvalid.whileRestoring(FixedVehicleCost.class, this::fixedVehicleCost);
+        StoredStateInvalid.restoreOrThrow(FixedVehicleCost.class, this::fixedVehicleCost);
     }
 
     /**

@@ -48,7 +48,7 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
      *     with stops couldn't be timed
      * @param driverHours the planned driver-hours over every route
      * @param stops the plan's stops, by what happened at them
-     * @param onTime the on-time percentage of the delivered stops, or unavailable when none was
+     * @param onTimeRate the on-time percentage of the delivered stops, or unavailable when none was
      *     delivered (FR-264, FR-265, FR-340, FR-370), shown beside the failed stops (FR-339)
      * @param vehiclesUsed how many vehicles have a route with at least one stop
      * @param droppedOrders how many uncancelled orders of the date the plan drops (FR-18, BR-30)
@@ -60,7 +60,7 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
             Optional<Duration> drivingTime,
             DriverHours driverHours,
             StopCounts stops,
-            OnTimeRate onTime,
+            OnTimeRate onTimeRate,
             int vehiclesUsed,
             int droppedOrders,
             List<RouteLine> routes) {
@@ -72,7 +72,7 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
             Objects.requireNonNull(drivingTime, "drivingTime");
             Objects.requireNonNull(driverHours, "driverHours");
             Objects.requireNonNull(stops, "stops");
-            Objects.requireNonNull(onTime, "onTime");
+            Objects.requireNonNull(onTimeRate, "onTimeRate");
             routes = List.copyOf(routes);
         }
     }
@@ -90,7 +90,7 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
      * @param drivingTime the route's planned driving time, or empty when the validator couldn't time
      *     the route (ADR-112)
      * @param stops the route's stops, by what happened at them
-     * @param onTime the route's on-time percentage, or unavailable when none was delivered
+     * @param onTimeRate the route's on-time percentage, or unavailable when none was delivered
      */
     public record RouteLine(
             RouteId route,
@@ -99,7 +99,7 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
             Optional<Distance> distance,
             Optional<Duration> drivingTime,
             StopCounts stops,
-            OnTimeRate onTime) {
+            OnTimeRate onTimeRate) {
 
         /** Checks every part is present, possibly empty. */
         public RouteLine {
@@ -109,7 +109,7 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
             Objects.requireNonNull(distance, "distance");
             Objects.requireNonNull(drivingTime, "drivingTime");
             Objects.requireNonNull(stops, "stops");
-            Objects.requireNonNull(onTime, "onTime");
+            Objects.requireNonNull(onTimeRate, "onTimeRate");
         }
     }
 
@@ -119,11 +119,11 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
      *
      * <p>To Be Implemented.
      *
-     * @param stops every stop counted, 0 or more
+     * @param total every stop counted, 0 or more
      * @param delivered the delivered ones
      * @param failed the failed ones, shown beside the on-time percentage (FR-339)
      * @param notReported the ones with no outcome, shown as not reported once the plan completes
      *     (BR-129)
      */
-    public record StopCounts(int stops, int delivered, int failed, int notReported) {}
+    public record StopCounts(int total, int delivered, int failed, int notReported) {}
 }

@@ -74,7 +74,7 @@ public final class OptOutStatus implements PersonalData {
      * @param messages whether messages are on
      * @return the entry to append and whether the confirmation is due
      */
-    public ReplyOptOut optOutByReply(Instant at, Optional<Instant> lastMessaged, Switch messages) {
+    public ReplyOptOut createOptOutByReply(Instant at, Optional<Instant> lastMessaged, Switch messages) {
         Objects.requireNonNull(at, "at");
         Objects.requireNonNull(lastMessaged, "lastMessaged");
         Objects.requireNonNull(messages, "messages");
@@ -94,7 +94,7 @@ public final class OptOutStatus implements PersonalData {
      * @param at when
      * @return the entry to append; empty when the phone has already opted out
      */
-    public Optional<OptOutRecord> recordByDispatcher(AccountId dispatcher, Instant at) {
+    public Optional<OptOutRecord> createOptOutByDispatcher(AccountId dispatcher, Instant at) {
         Objects.requireNonNull(dispatcher, "dispatcher");
         Objects.requireNonNull(at, "at");
         return consent() == PhoneConsent.OPTED_OUT
@@ -110,7 +110,7 @@ public final class OptOutStatus implements PersonalData {
      * @param at when
      * @return the opt-in to append; empty when no opt-out stands
      */
-    public Optional<OptOutRecord> removeByDispatcher(AccountId dispatcher, Instant at) {
+    public Optional<OptOutRecord> createOptInByDispatcher(AccountId dispatcher, Instant at) {
         Objects.requireNonNull(dispatcher, "dispatcher");
         Objects.requireNonNull(at, "at");
         return consent() == PhoneConsent.OPTED_OUT

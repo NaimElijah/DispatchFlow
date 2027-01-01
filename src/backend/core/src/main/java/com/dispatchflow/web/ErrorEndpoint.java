@@ -64,7 +64,8 @@ class ErrorEndpoint implements ErrorController {
      * @param status the status Tomcat records, absent when the error path was requested directly
      * @param exception the exception that escaped, if any
      * @param path the failed request's raw path, which becomes the problem's {@code instance},
-     *     quoted where {@code java.net.URI} would refuse it ({@link Problems#at})
+     *     quoted where {@code java.net.URI} would refuse it ({@link
+     *     Problems#setInstanceToRequestPath})
      * @return the problem, as {@code application/problem+json}
      */
     @RequestMapping("${spring.web.error.path:${error.path:/error}}")
@@ -77,11 +78,11 @@ class ErrorEndpoint implements ErrorController {
         HttpStatusCode answered = listed.isPresent() ? dispatched : HttpStatus.INTERNAL_SERVER_ERROR;
         log(dispatched, listed.isPresent(), exception);
         ProblemDetail problem = answered.value() == HttpStatus.BAD_REQUEST.value()
-                ? Problems.invalidRequest(List.of(ContractBreaks.wholeRequest()))
+                ? Problems.invalidRequest(List.of(ContractBreaks.buildWholeRequestItem()))
                 : Problems.of(answered, listed.orElse(WebCodes.UNEXPECTED_ERROR));
         // Left unset, Spring would set the error path itself, which no client asked for.
         if (path != null) {
-            Problems.at(problem, path);
+            Problems.setInstanceToRequestPath(problem, path);
         }
         ResponseEntity.BodyBuilder answer = ResponseEntity.status(answered)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)

@@ -231,17 +231,17 @@ class LiveOpsValuesTest {
         assertThat(FailureReason.ofStored(FailureReasonKind.OTHER, Optional.of("x")))
                 .isEqualTo(FailureReason.other("x"));
         assertThat(FailureReason.ofStored(FailureReasonKind.OTHER, Optional.empty()))
-                .isEqualTo(FailureReason.other("x").erased());
+                .isEqualTo(FailureReason.other("x").withTextErased());
     }
 
     @Test
     void GivenAnOtherReason_WhenErased_ThenItKeepsItsKindAndLosesItsText() {
-        FailureReason erased = FailureReason.other("gate locked").erased();
+        FailureReason erased = FailureReason.other("gate locked").withTextErased();
 
         assertThat(erased.kind()).isEqualTo(FailureReasonKind.OTHER);
         assertThat(erased.text()).isEmpty();
         assertThat(erased.isErased()).isTrue();
-        assertThat(FailureReason.of(FailureReasonKind.DAMAGED).erased())
+        assertThat(FailureReason.of(FailureReasonKind.DAMAGED).withTextErased())
                 .isEqualTo(FailureReason.of(FailureReasonKind.DAMAGED));
     }
 
@@ -254,9 +254,10 @@ class LiveOpsValuesTest {
     void GivenABlankCorrectionReason_WhenBuilt_ThenCorrectionReasonRequired() {
         assertRefused(() -> CorrectionReason.of("   "), new CorrectionReasonRequired());
         assertThat(CorrectionReason.of(" wrong stop ").text()).contains("wrong stop");
-        assertThat(CorrectionReason.of("wrong stop").erased().isErased()).isTrue();
+        assertThat(CorrectionReason.of("wrong stop").withTextErased().isErased())
+                .isTrue();
         assertThat(CorrectionReason.ofStored(Optional.empty()))
-                .isEqualTo(CorrectionReason.of("x").erased());
+                .isEqualTo(CorrectionReason.of("x").withTextErased());
         assertThat(CorrectionReason.of("wrong stop").toString()).isEqualTo("CorrectionReason[redacted]");
     }
 
@@ -272,7 +273,9 @@ class LiveOpsValuesTest {
 
         assertThatThrownBy(() -> new Proof(ProofKind.PHOTO, Optional.empty(), note))
                 .isInstanceOf(StoredStateInvalid.class);
-        assertThat(Proof.of(ProofKind.PHOTO, SIGNATURE_FILE, note).erased().isErased())
+        assertThat(Proof.of(ProofKind.PHOTO, SIGNATURE_FILE, note)
+                        .withFileAndNoteErased()
+                        .isErased())
                 .isTrue();
     }
 

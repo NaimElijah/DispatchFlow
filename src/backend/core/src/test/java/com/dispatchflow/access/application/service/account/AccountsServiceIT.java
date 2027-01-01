@@ -61,17 +61,17 @@ class AccountsServiceIT {
 
     @Test
     void GivenTheSeededDrivers_WhenDriverAccountsAreReadFromPostgres_ThenEachSeededDriverComesBack() {
-        List<DriverAccount> listed = accounts.activeDriverAccounts();
+        List<DriverAccount> listed = accounts.listActiveDrivers();
 
         assertThat(listed)
                 .filteredOn(driver -> SEEDED_DRIVERS.contains(driver.account()))
-                .extracting(DriverAccount::address)
+                .extracting(DriverAccount::email)
                 .containsExactly(
                         "driver-1@dispatchflow.test",
                         "driver-2@dispatchflow.test",
                         "driver-3@dispatchflow.test",
                         "driver-4@dispatchflow.test",
                         "driver-5@dispatchflow.test");
-        assertThat(listed).isSortedAccordingTo(Comparator.comparing(DriverAccount::address));
+        assertThat(listed).isSortedAccordingTo(Comparator.comparing(DriverAccount::email));
     }
 }

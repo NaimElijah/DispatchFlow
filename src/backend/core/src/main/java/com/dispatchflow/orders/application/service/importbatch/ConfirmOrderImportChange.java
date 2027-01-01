@@ -109,7 +109,7 @@ public class ConfirmOrderImportChange {
         ImportContext context = ImportContextBuilder.from(rows, customers, orders, company);
         Instant now = clock.now();
         ImportResult result =
-                batch.confirm(context, encodingConfirmed, ids.fresh(IDS_PER_ROW * rows.size()), clock.today(), now);
+                batch.confirm(context, encodingConfirmed, ids.nextIds(IDS_PER_ROW * rows.size()), clock.today(), now);
         imports.save(batch);
         customers.addAll(result.customers());
         for (Customer customer : result.customers()) {
@@ -117,7 +117,7 @@ public class ConfirmOrderImportChange {
         }
         orders.addAll(result.orders());
         // The import alone: up to 2,000 new records would pass ADR-114's cap of 500 (ADR-218).
-        auditLog.succeeded(actor.call(), now, List.of(AuditedRecord.of(batch.id())));
+        auditLog.recordSuccess(actor.callContext(), now, List.of(AuditedRecord.of(batch.id())));
         return new ImportOutcome(
                 result.orders().stream().map(Order::id).toList(),
                 result.customers().stream().map(Customer::id).toList(),

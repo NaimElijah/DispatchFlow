@@ -51,7 +51,7 @@ class StoredPosition {
         this.id = id;
         this.route = kept.route();
         this.driver = kept.driver();
-        this.position = kept.at();
+        this.position = kept.coordinates();
         this.recordedAt = kept.recordedAt();
         this.receivedAt = kept.receivedAt();
     }
@@ -61,7 +61,7 @@ class StoredPosition {
      *
      * @return the position
      */
-    KeptPosition toRecord() {
+    KeptPosition toKeptPosition() {
         return new KeptPosition(route, driver, position, recordedAt, receivedAt);
     }
 }

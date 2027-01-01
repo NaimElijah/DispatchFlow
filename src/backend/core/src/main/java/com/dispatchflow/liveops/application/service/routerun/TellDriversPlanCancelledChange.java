@@ -35,7 +35,7 @@ public class TellDriversPlanCancelledChange {
      * @param event the cancelled plan
      * @return each driver once, however many of the plan's routes they drove
      */
-    public List<AccountId> driversOf(PlanCancelled event) {
+    public List<AccountId> listDriversOfPlan(PlanCancelled event) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

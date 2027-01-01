@@ -61,9 +61,9 @@ public final class PlaceCustomerLocation {
      * @throws StaleVersion when the customer changed since {@code expected}, unrecorded here
      */
     public Version place(Actor actor, CustomerId customer, GeoPoint point, Version expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(customer)),
                 () -> change.apply(actor, customer, point, expected));

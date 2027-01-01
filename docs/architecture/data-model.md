@@ -475,7 +475,7 @@ erDiagram
 
 **The `delivery_date` columns.** A route's run and an alert hold no date, since the date belongs to
 the route's plan, and the classes do not map one. The `liveops` adapter still keeps it beside the
-row: `startedOn` reads a date's runs by it (`route_run_delivery_date`), and `alert_open_on` indexes a
+row: `listForDate` reads a date's runs by it (`route_run_delivery_date`), and `alert_open_on` indexes a
 date's open alerts. `add` first inserts the row, through Hibernate, and then writes the date with one
 native `UPDATE … WHERE delivery_date IS NULL` in the same transaction. It throws `AssertionError` when
 that does not update exactly one row, which means the caller added an aggregate it had loaded.

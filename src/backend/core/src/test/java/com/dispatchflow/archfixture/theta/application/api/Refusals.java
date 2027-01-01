@@ -11,11 +11,11 @@ public final class Refusals {
      * @param auditLog the audit trail
      * @param attempt the attempt
      */
-    public static void recordedBy(AuditLog auditLog, Runnable attempt) {
+    public static void runAndRecordAnyRefusal(AuditLog auditLog, Runnable attempt) {
         try {
             attempt.run();
         } catch (IllegalStateException refusal) {
-            auditLog.refused();
+            auditLog.recordRefusal();
             throw refusal;
         }
     }

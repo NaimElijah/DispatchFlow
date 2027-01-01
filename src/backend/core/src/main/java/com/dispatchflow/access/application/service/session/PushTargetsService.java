@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Access's implementation of {@code PushTargets}: the push addresses of an account's live sessions
  * and of the staff's, for Live Operations' {@code PushNotifier} (FR-405, ADR-026, ADR-083,
  * placement P1), and the removal of an address the push service reported gone (NFR-263). {@link
- * #forget} removes it through {@code PushTokens.removeAddress} and writes its audit record, naming
- * each session it was removed from, in the same transaction, dated by the {@link Clock} (NFR-23,
- * ADR-110).
+ * #removeAddress} removes it through {@code PushTokens.removeAddress} and writes its audit record,
+ * naming each session it was removed from, in the same transaction, dated by the {@link Clock}
+ * (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.
  */
@@ -46,7 +46,7 @@ public class PushTargetsService implements PushTargets {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PushAddress> of(AccountId account) {
+    public List<PushAddress> listForAccount(AccountId account) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -56,7 +56,7 @@ public class PushTargetsService implements PushTargets {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PushAddress> ofStaff() {
+    public List<PushAddress> listForActiveStaff() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -66,7 +66,7 @@ public class PushTargetsService implements PushTargets {
      * <p>To Be Implemented.
      */
     @Override
-    public void forget(PushAddress address, CallContext call) {
+    public void removeAddress(PushAddress address, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

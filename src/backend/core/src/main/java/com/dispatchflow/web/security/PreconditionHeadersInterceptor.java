@@ -34,8 +34,8 @@ class PreconditionHeadersInterceptor implements HandlerInterceptor {
         if (!(handler instanceof HandlerMethod method)) {
             return true;
         }
-        MethodParameter ifMatch = headerParameter(method, HttpHeaders.IF_MATCH);
-        if (ifMatch == null || headerParameter(method, HttpHeaders.IF_NONE_MATCH) == null) {
+        MethodParameter ifMatch = findHeaderParameter(method, HttpHeaders.IF_MATCH);
+        if (ifMatch == null || findHeaderParameter(method, HttpHeaders.IF_NONE_MATCH) == null) {
             return true;
         }
         boolean hasIfMatch = request.getHeader(HttpHeaders.IF_MATCH) != null;
@@ -50,7 +50,7 @@ class PreconditionHeadersInterceptor implements HandlerInterceptor {
     }
 
     /** The handler method's {@code @RequestHeader} parameter for the header, or null when it takes none. */
-    private static @Nullable MethodParameter headerParameter(HandlerMethod method, String header) {
+    private static @Nullable MethodParameter findHeaderParameter(HandlerMethod method, String header) {
         for (MethodParameter parameter : method.getMethodParameters()) {
             RequestHeader annotation = parameter.getParameterAnnotation(RequestHeader.class);
             if (annotation != null && header.equalsIgnoreCase(nameOf(annotation, parameter))) {

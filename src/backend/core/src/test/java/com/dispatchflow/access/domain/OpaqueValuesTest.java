@@ -28,7 +28,7 @@ class OpaqueValuesTest {
                 new TokenHash("token-hash"),
                 new LinkPurpose.EmailChange(email, ACCOUNT),
                 EmailHolder.nobody(email),
-                EmailHolder.account(email, AccountId.of(UUID.fromString("0190a5e2-7c3b-7def-8a12-000000000001"))));
+                EmailHolder.heldBy(email, AccountId.of(UUID.fromString("0190a5e2-7c3b-7def-8a12-000000000001"))));
 
         for (Object value : values) {
             assertThat(value).isInstanceOf(PersonalData.class);

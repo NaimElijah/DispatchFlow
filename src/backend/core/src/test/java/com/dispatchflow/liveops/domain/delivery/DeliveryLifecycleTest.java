@@ -88,10 +88,10 @@ class DeliveryLifecycleTest {
 
     enum Command {
         ARRIVE(delivery -> {
-            delivery.arrive(byA(ONLINE), ON_ROUTE, SERVING);
+            delivery.recordArrival(byA(ONLINE), ON_ROUTE, SERVING);
             return Optional.empty();
         }),
-        DELIVER(delivery -> Optional.of(delivery.deliver(
+        DELIVER(delivery -> Optional.of(delivery.recordOrHoldDelivered(
                 byA(ONLINE),
                 Optional.of(SIGNATURE),
                 false,
@@ -100,7 +100,8 @@ class DeliveryLifecycleTest {
                 NO_HOLD,
                 HELD_2,
                 LATER))),
-        FAIL(delivery -> Optional.of(delivery.fail(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER))),
+        FAIL(delivery ->
+                Optional.of(delivery.recordOrHoldFailed(byA(ONLINE), ABSENT, ON_ROUTE, NO_HOLD, HELD_2, LATER))),
         ON_BEHALF(delivery -> Optional.of(delivery.recordOnBehalf(
                 DISPATCHER, ROUTE_A, new DispatcherOutcome.Delivered(false), LeaveAtDoor.NOT_ALLOWED, LATER))),
         CORRECT_TO_DELIVERED(delivery -> {
@@ -114,9 +115,9 @@ class DeliveryLifecycleTest {
                     LATER);
             return Optional.empty();
         }),
-        CONFIRM(delivery -> Optional.of(delivery.confirmHeld(HELD_1, DISPATCHER, LATER))),
+        CONFIRM(delivery -> Optional.of(delivery.confirmHeldReport(HELD_1, DISPATCHER, LATER))),
         REFUSE(delivery -> {
-            delivery.refuseHeld(HELD_1, DISPATCHER, LATER);
+            delivery.refuseHeldReport(HELD_1, DISPATCHER, LATER);
             return Optional.empty();
         });
 

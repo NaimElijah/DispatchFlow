@@ -16,7 +16,7 @@ import java.util.Objects;
  *
  * <p>It is stored in its profile's columns (ADR-126). Its constructor checks a rule, so Access's
  * persistence adapter registers an instantiator that rebuilds it through {@code
- * StoredStateInvalid.whileRestoring}, and a stored window that no longer opens before it closes is
+ * StoredStateInvalid.restoreOrThrow}, and a stored window that no longer opens before it closes is
  * an incident, not a refusal (ADR-127).
  *
  * @param opens when the window opens

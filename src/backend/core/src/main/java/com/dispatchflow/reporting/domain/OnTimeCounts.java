@@ -16,7 +16,7 @@ final class OnTimeCounts {
      *
      * @throws RuleViolation with {@link InvalidOnTimeCounts} when they are not
      */
-    static void requireShare(int onTime, int total) {
+    static void requireValidCounts(int onTime, int total) {
         if (total < FIRST_COUNTED || onTime < 0 || onTime > total) {
             throw new RuleViolation(new InvalidOnTimeCounts(onTime, total));
         }

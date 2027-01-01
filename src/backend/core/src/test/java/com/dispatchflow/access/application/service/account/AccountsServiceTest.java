@@ -161,7 +161,7 @@ class AccountsServiceTest {
         held(deactivatedDriver(3));
         UserAccount avi = held(account(4, "avi.driver@example.com").withRoles(Role.DRIVER));
 
-        assertThat(service.activeDriverAccounts())
+        assertThat(service.listActiveDrivers())
                 .containsExactly(
                         new DriverAccount(avi.id(), "avi.driver@example.com"),
                         new DriverAccount(zoe.id(), "zoe.driver@example.com"));
@@ -172,7 +172,7 @@ class AccountsServiceTest {
         UserAccount active = held(account(1, "active.driver@example.com").withRoles(Role.DRIVER));
         held(anonymizedDriver(2));
 
-        assertThat(service.activeDriverAccounts())
+        assertThat(service.listActiveDrivers())
                 .containsExactly(new DriverAccount(active.id(), "active.driver@example.com"));
     }
 
@@ -180,7 +180,7 @@ class AccountsServiceTest {
     void GivenNoDriverAccount_WhenDriverAccountsAreRead_ThenTheListIsEmpty() {
         held(account(1).withRoles(Role.DISPATCHER));
 
-        assertThat(service.activeDriverAccounts()).isEmpty();
+        assertThat(service.listActiveDrivers()).isEmpty();
     }
 
     private UserAccount held(AccountBuilder builder) {

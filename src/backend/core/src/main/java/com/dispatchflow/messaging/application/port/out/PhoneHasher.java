@@ -24,5 +24,5 @@ public interface PhoneHasher {
      * @return its hash under the current key and under each older key still in use, each the same
      *     for every spelling of the number
      */
-    PhoneHashes of(PhoneNumber phone);
+    PhoneHashes hashWithEveryKey(PhoneNumber phone);
 }

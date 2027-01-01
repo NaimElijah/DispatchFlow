@@ -26,18 +26,19 @@ import java.util.Set;
  *
  * @param account the acting user's account
  * @param roles the roles the account held when its access token was issued
- * @param call the call's audit context, which the use case writes its audit record with
+ * @param callContext the call's audit context, which the use case writes its audit record with
  */
-public record Actor(AccountId account, Set<ActorRole> roles, CallContext call) {
+public record Actor(AccountId account, Set<ActorRole> roles, CallContext callContext) {
 
     /** Checks every part is present, and copies the roles. */
     public Actor {
         Objects.requireNonNull(account, "account");
         Objects.requireNonNull(roles, "roles");
-        Objects.requireNonNull(call, "call");
+        Objects.requireNonNull(callContext, "callContext");
         // The audit record names the user and session from the call context (NFR-93), so they
         // must be the acting account's own.
-        if (!call.user().equals(Optional.of(account)) || call.session().isEmpty()) {
+        if (!callContext.user().equals(Optional.of(account))
+                || callContext.session().isEmpty()) {
             throw new IllegalArgumentException("the call context names another user or no session");
         }
         // EnumSet.copyOf refuses an empty collection that is not itself an EnumSet.

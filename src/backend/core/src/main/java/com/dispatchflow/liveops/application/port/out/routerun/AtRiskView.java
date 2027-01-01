@@ -16,15 +16,15 @@ import java.util.Objects;
  * <p>To Be Implemented.
  *
  * @param date the date
- * @param at the time the projections were made at
+ * @param projectionsMadeAt the time the projections were made at
  * @param stops the stops at risk, in route and plan order
  */
-public record AtRiskView(DeliveryDate date, Instant at, List<StopAtRisk> stops) {
+public record AtRiskView(DeliveryDate date, Instant projectionsMadeAt, List<StopAtRisk> stops) {
 
     /** Checks every part is present, and copies the stops. */
     public AtRiskView {
         Objects.requireNonNull(date, "date");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(projectionsMadeAt, "projectionsMadeAt");
         stops = List.copyOf(stops);
     }
 

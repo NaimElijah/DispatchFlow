@@ -45,9 +45,9 @@ public class ComputeBaselineChange {
     }
 
     /**
-     * Reads the plan's {@code BaselineInputs} through {@link ReportingViews#baselineInputsOf}, and
-     * builds the request from them with no vehicle withdrawn and with {@code BaselineSolve}'s seed
-     * and budget.
+     * Reads the plan's {@code BaselineInputs} through {@link ReportingViews#findBaselineInputs},
+     * and builds the request from them with no vehicle withdrawn and with {@code BaselineSolve}'s
+     * seed and budget.
      *
      * <p>To Be Implemented.
      *
@@ -57,7 +57,7 @@ public class ComputeBaselineChange {
      *     bug causes
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public BaselineRequest requestFor(PlanPublished event) {
+    public BaselineRequest buildRequest(PlanPublished event) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

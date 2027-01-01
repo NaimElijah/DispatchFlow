@@ -16,13 +16,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Re-runs a call that lost a race, and writes the one refused audit record of each race it answers
- * for a call that may change something ({@link Caller#mayChange}): a read's leaves none (NFR-23,
- * ADR-140 decision 6, ADR-121 decision 4, ADR-136, ADR-142, ADR-223). A save's {@code StaleVersion} on a
- * call that sent no precondition header, and a failed lock wait on any call, are run again, up to
- * {@link #MORE_TRIES} more times, each in new transactions, and only while no read-write
- * transaction of the try has committed ({@link CommitWatch}). Every other race answers at once. The
- * last try's exception is rethrown, and the kernel's handler answers it with the status {@link
- * Race} gives.
+ * for a call that may change something ({@link Caller#canRequestChangeData}): a read's leaves none
+ * (NFR-23, ADR-140 decision 6, ADR-121 decision 4, ADR-136, ADR-142, ADR-223). A save's {@code
+ * StaleVersion} on a call that sent no precondition header, and a failed lock wait on any call, are
+ * run again, up to {@link #MORE_TRIES} more times, each in new transactions, and only while no
+ * read-write transaction of the try has committed ({@link CommitWatch}). Every other race answers
+ * at once. The last try's exception is rethrown, and the kernel's handler answers it with the
+ * status {@link Race} gives.
  *
  * <p>Any race that comes after a read-write commit of the same try is no longer answered as a race:
  * the change is stored, and a 503 would invite the client to send it again, as a 412 or a 409 would
@@ -80,14 +80,14 @@ class CallRetry {
      */
     @Nullable
     Object run(HttpServletRequest request, String operation, Call call) throws Exception {
-        boolean preconditionSent = Race.preconditionSent(request);
+        boolean preconditionSent = Race.hasPreconditionHeader(request);
         for (int tries = 1; ; tries++) {
             CommitWatch.Try attempt = new CommitWatch.Try();
             try {
                 return ScopedValue.where(CommitWatch.CURRENT, attempt).call(call::call);
             } catch (Exception thrown) {
                 Race race = Race.of(thrown, preconditionSent);
-                if (race != Race.NONE && attempt.committed()) {
+                if (race != Race.NONE && attempt.mayHaveCommitted()) {
                     throw new RaceAfterCommit(thrown);
                 }
                 if (race == Race.RETRY && tries <= MORE_TRIES) {
@@ -97,7 +97,7 @@ class CallRetry {
                             .log("Retrying a call that lost a race");
                     continue;
                 }
-                if (race != Race.NONE && Caller.mayChange(request)) {
+                if (race != Race.NONE && Caller.canRequestChangeData(request)) {
                     audit(request, operation, race, thrown);
                 }
                 throw thrown;
@@ -110,7 +110,7 @@ class CallRetry {
             CallContext call = Caller.of(request)
                     .map(Caller::call)
                     .orElseGet(() -> CallContext.serverStep(operation, TraceIds.ofTheRunningRequest()));
-            auditLog.refused(call, clock.now(), recordsOf(answered), race.code());
+            auditLog.recordRefusal(call, clock.now(), toRecordsToAudit(answered), race.code());
         } catch (RuntimeException failed) {
             failed.addSuppressed(answered);
             throw failed;
@@ -122,16 +122,17 @@ class CallRetry {
      * aggregate the table doesn't list is a bug, logged at ERROR, but the race keeps its answer and
      * its record, which then names nothing (NFR-93, ADR-162): an aggregate's name is no personal data.
      */
-    private static List<AuditedRecord> recordsOf(Exception answered) {
+    private static List<AuditedRecord> toRecordsToAudit(Exception answered) {
         if (!(answered instanceof StaleVersion stale)) {
             return List.of();
         }
-        if (!AggregateRecords.lists(stale.kind())) {
+        if (!AggregateRecords.listsAggregateName(stale.kind())) {
             log.atError()
                     .addKeyValue(AGGREGATE, stale.kind())
                     .log("A race's aggregate is missing from the table of audited records, so its record names none");
         }
-        return AggregateRecords.of(stale.kind(), stale.id()).stream().toList();
+        return AggregateRecords.findRecordToAudit(stale.kind(), stale.id()).stream()
+                .toList();
     }
 
     /**

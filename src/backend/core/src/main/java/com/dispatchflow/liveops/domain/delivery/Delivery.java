@@ -134,7 +134,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @param attempt its attempt
      * @return the delivery, empty, never saved
      */
-    public static Delivery firstFact(StopId stop, OrderId order, Attempt attempt) {
+    public static Delivery createEmpty(StopId stop, OrderId order, Attempt attempt) {
         Objects.requireNonNull(stop, "stop");
         Objects.requireNonNull(order, "order");
         Objects.requireNonNull(attempt, "attempt");
@@ -178,7 +178,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
         if (StoredLists.anyHasGap(outcomes, heldReports)) {
             return Optional.of(StoredLists.GAP);
         }
-        return DeliveryInvariants.brokenBy(outcomes(), heldReports());
+        return DeliveryInvariants.ruleBrokenBy(outcomes(), heldReports());
     }
 
     /**
@@ -230,7 +230,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @return an unmodifiable copy, empty while the stop has no outcome
      */
     public List<OutcomeRecord> outcomes() {
-        return outcomes.stream().map(StoredOutcomeRecord::record).toList();
+        return outcomes.stream().map(StoredOutcomeRecord::toOutcomeRecord).toList();
     }
 
     /**
@@ -240,7 +240,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @return an unmodifiable copy
      */
     public List<HeldReport> heldReports() {
-        return heldReports.stream().map(StoredHeldReport::report).toList();
+        return heldReports.stream().map(StoredHeldReport::toHeldReport).toList();
     }
 
     /**
@@ -253,7 +253,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
      */
     public DeliveryStatus status() {
         if (!outcomes.isEmpty()) {
-            return effective().outcome().kind() == OutcomeKind.DELIVERED
+            return effectiveOutcomeRecord().outcome().kind() == OutcomeKind.DELIVERED
                     ? DeliveryStatus.DELIVERED
                     : DeliveryStatus.FAILED;
         }
@@ -269,7 +269,9 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @return the effective outcome, or empty when the stop has none
      */
     public Optional<Outcome> effectiveOutcome() {
-        return outcomes.isEmpty() ? Optional.empty() : Optional.of(effective().outcome());
+        return outcomes.isEmpty()
+                ? Optional.empty()
+                : Optional.of(effectiveOutcomeRecord().outcome());
     }
 
     /**
@@ -280,7 +282,9 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @return the time, or empty when the stop has no outcome
      */
     public Optional<Instant> outcomeTime() {
-        return outcomes.isEmpty() ? Optional.empty() : Optional.of(effective().factTime());
+        return outcomes.isEmpty()
+                ? Optional.empty()
+                : Optional.of(effectiveOutcomeRecord().factTime());
     }
 
     /**
@@ -320,7 +324,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
      *     ArrivalAfterOutcome} when an outcome stands, or {@link ArrivalAlreadyRecorded}, in that
      *     order
      */
-    public void arrive(DriverReport report, Entitlement entitlement, StopWhereabouts where) {
+    public void recordArrival(DriverReport report, Entitlement entitlement, StopWhereabouts where) {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(entitlement, "entitlement");
         Objects.requireNonNull(where, "where");
@@ -334,7 +338,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
         if (arrivalTime != null) {
             throw new RuleViolation(new ArrivalAlreadyRecorded(stop()));
         }
-        arriveAs(new ArrivalRecord(report.driver(), report.route(), report.time()));
+        storeArrival(new ArrivalRecord(report.driver(), report.route(), report.time()));
         requireInvariants();
     }
 
@@ -358,7 +362,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
      *     ADR-114), {@link SameOutcomeAlreadyRecorded} or {@link OutcomeAlreadyRecorded} (BR-18,
      *     BR-88, BR-90, and against the same driver's open held report, ADR-107), in that order
      */
-    public ReportAnswer deliver(
+    public ReportAnswer recordOrHoldDelivered(
             DriverReport report,
             Optional<Proof> proof,
             boolean leftAtDoor,
@@ -377,11 +381,11 @@ public class Delivery extends AggregateRoot implements PersonalData {
         if (proof.get().isErased()) {
             throw new RuleViolation(new ProofHasNoFile(stop()));
         }
-        refuseIfNotADoorOrder(leftAtDoor, door);
+        requireLeftAtDoorAllowed(leftAtDoor, door);
         if (leftAtDoor && proof.get().kind() != ProofKind.PHOTO) {
             throw new RuleViolation(new LeftAtDoorNeedsPhoto(stop()));
         }
-        return reportOutcome(
+        return recordOrHoldOutcome(
                 report, Outcome.Delivered.withProof(proof.get(), leftAtDoor), entitlement, check, ifHeld, now);
     }
 
@@ -402,7 +406,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
      *     OutcomeAlreadyRecorded} (BR-18, BR-88, BR-90, and against the same driver's open held
      *     report, ADR-107), in that order
      */
-    public ReportAnswer fail(
+    public ReportAnswer recordOrHoldFailed(
             DriverReport report,
             FailureReason reason,
             Entitlement entitlement,
@@ -412,7 +416,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(reason, "reason");
         requireReportParts(entitlement, check, ifHeld, now);
-        return reportOutcome(report, new Outcome.Failed(reason), entitlement, check, ifHeld, now);
+        return recordOrHoldOutcome(report, new Outcome.Failed(reason), entitlement, check, ifHeld, now);
     }
 
     /**
@@ -438,8 +442,8 @@ public class Delivery extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(door, "door");
         Objects.requireNonNull(now, "now");
         Outcome outcome = recorded.toOutcome();
-        refuseIfNotADoorOrder(outcome, door);
-        refuseIfOutcomeStands(outcome);
+        requireLeftAtDoorAllowed(outcome, door);
+        requireNoOutcomeYet(outcome);
         return recordOriginal(new OutcomeRecord(outcome, by, now, new Origin.OnBehalf(route)), route, true, now);
     }
 
@@ -481,17 +485,17 @@ public class Delivery extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(later, "later");
         Objects.requireNonNull(door, "door");
         Objects.requireNonNull(now, "now");
-        requireLater(later);
+        requireAfterThisAttempt(later);
         Outcome to = corrected.toOutcome();
-        refuseIfNotADoorOrder(to, door);
+        requireLeftAtDoorAllowed(to, door);
         if (statedTime.filter(stated -> stated.isAfter(now)).isPresent()) {
             throw new RuleViolation(new CorrectionTimeInFuture(stop()));
         }
         if (outcomes.isEmpty()) {
             throw new RuleViolation(new NoOutcomeToCorrect(stop()));
         }
-        OutcomeKind from = effective().outcome().kind();
-        if (to.statesExactly(effective().outcome())) {
+        OutcomeKind from = effectiveOutcomeRecord().outcome().kind();
+        if (to.statesExactly(effectiveOutcomeRecord().outcome())) {
             throw new RuleViolation(new CorrectionChangesNothing(stop(), from));
         }
         boolean failedToDelivered = from == OutcomeKind.FAILED && to.kind() == OutcomeKind.DELIVERED;
@@ -499,7 +503,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
             throw new RuleViolation(new LaterAttemptHasOutcome(
                     stop(), withOutcome.stop(), withOutcome.attempt(), withOutcome.outcome()));
         }
-        Instant factTime = statedTime.orElse(outcomes.get(0).record().factTime());
+        Instant factTime = statedTime.orElse(outcomes.get(0).toOutcomeRecord().factTime());
         outcomes.add(new StoredOutcomeRecord(new OutcomeRecord(to, by, factTime, new Origin.Correction(reason, now))));
         requireInvariants();
         if (failedToDelivered && later instanceof LaterAttempt.WithoutOutcome withoutOutcome) {
@@ -529,11 +533,11 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @throws RuleViolation with {@link ReportNotHeld} when the report is unknown, confirmed or
      *     refused, for example overtaken meanwhile (DL §11)
      */
-    public ReportAnswer confirmHeld(HeldReportId report, AccountId by, Instant now) {
+    public ReportAnswer confirmHeldReport(HeldReportId report, AccountId by, Instant now) {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(by, "by");
         Objects.requireNonNull(now, "now");
-        HeldReport held = openHeld(report).report();
+        HeldReport held = requireOpenHeldReport(report).toHeldReport();
         List<HeldReportId> overtaken = new ArrayList<>();
         for (StoredHeldReport each : heldReports) {
             if (each.id().equals(report)) {
@@ -548,7 +552,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
                 held.outcome(), held.driver(), held.time().corrected(), new Origin.ConfirmedHeld(report));
         outcomes.add(new StoredOutcomeRecord(confirmed));
         requireInvariants();
-        raiseRecorded(confirmed, held.route(), false, now);
+        raiseOutcomeRecorded(confirmed, held.route(), false, now);
         return new ReportAnswer.Recorded(overtaken);
     }
 
@@ -562,11 +566,11 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @throws RuleViolation with {@link ReportNotHeld} when the report is unknown, confirmed or
      *     refused
      */
-    public void refuseHeld(HeldReportId report, AccountId by, Instant now) {
+    public void refuseHeldReport(HeldReportId report, AccountId by, Instant now) {
         Objects.requireNonNull(report, "report");
         Objects.requireNonNull(by, "by");
         Objects.requireNonNull(now, "now");
-        openHeld(report).moveTo(new HeldState.RefusedByDispatcher(by, now));
+        requireOpenHeldReport(report).moveTo(new HeldState.RefusedByDispatcher(by, now));
         requireInvariants();
     }
 
@@ -579,27 +583,27 @@ public class Delivery extends AggregateRoot implements PersonalData {
      *
      * @param now when the retention job runs
      */
-    public void eraseExpired(Instant now) {
+    public void eraseExpiredData(Instant now) {
         Objects.requireNonNull(now, "now");
         Instant proofCutoff = RetentionPeriods.proofCutoff(now);
         Instant reasonCutoff = RetentionPeriods.reasonCutoff(now);
         // Erasure keeps every receipt time, so the reports read here date the outcomes too.
         List<HeldReport> held = heldReports();
         for (StoredHeldReport stored : heldReports) {
-            HeldReport each = stored.report();
-            Outcome erased = erased(each.outcome(), each.time().receivedAt(), proofCutoff, reasonCutoff);
+            HeldReport each = stored.toHeldReport();
+            Outcome erased = withExpiredDataErased(each.outcome(), each.time().receivedAt(), proofCutoff, reasonCutoff);
             if (!erased.equals(each.outcome())) {
-                stored.restate(erased);
+                stored.replaceOutcome(erased);
             }
         }
         for (int i = 0; i < outcomes.size(); i++) {
-            OutcomeRecord each = outcomes.get(i).record();
+            OutcomeRecord each = outcomes.get(i).toOutcomeRecord();
             Origin origin = each.origin() instanceof Origin.Correction correction
                             && isDue(correction.correctedAt(), reasonCutoff)
-                    ? new Origin.Correction(correction.reason().erased(), correction.correctedAt())
+                    ? new Origin.Correction(correction.reason().withTextErased(), correction.correctedAt())
                     : each.origin();
             OutcomeRecord erased = new OutcomeRecord(
-                    erased(each.outcome(), recordedAt(each, held), proofCutoff, reasonCutoff),
+                    withExpiredDataErased(each.outcome(), recordedAt(each, held), proofCutoff, reasonCutoff),
                     each.by(),
                     each.factTime(),
                     origin);
@@ -621,7 +625,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
         return "Delivery[stop=" + stop() + ", status=" + status() + ", redacted]";
     }
 
-    private ReportAnswer reportOutcome(
+    private ReportAnswer recordOrHoldOutcome(
             DriverReport report,
             Outcome outcome,
             Entitlement entitlement,
@@ -632,12 +636,14 @@ public class Delivery extends AggregateRoot implements PersonalData {
         refuseIfAfterCancellation(check.where(), time);
         Entitlement.OnRoute entitled = requireEntitled(entitlement, report);
         RevisionNo revision = entitled.revision();
-        refuseIfOutcomeStands(outcome);
+        requireNoOutcomeYet(outcome);
         refuseIfOwnReportHeld(report, outcome);
-        Optional<CancellationKind> overridden = check.where().cancelledAfter(time);
+        Optional<CancellationKind> overridden = check.where().cancellationAfter(time);
         boolean anyHeld = heldReports.stream().anyMatch(StoredHeldReport::isOpen);
         boolean hold = entitled.isHandedOverSince()
-                || (anyHeld ? !(check.where() instanceof StopWhereabouts.OnServingRoute) : check.holds(time));
+                || (anyHeld
+                        ? !(check.where() instanceof StopWhereabouts.OnServingRoute)
+                        : check.shouldHoldReport(time));
         if (hold) {
             heldReports.add(new StoredHeldReport(new HeldReport(
                     ifHeld,
@@ -671,11 +677,11 @@ public class Delivery extends AggregateRoot implements PersonalData {
         // Every caller refused the call while an outcome stands, so this one is the original.
         outcomes.add(new StoredOutcomeRecord(original));
         requireInvariants();
-        raiseRecorded(original, route, onBehalf, now);
+        raiseOutcomeRecorded(original, route, onBehalf, now);
         return new ReportAnswer.Recorded(overtaken);
     }
 
-    private void raiseRecorded(OutcomeRecord recorded, RouteId route, boolean onBehalf, Instant now) {
+    private void raiseOutcomeRecorded(OutcomeRecord recorded, RouteId route, boolean onBehalf, Instant now) {
         raise(
                 OutcomeRecorded.class,
                 id,
@@ -701,7 +707,7 @@ public class Delivery extends AggregateRoot implements PersonalData {
     }
 
     private void refuseIfAfterCancellation(StopWhereabouts where, CorrectedTime time) {
-        if (where instanceof StopWhereabouts.Cancelled cancelled && cancelled.isNotAfter(time)) {
+        if (where instanceof StopWhereabouts.Cancelled cancelled && cancelled.isAtOrBefore(time)) {
             throw new RuleViolation(new ReportAfterCancellation(stop(), cancelled.kind()));
         }
     }
@@ -734,34 +740,34 @@ public class Delivery extends AggregateRoot implements PersonalData {
             return;
         }
         Outcome held = own.get().outcome();
-        if (incoming.isSameAs(held)) {
+        if (incoming.hasSameKindAndReason(held)) {
             throw new RuleViolation(new SameOutcomeAlreadyRecorded(stop(), held.kind()));
         }
         throw new RuleViolation(new OutcomeAlreadyRecorded(stop(), held.kind()));
     }
 
-    private void refuseIfOutcomeStands(Outcome incoming) {
+    private void requireNoOutcomeYet(Outcome incoming) {
         if (outcomes.isEmpty()) {
             return;
         }
-        Outcome current = effective().outcome();
-        if (incoming.isSameAs(current)) {
+        Outcome current = effectiveOutcomeRecord().outcome();
+        if (incoming.hasSameKindAndReason(current)) {
             throw new RuleViolation(new SameOutcomeAlreadyRecorded(stop(), current.kind()));
         }
         throw new RuleViolation(new OutcomeAlreadyRecorded(stop(), current.kind()));
     }
 
-    private void refuseIfNotADoorOrder(Outcome outcome, LeaveAtDoor door) {
-        refuseIfNotADoorOrder(outcome instanceof Outcome.Delivered delivered && delivered.leftAtDoor(), door);
+    private void requireLeftAtDoorAllowed(Outcome outcome, LeaveAtDoor door) {
+        requireLeftAtDoorAllowed(outcome instanceof Outcome.Delivered delivered && delivered.leftAtDoor(), door);
     }
 
-    private void refuseIfNotADoorOrder(boolean leftAtDoor, LeaveAtDoor door) {
+    private void requireLeftAtDoorAllowed(boolean leftAtDoor, LeaveAtDoor door) {
         if (leftAtDoor && door != LeaveAtDoor.ALLOWED) {
             throw new RuleViolation(new NotALeaveAtDoorOrder(stop()));
         }
     }
 
-    private void requireLater(LaterAttempt later) {
+    private void requireAfterThisAttempt(LaterAttempt later) {
         Optional<Attempt> laterAttempt = switch (later) {
             case LaterAttempt.None none -> Optional.empty();
             case LaterAttempt.WithoutOutcome withoutOutcome -> Optional.of(withoutOutcome.attempt());
@@ -772,18 +778,18 @@ public class Delivery extends AggregateRoot implements PersonalData {
         }
     }
 
-    private StoredHeldReport openHeld(HeldReportId report) {
+    private StoredHeldReport requireOpenHeldReport(HeldReportId report) {
         return heldReports.stream()
                 .filter(each -> each.id().equals(report) && each.isOpen())
                 .findFirst()
                 .orElseThrow(() -> new RuleViolation(new ReportNotHeld(stop(), report)));
     }
 
-    private OutcomeRecord effective() {
-        return outcomes.get(outcomes.size() - 1).record();
+    private OutcomeRecord effectiveOutcomeRecord() {
+        return outcomes.get(outcomes.size() - 1).toOutcomeRecord();
     }
 
-    private void arriveAs(ArrivalRecord record) {
+    private void storeArrival(ArrivalRecord record) {
         arrivalDriver = record.driver();
         arrivalRoute = record.route();
         arrivalTime = record.time();
@@ -808,15 +814,17 @@ public class Delivery extends AggregateRoot implements PersonalData {
         return !recordedAt.isAfter(cutoff);
     }
 
-    private static Outcome erased(Outcome outcome, Instant recordedAt, Instant proofCutoff, Instant reasonCutoff) {
+    private static Outcome withExpiredDataErased(
+            Outcome outcome, Instant recordedAt, Instant proofCutoff, Instant reasonCutoff) {
         return switch (outcome) {
             case Outcome.Delivered delivered ->
                 isDue(recordedAt, proofCutoff)
-                        ? new Outcome.Delivered(delivered.proof().map(Proof::erased), delivered.leftAtDoor())
+                        ? new Outcome.Delivered(
+                                delivered.proof().map(Proof::withFileAndNoteErased), delivered.leftAtDoor())
                         : delivered;
             case Outcome.Failed failed ->
                 isDue(recordedAt, reasonCutoff)
-                        ? new Outcome.Failed(failed.reason().erased())
+                        ? new Outcome.Failed(failed.reason().withTextErased())
                         : failed;
         };
     }

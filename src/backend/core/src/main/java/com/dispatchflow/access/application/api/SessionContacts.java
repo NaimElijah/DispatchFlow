@@ -23,5 +23,5 @@ public interface SessionContacts {
      * @param to the last instant of the span, not before {@code from}
      * @return the contact times in the span, in time order; empty when there was none
      */
-    List<Instant> contactsOf(AccountId account, Instant from, Instant to);
+    List<Instant> listContactTimes(AccountId account, Instant from, Instant to);
 }

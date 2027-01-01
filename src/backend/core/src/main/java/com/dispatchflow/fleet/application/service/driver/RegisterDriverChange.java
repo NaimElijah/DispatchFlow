@@ -65,7 +65,7 @@ public class RegisterDriverChange {
         ActiveState state = accounts.isActiveDriver(account) ? ActiveState.ACTIVE : ActiveState.NOT_ACTIVE;
         Driver driver = Driver.register(account, contact, defaultShift, defaultVehicle, state, drivers.find(account));
         drivers.add(driver);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(account)));
+        auditLog.recordSuccess(actor.callContext(), clock.now(), List.of(AuditedRecord.of(account)));
         return new RegisteredDriver(account, driver.version());
     }
 }

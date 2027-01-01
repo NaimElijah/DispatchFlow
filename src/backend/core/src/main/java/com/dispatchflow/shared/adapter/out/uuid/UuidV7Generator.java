@@ -35,7 +35,7 @@ public final class UuidV7Generator implements IdGenerator {
      * @throws IllegalArgumentException when {@code count} is negative
      */
     @Override
-    public FreshIds fresh(int count) {
+    public FreshIds nextIds(int count) {
         if (count < 0) {
             throw new IllegalArgumentException("count is negative: " + count);
         }

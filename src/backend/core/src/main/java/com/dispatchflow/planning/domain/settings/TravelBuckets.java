@@ -14,7 +14,7 @@ import java.util.Objects;
  *
  * <p>The settings embed them in seven of their columns. Their constructor checks a rule, so
  * Planning's persistence adapter registers an instantiator that rebuilds them through {@code
- * StoredStateInvalid.whileRestoring}, and stored peaks that overlap are an incident (ADR-126).
+ * StoredStateInvalid.restoreOrThrow}, and stored peaks that overlap are an incident (ADR-126).
  *
  * @param morningPeak the morning peak
  * @param eveningPeak the evening peak, which starts no earlier than the morning peak ends

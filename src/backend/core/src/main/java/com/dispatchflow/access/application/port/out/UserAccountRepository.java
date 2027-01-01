@@ -27,7 +27,7 @@ public interface UserAccountRepository {
      * @param id the account's ID
      * @return the account, or empty when no account has the ID
      */
-    Optional<UserAccount> get(AccountId id);
+    Optional<UserAccount> find(AccountId id);
 
     /**
      * The accounts with any of several IDs, each whole, read at once, for an answer about many
@@ -36,7 +36,7 @@ public interface UserAccountRepository {
      * @param ids the IDs; an empty collection reads nothing
      * @return the accounts found, each once, in any order; an ID no account has is left out
      */
-    List<UserAccount> getAll(Collection<AccountId> ids);
+    List<UserAccount> listByIds(Collection<AccountId> ids);
 
     /**
      * The active accounts that hold a role, each with the address it signs in with, such as the
@@ -48,7 +48,7 @@ public interface UserAccountRepository {
      * @throws com.dispatchflow.shared.StoredStateInvalid when a stored active holder holds no
      *     address, a damaged row, as loading that account would throw
      */
-    List<AccountAddress> activeHoldersOf(Role role);
+    List<AccountAddress> listActiveAccountsWithRole(Role role);
 
     /**
      * An active account's generation alone, which the token check compares with a token's {@code
@@ -60,7 +60,7 @@ public interface UserAccountRepository {
      * @param account the token's account
      * @return the account's generation, or empty when no account has the ID or it is not active
      */
-    Optional<AccountGeneration> activeGenerationOf(AccountId account);
+    Optional<AccountGeneration> findActiveGeneration(AccountId account);
 
     /**
      * The account that signs in with an address (FR-296, BR-45).
@@ -68,7 +68,7 @@ public interface UserAccountRepository {
      * @param email the address, in its canonical form
      * @return the account, or empty when none holds it; an anonymized account holds none
      */
-    Optional<UserAccount> withEmail(EmailAddress email);
+    Optional<UserAccount> findByEmail(EmailAddress email);
 
     /**
      * Which account holds an address now, read by the unique index before an account is opened or a
@@ -77,7 +77,7 @@ public interface UserAccountRepository {
      * @param email the address
      * @return the holder, or no one, for that address
      */
-    EmailHolder holderOf(EmailAddress email);
+    EmailHolder findEmailHolder(EmailAddress email);
 
     /**
      * The active Admin accounts, read under lock, which BR-19's and FR-291's checks require (DL
@@ -88,7 +88,7 @@ public interface UserAccountRepository {
      *
      * @return the snapshot, the only way one is built (DL §3.9 rule 6)
      */
-    ActiveAdmins activeAdminsUnderLock();
+    ActiveAdmins readActiveAdminsUnderLock();
 
     /**
      * The address and language of every active account that holds the Admin role, which FR-389's
@@ -100,7 +100,7 @@ public interface UserAccountRepository {
      *
      * @return the recipients, each once, in any order; empty when no Admin is active
      */
-    List<AdminNotice.Recipient> activeAdminRecipients();
+    List<AdminNotice.Recipient> listActiveAdminRecipients();
 
     /**
      * Takes the seed's lock for the caller's transaction, waiting for it, so two cores that start at
@@ -118,17 +118,17 @@ public interface UserAccountRepository {
      * @param link the hash of the token the link carried
      * @return the account, or empty when no account holds such a link
      */
-    Optional<UserAccount> withLink(TokenHash link);
+    Optional<UserAccount> findByLink(TokenHash link);
 
     /**
-     * The accounts deactivated before an instant and not yet anonymized, which the retention job
-     * anonymizes (NFR-258). It answers IDs, so each account is loaded, changed and saved in its own
-     * transaction.
+     * The accounts deactivated at or before an instant and not yet anonymized, which the retention
+     * job anonymizes (NFR-258). It answers IDs, so each account is loaded, changed and saved in its
+     * own transaction.
      *
      * @param cutoff the latest deactivation that is due
      * @return their IDs, in any order
      */
-    List<AccountId> deactivatedBefore(Instant cutoff);
+    List<AccountId> listIdsDeactivatedUpTo(Instant cutoff);
 
     /**
      * The accounts that hold an open credential link, of any kind, which the restore's server step
@@ -137,26 +137,26 @@ public interface UserAccountRepository {
      *
      * @return their IDs, in any order
      */
-    List<AccountId> withOpenLinks();
+    List<AccountId> listIdsWithOpenLinks();
 
     /**
-     * The accounts holding a credential link sent before an instant, of any kind or status, whose
-     * old links the retention job drops (ADR-104). A link sent more than {@code
+     * The accounts holding a credential link sent at or before an instant, of any kind or status,
+     * whose old links the retention job drops (ADR-104). A link sent more than {@code
      * UserAccount.LINK_KEPT_FOR} ago no longer works, so the job's cutoff finds none that does. It
      * answers IDs, so each account is loaded, changed and saved in its own transaction.
      *
      * @param cutoff the latest sending that is due
      * @return their IDs, in any order
      */
-    List<AccountId> withLinksSentBefore(Instant cutoff);
+    List<AccountId> listIdsWithOldLinks(Instant cutoff);
 
     /**
      * Stores a new account and publishes the events it raised (DL §3.6).
      *
      * @param account the new account, never saved
      * @throws RuleViolation with Access's {@code EmailInUse} when another account took the address
-     *     after {@link #holderOf} read it: the unique index backs BR-45. The index refuses the
-     *     write itself, so the caller's transaction can't go on, and rolls back
+     *     after {@link #findEmailHolder} read it: the unique index backs BR-45. The index refuses
+     *     the write itself, so the caller's transaction can't go on, and rolls back
      */
     void add(UserAccount account);
 
@@ -167,8 +167,8 @@ public interface UserAccountRepository {
      * @param account the changed account
      * @throws StaleVersion when the stored account is no longer at the version it was loaded at
      * @throws RuleViolation with Access's {@code EmailInUse} when a confirmed address was taken by
-     *     another account after {@link #holderOf} read it (BR-45, FR-392). The unique index refuses
-     *     the write itself, so the caller's transaction can't go on, and rolls back
+     *     another account after {@link #findEmailHolder} read it (BR-45, FR-392). The unique index
+     *     refuses the write itself, so the caller's transaction can't go on, and rolls back
      */
     void save(UserAccount account);
 }

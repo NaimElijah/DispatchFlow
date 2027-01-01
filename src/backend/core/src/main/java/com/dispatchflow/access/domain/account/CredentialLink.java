@@ -138,11 +138,11 @@ public class CredentialLink {
         return status == LinkStatus.OPEN;
     }
 
-    void spend() {
+    void markSpent() {
         status = LinkStatus.SPENT;
     }
 
-    void voidIt() {
+    void markVoided() {
         status = LinkStatus.VOIDED;
     }
 

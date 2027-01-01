@@ -31,7 +31,7 @@ public sealed interface EmailHolder extends PersonalData {
      * @param account the account holding it
      * @return the holder
      */
-    static EmailHolder account(EmailAddress email, AccountId account) {
+    static EmailHolder heldBy(EmailAddress email, AccountId account) {
         return new HeldBy(email, account);
     }
 
@@ -56,7 +56,7 @@ public sealed interface EmailHolder extends PersonalData {
      * @param expected the address the caller is about to give an account
      * @throws AssertionError when the use case looked up another address: a bug, not a refusal
      */
-    default void checkIsFor(EmailAddress expected) {
+    default void requireSameEmail(EmailAddress expected) {
         if (!email().equals(expected)) {
             throw new AssertionError("the email holder was read for another address");
         }

@@ -56,7 +56,7 @@ final class ErrorParams {
             throw new IllegalStateException("An error must be a record to become a problem's params: "
                     + error.getClass().getName());
         }
-        return components(record);
+        return toParams(record);
     }
 
     /**
@@ -101,30 +101,30 @@ final class ErrorParams {
         return false;
     }
 
-    private static Map<String, Object> components(Record record) {
+    private static Map<String, Object> toParams(Record record) {
         Map<String, Object> params = new LinkedHashMap<>();
         for (RecordComponent component : record.getClass().getRecordComponents()) {
-            Object value = read(record, component);
+            Object value = readComponent(record, component);
             if (value instanceof Optional<?> optional) {
-                optional.ifPresent(present -> params.put(component.getName(), value(present)));
+                optional.ifPresent(present -> params.put(component.getName(), toParamValue(present)));
             } else {
-                params.put(component.getName(), value(value));
+                params.put(component.getName(), toParamValue(value));
             }
         }
         return params;
     }
 
-    private static Object value(Object value) {
+    private static Object toParamValue(Object value) {
         return switch (value) {
             case PersonalData personal ->
                 throw new IllegalStateException("A personal value can't be a problem's param: "
                         + personal.getClass().getName());
-            case DomainError nested -> nested(nested);
-            case Record record when isASealedVariant(record.getClass()) -> variant(record);
+            case DomainError nested -> toNestedRefusal(nested);
+            case Record record when isASealedVariant(record.getClass()) -> toVariantParams(record);
             case Record record
             when record.getClass().getRecordComponents().length == 1 ->
-                value(read(record, record.getClass().getRecordComponents()[0]));
-            case Record record -> components(record);
+                toParamValue(readComponent(record, record.getClass().getRecordComponents()[0]));
+            case Record record -> toParams(record);
             case Enum<?> constant -> constant.name();
             case UUID id -> id.toString();
             case LocalDate date -> DateTimeFormatter.ISO_LOCAL_DATE.format(date);
@@ -135,14 +135,14 @@ final class ErrorParams {
             case Long number -> number;
             case Boolean flag -> flag;
             case String text -> text;
-            case List<?> list -> list.stream().map(ErrorParams::value).toList();
+            case List<?> list -> list.stream().map(ErrorParams::toParamValue).toList();
             default ->
                 throw new IllegalStateException("No mapping to a problem's param for "
                         + value.getClass().getName());
         };
     }
 
-    private static Map<String, Object> nested(DomainError error) {
+    private static Map<String, Object> toNestedRefusal(DomainError error) {
         Map<String, Object> refusal = new LinkedHashMap<>();
         refusal.put(CODE, error.code());
         refusal.put(PARAMS, of(error));
@@ -155,14 +155,14 @@ final class ErrorParams {
                 .anyMatch(parent -> parent.isSealed() && !DomainError.class.isAssignableFrom(parent));
     }
 
-    private static Map<String, Object> variant(Record record) {
+    private static Map<String, Object> toVariantParams(Record record) {
         Map<String, Object> variant = new LinkedHashMap<>();
         variant.put(KIND, DomainError.codeOf(record.getClass()));
-        variant.putAll(components(record));
+        variant.putAll(toParams(record));
         return variant;
     }
 
-    private static Object read(Record record, RecordComponent component) {
+    private static Object readComponent(Record record, RecordComponent component) {
         try {
             return component.getAccessor().invoke(record);
         } catch (IllegalAccessException | InvocationTargetException failed) {

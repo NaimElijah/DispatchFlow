@@ -26,7 +26,7 @@ import java.util.Optional;
  *     arrival is recorded
  * @param outcomes the outcomes on record, the original first and the effective one last; empty
  *     when it has none
- * @param held every report held on it, in the order they were held, with its state
+ * @param heldReports every report held on it, in the order they were held, with its state
  * @param version the delivery's version, which a correction or a decision on a held report sends
  *     back (BR-76)
  */
@@ -36,7 +36,7 @@ public record StopHistoryView(
         DeliveryStatus status,
         Optional<Instant> arrivedAt,
         List<OutcomeRecord> outcomes,
-        List<HeldReport> held,
+        List<HeldReport> heldReports,
         Version version)
         implements PersonalData {
 
@@ -47,7 +47,7 @@ public record StopHistoryView(
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(arrivedAt, "arrivedAt");
         outcomes = List.copyOf(outcomes);
-        held = List.copyOf(held);
+        heldReports = List.copyOf(heldReports);
         Objects.requireNonNull(version, "version");
     }
 

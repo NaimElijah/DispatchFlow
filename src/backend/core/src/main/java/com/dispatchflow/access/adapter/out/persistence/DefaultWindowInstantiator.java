@@ -6,7 +6,7 @@ import java.time.LocalTime;
 import org.hibernate.metamodel.spi.ValueAccess;
 
 /**
- * Rebuilds a stored {@link DefaultWindow} through {@code StoredStateInvalid.whileRestoring}, so a
+ * Rebuilds a stored {@link DefaultWindow} through {@code StoredStateInvalid.restoreOrThrow}, so a
  * window that no longer opens before it closes is an incident, not a refusal (ADR-127).
  */
 public final class DefaultWindowInstantiator extends StoredEmbeddableInstantiator<DefaultWindow> {

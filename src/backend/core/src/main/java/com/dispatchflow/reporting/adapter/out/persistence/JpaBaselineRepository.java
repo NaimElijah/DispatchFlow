@@ -45,7 +45,7 @@ class JpaBaselineRepository implements BaselineRepository {
     }
 
     @Override
-    public Optional<Baseline> get(PlanId plan) {
+    public Optional<Baseline> find(PlanId plan) {
         UUID id = plan.value();
         Optional<Baseline> baseline = baselines.findById(id);
         if (baseline.isPresent()) {
@@ -63,7 +63,7 @@ class JpaBaselineRepository implements BaselineRepository {
     @Override
     public void add(Baseline baseline) {
         UUID plan = baseline.plan().value();
-        if (outcomes.settleAsComputed(plan) == 0) {
+        if (outcomes.storeComputedIfAbsent(plan) == 0) {
             throw new StaleVersion(KIND, plan);
         }
         versionedSave.save(baseline, baselines::save);
@@ -76,13 +76,13 @@ class JpaBaselineRepository implements BaselineRepository {
 
     @Override
     public void recordRefusal(PlanId plan, RefusalCause cause) {
-        if (outcomes.settleAsRefused(plan.value(), cause.name()) == 0) {
+        if (outcomes.storeRefusalIfAbsent(plan.value(), cause.name()) == 0) {
             throw new StaleVersion(KIND, plan.value());
         }
     }
 
     @Override
-    public Optional<RefusalCause> refusalOf(PlanId plan) {
+    public Optional<RefusalCause> findRefusal(PlanId plan) {
         return outcomes.findById(plan.value()).flatMap(StoredBaselineOutcome::refusal);
     }
 }

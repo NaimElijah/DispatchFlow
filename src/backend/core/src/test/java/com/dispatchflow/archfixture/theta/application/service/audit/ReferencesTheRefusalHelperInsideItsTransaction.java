@@ -24,7 +24,7 @@ public class ReferencesTheRefusalHelperInsideItsTransaction {
 
     /** Changes through the helper, reached by reference, inside its transaction. */
     public void apply() {
-        BiConsumer<AuditLog, Runnable> recorded = Refusals::recordedBy;
+        BiConsumer<AuditLog, Runnable> recorded = Refusals::runAndRecordAnyRefusal;
         recorded.accept(auditLog, () -> ledgers.count());
     }
 }

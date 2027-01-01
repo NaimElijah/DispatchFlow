@@ -29,10 +29,10 @@ import com.dispatchflow.shared.application.StaleVersion;
  * Planning's {@link RouteMembership#getMembershipAt} for the stop, the report's route and that
  * corrected time, whose {@code EntitlementFact} becomes the domain's {@code Entitlement} and whose
  * {@code WhereaboutsFact} becomes its {@code StopWhereabouts}; Access's {@link
- * SessionContacts#contactsOf} for the reporting account over the corrected time's {@code
+ * SessionContacts#listContactTimes} for the reporting account over the corrected time's {@code
  * ContactWindow}, which joins those whereabouts in a {@code HoldCheck} (DL §8, BR-132, BR-133,
  * ADR-114); and Customers &amp; Orders' {@link StopOrders}, asked for that one order, for its door
- * flag, as a {@code LeaveAtDoor} (FR-366). A first fact's {@code Delivery.firstFact} takes the
+ * flag, as a {@code LeaveAtDoor} (FR-366). A first fact's {@code Delivery.createEmpty} takes the
  * stop's order and attempt from the membership's {@code EntitlementFact.OnRoute}, the revision in
  * force at the corrected time, so a late report on a stop the plan has since taken off still
  * creates it (BR-110). The stop's plan and its date, which each alert is stored with, come from the
@@ -40,18 +40,19 @@ import com.dispatchflow.shared.application.StaleVersion;
  * has both (FR-336). A first report's {@code RouteRun} is stored with its route's date from
  * Planning's {@link PublishedRoutes}.
  *
- * <p>Then it changes the stop's {@code Delivery} through {@code arrive}, {@code deliver} or {@code
- * fail}, creating it on its first fact. In the same transaction it creates the route's {@code
- * RouteRun} on the route's first report (FR-327), unless the report is held or the route was handed
- * away from its sender (ADR-114), the dispatcher's alerts for a held report, a recorded
- * <em>failed</em> (FR-102) and each held report it overtook (BR-134), the receipt, and the audit
- * record. A contradicting report is refused, and its <em>report refused</em> alert raised in a
- * transaction of its own, {@link ReportStopChange#alertRefused}, which the use case calls after the
- * refusal and before it rethrows it (BR-90); a repeated one raises none (BR-88, ADR-107). The
- * screens are told through {@link LiveUpdates} after the commit, and for each alert raised it calls
- * {@link PushNotifier#alertStaff} after the commit, so a staff phone app in the background learns
- * of it (FR-405, ADR-083). Like every changing call it writes its audit record, a refused attempt's
- * in its own transaction (NFR-23, ADR-110).
+ * <p>Then it changes the stop's {@code Delivery} through {@code recordArrival}, {@code
+ * recordOrHoldDelivered} or {@code recordOrHoldFailed}, creating it on its first fact. In the same
+ * transaction it creates the route's {@code RouteRun} on the route's first report (FR-327), unless
+ * the report is held or the route was handed away from its sender (ADR-114), the dispatcher's
+ * alerts for a held report, a recorded <em>failed</em> (FR-102) and each held report it overtook
+ * (BR-134), the receipt, and the audit record. A contradicting report is refused, and its
+ * <em>report refused</em> alert raised in a transaction of its own, {@link
+ * ReportStopChange#raiseReportRefusedAlert}, which the use case calls after the refusal and before
+ * it rethrows it (BR-90); a repeated one raises none (BR-88, ADR-107). The screens are told through
+ * {@link LiveUpdates} after the commit, and for each alert raised it calls {@link
+ * PushNotifier#alertStaff} after the commit, so a staff phone app in the background learns of it
+ * (FR-405, ADR-083). Like every changing call it writes its audit record, a refused attempt's in
+ * its own transaction (NFR-23, ADR-110).
  *
  * <p>The proof a <em>delivered</em> report names must be stored, uploaded by the acting driver, and
  * of the kind the report states (FR-367, FR-368, BR-02). A proof that fails any of the three is

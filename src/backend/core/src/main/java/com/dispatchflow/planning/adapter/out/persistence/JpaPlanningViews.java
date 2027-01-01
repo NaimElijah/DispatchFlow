@@ -274,7 +274,7 @@ class JpaPlanningViews implements PlanningViews {
             if (confirmedReturnDate == null || confirmedReturnSeconds == null) {
                 return Optional.empty();
             }
-            return Optional.of(StoredStateInvalid.whileRestoring(
+            return Optional.of(StoredStateInvalid.restoreOrThrow(
                     SolveTime.class, () -> SolveTime.of(confirmedReturnDate, confirmedReturnSeconds)));
         }
     }

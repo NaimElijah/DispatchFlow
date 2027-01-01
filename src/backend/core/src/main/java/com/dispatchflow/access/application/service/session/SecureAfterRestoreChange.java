@@ -13,11 +13,11 @@ import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The transactions of {@link SecureAfterRestore} (ADR-129): {@link #liveSessions} and {@link
- * #accountsWithOpenLinks} list the items, read-only; {@link #revoke} revokes one session, removes
- * its push address through {@code PushTokens.removeFor} (NFR-263) and writes its audit record;
- * {@link #voidLinks} voids one account's open credential links (NFR-275) and writes its audit
- * record (NFR-23).
+ * The transactions of {@link SecureAfterRestore} (ADR-129): {@link #listLiveSessionIds} and {@link
+ * #listAccountIdsWithOpenLinks} list the items, read-only; {@link #revoke} revokes one session,
+ * removes its push address through {@code PushTokens.removeFor} (NFR-263) and writes its audit
+ * record; {@link #voidLinks} voids one account's open credential links (NFR-275) and writes its
+ * audit record (NFR-23).
  *
  * <p>To Be Implemented.
  */
@@ -53,27 +53,27 @@ public class SecureAfterRestoreChange {
     }
 
     /**
-     * The live sessions, through {@code SessionRepository.allLive}.
+     * The live sessions, through {@code SessionRepository.listLiveIds}.
      *
      * <p>To Be Implemented.
      *
      * @return their IDs, in any order
      */
     @Transactional(readOnly = true)
-    public List<SessionId> liveSessions() {
+    public List<SessionId> listLiveSessionIds() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
      * The accounts that hold an open credential link, through {@code
-     * UserAccountRepository.withOpenLinks}.
+     * UserAccountRepository.listIdsWithOpenLinks}.
      *
      * <p>To Be Implemented.
      *
      * @return their IDs, in any order
      */
     @Transactional(readOnly = true)
-    public List<AccountId> accountsWithOpenLinks() {
+    public List<AccountId> listAccountIdsWithOpenLinks() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -82,7 +82,7 @@ public class SecureAfterRestoreChange {
      *
      * <p>To Be Implemented.
      *
-     * @param session a session {@link #liveSessions} listed
+     * @param session a session {@link #listLiveSessionIds} listed
      * @param call the step's server context
      * @throws StaleVersion when the session changed between its read and its save (BR-76)
      */
@@ -95,7 +95,7 @@ public class SecureAfterRestoreChange {
      *
      * <p>To Be Implemented.
      *
-     * @param account an account {@link #accountsWithOpenLinks} listed
+     * @param account an account {@link #listAccountIdsWithOpenLinks} listed
      * @param call the step's server context
      * @throws StaleVersion when the account changed between its read and its save (BR-76)
      */

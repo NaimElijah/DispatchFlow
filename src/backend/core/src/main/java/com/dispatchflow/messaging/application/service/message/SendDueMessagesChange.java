@@ -77,15 +77,15 @@ public class SendDueMessagesChange {
      * @return the stops, each once, the oldest trigger first
      */
     @Transactional(readOnly = true)
-    public List<StopId> pending() {
+    public List<StopId> listStopsWithMessagesToSend() {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
      * Drops the stop's stale messages ({@code StopMessages.dropStale}, NFR-190), and claims each
      * pending one against the day's {@code DailySendCap}, read through {@code
-     * StopMessagesRepository.capOn} under the day's lock, and its own phone's {@code PhoneConsent}
-     * (NFR-196, FR-363, ADR-117).
+     * StopMessagesRepository.readDailyCapUnderLock} under the day's lock, and its own phone's
+     * {@code PhoneConsent} (NFR-196, FR-363, ADR-117).
      *
      * <p>To Be Implemented.
      *
@@ -95,14 +95,15 @@ public class SendDueMessagesChange {
      * @throws StaleVersion when another writer saved the stop's messages meanwhile; the next run
      *     retries the claim (DL §11)
      */
-    public Claimed claim(StopId stop, CallContext call) {
+    public Claimed claimOrDropMessages(StopId stop, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
-     * Records the provider's answer to one claimed message through {@code StopMessages.accepted},
-     * {@code refused} or {@code outcomeUnknown} (NFR-198). An accepted <em>delivered</em> message
-     * that asks for a rating opens its {@code RatingRequest} here (DL §6.2).
+     * Records the provider's answer to one claimed message through {@code
+     * StopMessages.markAccepted}, {@code dropRefused} or {@code markOutcomeUnknown} (NFR-198). An
+     * accepted <em>delivered</em> message that asks for a rating opens its {@code RatingRequest}
+     * here (DL §6.2).
      *
      * <p>To Be Implemented.
      *
@@ -113,7 +114,7 @@ public class SendDueMessagesChange {
      * @param call the job's server step
      * @throws StaleVersion when another writer saved the stop's messages meanwhile (DL §11)
      */
-    public void record(
+    public void recordProviderAnswer(
             StopId stop, OutgoingMessageId message, SendAnswer answer, ProviderRepeats repeats, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
@@ -121,15 +122,15 @@ public class SendDueMessagesChange {
     /**
      * What one stop's claim did. Its messages hold phones, so it prints redacted.
      *
-     * @param dropped how many of the stop's messages it dropped as stale (NFR-190)
-     * @param sends the messages it claimed, to send now
+     * @param droppedCount how many of the stop's messages it dropped as stale (NFR-190)
+     * @param messagesToSend the messages it claimed, to send now
      */
-    public record Claimed(int dropped, List<Send> sends) implements PersonalData {
+    public record Claimed(int droppedCount, List<Send> messagesToSend) implements PersonalData {
 
         /** Checks the parts are present, and keeps its own copy of the messages. */
         public Claimed {
-            Objects.requireNonNull(sends, "sends");
-            sends = List.copyOf(sends);
+            Objects.requireNonNull(messagesToSend, "messagesToSend");
+            messagesToSend = List.copyOf(messagesToSend);
         }
 
         /**

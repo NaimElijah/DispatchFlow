@@ -18,13 +18,13 @@ import com.dispatchflow.shared.application.StaleVersion;
  * <p>{@link ConfirmHeldReportChange#apply} holds the transaction, and reads first: Planning's
  * {@link RouteMembership#findDriversAt} for the reporting route's driver at the report's corrected
  * time and now, and {@link PublishedRoutes} for its date and plan. Then it calls {@code
- * Delivery.confirmHeld}, with a <em>report refused</em> alert for each other held report its answer
- * names as refused, so each is shown to the dispatcher as BR-90 shows a refused report (BR-135),
- * and the audit record. As {@code RecordOutcomeOnBehalf} does, each alert is stored with its plan's
- * date. The same transaction creates the route's {@code RouteRun} when this was the route's first
- * report and its sender still drives it (ADR-114). Its {@code OutcomeRecorded} reconciles the plan.
- * Like every changing call it writes its audit record, a refused attempt's in its own transaction
- * (NFR-23, ADR-110).
+ * Delivery.confirmHeldReport}, with a <em>report refused</em> alert for each other held report its
+ * answer names as refused, so each is shown to the dispatcher as BR-90 shows a refused report
+ * (BR-135), and the audit record. As {@code RecordOutcomeOnBehalf} does, each alert is stored with
+ * its plan's date. The same transaction creates the route's {@code RouteRun} when this was the
+ * route's first report and its sender still drives it (ADR-114). Its {@code OutcomeRecorded}
+ * reconciles the plan. Like every changing call it writes its audit record, a refused attempt's in
+ * its own transaction (NFR-23, ADR-110).
  *
  * <p>After the commit, it tells the open screens through {@link LiveUpdates}, and for each alert
  * raised calls {@link PushNotifier#alertStaff}, so a staff phone app in the background learns of it

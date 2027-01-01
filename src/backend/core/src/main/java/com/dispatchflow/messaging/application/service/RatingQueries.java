@@ -41,7 +41,7 @@ public class RatingQueries {
      * @param date the date
      * @return the stops that had a rating request; none when the date has no plan in force
      */
-    public RatingsView ofDate(Actor actor, DeliveryDate date) {
+    public RatingsView listForDate(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

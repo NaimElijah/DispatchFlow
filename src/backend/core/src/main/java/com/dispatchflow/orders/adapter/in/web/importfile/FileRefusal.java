@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * Why the reader refused a file. The refusal is the reader's, not the domain's: a file refused here
  * never reaches Customers &amp; Orders, and {@code OrderImportController} turns it into the
- * matching problem response and writes {@code AuditLog.refused} (NFR-23).
+ * matching problem response and writes {@code AuditLog.recordRefusal} (NFR-23).
  *
  * <p>Each reason's {@link #code} is its public problem code, which #140 records and the contract's
  * {@code previewOrderImport} lists. The params never hold a cell's text (NFR-19, ADR-043): they name a column by its

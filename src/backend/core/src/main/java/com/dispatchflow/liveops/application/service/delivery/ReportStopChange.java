@@ -30,8 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * corrected time, Planning's membership, Access's session contacts and the order's door flag, and
  * changes the stop's {@code Delivery}, with the route's first {@code RouteRun}, the dispatcher's
  * alerts, the receipt and the audit record (BR-110, BR-132 to BR-134, FR-327, NFR-23). {@link
- * #alertRefused} raises a contradicting report's <em>report refused</em> alert in a transaction of
- * its own, after {@link #apply} refused it (BR-90).
+ * #raiseReportRefusedAlert} raises a contradicting report's <em>report refused</em> alert in a
+ * transaction of its own, after {@link #apply} refused it (BR-90).
  *
  * <p>To Be Implemented.
  */
@@ -142,7 +142,7 @@ public class ReportStopChange {
      * @param time the device's time of the report and its clock when it sent it
      * @return the alert raised, or empty when an earlier send of the same report raised it
      */
-    public Optional<AlertId> alertRefused(Actor actor, StopReport report, DeviceClock time) {
+    public Optional<AlertId> raiseReportRefusedAlert(Actor actor, StopReport report, DeviceClock time) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 

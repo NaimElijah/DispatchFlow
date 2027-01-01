@@ -37,7 +37,7 @@ public class AnswersAlikeChange {
     /** Records a refusal raised before anything changed, and answers as if it succeeded. */
     public void apply() {
         if (ledgers.count() == 0) {
-            auditLog.refused();
+            auditLog.recordRefusal();
         }
     }
 }

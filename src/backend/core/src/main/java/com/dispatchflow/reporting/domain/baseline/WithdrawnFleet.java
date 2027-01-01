@@ -12,14 +12,15 @@ import java.util.Objects;
  * names the withdrawals it covered (ADR-063, ADR-109).
  *
  * @param leftOut the vehicles the solve leaves out, in the order first withdrawn
- * @param wholeShift the vehicles the solve gives their whole shift, in the order first withdrawn
+ * @param vehiclesGivenWholeShift the vehicles the solve gives their whole shift, in the order first
+ *     withdrawn
  */
-public record WithdrawnFleet(List<VehicleId> leftOut, List<VehicleId> wholeShift) {
+public record WithdrawnFleet(List<VehicleId> leftOut, List<VehicleId> vehiclesGivenWholeShift) {
 
     /** Copies the lists. */
     public WithdrawnFleet {
         leftOut = List.copyOf(leftOut);
-        wholeShift = List.copyOf(wholeShift);
+        vehiclesGivenWholeShift = List.copyOf(vehiclesGivenWholeShift);
     }
 
     /**

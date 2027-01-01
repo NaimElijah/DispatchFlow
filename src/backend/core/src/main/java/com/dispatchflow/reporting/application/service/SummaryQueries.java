@@ -62,7 +62,7 @@ public class SummaryQueries {
      * @param date the date
      * @return the summary, empty when the date has no published or completed plan
      */
-    public DailySummaryView daily(Actor actor, DeliveryDate date) {
+    public DailySummaryView getDailySummary(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -77,15 +77,15 @@ public class SummaryQueries {
      * @return the comparison, empty while the baseline is not computed yet
      * @throws NotFound when Planning's view has no published plan with the ID
      */
-    public BaselineView baseline(Actor actor, PlanId plan) {
+    public BaselineView compareWithBaseline(Actor actor, PlanId plan) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
      * A date's planned distance, driving time and arrivals beside the actual ones (FR-106). The
-     * actual arrivals come from {@link ReportingViews#stopResultsOf}; the actual distance and
-     * driving time from {@link ReportingViews#actualsOf}, which is not planned yet, so until it is
-     * built both are empty (Q-40, NFR-249).
+     * actual arrivals come from {@link ReportingViews#listStopResults}; the actual distance and
+     * driving time from {@link ReportingViews#getActualFigures}, which is not planned yet, so until
+     * it is built both are empty (Q-40, NFR-249).
      *
      * <p>To Be Implemented.
      *
@@ -93,7 +93,7 @@ public class SummaryQueries {
      * @param date the date
      * @return the comparison, empty when the date has no published or completed plan
      */
-    public PlannedVsActualView plannedVsActual(Actor actor, DeliveryDate date) {
+    public PlannedVsActualView comparePlannedWithActual(Actor actor, DeliveryDate date) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -112,7 +112,7 @@ public class SummaryQueries {
      * @param to the last date, included; a range with {@code to} before {@code from} has none
      * @return the failures and drops of the range
      */
-    public FailuresAndDropsView failuresAndDrops(Actor actor, DeliveryDate from, DeliveryDate to) {
+    public FailuresAndDropsView listFailuresAndDrops(Actor actor, DeliveryDate from, DeliveryDate to) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

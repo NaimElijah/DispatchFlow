@@ -14,18 +14,19 @@ import java.util.Objects;
  *
  * @param route the route it was sent for
  * @param driver the driver who sent it
- * @param at where the device was
+ * @param coordinates where the device was
  * @param recordedAt when the device recorded it, corrected for the device's clock (BR-114)
  * @param receivedAt when the server received it
  */
-public record KeptPosition(RouteId route, AccountId driver, GeoPoint at, Instant recordedAt, Instant receivedAt)
+public record KeptPosition(
+        RouteId route, AccountId driver, GeoPoint coordinates, Instant recordedAt, Instant receivedAt)
         implements PersonalData {
 
     /** Checks every part is present. */
     public KeptPosition {
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(driver, "driver");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(coordinates, "coordinates");
         Objects.requireNonNull(recordedAt, "recordedAt");
         Objects.requireNonNull(receivedAt, "receivedAt");
     }

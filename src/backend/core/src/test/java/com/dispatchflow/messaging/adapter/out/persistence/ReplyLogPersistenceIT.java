@@ -41,7 +41,7 @@ class ReplyLogPersistenceIT {
     void GivenANewReply_WhenAppended_ThenItIsKeptWithEveryPart() {
         InboundReply reply = new InboundReply("reply-log-1", PHONE, "8 thanks", RECEIVED);
 
-        boolean appended = transactions.inTransaction(() -> replyLog.append(reply));
+        boolean appended = transactions.inTransaction(() -> replyLog.appendIfNew(reply));
 
         assertThat(appended).isTrue();
         assertThat(stored("reply-log-1"))
@@ -50,10 +50,11 @@ class ReplyLogPersistenceIT {
 
     @Test
     void GivenAKeptReply_WhenTheProviderSendsItAgain_ThenItIsNotAppendedAndTheFirstStaysAsItWas() {
-        transactions.inTransaction(() -> replyLog.append(new InboundReply("reply-log-2", PHONE, "first", RECEIVED)));
+        transactions.inTransaction(
+                () -> replyLog.appendIfNew(new InboundReply("reply-log-2", PHONE, "first", RECEIVED)));
 
         boolean again = transactions.inTransaction(
-                () -> replyLog.append(new InboundReply("reply-log-2", PHONE, "second", RECEIVED.plusSeconds(60))));
+                () -> replyLog.appendIfNew(new InboundReply("reply-log-2", PHONE, "second", RECEIVED.plusSeconds(60))));
 
         assertThat(again).isFalse();
         assertThat(stored("reply-log-2")).containsEntry("text", "first").containsEntry("received_at", RECEIVED);
@@ -64,9 +65,9 @@ class ReplyLogPersistenceIT {
         // In 2020, before every other test's replies.
         Instant cutoff = Instant.parse("2020-04-09T07:00:00Z");
         transactions.inTransaction(() -> {
-            replyLog.append(new InboundReply("reply-log-3a", PHONE, "before", cutoff.minusSeconds(1)));
-            replyLog.append(new InboundReply("reply-log-3b", PHONE, "at", cutoff));
-            replyLog.append(new InboundReply("reply-log-3c", PHONE, "after", cutoff.plusSeconds(1)));
+            replyLog.appendIfNew(new InboundReply("reply-log-3a", PHONE, "before", cutoff.minusSeconds(1)));
+            replyLog.appendIfNew(new InboundReply("reply-log-3b", PHONE, "at", cutoff));
+            replyLog.appendIfNew(new InboundReply("reply-log-3c", PHONE, "after", cutoff.plusSeconds(1)));
         });
 
         int beforeAny = transactions.inTransaction(() -> replyLog.deleteOlderThan(cutoff.minusSeconds(1)));

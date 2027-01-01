@@ -6,7 +6,7 @@ import com.dispatchflow.audit.application.api.CallContext;
  * The nightly retention job's Messaging step (NFR-184, NFR-193, NFR-260, ADR-075, ADR-108): it
  * deletes each stop's messages 90 days after the last reached its state, deletes replies 90 days
  * after receipt, and removes each due rating request's phone and comments through {@code
- * RatingRequest.removePersonalData}, one request per transaction, keeping its rating. The opt-out
+ * RatingRequest.eraseExpiredData}, one request per transaction, keeping its rating. The opt-out
  * history stays (NFR-202). The scheduler calls it at 03:00 {@code Asia/Jerusalem} (DL §10.3).
  *
  * <p>It opens no transaction of its own: {@link EraseExpiredMessagesChange} deletes the messages

@@ -26,6 +26,6 @@ public class AnswersAlikeThroughTheHelperChange {
 
     /** Changes through the helper. */
     public void apply() {
-        Refusals.recordedBy(auditLog, () -> ledgers.count());
+        Refusals.runAndRecordAnyRefusal(auditLog, () -> ledgers.count());
     }
 }

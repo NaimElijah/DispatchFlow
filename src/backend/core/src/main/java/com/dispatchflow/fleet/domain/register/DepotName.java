@@ -56,6 +56,6 @@ public record DepotName(String value) {
      * @throws StoredStateInvalid when the rule refuses the stored name, or it is blank
      */
     public static DepotName ofStored(String stored) {
-        return StoredStateInvalid.whileRestoring(DepotName.class, () -> new DepotName(stored));
+        return StoredStateInvalid.restoreOrThrow(DepotName.class, () -> new DepotName(stored));
     }
 }

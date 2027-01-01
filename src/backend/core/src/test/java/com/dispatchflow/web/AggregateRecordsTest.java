@@ -72,21 +72,21 @@ class AggregateRecordsTest {
     })
     void GivenAnAggregateKeyedByARecordOfTheAuditTrail_WhenItsRecordIsAsked_ThenItNamesThatRecord(
             String aggregate, AuditedKind kind) {
-        assertThat(AggregateRecords.lists(aggregate)).isTrue();
-        assertThat(AggregateRecords.of(aggregate, KEY)).contains(new AuditedRecord(kind, KEY));
+        assertThat(AggregateRecords.listsAggregateName(aggregate)).isTrue();
+        assertThat(AggregateRecords.findRecordToAudit(aggregate, KEY)).contains(new AuditedRecord(kind, KEY));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"CompanyProfile", "PlanningSettings", "MessagingSettings", "FleetRegister"})
     void GivenAnAggregateKeyedByNoRecordOfTheAuditTrail_WhenItsRecordIsAsked_ThenItNamesNothingAndIsListed(
             String aggregate) {
-        assertThat(AggregateRecords.lists(aggregate)).isTrue();
-        assertThat(AggregateRecords.of(aggregate, KEY)).isEmpty();
+        assertThat(AggregateRecords.listsAggregateName(aggregate)).isTrue();
+        assertThat(AggregateRecords.findRecordToAudit(aggregate, KEY)).isEmpty();
     }
 
     @Test
     void GivenAnAggregateTheTableDoesNotList_WhenItsRecordIsAsked_ThenItNamesNothingAndIsUnlisted() {
-        assertThat(AggregateRecords.lists(UNLISTED)).isFalse();
-        assertThat(AggregateRecords.of(UNLISTED, KEY)).isEmpty();
+        assertThat(AggregateRecords.listsAggregateName(UNLISTED)).isFalse();
+        assertThat(AggregateRecords.findRecordToAudit(UNLISTED, KEY)).isEmpty();
     }
 }

@@ -27,9 +27,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>A session's contact times are excluded from its optimistic lock, so a save that only kept or
  * dropped them flushes them with no version check and moves no version (DL §4.1). The session
- * tells which save it needs through {@link Session#changedBeyondContactTimes()}.
+ * tells which save it needs through {@link Session#hasChangesBeyondContactTimes()}.
  *
- * <p>{@link #liveGenerationOf} reads the database on every call: the revocation cache the port
+ * <p>{@link #findLiveGeneration} reads the database on every call: the revocation cache the port
  * names is not built yet.
  */
 @Component
@@ -60,36 +60,36 @@ class JpaSessionRepository implements SessionRepository {
     }
 
     @Override
-    public Optional<Session> get(SessionId id) {
+    public Optional<Session> find(SessionId id) {
         return load(id.value());
     }
 
     @Override
-    public Optional<SessionGeneration> liveGenerationOf(SessionId session) {
-        return sessions.liveGenerationOf(session.value()).map(SessionGeneration::of);
+    public Optional<SessionGeneration> findLiveGeneration(SessionId session) {
+        return sessions.findLiveGeneration(session.value()).map(SessionGeneration::of);
     }
 
     @Override
-    public Optional<Session> withRefreshToken(TokenHash token) {
-        return sessions.holdingToken(token).flatMap(this::load);
+    public Optional<Session> findByRefreshToken(TokenHash token) {
+        return sessions.findIdByRefreshToken(token).flatMap(this::load);
     }
 
     @Override
-    public List<Session> endedByRevocation(AccountId account, AccountGeneration revokedTo, Instant revokedAt) {
-        return sessions.endedByRevocation(account.value(), revokedTo.value(), revokedAt).stream()
+    public List<Session> listEndedByRevocation(AccountId account, AccountGeneration revokedTo, Instant revokedAt) {
+        return sessions.listIdsEndedByRevocation(account.value(), revokedTo.value(), revokedAt).stream()
                 .map(this::load)
                 .flatMap(Optional::stream)
                 .toList();
     }
 
     @Override
-    public List<SessionId> allLive() {
-        return ids(sessions.allLive());
+    public List<SessionId> listLiveIds() {
+        return toSessionIds(sessions.listLiveIds());
     }
 
     @Override
-    public List<Instant> contactsOf(AccountId account, Instant from, Instant to) {
-        return sessions.contactsOf(account, from, to);
+    public List<Instant> listContactTimes(AccountId account, Instant from, Instant to) {
+        return sessions.listContactTimes(account, from, to);
     }
 
     @Override
@@ -112,14 +112,14 @@ class JpaSessionRepository implements SessionRepository {
     @Override
     public void save(Session session) {
         try {
-            if (session.changedBeyondContactTimes()) {
+            if (session.hasChangesBeyondContactTimes()) {
                 versionedSave.save(session, sessions::save);
                 return;
             }
             sessions.save(session);
             entityManager.flush();
         } catch (ConstraintViolationException | DataIntegrityViolationException violation) {
-            if (breaksTheContactKey(violation)) {
+            if (isDuplicateContactTime(violation)) {
                 throw new StaleVersion(KIND, session.id().value(), violation);
             }
             throw violation;
@@ -142,28 +142,28 @@ class JpaSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<SessionId> deleteEndedBefore(Instant cutoff) {
-        OpenTransaction.require("deleteEndedBefore");
-        return ids(sessions.deleteEndedBy(cutoff, Session.REFRESH_TOKEN_LIFETIME.toString()));
+    public List<SessionId> deleteEndedUpTo(Instant cutoff) {
+        OpenTransaction.require("deleteEndedUpTo");
+        return toSessionIds(sessions.deleteEndedUpTo(cutoff, Session.REFRESH_TOKEN_LIFETIME.toString()));
     }
 
     @Override
-    public List<SessionId> withContactsBefore(Instant cutoff) {
-        return ids(sessions.withContactsBefore(cutoff));
+    public List<SessionId> listIdsWithContactsBefore(Instant cutoff) {
+        return toSessionIds(sessions.listIdsWithContactsBefore(cutoff));
     }
 
     /** Loads a session whole: its refresh tokens with it, then its contact times into the same instance. */
     private Optional<Session> load(UUID id) {
         Optional<Session> session = sessions.findById(id);
-        session.ifPresent(found -> sessions.withContactTimes(id));
+        session.ifPresent(found -> sessions.fetchContactTimes(id));
         return session;
     }
 
-    private static List<SessionId> ids(List<UUID> keys) {
+    private static List<SessionId> toSessionIds(List<UUID> keys) {
         return keys.stream().map(SessionId::of).toList();
     }
 
-    private static boolean breaksTheContactKey(RuntimeException violation) {
+    private static boolean isDuplicateContactTime(RuntimeException violation) {
         for (Throwable cause = violation; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException constraint
                     && CONTACT_KEY.equals(constraint.getConstraintName())) {

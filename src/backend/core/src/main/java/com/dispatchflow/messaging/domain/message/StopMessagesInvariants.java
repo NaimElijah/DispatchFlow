@@ -23,7 +23,7 @@ final class StopMessagesInvariants {
      * @param messages the stop's messages, in the order they were triggered
      * @return the broken rule, with no personal data; empty when every rule holds
      */
-    static Optional<String> brokenBy(List<OutgoingMessage> messages) {
+    static Optional<String> ruleBrokenBy(List<OutgoingMessage> messages) {
         if (StoredLists.anyHasGap(messages)) {
             return Optional.of(StoredLists.GAP);
         }

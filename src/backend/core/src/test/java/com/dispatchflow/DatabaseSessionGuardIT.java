@@ -58,13 +58,13 @@ class DatabaseSessionGuardIT {
 
     @Test
     void GivenTheCoreConnectedAsApp_WhenTheGuardChecksItsSession_ThenItPasses() {
-        assertThatCode(() -> DatabaseSessionGuard.check(jdbc)).doesNotThrowAnyException();
+        assertThatCode(() -> DatabaseSessionGuard.requireSafeSession(jdbc)).doesNotThrowAnyException();
     }
 
     /** The migrate step's credential mapped to the core by mistake (ADR-041, ADR-145). */
     @Test
     void GivenTheCoreConnectedAsTheOwner_WhenTheGuardChecksItsSession_ThenItRefusesNamingTheRole() {
-        assertThatThrownBy(() -> DatabaseSessionGuard.check(owner))
+        assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(owner))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(DatabaseRoles.OWNER + " owns an object");
     }
@@ -72,7 +72,7 @@ class DatabaseSessionGuardIT {
     /** What Spring Boot's Docker Compose support would have connected as (ADR-145, ADR-151). */
     @Test
     void GivenTheCoreConnectedAsTheSuperuser_WhenTheGuardChecksItsSession_ThenItRefusesNamingTheAttribute() {
-        assertThatThrownBy(() -> DatabaseSessionGuard.check(asSuperuser()))
+        assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(asSuperuser()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(postgresContainer.getUsername())
                 .hasMessageContaining("SUPERUSER");
@@ -84,7 +84,7 @@ class DatabaseSessionGuardIT {
     void GivenARoleWithAnAttributeThatPassesTheGrants_WhenTheGuardChecksItsSession_ThenItRefusesNamingIt(
             String attribute) {
         try (TemporaryRole role = new TemporaryRole(attribute)) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(attribute);
         }
@@ -97,7 +97,7 @@ class DatabaseSessionGuardIT {
     @Test
     void GivenARoleThatIsAMemberOfTheOwner_WhenTheGuardChecksItsSession_ThenItRefusesNamingTheOwner() {
         try (TemporaryRole role = new TemporaryRole("").memberOf(DatabaseRoles.OWNER)) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("member of " + DatabaseRoles.OWNER);
         }
@@ -107,7 +107,7 @@ class DatabaseSessionGuardIT {
     @Test
     void GivenARoleThatIsAMemberOfTheSuperuser_WhenTheGuardChecksItsSession_ThenItRefuses() {
         try (TemporaryRole role = new TemporaryRole("").memberOf(postgresContainer.getUsername())) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("is a member of")
                     .hasMessageContaining(postgresContainer.getUsername());
@@ -118,7 +118,7 @@ class DatabaseSessionGuardIT {
     @Test
     void GivenARoleThatIsAMemberOfTheOwnerWithoutInheriting_WhenTheGuardChecksItsSession_ThenItRefuses() {
         try (TemporaryRole role = new TemporaryRole("").memberOf(DatabaseRoles.OWNER, "WITH INHERIT FALSE")) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("member of " + DatabaseRoles.OWNER);
         }
@@ -129,7 +129,7 @@ class DatabaseSessionGuardIT {
     void GivenARoleThatIsAMemberOfTheOwnerThroughAnother_WhenTheGuardChecksItsSession_ThenItRefusesNamingBoth() {
         try (TemporaryRole middle = new TemporaryRole("").memberOf(DatabaseRoles.OWNER);
                 TemporaryRole role = new TemporaryRole("").memberOf(middle.name)) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(DatabaseRoles.OWNER)
                     .hasMessageContaining(middle.name);
@@ -139,7 +139,7 @@ class DatabaseSessionGuardIT {
     @Test
     void GivenARoleThatIsAMemberOfAPredefinedRole_WhenTheGuardChecksItsSession_ThenItRefuses() {
         try (TemporaryRole role = new TemporaryRole("").memberOf(WRITES_EVERY_TABLE)) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("member of " + WRITES_EVERY_TABLE);
         }
@@ -158,7 +158,7 @@ class DatabaseSessionGuardIT {
                 JdbcClient switched = JdbcClient.create(connection);
                 switched.sql("SET ROLE " + DatabaseRoles.APP).update();
 
-                assertThatThrownBy(() -> DatabaseSessionGuard.check(switched))
+                assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(switched))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("logs in as " + role.name + " and switches to " + DatabaseRoles.APP);
             } finally {
@@ -180,7 +180,7 @@ class DatabaseSessionGuardIT {
             JdbcClient switched = JdbcClient.create(connection);
             switched.sql("SET SESSION AUTHORIZATION " + DatabaseRoles.APP).update();
 
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(switched))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(switched))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining(
                             "logs in as " + postgresContainer.getUsername() + " and switches to " + DatabaseRoles.APP);
@@ -193,7 +193,7 @@ class DatabaseSessionGuardIT {
     @Test
     void GivenARoleThatOwnsAnotherDatabase_WhenTheGuardChecksItsSession_ThenItRefuses() {
         try (TemporaryRole role = new TemporaryRole("").owningADatabase()) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("owns an object");
         }
@@ -202,7 +202,7 @@ class DatabaseSessionGuardIT {
     @Test
     void GivenARoleThatOwnsASchemaInAnotherDatabase_WhenTheGuardChecksItsSession_ThenItRefuses() {
         try (TemporaryRole role = new TemporaryRole("").owningASchemaInAnotherDatabase()) {
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(role.session()))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(role.session()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("owns an object");
         }
@@ -219,7 +219,7 @@ class DatabaseSessionGuardIT {
                             server.app.sql("SELECT 1 / 0").query(Integer.class).single())
                     .rootCause()
                     .hasMessageContaining("Division durch Null");
-            assertThatThrownBy(() -> DatabaseSessionGuard.check(server.app))
+            assertThatThrownBy(() -> DatabaseSessionGuard.requireSafeSession(server.app))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("lc_messages is '" + ENGLISH_LOCALE + "'");
         }
@@ -233,7 +233,8 @@ class DatabaseSessionGuardIT {
                             server.app.sql("SELECT 1 / 0").query(Integer.class).single())
                     .rootCause()
                     .hasMessageContaining("division by zero");
-            assertThatCode(() -> DatabaseSessionGuard.check(server.app)).doesNotThrowAnyException();
+            assertThatCode(() -> DatabaseSessionGuard.requireSafeSession(server.app))
+                    .doesNotThrowAnyException();
         }
     }
 

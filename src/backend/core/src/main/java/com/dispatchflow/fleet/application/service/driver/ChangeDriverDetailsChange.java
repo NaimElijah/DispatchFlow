@@ -70,7 +70,7 @@ public class ChangeDriverDetailsChange {
         StaleVersion.requireCurrent(KIND, account.value(), driver.version(), expected);
         driver.changeDetails(contact, defaultShift, defaultVehicle);
         drivers.save(driver);
-        auditLog.succeeded(actor.call(), clock.now(), List.of(AuditedRecord.of(account)));
+        auditLog.recordSuccess(actor.callContext(), clock.now(), List.of(AuditedRecord.of(account)));
         return driver.version();
     }
 }

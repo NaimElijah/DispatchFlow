@@ -70,9 +70,9 @@ public final class AssignVehicle {
      */
     public Version assign(
             Actor actor, LocalDate date, AccountId driver, VehicleId vehicle, Optional<Version> expected) {
-        return Refusals.recordedBy(
+        return Refusals.runAndRecordAnyRefusal(
                 auditLog,
-                actor.call(),
+                actor.callContext(),
                 clock.now(),
                 List.of(AuditedRecord.of(driver), AuditedRecord.of(vehicle)),
                 () -> change.apply(actor, DeliveryDate.of(date), driver, vehicle, expected));

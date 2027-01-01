@@ -72,7 +72,7 @@ class StoredOptOut {
      * @throws com.dispatchflow.shared.StoredStateInvalid when the row is an opt-in with no
      *     dispatcher
      */
-    OptOutRecord toRecord() {
+    OptOutRecord toOptOutRecord() {
         return OptOutRecord.ofStored(phone, change, madeAt, Optional.ofNullable(dispatcher));
     }
 }

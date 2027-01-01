@@ -195,7 +195,7 @@ public class Baseline extends AggregateRoot {
         brokenRule().ifPresent(broken -> {
             throw new StoredStateInvalid(Baseline.class, broken);
         });
-        StoredStateInvalid.whileRestoring(PlannedOrders.class, this::orders);
+        StoredStateInvalid.restoreOrThrow(PlannedOrders.class, this::orders);
     }
 
     /**
@@ -228,7 +228,7 @@ public class Baseline extends AggregateRoot {
         if (withdrawn.isEmpty() && added.isEmpty()) {
             return;
         }
-        List<Withdrawal> nextWithdrawn = withdrawalsWith(this.withdrawn, withdrawn);
+        List<Withdrawal> nextWithdrawn = mergeWithdrawals(this.withdrawn, withdrawn);
         List<OrderId> nextAdded = union(this.added, added);
         storeResult(newResult);
         cause = CauseKind.RECOMPUTED;
@@ -262,8 +262,8 @@ public class Baseline extends AggregateRoot {
             return new BaselineComparison.NotCompared();
         }
         PlannedFigures result = result();
-        PlannedOnTimeRate planOnTime = planFigures.plannedOnTime(cancelled);
-        PlannedOnTimeRate baselineOnTime = result.plannedOnTime(cancelled);
+        PlannedOnTimeRate planOnTime = planFigures.plannedOnTimeRate(cancelled);
+        PlannedOnTimeRate baselineOnTime = result.plannedOnTimeRate(cancelled);
         List<VehicleId> withdrawnVehicles =
                 withdrawn.stream().map(Withdrawal::vehicle).toList();
         if (withdrawnVehicles.isEmpty()) {
@@ -291,7 +291,7 @@ public class Baseline extends AggregateRoot {
      */
     public WithdrawnFleet withdrawnFleetAfter(List<Withdrawal> withdrawn) {
         Objects.requireNonNull(withdrawn, "withdrawn");
-        return WithdrawnFleet.of(withdrawalsWith(this.withdrawn, withdrawn));
+        return WithdrawnFleet.of(mergeWithdrawals(this.withdrawn, withdrawn));
     }
 
     /**
@@ -358,7 +358,7 @@ public class Baseline extends AggregateRoot {
      * The withdrawals named so far, first and in their order, then the new ones, each vehicle once,
      * with its first cause.
      */
-    private static List<Withdrawal> withdrawalsWith(List<Withdrawal> named, List<Withdrawal> more) {
+    private static List<Withdrawal> mergeWithdrawals(List<Withdrawal> named, List<Withdrawal> more) {
         List<Withdrawal> all = new ArrayList<>(named);
         for (Withdrawal withdrawal : more) {
             if (all.stream().noneMatch(each -> each.vehicle().equals(withdrawal.vehicle()))) {
@@ -394,11 +394,11 @@ public class Baseline extends AggregateRoot {
         if (cause == CauseKind.PUBLISHED && !(withdrawn.isEmpty() && added.isEmpty())) {
             return Optional.of("a published baseline names no withdrawn vehicle or added order");
         }
-        return brokenBy(cause());
+        return ruleBrokenBy(cause());
     }
 
     /** The invariant a cause holds at rest, which the load check and the end check apply. */
-    private static Optional<String> brokenBy(BaselineCause cause) {
+    private static Optional<String> ruleBrokenBy(BaselineCause cause) {
         if (cause instanceof BaselineCause.Recomputed(List<Withdrawal> withdrawn, List<OrderId> added)) {
             if (withdrawn.isEmpty() && added.isEmpty()) {
                 return Optional.of("a recomputed baseline names a withdrawn vehicle or an added order");

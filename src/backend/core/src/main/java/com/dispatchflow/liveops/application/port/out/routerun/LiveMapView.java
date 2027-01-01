@@ -23,15 +23,15 @@ import java.util.Optional;
  * <p>To Be Implemented.
  *
  * @param date the date shown
- * @param at the server's time the view was read at, which the positions' age counts to (FR-74)
+ * @param readAt the server's time the view was read at, which the positions' age counts to (FR-74)
  * @param routes the routes of the date's plan in force, in the plan's order
  */
-public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes) implements PersonalData {
+public record LiveMapView(DeliveryDate date, Instant readAt, List<RouteOnMap> routes) implements PersonalData {
 
     /** Checks every part is present, and copies the routes. */
     public LiveMapView {
         Objects.requireNonNull(date, "date");
-        Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(readAt, "readAt");
         routes = List.copyOf(routes);
     }
 
@@ -53,7 +53,7 @@ public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes
      * @param route the route
      * @param vehicle its vehicle
      * @param driver its current driver
-     * @param run where its run stands (FR-244)
+     * @param runState where its run stands (FR-244)
      * @param position its vehicle's latest kept position, or empty when none was received, which
      *     the map says (FR-74)
      * @param stops its stops, in planned order
@@ -62,7 +62,7 @@ public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes
             RouteId route,
             VehicleId vehicle,
             AccountId driver,
-            RunState run,
+            RunState runState,
             Optional<VehiclePosition> position,
             List<StopOnMap> stops)
             implements PersonalData {
@@ -72,7 +72,7 @@ public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes
             Objects.requireNonNull(route, "route");
             Objects.requireNonNull(vehicle, "vehicle");
             Objects.requireNonNull(driver, "driver");
-            Objects.requireNonNull(run, "run");
+            Objects.requireNonNull(runState, "runState");
             Objects.requireNonNull(position, "position");
             stops = List.copyOf(stops);
         }
@@ -84,7 +84,7 @@ public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes
          */
         @Override
         public String toString() {
-            return "RouteOnMap[route=" + route + ", run=" + run + ", redacted]";
+            return "RouteOnMap[route=" + route + ", runState=" + runState + ", redacted]";
         }
     }
 
@@ -93,15 +93,15 @@ public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes
      *
      * <p>To Be Implemented.
      *
-     * @param at where it was
+     * @param coordinates where it was
      * @param receivedAt when the server received it, which its age counts from (FR-74)
-     * @param stale whether it is older than 5 minutes by the server's clock (FR-74)
+     * @param isStale whether it is older than 5 minutes by the server's clock (FR-74)
      */
-    public record VehiclePosition(GeoPoint at, Instant receivedAt, boolean stale) implements PersonalData {
+    public record VehiclePosition(GeoPoint coordinates, Instant receivedAt, boolean isStale) implements PersonalData {
 
         /** Checks both instants and the point are present. */
         public VehiclePosition {
-            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(coordinates, "coordinates");
             Objects.requireNonNull(receivedAt, "receivedAt");
         }
 
@@ -125,9 +125,9 @@ public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes
      * @param order its order
      * @param location its customer's coordinates, or empty when not known
      * @param status its delivery's status; {@link DeliveryStatus#PENDING} with nothing recorded
-     * @param atRisk whether its projected arrival is past its window end less 15 minutes; never for a
-     *     leave-at-door stop (FR-253, FR-369)
-     * @param changedSincePublishing whether its order changed after publishing, until a
+     * @param isAtRisk whether its projected arrival is past its window end less 15 minutes; never
+     *     for a leave-at-door stop (FR-253, FR-369)
+     * @param hasChangedSincePublishing whether its order changed after publishing, until a
      *     re-optimization applies it or the stop has an outcome (FR-397)
      */
     public record StopOnMap(
@@ -135,8 +135,8 @@ public record LiveMapView(DeliveryDate date, Instant at, List<RouteOnMap> routes
             OrderId order,
             Optional<GeoPoint> location,
             DeliveryStatus status,
-            boolean atRisk,
-            boolean changedSincePublishing)
+            boolean isAtRisk,
+            boolean hasChangedSincePublishing)
             implements PersonalData {
 
         /** Checks every part is present, possibly empty. */

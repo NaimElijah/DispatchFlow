@@ -10,15 +10,15 @@ import com.dispatchflow.audit.application.api.CallContext;
  * would keep its unconfirmed new address with no deadline. A link sent that long ago has
  * outlived its lifetime, so the step never drops a link that still works.
  *
- * <p>It finds the accounts through {@code UserAccountRepository.withLinksSentBefore}, with the
+ * <p>It finds the accounts through {@code UserAccountRepository.listIdsWithOldLinks}, with the
  * cutoff {@code LINK_KEPT_FOR} before the clock's instant. Each account is loaded, changed and
  * saved in its own transaction, with its audit record naming the account (NFR-93), so one stale
  * save doesn't hold back the rest; the next night retries it.
  *
- * <p><b>The transactions.</b> The job lists the accounts through {@link DropOldLinksChange#due}, a
- * read-only transaction, then hands each to {@link DropOldLinksChange#apply}, one account's
- * transaction. A {@code StaleVersion} from one account is left for the next night, and the job goes
- * on to the next (ADR-129).
+ * <p><b>The transactions.</b> The job lists the accounts through {@link
+ * DropOldLinksChange#listAccountsWithOldLinks}, a read-only transaction, then hands each to {@link
+ * DropOldLinksChange#apply}, one account's transaction. A {@code StaleVersion} from one account is
+ * left for the next night, and the job goes on to the next (ADR-129).
  *
  * <p>Domain gap: {@code UserAccount} drops old links only inside {@code issueLink}. Building
  * this job adds {@code UserAccount.dropOldLinks(now)}, the same pruning without a new link, in any

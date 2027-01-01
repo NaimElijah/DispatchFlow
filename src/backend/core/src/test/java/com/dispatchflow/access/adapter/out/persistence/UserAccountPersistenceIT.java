@@ -143,7 +143,7 @@ class UserAccountPersistenceIT {
         });
 
         UserAccount loaded =
-                transactions.inTransaction(() -> repository.get(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
 
         assertThat(AccountDescription.of(loaded)).isEqualTo(AccountDescription.of(added));
         assertThat(loaded.id()).isEqualTo(account(n));
@@ -159,7 +159,7 @@ class UserAccountPersistenceIT {
 
     @Test
     void GivenNoAccountWithAnId_WhenItIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(account(11))))
+        assertThat(transactions.inTransaction(() -> repository.find(account(11))))
                 .isEmpty();
     }
 
@@ -172,14 +172,14 @@ class UserAccountPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            UserAccount account = repository.get(account(n)).orElseThrow();
+            UserAccount account = repository.find(account(n)).orElseThrow();
             account.issueLink(new LinkPurpose.Recovery(), link(n, 1), hash(n, 1), at(5));
             repository.save(account);
         });
         long linked = storedVersion(n);
         // Voiding the link changes a child row and the generation.
         transactions.inTransaction(() -> {
-            UserAccount account = repository.get(account(n)).orElseThrow();
+            UserAccount account = repository.find(account(n)).orElseThrow();
             account.endEverySession(at(6));
             repository.save(account);
         });
@@ -194,7 +194,7 @@ class UserAccountPersistenceIT {
         transactions.inTransaction(() -> repository.add(withPassword(n)));
 
         transactions.inTransaction(() -> {
-            UserAccount account = repository.get(account(n)).orElseThrow();
+            UserAccount account = repository.find(account(n)).orElseThrow();
             account.endEverySession(at(6));
             repository.save(account);
         });
@@ -212,9 +212,9 @@ class UserAccountPersistenceIT {
         transactions.inTransaction(() -> repository.add(withPassword(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    UserAccount mine = repository.get(account(n)).orElseThrow();
+                    UserAccount mine = repository.find(account(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        UserAccount theirs = repository.get(account(n)).orElseThrow();
+                        UserAccount theirs = repository.find(account(n)).orElseThrow();
                         theirs.changeLanguage(Language.ENGLISH);
                         repository.save(theirs);
                     });
@@ -227,7 +227,7 @@ class UserAccountPersistenceIT {
                 });
 
         UserAccount stored =
-                transactions.inTransaction(() -> repository.get(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.language()).isEqualTo(Language.ENGLISH);
         assertThat(stored.termsAcceptedAt()).isEmpty();
@@ -239,12 +239,13 @@ class UserAccountPersistenceIT {
     void GivenAnAccountHoldingAnAddress_WhenAnotherAccountWithItIsAdded_ThenEmailInUse() {
         int n = 14;
         transactions.inTransaction(() -> repository.add(opened(n, Role.DISPATCHER)));
-        // Opened as if no account held the address: another request took it after holderOf read.
+        // Opened as if no account held the address: another request took it after findEmailHolder
+        // read.
         UserAccount late = UserAccount.open(
                 account(100 + n), email(n), RoleSet.of(Role.DRIVER), Language.HEBREW, EmailHolder.nobody(email(n)));
 
         assertRefused(() -> transactions.inTransaction(() -> repository.add(late)), new EmailInUse());
-        assertThat(transactions.inTransaction(() -> repository.get(account(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.find(account(100 + n))))
                 .isEmpty();
     }
 
@@ -260,13 +261,13 @@ class UserAccountPersistenceIT {
 
         assertRefused(
                 () -> transactions.inTransaction(() -> {
-                    UserAccount mover = repository.get(account(100 + n)).orElseThrow();
+                    UserAccount mover = repository.find(account(100 + n)).orElseThrow();
                     mover.confirmEmailByLink(hash(n, 1), EmailHolder.nobody(email(n)), at(2));
                     repository.save(mover);
                 }),
                 new EmailInUse());
         assertThat(transactions.inTransaction(
-                        () -> repository.get(account(100 + n)).orElseThrow().email()))
+                        () -> repository.find(account(100 + n)).orElseThrow().email()))
                 .contains(email(100 + n));
     }
 
@@ -280,11 +281,11 @@ class UserAccountPersistenceIT {
             repository.add(deactivated(100 + n));
         });
 
-        assertThat(transactions.inTransaction(() -> repository.activeGenerationOf(account(n))))
+        assertThat(transactions.inTransaction(() -> repository.findActiveGeneration(account(n))))
                 .contains(AccountGeneration.of(1));
-        assertThat(transactions.inTransaction(() -> repository.activeGenerationOf(account(100 + n))))
+        assertThat(transactions.inTransaction(() -> repository.findActiveGeneration(account(100 + n))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.activeGenerationOf(account(200 + n))))
+        assertThat(transactions.inTransaction(() -> repository.findActiveGeneration(account(200 + n))))
                 .isEmpty();
     }
 
@@ -293,23 +294,23 @@ class UserAccountPersistenceIT {
         int n = 17;
         transactions.inTransaction(() -> repository.add(linksInEveryStatus(n)));
 
-        UserAccount found =
-                transactions.inTransaction(() -> repository.withEmail(email(n)).orElseThrow());
+        UserAccount found = transactions.inTransaction(
+                () -> repository.findByEmail(email(n)).orElseThrow());
 
         assertThat(found.id()).isEqualTo(account(n));
         assertThat(found.roles()).isEqualTo(RoleSet.of(Role.DISPATCHER));
         assertThat(found.links()).hasSize(4);
-        assertThat(transactions.inTransaction(() -> repository.holderOf(email(n))))
-                .isEqualTo(EmailHolder.account(email(n), account(n)));
+        assertThat(transactions.inTransaction(() -> repository.findEmailHolder(email(n))))
+                .isEqualTo(EmailHolder.heldBy(email(n), account(n)));
     }
 
     @Test
     void GivenAnAddressNoAccountHolds_WhenFoundByItAndAskedWhoHoldsIt_ThenNoAccountAndNobody() {
         int n = 18;
 
-        assertThat(transactions.inTransaction(() -> repository.withEmail(email(n))))
+        assertThat(transactions.inTransaction(() -> repository.findByEmail(email(n))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.holderOf(email(n))))
+        assertThat(transactions.inTransaction(() -> repository.findEmailHolder(email(n))))
                 .isEqualTo(EmailHolder.nobody(email(n)));
     }
 
@@ -318,9 +319,9 @@ class UserAccountPersistenceIT {
         int n = 19;
         transactions.inTransaction(() -> repository.add(anonymized(n)));
 
-        assertThat(transactions.inTransaction(() -> repository.withEmail(email(n))))
+        assertThat(transactions.inTransaction(() -> repository.findByEmail(email(n))))
                 .isEmpty();
-        assertThat(transactions.inTransaction(() -> repository.holderOf(email(n))))
+        assertThat(transactions.inTransaction(() -> repository.findEmailHolder(email(n))))
                 .isEqualTo(EmailHolder.nobody(email(n)));
     }
 
@@ -333,11 +334,11 @@ class UserAccountPersistenceIT {
         for (int m = 1; m <= 4; m++) {
             int linkNumber = m;
             UserAccount found = transactions.inTransaction(
-                    () -> repository.withLink(hash(n, linkNumber)).orElseThrow());
+                    () -> repository.findByLink(hash(n, linkNumber)).orElseThrow());
             assertThat(found.id()).isEqualTo(account(n));
             assertThat(found.roles()).isEqualTo(RoleSet.of(Role.DISPATCHER));
         }
-        assertThat(transactions.inTransaction(() -> repository.withLink(hash(n, 9))))
+        assertThat(transactions.inTransaction(() -> repository.findByLink(hash(n, 9))))
                 .isEmpty();
     }
 
@@ -355,7 +356,7 @@ class UserAccountPersistenceIT {
         Set<AccountId> ours =
                 Set.of(account(n), account(100 + n), account(200 + n), account(300 + n), account(400 + n));
 
-        List<AccountId> due = transactions.inTransaction(() -> repository.deactivatedBefore(cutoff));
+        List<AccountId> due = transactions.inTransaction(() -> repository.listIdsDeactivatedUpTo(cutoff));
 
         assertThat(due).filteredOn(ours::contains).containsExactlyInAnyOrder(account(n), account(100 + n));
     }
@@ -373,7 +374,7 @@ class UserAccountPersistenceIT {
         });
         Set<AccountId> ours = Set.of(account(n), account(100 + n), account(200 + n));
 
-        List<AccountId> open = transactions.inTransaction(() -> repository.withOpenLinks());
+        List<AccountId> open = transactions.inTransaction(() -> repository.listIdsWithOpenLinks());
 
         assertThat(open).filteredOn(ours::contains).containsExactly(account(n));
     }
@@ -396,7 +397,7 @@ class UserAccountPersistenceIT {
         });
         Set<AccountId> ours = Set.of(account(n), account(100 + n), account(200 + n));
 
-        List<AccountId> due = transactions.inTransaction(() -> repository.withLinksSentBefore(cutoff));
+        List<AccountId> due = transactions.inTransaction(() -> repository.listIdsWithOldLinks(cutoff));
 
         assertThat(due).filteredOn(ours::contains).containsExactlyInAnyOrder(account(n), account(100 + n));
     }
@@ -407,7 +408,7 @@ class UserAccountPersistenceIT {
     void GivenActiveAndDeactivatedAdminsAndADispatcher_WhenTheActiveAdminsAreRead_ThenOnlyTheActiveAdminsCount() {
         int n = 24;
         int before = transactions.inTransaction(
-                () -> repository.activeAdminsUnderLock().count());
+                () -> repository.readActiveAdminsUnderLock().count());
         transactions.inTransaction(() -> {
             repository.add(opened(n, Role.ADMIN));
             repository.add(opened(100 + n, Role.ADMIN, Role.DRIVER));
@@ -418,7 +419,7 @@ class UserAccountPersistenceIT {
         });
 
         int after = transactions.inTransaction(
-                () -> repository.activeAdminsUnderLock().count());
+                () -> repository.readActiveAdminsUnderLock().count());
 
         assertThat(after).isEqualTo(before + 2);
     }
@@ -433,10 +434,10 @@ class UserAccountPersistenceIT {
         transactions.inTransaction(() -> repository.add(opened(n, Role.ADMIN)));
 
         transactions.inTransaction(() -> {
-            repository.activeAdminsUnderLock();
+            repository.readActiveAdminsUnderLock();
             assertThatThrownBy(() -> transactions.inANewTransaction(() -> {
                         shortLockTimeout();
-                        repository.activeAdminsUnderLock();
+                        repository.readActiveAdminsUnderLock();
                     }))
                     .isInstanceOf(PessimisticLockingFailureException.class);
             transactions.inANewTransaction(
@@ -458,14 +459,14 @@ class UserAccountPersistenceIT {
 
         transactions.inANewTransaction(() -> {
             shortLockTimeout();
-            repository.activeAdminsUnderLock();
+            repository.readActiveAdminsUnderLock();
         });
     }
 
     /** A lock taken in a transaction of the call's own would be gone before the caller acts. */
     @Test
     void GivenNoTransaction_WhenTheActiveAdminsAreReadUnderLock_ThenTheCallIsRefused() {
-        assertThatThrownBy(() -> repository.activeAdminsUnderLock())
+        assertThatThrownBy(() -> repository.readActiveAdminsUnderLock())
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
 
@@ -482,10 +483,10 @@ class UserAccountPersistenceIT {
         });
 
         List<AdminNotice.Recipient> recipients = transactions.inTransaction(() -> {
-            UserAccount promoted = repository.get(account(300 + n)).orElseThrow();
+            UserAccount promoted = repository.find(account(300 + n)).orElseThrow();
             promoted.changeRoles(RoleSet.of(Role.ADMIN), NO_ADMINS, OTHER_ADMIN, at(2));
             repository.save(promoted);
-            return repository.activeAdminRecipients();
+            return repository.listActiveAdminRecipients();
         });
 
         Set<EmailAddress> ours = Set.of(email(n), email(100 + n), email(200 + n), email(300 + n));
@@ -506,7 +507,7 @@ class UserAccountPersistenceIT {
             repository.add(deactivated(200 + n));
         });
 
-        List<UserAccount> loaded = transactions.inTransaction(() -> repository.getAll(
+        List<UserAccount> loaded = transactions.inTransaction(() -> repository.listByIds(
                 List.of(account(200 + n), account(n), account(300 + n), account(100 + n), account(n))));
 
         assertThat(loaded)
@@ -531,7 +532,7 @@ class UserAccountPersistenceIT {
 
     @Test
     void GivenNoIds_WhenLoadedByTheirIds_ThenNoneComeBack() {
-        assertThat(repository.getAll(List.of())).isEmpty();
+        assertThat(repository.listByIds(List.of())).isEmpty();
     }
 
     @Test
@@ -550,7 +551,8 @@ class UserAccountPersistenceIT {
             repository.add(anonymized);
         });
 
-        List<AccountAddress> holders = transactions.inTransaction(() -> repository.activeHoldersOf(Role.DRIVER));
+        List<AccountAddress> holders =
+                transactions.inTransaction(() -> repository.listActiveAccountsWithRole(Role.DRIVER));
 
         Set<AccountId> ours = Set.of(account(n), account(100 + n), account(200 + n), account(300 + n));
         assertThat(holders)
@@ -558,7 +560,7 @@ class UserAccountPersistenceIT {
                 .singleElement()
                 .satisfies(holder -> {
                     assertThat(holder.account()).isEqualTo(account(n));
-                    assertThat(holder.address()).isEqualTo(email(n));
+                    assertThat(holder.email()).isEqualTo(email(n));
                 });
     }
 
@@ -568,7 +570,8 @@ class UserAccountPersistenceIT {
         int n = 30;
         transactions.inTransaction(() -> repository.add(opened(n, Role.ADMIN, Role.DRIVER)));
 
-        List<AccountAddress> holders = transactions.inTransaction(() -> repository.activeHoldersOf(Role.DRIVER));
+        List<AccountAddress> holders =
+                transactions.inTransaction(() -> repository.listActiveAccountsWithRole(Role.DRIVER));
 
         assertThat(holders)
                 .filteredOn(holder -> holder.account().equals(account(n)))
@@ -587,7 +590,8 @@ class UserAccountPersistenceIT {
         Rows rows = new Rows(owner, n);
         rows.setOnAccount("email = NULL");
         try {
-            assertThatThrownBy(() -> transactions.inTransaction(() -> repository.activeHoldersOf(Role.DISPATCHER)))
+            assertThatThrownBy(() ->
+                            transactions.inTransaction(() -> repository.listActiveAccountsWithRole(Role.DISPATCHER)))
                     .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                         assertThat(invalid.subject()).isEqualTo("UserAccount");
                         assertThat(invalid.detail())
@@ -664,7 +668,7 @@ class UserAccountPersistenceIT {
         Rows rows = new Rows(owner, n);
         damage.apply(rows);
         try {
-            assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(account(n))))
+            assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(account(n))))
                     .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                         assertThat(invalid.subject()).isEqualTo("UserAccount");
                         assertThat(invalid.detail()).isEqualTo(detail);
@@ -712,7 +716,8 @@ class UserAccountPersistenceIT {
         Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(account(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(account(n))))
+                .isPresent();
     }
 
     /** The valid states the damage cases start from, each a Dispatcher. */

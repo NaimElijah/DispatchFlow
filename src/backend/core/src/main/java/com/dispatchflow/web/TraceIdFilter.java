@@ -153,7 +153,7 @@ class TraceIdFilter extends OncePerRequestFilter {
             return kept;
         }
         String traceId = Traceparent.traceIdOf(Collections.list(request.getHeaders(TRACEPARENT)))
-                .orElseGet(TraceIds::fresh);
+                .orElseGet(TraceIds::generate);
         request.setAttribute(KEPT_TRACE_ID, traceId);
         return traceId;
     }

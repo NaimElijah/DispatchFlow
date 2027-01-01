@@ -54,8 +54,8 @@ public record ProposedVehicle(
      */
     VehicleDetails toDetails() {
         return new VehicleDetails(
-                RuleViolation.inField("name", () -> VehicleName.of(name)),
-                RuleViolation.inField("plate", () -> Plate.of(plate)),
+                RuleViolation.buildOrRefuseField("name", () -> VehicleName.of(name)),
+                RuleViolation.buildOrRefuseField("plate", () -> Plate.of(plate)),
                 Capacity.of(Weight.kilograms(capacityKg), Volume.litres(capacityLitres)),
                 startDepot,
                 endDepot);

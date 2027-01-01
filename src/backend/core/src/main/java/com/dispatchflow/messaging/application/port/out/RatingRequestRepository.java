@@ -20,7 +20,7 @@ public interface RatingRequestRepository {
      * @param request the request's ID
      * @return the request, or empty when no request has the ID
      */
-    Optional<RatingRequest> get(RatingRequestId request);
+    Optional<RatingRequest> find(RatingRequestId request);
 
     /**
      * Stores a new request, opened when the provider accepted its question, in the transaction of
@@ -48,7 +48,7 @@ public interface RatingRequestRepository {
      * @return the request, or empty when the phone has none in the 48 hours, so the reply is
      *     discarded unless it opts out
      */
-    Optional<RatingRequest> openFor(PhoneNumber phone, Instant receivedAt);
+    Optional<RatingRequest> findRequestAnsweredBy(PhoneNumber phone, Instant receivedAt);
 
     /**
      * The requests holding personal data whose retention has ended: a phone 90 days after its
@@ -57,5 +57,5 @@ public interface RatingRequestRepository {
      * @param now when the retention job runs
      * @return the requests, each once, for the job to clear one at a time
      */
-    List<RatingRequestId> withPersonalDataDue(Instant now);
+    List<RatingRequestId> listIdsWithExpiredData(Instant now);
 }

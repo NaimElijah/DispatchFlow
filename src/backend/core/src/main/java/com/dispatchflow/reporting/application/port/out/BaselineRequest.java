@@ -7,10 +7,10 @@ import java.util.Objects;
 /**
  * What the optimizer's nearest-neighbour baseline is solved from: the same day's orders and fleet
  * as the plan (FR-39, FR-271, FR-342, ADR-052). The listener builds it from Reporting's own {@link
- * BaselineInputs}, which {@link ReportingViews#baselineInputsOf} reads from the views Planning and
- * Customers &amp; Orders publish (ADR-041, ADR-109), and from {@code Baseline.withdrawnFleetAfter},
- * with the seed and the budget that Reporting's application fixes for every baseline, so a
- * recompute replays under the same ones (NFR-13).
+ * BaselineInputs}, which {@link ReportingViews#findBaselineInputs} reads from the views Planning
+ * and Customers &amp; Orders publish (ADR-041, ADR-109), and from {@code
+ * Baseline.withdrawnFleetAfter}, with the seed and the budget that Reporting's application fixes
+ * for every baseline, so a recompute replays under the same ones (NFR-13).
  *
  * <p>Still open until the baseline comparison is built: it has no field yet for the matrix and the
  * travel values the plan was solved with (ADR-052), the door-window rate, the break flag, the fixed

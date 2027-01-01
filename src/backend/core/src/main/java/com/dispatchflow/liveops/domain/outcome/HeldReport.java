@@ -19,7 +19,7 @@ import java.util.Optional;
  * @param route the route the report came from
  * @param revision the revision that entitled it
  * @param time when it happened
- * @param overrides the cancellation it would override, if any (BR-132)
+ * @param overriddenCancellation the cancellation it would override, if any (BR-132)
  * @param state open, confirmed or refused
  */
 public record HeldReport(
@@ -29,7 +29,7 @@ public record HeldReport(
         RouteId route,
         RevisionNo revision,
         CorrectedTime time,
-        Optional<CancellationKind> overrides,
+        Optional<CancellationKind> overriddenCancellation,
         HeldState state)
         implements PersonalData {
 
@@ -41,7 +41,7 @@ public record HeldReport(
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(revision, "revision");
         Objects.requireNonNull(time, "time");
-        Objects.requireNonNull(overrides, "overrides");
+        Objects.requireNonNull(overriddenCancellation, "overriddenCancellation");
         Objects.requireNonNull(state, "state");
     }
 
@@ -62,7 +62,9 @@ public record HeldReport(
     @Override
     public String toString() {
         return "HeldReport[id=" + id + ", outcome=" + outcome + ", driver=" + driver + ", route=" + route
-                + ", revision=" + revision + ", time=" + time + ", overrides=" + overrides + ", state=" + state
+                + ", revision=" + revision + ", time=" + time + ", overriddenCancellation=" + overriddenCancellation
+                + ", state="
+                + state
                 + "]";
     }
 }

@@ -5,7 +5,7 @@ package com.dispatchflow.access.domain.account;
  * is a tick that the matrix qualifies, such as "only their own": the role may make the call, and
  * the use case checks the data limit, because the role check never sees the data (ADR-068).
  *
- * <p>The constants are declared from the narrowest to the widest, which {@link #widest} relies
+ * <p>The constants are declared from the narrowest to the widest, which {@link #chooseWider} relies
  * on.
  */
 public enum Grant {
@@ -23,7 +23,7 @@ public enum Grant {
      * @param other the other grant
      * @return whichever of the two allows more
      */
-    public Grant widest(Grant other) {
+    public Grant chooseWider(Grant other) {
         return compareTo(other) >= 0 ? this : other;
     }
 }

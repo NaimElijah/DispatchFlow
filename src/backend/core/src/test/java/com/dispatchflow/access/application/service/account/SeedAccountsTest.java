@@ -80,13 +80,13 @@ class SeedAccountsTest {
     @Test
     void GivenAnEntryAlreadyStored_WhenSeeded_ThenItIsSkippedAndGetsNoRecord() {
         seedAccounts().seed(List.of(ADMIN), CALL);
-        UserAccount first = accounts.get(ADMIN.id()).orElseThrow();
+        UserAccount first = accounts.find(ADMIN.id()).orElseThrow();
         Version firstVersion = first.version();
 
         List<AccountId> stored = seedAccounts().seed(List.of(ADMIN, DRIVER), CALL);
 
         assertThat(stored).containsExactly(DRIVER.id());
-        assertThat(accounts.get(ADMIN.id())).containsSame(first);
+        assertThat(accounts.find(ADMIN.id())).containsSame(first);
         assertThat(first.version()).isEqualTo(firstVersion);
         assertThat(appended.records())
                 .extracting(AuditRecord::records)
@@ -97,12 +97,12 @@ class SeedAccountsTest {
     void GivenASeededAccountWhoseRolesChanged_WhenSeededAgain_ThenTheChangeStands() {
         UserAccount demoted = anAccount()
                 .withId(DRIVER.id())
-                .withEmail(DRIVER.address())
+                .withEmail(DRIVER.email())
                 .withRoles(Role.DISPATCHER)
                 .build();
         UserAccount deactivated = anAccount()
                 .withId(ADMIN.id())
-                .withEmail(ADMIN.address())
+                .withEmail(ADMIN.email())
                 .withRoles(Role.ADMIN)
                 .withState(new AccountState.Deactivated(DEACTIVATED))
                 .build();
@@ -111,9 +111,9 @@ class SeedAccountsTest {
         List<AccountId> stored = seedAccounts().seed(List.of(ADMIN, DRIVER), CALL);
 
         assertThat(stored).isEmpty();
-        assertThat(accounts.get(DRIVER.id())).containsSame(demoted);
+        assertThat(accounts.find(DRIVER.id())).containsSame(demoted);
         assertThat(demoted.roles()).isEqualTo(RoleSet.of(Role.DISPATCHER));
-        assertThat(accounts.get(ADMIN.id())).containsSame(deactivated);
+        assertThat(accounts.find(ADMIN.id())).containsSame(deactivated);
         assertThat(deactivated.state()).isEqualTo(new AccountState.Deactivated(DEACTIVATED));
         assertThat(appended.records()).isEmpty();
     }
@@ -123,7 +123,7 @@ class SeedAccountsTest {
         AccountId other = id(9);
         accounts.holding(anAccount()
                 .withId(other)
-                .withEmail(DRIVER.address())
+                .withEmail(DRIVER.email())
                 .withRoles(Role.DRIVER)
                 .build());
 
@@ -131,8 +131,8 @@ class SeedAccountsTest {
                 .isThrownBy(() -> seedAccounts().seed(List.of(DRIVER), CALL))
                 .withMessageContaining(DRIVER.id().value().toString())
                 .withMessageContaining(other.value().toString())
-                .withMessageNotContaining(DRIVER.address().value());
-        assertThat(accounts.get(DRIVER.id())).isEmpty();
+                .withMessageNotContaining(DRIVER.email().value());
+        assertThat(accounts.find(DRIVER.id())).isEmpty();
         assertThat(appended.records()).isEmpty();
     }
 
@@ -141,14 +141,14 @@ class SeedAccountsTest {
     void GivenTheSecondEntrysAddressHeldByAnotherAccount_WhenSeeded_ThenTheFirstStaysStoredAndItFails() {
         accounts.holding(anAccount()
                 .withId(id(9))
-                .withEmail(DRIVER.address())
+                .withEmail(DRIVER.email())
                 .withRoles(Role.DISPATCHER)
                 .build());
 
         assertThatIllegalStateException().isThrownBy(() -> seedAccounts().seed(List.of(ADMIN, DRIVER), CALL));
 
         assertStoredAsListed(ADMIN);
-        assertThat(accounts.get(DRIVER.id())).isEmpty();
+        assertThat(accounts.find(DRIVER.id())).isEmpty();
         assertThat(appended.records())
                 .extracting(AuditRecord::records)
                 .containsExactly(List.of(NamedRecord.of(ADMIN.id())));
@@ -187,11 +187,11 @@ class SeedAccountsTest {
 
     @Test
     void GivenTwoEntriesWithOneAddress_WhenSeeded_ThenItFailsBeforeStoringAny() {
-        Entry sameAddress = new Entry(id(3), RoleSet.of(Role.DRIVER), ADMIN.address(), Language.HEBREW);
+        Entry sameAddress = new Entry(id(3), RoleSet.of(Role.DRIVER), ADMIN.email(), Language.HEBREW);
 
         assertThatIllegalStateException()
                 .isThrownBy(() -> seedAccounts().seed(List.of(DRIVER, ADMIN, sameAddress), CALL))
-                .withMessageNotContaining(ADMIN.address().value());
+                .withMessageNotContaining(ADMIN.email().value());
         assertThat(accounts.all()).isEmpty();
         assertThat(appended.records()).isEmpty();
     }
@@ -209,10 +209,10 @@ class SeedAccountsTest {
     }
 
     private void assertStoredAsListed(Entry entry) {
-        assertThat(accounts.get(entry.id())).hasValueSatisfying(account -> {
+        assertThat(accounts.find(entry.id())).hasValueSatisfying(account -> {
             assertThat(account.state()).isEqualTo(new AccountState.Active());
             assertThat(account.roles()).isEqualTo(entry.roles());
-            assertThat(account.email()).contains(entry.address());
+            assertThat(account.email()).contains(entry.email());
             assertThat(account.language()).isEqualTo(entry.language());
             assertThat(account.passwordHash()).isEmpty();
         });

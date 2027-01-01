@@ -78,7 +78,7 @@ class FleetDriverController implements FleetDriversApi {
         return ResponseEntity.ok(
                 new UnlinkedDriverAccountsDto(fleetQueries.listUnlinkedDriverAccounts(CurrentActor.get()).stream()
                         .map(account ->
-                                new UnlinkedDriverAccountDto(account.account().value(), account.address()))
+                                new UnlinkedDriverAccountDto(account.account().value(), account.email()))
                         .toList()));
     }
 

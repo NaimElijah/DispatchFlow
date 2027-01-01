@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Stores a single-value kernel type in one column, and rebuilds it through {@link
- * StoredStateInvalid#whileRestoring}, so a stored value its type now refuses is an incident rather
+ * StoredStateInvalid#restoreOrThrow}, so a stored value its type now refuses is an incident rather
  * than a user's refusal (ADR-126). A {@code null} column is a {@code null} attribute: whether one
  * may be null is the mapped field's business.
  *
@@ -56,6 +56,6 @@ public abstract class StoredValueConverter<T, C> implements AttributeConverter<T
      */
     @Override
     public final @Nullable T convertToEntityAttribute(@Nullable C stored) {
-        return stored == null ? null : StoredStateInvalid.whileRestoring(type, () -> rebuild.apply(stored));
+        return stored == null ? null : StoredStateInvalid.restoreOrThrow(type, () -> rebuild.apply(stored));
     }
 }

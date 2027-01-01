@@ -6,7 +6,7 @@ import java.util.stream.Stream;
 
 /**
  * An {@link IdGenerator} whose IDs a test can name before it calls: {@code new UUID(prefix, 1)},
- * then 2, and so on, across {@link #next()} and {@link #fresh(int)} alike.
+ * then 2, and so on, across {@link #next()} and {@link #nextIds(int)} alike.
  */
 public final class SequentialIds implements IdGenerator {
 
@@ -40,7 +40,7 @@ public final class SequentialIds implements IdGenerator {
     }
 
     @Override
-    public FreshIds fresh(int count) {
+    public FreshIds nextIds(int count) {
         if (count < 0) {
             throw new IllegalArgumentException("count must be 0 or more: " + count);
         }

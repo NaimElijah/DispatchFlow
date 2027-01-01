@@ -20,8 +20,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The columns one {@link Outcome} is stored in, inside a stored outcome record or a stored held
  * report (ADR-127 decision 3). An outcome is sealed and its proof optional, so it is stored as its
- * kind plus the nullable columns each kind needs; {@link #outcome()} builds the public value every
- * caller sees. Only this package makes one.
+ * kind plus the nullable columns each kind needs; {@link #toOutcome()} builds the public value
+ * every caller sees. Only this package makes one.
  */
 @Embeddable
 class StoredOutcome {
@@ -78,7 +78,7 @@ class StoredOutcome {
      * @return the outcome
      * @throws StoredStateInvalid when the stored reason or proof is refused by its own rules
      */
-    Outcome outcome() {
+    Outcome toOutcome() {
         return switch (outcome) {
             case DELIVERED ->
                 new Outcome.Delivered(

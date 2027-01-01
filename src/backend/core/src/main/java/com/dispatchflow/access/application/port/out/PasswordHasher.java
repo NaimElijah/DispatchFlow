@@ -9,7 +9,8 @@ import com.dispatchflow.access.domain.account.PasswordHash;
  * holds the {@code PasswordHash} (DL §3.9).
  *
  * <p>Sign-in runs the same hash work for an address no account holds, and for an account with no
- * password hash yet, as for an account with one, through {@link #checkDecoy} (NFR-145, NFR-225).
+ * password hash yet, as for an account with one, through {@link #checkAgainstDecoyHash} (NFR-145,
+ * NFR-225).
  *
  * <p>To Be Implemented.
  */
@@ -49,5 +50,5 @@ public interface PasswordHasher {
      * @param presented the password typed for an address no account holds, or for an account with
      *     no password hash
      */
-    void checkDecoy(PresentedPassword presented);
+    void checkAgainstDecoyHash(PresentedPassword presented);
 }

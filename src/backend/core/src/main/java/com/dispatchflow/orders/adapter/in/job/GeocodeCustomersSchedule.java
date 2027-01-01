@@ -63,7 +63,7 @@ public final class GeocodeCustomersSchedule {
      */
     @Scheduled(fixedDelay = POLL_DELAY_SECONDS, timeUnit = TimeUnit.SECONDS)
     public void geocodeDue() {
-        String traceId = TraceIds.fresh();
+        String traceId = TraceIds.generate();
         try (MDC.MDCCloseable ignored = MDC.putCloseable(Problems.TRACE_ID, traceId)) {
             runOnce(traceId);
         }

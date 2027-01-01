@@ -12,7 +12,7 @@ class TraceIdsTest {
 
     @Test
     void GivenNothingToRead_WhenAFreshTraceIdIsMade_ThenAuditAcceptsIt() {
-        String fresh = TraceIds.fresh();
+        String fresh = TraceIds.generate();
 
         assertThat(fresh).matches("[0-9a-f]{32}");
         assertThat(TraceId.of(fresh).value()).isEqualTo(fresh);
@@ -20,7 +20,7 @@ class TraceIdsTest {
 
     @Test
     void GivenTwoFreshTraceIds_WhenCompared_ThenTheyDiffer() {
-        assertThat(TraceIds.fresh()).isNotEqualTo(TraceIds.fresh());
+        assertThat(TraceIds.generate()).isNotEqualTo(TraceIds.generate());
     }
 
     @Test
@@ -36,7 +36,7 @@ class TraceIdsTest {
             Arrays.fill(bytes, (byte) (draw == 1 ? 0 : 1));
         };
 
-        String fresh = TraceIds.fresh(zerosThenOnes);
+        String fresh = TraceIds.generate(zerosThenOnes);
 
         assertThat(fresh).isEqualTo("01".repeat(16));
         assertThat(draws).hasValue(2);
@@ -53,7 +53,7 @@ class TraceIdsTest {
             bytes[bytes.length - 1] = 1;
         };
 
-        String fresh = TraceIds.fresh(lastByteSet);
+        String fresh = TraceIds.generate(lastByteSet);
 
         assertThat(fresh).isEqualTo("00".repeat(15) + "01");
         assertThat(draws).hasValue(1);

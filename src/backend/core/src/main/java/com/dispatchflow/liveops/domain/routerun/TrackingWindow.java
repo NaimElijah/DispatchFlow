@@ -50,7 +50,7 @@ public record TrackingWindow(Instant startedAt, Optional<Instant> finishedAt, In
      * @return {@code true} from the start, included, to the cut-off, excluded, and not after the
      *     finish
      */
-    public boolean admits(Instant at) {
+    public boolean contains(Instant at) {
         return !at.isBefore(startedAt)
                 && at.isBefore(cutoff)
                 && finishedAt.map(finish -> !at.isAfter(finish)).orElse(true);

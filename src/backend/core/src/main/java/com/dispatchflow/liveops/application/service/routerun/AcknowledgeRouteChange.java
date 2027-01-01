@@ -9,12 +9,12 @@ import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * A driver confirms they have seen a change to their route: <em>Seen</em> (FR-97, FR-250). Planning's
- * {@link PublishedRoutes} gives the route's current driver and the plan's current revision, and
- * {@link AcknowledgeRouteChangeChange} holds the one transaction, which calls {@code
- * RouteRun.acknowledge} with the audit record. The confirmed revision never goes back, and a route
- * with no run stores nothing (ADR-107). Like every changing call it writes its audit record, a
- * refused attempt's in its own transaction (NFR-23, ADR-110). After the commit, it tells the open
+ * A driver confirms they have seen a change to their route: <em>Seen</em> (FR-97, FR-250).
+ * Planning's {@link PublishedRoutes} gives the route's current driver and the plan's current
+ * revision, and {@link AcknowledgeRouteChangeChange} holds the one transaction, which calls {@code
+ * RouteRun.confirmRevision} with the audit record. The confirmed revision never goes back, and a
+ * route with no run stores nothing (ADR-107). Like every changing call it writes its audit record,
+ * a refused attempt's in its own transaction (NFR-23, ADR-110). After the commit, it tells the open
  * screens through {@link LiveUpdates}.
  *
  * <p>To Be Implemented. Rows: FR-97, FR-250.

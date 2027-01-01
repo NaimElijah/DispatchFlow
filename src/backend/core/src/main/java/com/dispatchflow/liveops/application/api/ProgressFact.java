@@ -12,14 +12,14 @@ import java.util.Objects;
  *
  * <p>To Be Implemented.
  *
- * @param route how far the route has come
- * @param stop how far the stop has come
+ * @param routeProgress how far the route has come
+ * @param stopProgress how far the stop has come
  */
-public record ProgressFact(RouteProgress route, StopProgress stop) {
+public record ProgressFact(RouteProgress routeProgress, StopProgress stopProgress) {
 
     /** Checks both parts are present. */
     public ProgressFact {
-        Objects.requireNonNull(route, "route");
-        Objects.requireNonNull(stop, "stop");
+        Objects.requireNonNull(routeProgress, "routeProgress");
+        Objects.requireNonNull(stopProgress, "stopProgress");
     }
 }

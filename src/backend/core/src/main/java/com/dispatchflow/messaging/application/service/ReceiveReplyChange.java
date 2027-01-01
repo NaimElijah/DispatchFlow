@@ -25,9 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The transaction of a reply's effect in {@link ReceiveReply}, which holds none of its outside
  * calls (ADR-129 decision 3): it keeps the reply, unique by the provider's identifier (NFR-199),
  * applies its opt-out or its answer to a rating request, counts each answer the domain says is due
- * toward the day's cap through {@link StopMessagesRepository#countAnswer}, after it saves what the
- * reply changed, and writes the audit record. It answers the counted messages, which {@link
- * ReceiveReply} sends after the commit.
+ * toward the day's cap through {@link StopMessagesRepository#addAnswerIfCapHasRoom}, after it saves
+ * what the reply changed, and writes the audit record. It answers the counted messages, which
+ * {@link ReceiveReply} sends after the commit.
  *
  * <p>To Be Implemented. Rows: FR-357 to FR-360, FR-363, FR-371, FR-376, FR-379, NFR-196, NFR-199,
  * NFR-203.

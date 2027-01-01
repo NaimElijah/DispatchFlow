@@ -58,7 +58,7 @@ public final class StoredStateInvalid extends RuntimeException {
      * @throws StoredStateInvalid when {@code rebuild} throws a {@link RuleViolation}; the detail
      *     names the error's code and the violation is kept as the cause
      */
-    public static <T> T whileRestoring(Class<?> subject, Supplier<T> rebuild) {
+    public static <T> T restoreOrThrow(Class<?> subject, Supplier<T> rebuild) {
         try {
             return rebuild.get();
         } catch (RuleViolation refused) {
