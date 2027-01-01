@@ -56,7 +56,7 @@ public class ChangeDepotHoursChange {
      * @throws StaleVersion when the register changed since {@code expected}
      */
     public Version apply(Actor actor, DepotId depot, Optional<DepotHours> hours, Version expected) {
-        FleetRegister register = registers.get().orElseThrow(() -> new NotFound(KIND, FleetRegister.KEY));
+        FleetRegister register = registers.find().orElseThrow(() -> new NotFound(KIND, FleetRegister.KEY));
         StaleVersion.requireCurrent(KIND, FleetRegister.KEY, register.version(), expected);
         register.changeDepotHours(depot, hours);
         registers.save(register);

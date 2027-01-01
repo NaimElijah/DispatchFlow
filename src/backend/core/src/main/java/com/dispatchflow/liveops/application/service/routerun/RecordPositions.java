@@ -18,11 +18,11 @@ import java.util.List;
  * clock (BR-114), and {@code RouteRun.acceptsPositionAt} keeps only those inside the run's tracking
  * window from the route's current driver while available (FR-328, NFR-30). The {@code
  * PositionSender} it is judged by comes from Planning's {@link PublishedRoutes} (the current
- * driver, and a confirmed return, FR-394) and Fleet's {@link FleetFacts#driverOn} (the availability
- * and the shift end). {@link RecordPositionsChange} holds the one transaction, which appends the
- * kept positions with the receipt and the audit record, so a retried batch is stored once
- * (NFR-285). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110). After the commit, when it kept any position, it tells the open
+ * driver, and a confirmed return, FR-394) and Fleet's {@link FleetFacts#findRosteredDriver} (the
+ * availability and the shift end). {@link RecordPositionsChange} holds the one transaction, which
+ * appends the kept positions with the receipt and the audit record, so a retried batch is stored
+ * once (NFR-285). Like every changing call it writes its audit record, a refused attempt's in its
+ * own transaction (NFR-23, ADR-110). After the commit, when it kept any position, it tells the open
  * screens through {@link LiveUpdates}.
  *
  * <p>To Be Implemented. Rows: FR-31, FR-243, FR-328, NFR-30, NFR-285.

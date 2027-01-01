@@ -293,7 +293,7 @@ public class SolveRequestAssemblerChange {
     /**
      * Reads a daily solve's facts: its job and plan, the date's orders in the order of their IDs, and
      * the vehicles rostered to an available driver, active and not marked unavailable, with their
-     * depots and the available drivers (ADR-105). {@code FleetFacts.rosterOn} gives only active
+     * depots and the available drivers (ADR-105). {@code FleetFacts.getRosterOn} gives only active
      * drivers (ADR-062).
      */
     private DailyFacts readDaily(DeliveryDate date, JobId job) {
@@ -306,15 +306,15 @@ public class SolveRequestAssemblerChange {
         if (orderFacts.isEmpty()) {
             throw new NoOrdersToSolve();
         }
-        RegisterFacts register = fleetFacts.register();
-        RosterFacts roster = fleetFacts.rosterOn(date);
+        RegisterFacts register = fleetFacts.getFleetRegister();
+        RosterFacts roster = fleetFacts.getRosterOn(date);
         List<RosteredDriver> available =
-                roster.drivers().stream().filter(RosteredDriver::available).toList();
+                roster.drivers().stream().filter(RosteredDriver::isAvailable).toList();
         Set<VehicleId> drivenByTheAvailable =
                 available.stream().flatMap(driver -> driver.vehicle().stream()).collect(Collectors.toSet());
         Set<VehicleId> markedUnavailable = Set.copyOf(roster.unavailableVehicles());
         List<VehicleFact> sentVehicles = register.vehicles().stream()
-                .filter(VehicleFact::active)
+                .filter(VehicleFact::isActive)
                 .filter(vehicle -> !markedUnavailable.contains(vehicle.vehicle()))
                 .filter(vehicle -> drivenByTheAvailable.contains(vehicle.vehicle()))
                 .toList();

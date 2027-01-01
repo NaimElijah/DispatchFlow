@@ -56,7 +56,7 @@ public class ChangeVehicleChange {
      * @throws StaleVersion when the register changed since {@code expected}
      */
     public Version apply(Actor actor, VehicleId vehicle, VehicleDetails details, Version expected) {
-        FleetRegister register = registers.get().orElseThrow(() -> new NotFound(KIND, FleetRegister.KEY));
+        FleetRegister register = registers.find().orElseThrow(() -> new NotFound(KIND, FleetRegister.KEY));
         StaleVersion.requireCurrent(KIND, FleetRegister.KEY, register.version(), expected);
         register.changeVehicle(vehicle, details);
         registers.save(register);

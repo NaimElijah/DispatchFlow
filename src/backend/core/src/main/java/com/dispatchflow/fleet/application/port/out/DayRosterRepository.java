@@ -16,7 +16,7 @@ public interface DayRosterRepository {
      * @param date the date
      * @return the roster, or empty when nobody has rostered the date
      */
-    Optional<DayRoster> get(DeliveryDate date);
+    Optional<DayRoster> find(DeliveryDate date);
 
     /**
      * Stores a new roster (DL §3.6).

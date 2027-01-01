@@ -70,7 +70,7 @@ public class AddDepotChange {
             Optional<GeoPoint> location,
             Optional<DepotHours> hours,
             Optional<Version> expected) {
-        FleetRegister register = registers.get().orElseGet(FleetRegister::empty);
+        FleetRegister register = registers.find().orElseGet(FleetRegister::empty);
         StaleVersion.requireCurrent(KIND, FleetRegister.KEY, register.savedVersion(), expected);
         DepotId depot = DepotId.of(ids.next());
         register.addDepot(depot, name, location, hours);

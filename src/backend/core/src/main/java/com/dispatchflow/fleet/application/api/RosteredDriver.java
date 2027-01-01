@@ -17,12 +17,12 @@ import java.util.Optional;
  * @param driver the driver's account
  * @param shift their shift on the date, as Israel times on that date
  * @param vehicle the vehicle they drive that date, or empty when they have none
- * @param available whether they work as planned, not marked unavailable (FR-82, FR-300)
+ * @param isAvailable whether they work as planned, not marked unavailable (FR-82, FR-300)
  * @param status whether they may be planned now, and why not (ADR-062, FR-193); {@link
- *     FleetFacts#rosterOn} gives only {@link DriverStatusFact#ACTIVE} drivers
+ *     FleetFacts#getRosterOn} gives only {@link DriverStatusFact#ACTIVE} drivers
  */
 public record RosteredDriver(
-        AccountId driver, TimeWindow shift, Optional<VehicleId> vehicle, boolean available, DriverStatusFact status) {
+        AccountId driver, TimeWindow shift, Optional<VehicleId> vehicle, boolean isAvailable, DriverStatusFact status) {
 
     /** Checks every part is present, possibly empty. */
     public RosteredDriver {

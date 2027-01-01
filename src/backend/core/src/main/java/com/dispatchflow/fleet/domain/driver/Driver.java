@@ -275,7 +275,7 @@ public class Driver extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(newWeeklyShifts, "newWeeklyShifts");
         requireActive();
         weeklyShifts.clear();
-        weeklyShifts.putAll(newWeeklyShifts.days());
+        weeklyShifts.putAll(newWeeklyShifts.shiftsByDay());
         requireInvariants();
     }
 
@@ -296,10 +296,10 @@ public class Driver extends AggregateRoot implements PersonalData {
         Objects.requireNonNull(now, "now");
         requireActive();
         AccountId account = id();
-        uses.blockingOn(today).ifPresent(use -> {
+        uses.findUseBlockingRetirement(today).ifPresent(use -> {
             throw new RuleViolation(new DriverInUse(account, use.plan(), use.date()));
         });
-        moveTo(new DriverStatus.Retired(now));
+        storeStatus(new DriverStatus.Retired(now));
         requireInvariants();
         raise(DriverRetired.class, id, eventId -> new DriverRetired(eventId, now, account));
     }
@@ -321,7 +321,7 @@ public class Driver extends AggregateRoot implements PersonalData {
                 if (now.isBefore(retentionEnd(retiredAt))) {
                     throw new RuleViolation(new RetentionNotOver());
                 }
-                removePersonalFields(Optional.of(retiredAt), now);
+                eraseContactAndMarkAnonymized(Optional.of(retiredAt), now);
             }
             case DriverStatus.Anonymized anonymized -> {
                 // Already done: a repeated nightly run changes nothing.
@@ -346,9 +346,9 @@ public class Driver extends AggregateRoot implements PersonalData {
     public void anonymizeWithAccount(Instant now) {
         Objects.requireNonNull(now, "now");
         switch (status()) {
-            case DriverStatus.Active active -> removePersonalFields(Optional.empty(), now);
+            case DriverStatus.Active active -> eraseContactAndMarkAnonymized(Optional.empty(), now);
             case DriverStatus.Retired(Instant retiredAt) ->
-                removePersonalFields(Optional.of(retiredAt), now.isBefore(retiredAt) ? retiredAt : now);
+                eraseContactAndMarkAnonymized(Optional.of(retiredAt), now.isBefore(retiredAt) ? retiredAt : now);
             case DriverStatus.Anonymized anonymized -> {
                 // Already done: the event is delivered at least once.
             }
@@ -380,7 +380,7 @@ public class Driver extends AggregateRoot implements PersonalData {
     }
 
     /** Sets the status's kind and the times it holds, in place. */
-    private void moveTo(DriverStatus next) {
+    private void storeStatus(DriverStatus next) {
         retiredAt = null;
         anonymizedAt = null;
         status = switch (next) {
@@ -403,8 +403,8 @@ public class Driver extends AggregateRoot implements PersonalData {
         }
     }
 
-    private void removePersonalFields(Optional<Instant> retiredAt, Instant now) {
-        moveTo(new DriverStatus.Anonymized(retiredAt, now));
+    private void eraseContactAndMarkAnonymized(Optional<Instant> retiredAt, Instant now) {
+        storeStatus(new DriverStatus.Anonymized(retiredAt, now));
         this.contact = null;
         requireInvariants();
     }

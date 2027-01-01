@@ -76,7 +76,7 @@ public class Vehicle {
         return retiredAt == null;
     }
 
-    boolean uses(DepotId depot) {
+    boolean usesDepot(DepotId depot) {
         return details.startDepot().equals(depot) || details.endDepot().equals(depot);
     }
 

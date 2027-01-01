@@ -24,12 +24,12 @@ public final class FixedFleetFacts implements FleetFacts {
     }
 
     @Override
-    public RegisterFacts register() {
+    public RegisterFacts getFleetRegister() {
         return register;
     }
 
     @Override
-    public RosterFacts rosterOn(DeliveryDate date) {
+    public RosterFacts getRosterOn(DeliveryDate date) {
         return roster;
     }
 
@@ -39,7 +39,7 @@ public final class FixedFleetFacts implements FleetFacts {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public Optional<RosteredDriver> driverOn(DeliveryDate date, AccountId driver) {
+    public Optional<RosteredDriver> findRosteredDriver(DeliveryDate date, AccountId driver) {
         throw new UnsupportedOperationException("no test reads one driver's roster yet");
     }
 
@@ -49,7 +49,7 @@ public final class FixedFleetFacts implements FleetFacts {
      * @throws UnsupportedOperationException always
      */
     @Override
-    public AssignabilityFact assignability(DeliveryDate date, VehicleId vehicle, AccountId driver) {
+    public AssignabilityFact checkAssignable(DeliveryDate date, VehicleId vehicle, AccountId driver) {
         throw new UnsupportedOperationException("no test checks an assignment yet");
     }
 

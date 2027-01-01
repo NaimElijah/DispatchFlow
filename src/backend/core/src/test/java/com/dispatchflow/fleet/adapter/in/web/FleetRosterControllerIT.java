@@ -286,7 +286,7 @@ class FleetRosterControllerIT {
                     ShiftHours.of(LocalTime.of(9, 30), LocalTime.of(17, 45)),
                     ActiveState.ACTIVE,
                     DaysAhead.today());
-            roster.unassign(DRIVER, DaysAhead.today());
+            roster.unassignVehicle(DRIVER, DaysAhead.today());
             roster.markDriverUnavailable(DRIVER, DaysAhead.today());
             roster.markVehicleUnavailable(van, ActiveState.ACTIVE, DaysAhead.today());
             rosters.add(roster);

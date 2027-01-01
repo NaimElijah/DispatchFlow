@@ -59,7 +59,7 @@ class AddDepotTest {
                 addDepot().add(dispatcher, "North Depot", Optional.empty(), Optional.empty(), Optional.empty());
 
         assertThat(added.depot()).isEqualTo(FIRST_NEW_DEPOT);
-        assertThat(registers.get())
+        assertThat(registers.find())
                 .hasValueSatisfying(register -> assertThat(register.depots())
                         .singleElement()
                         .satisfies(depot -> {
@@ -85,7 +85,7 @@ class AddDepotTest {
         assertThat(added.depot()).isEqualTo(FIRST_NEW_DEPOT);
         assertThat(added.version()).isEqualTo(Version.of(1));
         assertThat(registers.storedVersion()).contains(Version.of(1));
-        assertThat(registers.get().orElseThrow().depots()).hasSize(2);
+        assertThat(registers.find().orElseThrow().depots()).hasSize(2);
     }
 
     @Test
@@ -97,7 +97,7 @@ class AddDepotTest {
         var record = appended.only();
         assertThat(record.outcome()).isEqualTo(AuditOutcome.refused(new BlankDepotName()));
         assertThat(record.records()).isEqualTo(List.of());
-        assertThat(registers.get()).isEmpty();
+        assertThat(registers.find()).isEmpty();
     }
 
     @Test
@@ -110,7 +110,7 @@ class AddDepotTest {
                     assertThat(stale.comparedTheRequestsVersion()).isTrue();
                 });
 
-        assertThat(registers.get()).isEmpty();
+        assertThat(registers.find()).isEmpty();
     }
 
     @Test

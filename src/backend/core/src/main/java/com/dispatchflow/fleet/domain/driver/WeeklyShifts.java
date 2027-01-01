@@ -14,18 +14,18 @@ import java.util.Optional;
  * {@link DayOfWeek} order, Monday first, so a view or a screen lists them the same way every
  * time.
  *
- * @param days the shift hours of each weekday that has a shift
+ * @param shiftsByDay the shift hours of each weekday that has a shift
  */
-public record WeeklyShifts(Map<DayOfWeek, ShiftHours> days) {
+public record WeeklyShifts(Map<DayOfWeek, ShiftHours> shiftsByDay) {
 
     /** Copies the days into weekday order, and makes them unmodifiable. */
     public WeeklyShifts {
         // Built from an empty EnumMap, because EnumMap's copy constructor refuses an empty plain map.
         EnumMap<DayOfWeek, ShiftHours> ordered = new EnumMap<>(DayOfWeek.class);
-        Objects.requireNonNull(days, "days")
+        Objects.requireNonNull(shiftsByDay, "shiftsByDay")
                 .forEach((day, hours) ->
                         ordered.put(Objects.requireNonNull(day, "day"), Objects.requireNonNull(hours, "hours")));
-        days = Collections.unmodifiableMap(ordered);
+        shiftsByDay = Collections.unmodifiableMap(ordered);
     }
 
     /**
@@ -53,7 +53,7 @@ public record WeeklyShifts(Map<DayOfWeek, ShiftHours> days) {
      * @return {@code true} for the empty template
      */
     public boolean isEmpty() {
-        return days.isEmpty();
+        return shiftsByDay.isEmpty();
     }
 
     /**
@@ -63,6 +63,6 @@ public record WeeklyShifts(Map<DayOfWeek, ShiftHours> days) {
      * @return its hours, or empty when the template gives that day no shift
      */
     public Optional<ShiftHours> shiftOn(DayOfWeek day) {
-        return Optional.ofNullable(days.get(day));
+        return Optional.ofNullable(shiftsByDay.get(day));
     }
 }

@@ -53,7 +53,7 @@ class AssignVehicleTest {
         Version version = assign(DANA, V2, Optional.of(Version.of(0)));
 
         assertThat(version).isEqualTo(Version.of(1));
-        assertThat(fixtures.rosters.get(DATE).orElseThrow().entryOf(DANA))
+        assertThat(fixtures.rosters.find(DATE).orElseThrow().entryOf(DANA))
                 .map(RosterEntry::vehicle)
                 .contains(new RosterVehicle.Assigned(V2));
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
@@ -98,7 +98,7 @@ class AssignVehicleTest {
         fixtures.registers.holding(aRegister().withActiveVehicles(1).build());
 
         assertAssignRefused(() -> assign(DANA, V1, Optional.empty()), new DriverNotRostered(DANA));
-        assertThat(fixtures.rosters.get(DATE)).isEmpty();
+        assertThat(fixtures.rosters.find(DATE)).isEmpty();
     }
 
     @Test
@@ -110,7 +110,7 @@ class AssignVehicleTest {
         assertThatThrownBy(() -> assign(DANA, V1, Optional.of(Version.of(7)))).isInstanceOf(StaleVersion.class);
 
         assertThat(fixtures.rosters.storedVersion(DATE)).contains(Version.of(0));
-        assertThat(fixtures.rosters.get(DATE).orElseThrow().entryOf(DANA))
+        assertThat(fixtures.rosters.find(DATE).orElseThrow().entryOf(DANA))
                 .map(RosterEntry::vehicle)
                 .contains(new RosterVehicle.NotSet());
     }

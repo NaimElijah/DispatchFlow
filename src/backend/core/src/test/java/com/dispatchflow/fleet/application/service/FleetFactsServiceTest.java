@@ -72,7 +72,7 @@ class FleetFactsServiceTest {
     private final FleetFactsService facts = new FleetFactsService(registers, rosters, drivers, accounts);
 
     @Test
-    void GivenARetiredDriverOnTheRoster_WhenRosterOnIsRead_ThenTheyAreLeftOut() {
+    void GivenARetiredDriverOnTheRoster_WhenTheRosterIsRead_ThenTheyAreLeftOut() {
         drivers.holding(aDriver().withId(DANA).build());
         drivers.holding(aDriver().withId(OMER).retired().build());
         accounts.withActiveDriver(DANA, "dana@dispatchflow.test");
@@ -82,7 +82,7 @@ class FleetFactsServiceTest {
                 .withUnavailableVehicle(V2)
                 .build());
 
-        RosterFacts roster = facts.rosterOn(DATE);
+        RosterFacts roster = facts.getRosterOn(DATE);
 
         assertThat(roster.drivers())
                 .containsExactly(new RosteredDriver(
@@ -95,7 +95,7 @@ class FleetFactsServiceTest {
     }
 
     @Test
-    void GivenADriverWhoseAccountLostTheRoleAndOneWithNoRecord_WhenRosterOnIsRead_ThenBothAreLeftOut() {
+    void GivenADriverWhoseAccountLostTheRoleAndOneWithNoRecord_WhenTheRosterIsRead_ThenBothAreLeftOut() {
         drivers.holding(aDriver().withId(DANA).build());
         accounts.withoutTheDriverRole(DANA);
         rosters.holding(DayRosterBuilder.aRoster()
@@ -103,12 +103,12 @@ class FleetFactsServiceTest {
                 .withUnavailableDriver(NOA)
                 .build());
 
-        assertThat(facts.rosterOn(DATE).drivers()).isEmpty();
+        assertThat(facts.getRosterOn(DATE).drivers()).isEmpty();
     }
 
     @Test
-    void GivenADateNobodyRostered_WhenRosterOnIsRead_ThenItHasNoDriver() {
-        RosterFacts roster = facts.rosterOn(DATE);
+    void GivenADateNobodyRostered_WhenTheRosterIsRead_ThenItHasNoDriver() {
+        RosterFacts roster = facts.getRosterOn(DATE);
 
         assertThat(roster.date()).isEqualTo(DATE);
         assertThat(roster.drivers()).isEmpty();
@@ -116,32 +116,32 @@ class FleetFactsServiceTest {
     }
 
     @Test
-    void GivenARetiredDriverOnTheRoster_WhenDriverOnIsRead_ThenTheirEntryIsGivenAsRetired() {
+    void GivenARetiredDriverOnTheRoster_WhenTheRosteredDriverIsLookedUp_ThenTheirEntryIsGivenAsRetired() {
         drivers.holding(aDriver().withId(OMER).retired().build());
         rosters.holding(DayRosterBuilder.aRoster().withUnavailableDriver(OMER).build());
 
-        assertThat(facts.driverOn(DATE, OMER)).hasValueSatisfying(driver -> {
+        assertThat(facts.findRosteredDriver(DATE, OMER)).hasValueSatisfying(driver -> {
             assertThat(driver.status()).isEqualTo(DriverStatusFact.RETIRED);
-            assertThat(driver.available()).isFalse();
+            assertThat(driver.isAvailable()).isFalse();
             assertThat(driver.vehicle()).isEmpty();
         });
     }
 
     /** Access may not know an anonymized driver's account, so it isn't asked. */
     @Test
-    void GivenAnAnonymizedDriverOnTheRoster_WhenDriverOnIsRead_ThenTheirEntryIsGivenAsAnonymized() {
+    void GivenAnAnonymizedDriverOnTheRoster_WhenTheRosteredDriverIsLookedUp_ThenTheirEntryIsGivenAsAnonymized() {
         drivers.holding(aDriver().withId(NOA).anonymized().build());
         rosters.holding(DayRosterBuilder.aRoster().withUnavailableDriver(NOA).build());
 
-        assertThat(facts.driverOn(DATE, NOA))
+        assertThat(facts.findRosteredDriver(DATE, NOA))
                 .hasValueSatisfying(driver -> assertThat(driver.status()).isEqualTo(DriverStatusFact.ANONYMIZED));
     }
 
     @Test
-    void GivenADriverNotOnTheRoster_WhenDriverOnIsRead_ThenItIsEmpty() {
+    void GivenADriverNotOnTheRoster_WhenTheRosteredDriverIsLookedUp_ThenItIsEmpty() {
         rosters.holding(DayRosterBuilder.aRoster().withDriver(DANA).build());
 
-        assertThat(facts.driverOn(DATE, OMER)).isEmpty();
+        assertThat(facts.findRosteredDriver(DATE, OMER)).isEmpty();
     }
 
     /**
@@ -161,7 +161,7 @@ class FleetFactsServiceTest {
         register.retireVehicle(V2, PlanUses.none(), RETIRED_ON, RETIRED_AT);
         registers.holding(asSaved(register));
 
-        RegisterFacts facts = this.facts.register();
+        RegisterFacts facts = this.facts.getFleetRegister();
 
         assertThat(facts.depots())
                 .containsExactly(
@@ -180,6 +180,6 @@ class FleetFactsServiceTest {
 
     @Test
     void GivenNoRegister_WhenRegisterIsRead_ThenItHasNoDepotAndNoVehicle() {
-        assertThat(facts.register()).isEqualTo(new RegisterFacts(List.of(), List.of()));
+        assertThat(facts.getFleetRegister()).isEqualTo(new RegisterFacts(List.of(), List.of()));
     }
 }

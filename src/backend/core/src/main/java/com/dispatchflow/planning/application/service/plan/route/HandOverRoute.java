@@ -17,7 +17,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  * FR-394, FR-395).
  *
  * <p>In its transaction, {@link HandOverRouteChange#apply} asks Fleet's {@code
- * FleetFacts.assignability} whether the new driver can take the route's vehicle that date: {@code
+ * FleetFacts.checkAssignable} whether the new driver can take the route's vehicle that date: {@code
  * DayRoster.checkAssignable}, given whether the driver is active, which Fleet combines from
  * Access's Driver role and the driver record (DL §4.2, ADR-062). So Fleet's listener on {@code
  * RouteHandedOver} doesn't refuse after Planning has committed. The answer becomes the domain's

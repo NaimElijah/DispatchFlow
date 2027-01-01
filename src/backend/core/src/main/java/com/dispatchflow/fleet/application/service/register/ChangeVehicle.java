@@ -53,10 +53,10 @@ public final class ChangeVehicle {
      * @return the register's version once saved, for the answer's {@code ETag}
      * @throws NotFound when no register is stored yet, once its refused record is stored
      * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
-     *     ProposedVehicle#details} says; then with Fleet's {@code UnknownVehicle} when the register
-     *     has no such vehicle, {@code VehicleNotActive} when it is retired, {@code UnknownDepot} when
-     *     either depot is not active (BR-40), or {@code DuplicateVehicleName} or {@code
-     *     DuplicatePlate} when another active vehicle has the name or the plate (BR-48)
+     *     ProposedVehicle#toDetails} says; then with Fleet's {@code UnknownVehicle} when the
+     *     register has no such vehicle, {@code VehicleNotActive} when it is retired, {@code
+     *     UnknownDepot} when either depot is not active (BR-40), or {@code DuplicateVehicleName} or
+     *     {@code DuplicatePlate} when another active vehicle has the name or the plate (BR-48)
      * @throws StaleVersion when the register is no longer at {@code expected}, or changed before the
      *     save (BR-76)
      */
@@ -66,6 +66,6 @@ public final class ChangeVehicle {
                 actor.call(),
                 clock.now(),
                 List.of(AuditedRecord.of(vehicle)),
-                () -> change.apply(actor, vehicle, proposed.details(), expected));
+                () -> change.apply(actor, vehicle, proposed.toDetails(), expected));
     }
 }

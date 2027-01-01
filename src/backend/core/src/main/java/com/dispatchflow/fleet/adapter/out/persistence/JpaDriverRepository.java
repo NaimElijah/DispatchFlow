@@ -22,8 +22,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>The registration order is the {@code registration_order} column, a number the database draws
  * when it inserts a driver's row, so a driver registered later sorts later. The entity doesn't map
- * it: no rule reads it, and only {@link #registered()} and the drivers read, {@link
- * JpaFleetViews#drivers}, order by it.
+ * it: no rule reads it, and only {@link #listAll()} and the drivers read, {@link
+ * JpaFleetViews#listDrivers}, order by it.
  */
 @Component
 class JpaDriverRepository implements DriverRepository {
@@ -43,7 +43,7 @@ class JpaDriverRepository implements DriverRepository {
     }
 
     @Override
-    public Optional<Driver> get(AccountId id) {
+    public Optional<Driver> find(AccountId id) {
         return drivers.findById(id.value());
     }
 
@@ -53,7 +53,7 @@ class JpaDriverRepository implements DriverRepository {
      * <p>It loads them with their weekly shifts in one query.
      */
     @Override
-    public List<Driver> getAll(Collection<AccountId> ids) {
+    public List<Driver> listByIds(Collection<AccountId> ids) {
         if (ids.isEmpty()) {
             return List.of();
         }
@@ -67,8 +67,8 @@ class JpaDriverRepository implements DriverRepository {
      * query, so reading them costs two queries whatever the number of drivers.
      */
     @Override
-    public List<Driver> registered() {
-        List<UUID> order = drivers.inRegistrationOrder();
+    public List<Driver> listAll() {
+        List<UUID> order = drivers.listIdsInRegistrationOrder();
         if (order.isEmpty()) {
             return List.of();
         }
@@ -81,8 +81,10 @@ class JpaDriverRepository implements DriverRepository {
     }
 
     @Override
-    public List<AccountId> dueForAnonymization(Instant now) {
-        return drivers.retentionEndedBy(now, IsraelDateTime.ZONE.getId(), Driver.RETENTION.toString()).stream()
+    public List<AccountId> listIdsDueForAnonymization(Instant now) {
+        return drivers
+                .listIdsDueForAnonymization(now, IsraelDateTime.ZONE.getId(), Driver.RETENTION.toString())
+                .stream()
                 .map(AccountId::of)
                 .toList();
     }

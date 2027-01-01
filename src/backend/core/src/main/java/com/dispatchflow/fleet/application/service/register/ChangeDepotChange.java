@@ -58,7 +58,7 @@ public class ChangeDepotChange {
      * @throws StaleVersion when the register changed since {@code expected}
      */
     public Version apply(Actor actor, DepotId depot, DepotName name, Optional<GeoPoint> location, Version expected) {
-        FleetRegister register = registers.get().orElseThrow(() -> new NotFound(KIND, FleetRegister.KEY));
+        FleetRegister register = registers.find().orElseThrow(() -> new NotFound(KIND, FleetRegister.KEY));
         StaleVersion.requireCurrent(KIND, FleetRegister.KEY, register.version(), expected);
         register.changeDepot(depot, name, location);
         registers.save(register);

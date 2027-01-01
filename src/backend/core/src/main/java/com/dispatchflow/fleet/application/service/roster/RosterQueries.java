@@ -51,8 +51,8 @@ public class RosterQueries {
      *     hold
      * @throws NotFound when the account of a rostered driver with an active record no longer exists
      */
-    public RosterView roster(Actor actor, LocalDate date) {
-        RosterView stored = views.roster(DeliveryDate.of(date));
+    public RosterView getRoster(Actor actor, LocalDate date) {
+        RosterView stored = views.getRoster(DeliveryDate.of(date));
         List<AccountId> asked = stored.entries().stream()
                 .filter(line -> line.status() == DriverStatusFact.ACTIVE)
                 .map(line -> line.entry().driver())

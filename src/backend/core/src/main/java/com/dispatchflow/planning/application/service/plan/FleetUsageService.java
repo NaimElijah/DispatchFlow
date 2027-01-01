@@ -39,7 +39,7 @@ public class FleetUsageService implements RecordUsage {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PlanUseFact> usesOfVehicle(VehicleId vehicle, LocalDate today) {
+    public List<PlanUseFact> listPlansUsingVehicle(VehicleId vehicle, LocalDate today) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -49,7 +49,7 @@ public class FleetUsageService implements RecordUsage {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PlanUseFact> usesOfDepot(DepotId depot, LocalDate today) {
+    public List<PlanUseFact> listPlansUsingDepot(DepotId depot, LocalDate today) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -59,7 +59,7 @@ public class FleetUsageService implements RecordUsage {
      * <p>To Be Implemented.
      */
     @Override
-    public List<PlanUseFact> usesOfDriver(AccountId driver, LocalDate today) {
+    public List<PlanUseFact> listPlansUsingDriver(AccountId driver, LocalDate today) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 }

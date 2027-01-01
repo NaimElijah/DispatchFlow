@@ -42,8 +42,8 @@ public class FleetQueries {
      * @param actor the signed-in user acting
      * @return every depot and vehicle, with the register's version once it is stored
      */
-    public RegisterView register(Actor actor) {
-        return views.register();
+    public RegisterView getFleetRegister(Actor actor) {
+        return views.getFleetRegister();
     }
 
     /**
@@ -52,8 +52,8 @@ public class FleetQueries {
      * @param actor the signed-in user acting
      * @return every driver record, active, retired or anonymized, in the order they were registered
      */
-    public List<DriverView> drivers(Actor actor) {
-        return views.drivers();
+    public List<DriverView> listDrivers(Actor actor) {
+        return views.listDrivers();
     }
 
     /**
@@ -65,8 +65,9 @@ public class FleetQueries {
      * @return the accounts, in the order of their addresses' characters, as Access lists them; empty
      *     when none is free
      */
-    public List<DriverAccount> unlinkedDriverAccounts(Actor actor) {
-        Set<AccountId> linked = views.drivers().stream().map(DriverView::driver).collect(Collectors.toSet());
+    public List<DriverAccount> listUnlinkedDriverAccounts(Actor actor) {
+        Set<AccountId> linked =
+                views.listDrivers().stream().map(DriverView::driver).collect(Collectors.toSet());
         return accounts.activeDriverAccounts().stream()
                 .filter(account -> !linked.contains(account.account()))
                 .toList();

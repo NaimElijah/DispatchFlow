@@ -39,7 +39,7 @@ class RosterQueriesTest {
         views.withRoster(roster(line(DANA, DriverStatusFact.ACTIVE), line(OMER, DriverStatusFact.ACTIVE)));
         accounts.withActiveDriver(DANA, "dana@dispatchflow.test").withoutTheDriverRole(OMER);
 
-        RosterView read = queries.roster(TestActors.dispatcher(), DATE.value());
+        RosterView read = queries.getRoster(TestActors.dispatcher(), DATE.value());
 
         assertThat(read.entries())
                 .extracting(RosterView.Line::status)
@@ -52,7 +52,7 @@ class RosterQueriesTest {
     void GivenARetiredDriversLine_WhenTheRosterIsRead_ThenItStaysRetiredAndAccessIsNotAsked() {
         views.withRoster(roster(line(DANA, DriverStatusFact.RETIRED)));
 
-        RosterView read = queries.roster(TestActors.dispatcher(), DATE.value());
+        RosterView read = queries.getRoster(TestActors.dispatcher(), DATE.value());
 
         assertThat(read.entries()).extracting(RosterView.Line::status).containsExactly(DriverStatusFact.RETIRED);
     }
@@ -70,7 +70,7 @@ class RosterQueriesTest {
                 Optional.of(Version.of(3))));
         accounts.withActiveDriver(OMER, "omer@dispatchflow.test");
 
-        RosterView read = queries.roster(TestActors.dispatcher(), DATE.value());
+        RosterView read = queries.getRoster(TestActors.dispatcher(), DATE.value());
 
         assertThat(read.entries())
                 .extracting(RosterView.Line::status)
@@ -81,7 +81,7 @@ class RosterQueriesTest {
 
     @Test
     void GivenADateNobodyRostered_WhenTheRosterIsRead_ThenItIsEmptyWithNoVersion() {
-        RosterView read = queries.roster(TestActors.dispatcher(), DATE.value());
+        RosterView read = queries.getRoster(TestActors.dispatcher(), DATE.value());
 
         assertThat(read.entries()).isEmpty();
         assertThat(read.version()).isEmpty();

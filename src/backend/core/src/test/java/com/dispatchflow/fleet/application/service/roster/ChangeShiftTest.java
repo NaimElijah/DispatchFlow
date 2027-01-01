@@ -55,7 +55,7 @@ class ChangeShiftTest {
         Version version = change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty());
 
         assertThat(version).isEqualTo(Version.of(0));
-        assertThat(fixtures.rosters.get(ORDINARY_DAY).map(RosterDescription::of))
+        assertThat(fixtures.rosters.find(ORDINARY_DAY).map(RosterDescription::of))
                 .contains(new RosterDescription(
                         ORDINARY_DAY,
                         List.of(new RosterEntry(
@@ -75,7 +75,7 @@ class ChangeShiftTest {
         assertChangeRefused(
                 () -> change(SPRING_FORWARD.value(), skipped, FOUR, Optional.empty()),
                 new NonexistentLocalTime(LocalDateTime.of(SPRING_FORWARD.value(), skipped)));
-        assertThat(fixtures.rosters.get(SPRING_FORWARD)).isEmpty();
+        assertThat(fixtures.rosters.find(SPRING_FORWARD)).isEmpty();
     }
 
     @Test
@@ -109,7 +109,7 @@ class ChangeShiftTest {
                 .isInstanceOfSatisfying(
                         NotFound.class, missing -> assertThat(missing.id()).isEqualTo(DANA.value()));
 
-        assertThat(fixtures.rosters.get(ORDINARY_DAY)).isEmpty();
+        assertThat(fixtures.rosters.find(ORDINARY_DAY)).isEmpty();
         assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
     }
 
@@ -141,7 +141,7 @@ class ChangeShiftTest {
         Version version = change(ORDINARY_DAY.value(), EIGHT, LocalTime.of(12, 0), Optional.of(Version.of(0)));
 
         assertThat(version).isEqualTo(Version.of(1));
-        assertThat(fixtures.rosters.get(ORDINARY_DAY).orElseThrow().entryOf(DANA))
+        assertThat(fixtures.rosters.find(ORDINARY_DAY).orElseThrow().entryOf(DANA))
                 .map(entry -> entry.shift().hours())
                 .contains(ShiftHours.of(EIGHT, LocalTime.of(12, 0)));
         assertStoredChangeRecorded();
@@ -154,7 +154,7 @@ class ChangeShiftTest {
 
         assertChangeRefused(
                 () -> change(ORDINARY_DAY.value(), EIGHT, FOUR, Optional.empty()), new NotAnActiveDriver(DANA));
-        assertThat(fixtures.rosters.get(ORDINARY_DAY)).isEmpty();
+        assertThat(fixtures.rosters.find(ORDINARY_DAY)).isEmpty();
     }
 
     @Test
@@ -163,7 +163,7 @@ class ChangeShiftTest {
         DeliveryDate yesterday = DeliveryDate.of(RosterFixtures.TODAY.minusDays(1));
 
         assertChangeRefused(() -> change(yesterday.value(), EIGHT, FOUR, Optional.empty()), new DateInPast(yesterday));
-        assertThat(fixtures.rosters.get(yesterday)).isEmpty();
+        assertThat(fixtures.rosters.find(yesterday)).isEmpty();
     }
 
     @Test

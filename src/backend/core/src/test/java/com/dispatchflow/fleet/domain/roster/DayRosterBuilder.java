@@ -114,9 +114,9 @@ public final class DayRosterBuilder {
             roster.changeShift(driver, entry.shift().hours(), ActiveState.ACTIVE, date.value());
             switch (entry.vehicle()) {
                 case RosterVehicle.NotSet notSet -> {}
-                case RosterVehicle.NoVehicle noVehicle -> roster.unassign(driver, date.value());
+                case RosterVehicle.NoVehicle noVehicle -> roster.unassignVehicle(driver, date.value());
                 case RosterVehicle.Assigned(VehicleId vehicle) ->
-                    roster.assign(driver, vehicle, ActiveState.ACTIVE, ActiveState.ACTIVE, date.value());
+                    roster.assignVehicle(driver, vehicle, ActiveState.ACTIVE, ActiveState.ACTIVE, date.value());
             }
             if (entry.availability() == Availability.UNAVAILABLE) {
                 roster.markDriverUnavailable(driver, date.value());

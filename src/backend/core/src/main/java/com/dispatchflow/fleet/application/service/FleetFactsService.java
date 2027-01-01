@@ -44,15 +44,17 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Whether each driver is active combines Access's {@link Accounts} answer, asked at each read,
  * with the driver record's {@code DriverStatus}, read through {@code Driver.status} (ADR-062,
- * ADR-103): {@link #rosterOn} asks {@code activeDriversAmong} once for the date's drivers and keeps
- * the active ones (DL §4.2); {@link #driverOn} asks {@code activeDriversAmong} for its one
- * driver, when their record is active, and {@link #assignability} will ask {@code isActiveDriver}. The combined answer becomes the domain's {@code ActiveState} for {@code
+ * ADR-103): {@link #getRosterOn} asks {@code activeDriversAmong} once for the date's drivers and
+ * keeps the active ones (DL §4.2); {@link #findRosteredDriver} asks {@code activeDriversAmong} for
+ * its one driver, when their record is active, and {@link #checkAssignable} will ask {@code
+ * isActiveDriver}. The combined answer becomes the domain's {@code ActiveState} for {@code
  * DayRoster.checkAssignable}, and its refusal becomes an {@link AssignabilityFact.Reason}.
  *
  * <p>Neither {@code FleetRegister} nor {@code DayRoster} records when an entry changed, which
- * {@link #changesSince} needs; that record is not added yet. {@link #assignability} and {@link
+ * {@link #changesSince} needs; that record is not added yet. {@link #checkAssignable} and {@link
  * #changesSince} serve hand-overs and re-optimization, which the Alpha doesn't have, so their
- * bodies are not built yet; {@link #register}, {@link #rosterOn} and {@link #driverOn} are (#210).
+ * bodies are not built yet; {@link #getFleetRegister}, {@link #getRosterOn} and {@link
+ * #findRosteredDriver} are (#210).
  *
  * <p>Its reads join the caller's transaction, such as the daily solve's read-only one at REPEATABLE
  * READ, and never open one of another isolation (ADR-179).
@@ -91,15 +93,15 @@ public class FleetFactsService implements FleetFacts {
      * active; before the register is first stored it has neither.
      */
     @Override
-    public RegisterFacts register() {
+    public RegisterFacts getFleetRegister() {
         return registers
-                .get()
+                .find()
                 .map(register -> new RegisterFacts(
                         register.depots().stream()
-                                .map(FleetFactsService::depotFact)
+                                .map(FleetFactsService::toDepotFact)
                                 .toList(),
                         register.vehicles().stream()
-                                .map(FleetFactsService::vehicleFact)
+                                .map(FleetFactsService::toVehicleFact)
                                 .toList()))
                 .orElseGet(() -> new RegisterFacts(List.of(), List.of()));
     }
@@ -111,8 +113,8 @@ public class FleetFactsService implements FleetFacts {
      * is active, which of them are active drivers.
      */
     @Override
-    public RosterFacts rosterOn(DeliveryDate date) {
-        Optional<DayRoster> found = rosters.get(date);
+    public RosterFacts getRosterOn(DeliveryDate date) {
+        Optional<DayRoster> found = rosters.find(date);
         if (found.isEmpty()) {
             return new RosterFacts(date, List.of(), List.of());
         }
@@ -122,7 +124,7 @@ public class FleetFactsService implements FleetFacts {
                 statusesOf(entries.stream().map(RosterEntry::driver).toList());
         List<RosteredDriver> active = entries.stream()
                 .filter(entry -> statuses.get(entry.driver()) == DriverStatusFact.ACTIVE)
-                .map(entry -> rosteredDriver(entry, DriverStatusFact.ACTIVE))
+                .map(entry -> toRosteredDriver(entry, DriverStatusFact.ACTIVE))
                 .toList();
         return new RosterFacts(date, active, roster.unavailableVehicles());
     }
@@ -136,10 +138,11 @@ public class FleetFactsService implements FleetFacts {
      * @throws NotFound when the driver's record is active and no account has its ID
      */
     @Override
-    public Optional<RosteredDriver> driverOn(DeliveryDate date, AccountId driver) {
-        return rosters.get(date)
+    public Optional<RosteredDriver> findRosteredDriver(DeliveryDate date, AccountId driver) {
+        return rosters.find(date)
                 .flatMap(roster -> roster.entryOf(driver))
-                .map(entry -> rosteredDriver(entry, statusesOf(List.of(driver)).get(driver)));
+                .map(entry ->
+                        toRosteredDriver(entry, statusesOf(List.of(driver)).get(driver)));
     }
 
     /**
@@ -148,7 +151,7 @@ public class FleetFactsService implements FleetFacts {
      * <p>To Be Implemented.
      */
     @Override
-    public AssignabilityFact assignability(DeliveryDate date, VehicleId vehicle, AccountId driver) {
+    public AssignabilityFact checkAssignable(DeliveryDate date, VehicleId vehicle, AccountId driver) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
@@ -169,7 +172,7 @@ public class FleetFactsService implements FleetFacts {
      */
     private Map<AccountId, DriverStatusFact> statusesOf(List<AccountId> asked) {
         Map<AccountId, Driver> records =
-                drivers.getAll(asked).stream().collect(Collectors.toMap(Driver::id, Function.identity()));
+                drivers.listByIds(asked).stream().collect(Collectors.toMap(Driver::id, Function.identity()));
         Map<AccountId, DriverStatusFact> statuses = new LinkedHashMap<>();
         for (AccountId driver : asked) {
             statuses.put(driver, recordStatusOf(Optional.ofNullable(records.get(driver))));
@@ -197,23 +200,23 @@ public class FleetFactsService implements FleetFacts {
                 .orElse(DriverStatusFact.NOT_A_DRIVER);
     }
 
-    private static RosteredDriver rosteredDriver(RosterEntry entry, DriverStatusFact status) {
+    private static RosteredDriver toRosteredDriver(RosterEntry entry, DriverStatusFact status) {
         return new RosteredDriver(
                 entry.driver(),
                 new TimeWindow(entry.shift().start(), entry.shift().end()),
-                entry.vehicle().driven(),
+                entry.vehicle().drivenVehicle(),
                 entry.availability() == Availability.AVAILABLE,
                 status);
     }
 
-    private static DepotFact depotFact(Depot depot) {
+    private static DepotFact toDepotFact(Depot depot) {
         return new DepotFact(
                 depot.id(),
                 depot.location(),
                 depot.hours().map(hours -> new DepotFact.OpeningHours(hours.opens(), hours.closes())));
     }
 
-    private static VehicleFact vehicleFact(Vehicle vehicle) {
+    private static VehicleFact toVehicleFact(Vehicle vehicle) {
         VehicleDetails details = vehicle.details();
         return new VehicleFact(
                 vehicle.id(),

@@ -191,7 +191,7 @@ class ChangeVehicleTest {
     }
 
     private List<VehicleDescription> vehicles() {
-        return registers.get().orElseThrow().vehicles().stream()
+        return registers.find().orElseThrow().vehicles().stream()
                 .map(VehicleDescription::of)
                 .toList();
     }

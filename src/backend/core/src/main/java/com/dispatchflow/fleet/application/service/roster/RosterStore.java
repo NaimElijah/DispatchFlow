@@ -31,7 +31,7 @@ final class RosterStore {
      * @return the roster
      */
     static DayRoster loadOrOpen(DayRosterRepository rosters, IdGenerator ids, DeliveryDate date) {
-        return rosters.get(date).orElseGet(() -> DayRoster.open(DayRosterId.of(ids.next()), date));
+        return rosters.find(date).orElseGet(() -> DayRoster.open(DayRosterId.of(ids.next()), date));
     }
 
     /**
@@ -55,7 +55,7 @@ final class RosterStore {
      * @throws StaleVersion when another call stored the date's roster first, or changed it since it
      *     was loaded
      */
-    static Version store(DayRosterRepository rosters, DayRoster roster) {
+    static Version addOrSave(DayRosterRepository rosters, DayRoster roster) {
         if (roster.savedVersion().isPresent()) {
             rosters.save(roster);
         } else {

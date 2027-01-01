@@ -31,7 +31,7 @@ class RosterContractKindsTest {
     @ParameterizedTest
     @MethodSource("vehicles")
     void GivenEachRosterVehicle_WhenItsKindIsWritten_ThenItIsItsRecordsCodeOf(RosterVehicle vehicle) {
-        String written = JSON.writeValueAsString(FleetRosterController.vehicleDto(vehicle));
+        String written = JSON.writeValueAsString(FleetRosterController.toVehicleDto(vehicle));
 
         assertThat(JSON.readTree(written).path("kind").asString()).isEqualTo(DomainError.codeOf(vehicle.getClass()));
     }
@@ -39,11 +39,12 @@ class RosterContractKindsTest {
     @Test
     void GivenAnAssignedVehicle_WhenWritten_ThenItCarriesTheVehicleIdAndTheOthersCarryNone() {
         assertThat(JSON.readTree(JSON.writeValueAsString(
-                                FleetRosterController.vehicleDto(new RosterVehicle.Assigned(DayRosterBuilder.V1))))
+                                FleetRosterController.toVehicleDto(new RosterVehicle.Assigned(DayRosterBuilder.V1))))
                         .path("vehicleId")
                         .asString())
                 .isEqualTo(DayRosterBuilder.V1.value().toString());
-        assertThat(JSON.readTree(JSON.writeValueAsString(FleetRosterController.vehicleDto(new RosterVehicle.NotSet())))
+        assertThat(JSON.readTree(
+                                JSON.writeValueAsString(FleetRosterController.toVehicleDto(new RosterVehicle.NotSet())))
                         .has("vehicleId"))
                 .isFalse();
     }

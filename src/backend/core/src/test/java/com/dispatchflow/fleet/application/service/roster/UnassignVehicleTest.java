@@ -40,7 +40,7 @@ class UnassignVehicleTest {
                 .unassign(fixtures.dispatcher, DATE.value(), DANA, Optional.of(Version.of(0)));
 
         assertThat(version).isEqualTo(Version.of(1));
-        assertThat(fixtures.rosters.get(DATE).orElseThrow().entryOf(DANA))
+        assertThat(fixtures.rosters.find(DATE).orElseThrow().entryOf(DANA))
                 .map(RosterEntry::vehicle)
                 .contains(new RosterVehicle.NoVehicle());
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.succeeded());
@@ -55,7 +55,7 @@ class UnassignVehicleTest {
                 () -> fixtures.unassignVehicle().unassign(fixtures.dispatcher, DATE.value(), DANA, Optional.empty()),
                 new DriverNotRostered(DANA));
 
-        assertThat(fixtures.rosters.get(DATE)).isEmpty();
+        assertThat(fixtures.rosters.find(DATE)).isEmpty();
         assertThat(fixtures.appended.only().outcome()).isEqualTo(AuditOutcome.refused(new DriverNotRostered(DANA)));
         assertThat(fixtures.appended.only().records()).containsExactly(NamedRecord.of(DANA));
     }
@@ -101,7 +101,7 @@ class UnassignVehicleTest {
                 .isInstanceOf(StaleVersion.class);
 
         assertThat(fixtures.rosters.storedVersion(DATE)).contains(Version.of(0));
-        assertThat(fixtures.rosters.get(DATE).orElseThrow().entryOf(DANA))
+        assertThat(fixtures.rosters.find(DATE).orElseThrow().entryOf(DANA))
                 .map(RosterEntry::vehicle)
                 .contains(new RosterVehicle.Assigned(DayRosterBuilder.V1));
     }

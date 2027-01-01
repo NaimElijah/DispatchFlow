@@ -44,7 +44,7 @@ public record ProposedDriver(
      *     TextTooLong}, {@code TextHasForbiddenCharacters} or {@code InvalidPhoneNumber}, each naming
      *     its field (ADR-215)
      */
-    DriverContact contact() {
+    DriverContact toContact() {
         return new DriverContact(
                 RuleViolation.inField("name", () -> DriverName.of(name)),
                 RuleViolation.inField("phone", () -> PhoneNumber.parse(phone)));
@@ -57,7 +57,7 @@ public record ProposedDriver(
      * @throws RuleViolation with Fleet's {@code InvalidShift} when the end is not after the start
      *     (FR-190)
      */
-    ShiftHours defaultShift() {
+    ShiftHours toDefaultShift() {
         return ShiftHours.of(shiftStart, shiftEnd);
     }
 

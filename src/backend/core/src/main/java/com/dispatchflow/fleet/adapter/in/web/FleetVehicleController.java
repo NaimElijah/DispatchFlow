@@ -59,7 +59,7 @@ class FleetVehicleController implements FleetVehiclesApi {
             @Nullable String ifNoneMatch,
             @Nullable String xApp,
             @Nullable String xAppVersion) {
-        Optional<Version> expected = ifMatch == null ? Optional.empty() : Optional.of(versionOf(ifMatch));
+        Optional<Version> expected = ifMatch == null ? Optional.empty() : Optional.of(parseVersion(ifMatch));
         AddedVehicle added = addVehicle.add(
                 CurrentActor.get(),
                 new ProposedVehicle(
@@ -70,8 +70,8 @@ class FleetVehicleController implements FleetVehiclesApi {
                         DepotId.of(addVehicleRequestDto.startDepotId()),
                         DepotId.of(addVehicleRequestDto.endDepotId())),
                 expected);
-        return ResponseEntity.created(path(added.vehicle().value()))
-                .eTag(entityTag(added.version()))
+        return ResponseEntity.created(toVehicleUri(added.vehicle().value()))
+                .eTag(toEntityTag(added.version()))
                 .body(new AddedVehicleDto(added.vehicle().value()));
     }
 
@@ -92,22 +92,22 @@ class FleetVehicleController implements FleetVehiclesApi {
                         changeVehicleRequestDto.capacityLitres(),
                         DepotId.of(changeVehicleRequestDto.startDepotId()),
                         DepotId.of(changeVehicleRequestDto.endDepotId())),
-                versionOf(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(version)).build();
+                parseVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(version)).build();
     }
 
-    private static URI path(UUID vehicle) {
+    private static URI toVehicleUri(UUID vehicle) {
         return UriComponentsBuilder.fromPath(VEHICLE_PATH)
                 .buildAndExpand(vehicle)
                 .toUri();
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 
     /** The version an {@code If-Match} names, its form already checked by the contract's pattern. */
-    private static Version versionOf(String ifMatch) {
+    private static Version parseVersion(String ifMatch) {
         return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
     }
 }

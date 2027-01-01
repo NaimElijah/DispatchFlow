@@ -67,8 +67,8 @@ class FleetDriverController implements FleetDriversApi {
 
     @Override
     public ResponseEntity<DriversDto> listDrivers(@Nullable String xApp, @Nullable String xAppVersion) {
-        return ResponseEntity.ok(new DriversDto(fleetQueries.drivers(CurrentActor.get()).stream()
-                .map(FleetDriverController::driverDto)
+        return ResponseEntity.ok(new DriversDto(fleetQueries.listDrivers(CurrentActor.get()).stream()
+                .map(FleetDriverController::toDriverDto)
                 .toList()));
     }
 
@@ -76,7 +76,7 @@ class FleetDriverController implements FleetDriversApi {
     public ResponseEntity<UnlinkedDriverAccountsDto> listUnlinkedDriverAccounts(
             @Nullable String xApp, @Nullable String xAppVersion) {
         return ResponseEntity.ok(
-                new UnlinkedDriverAccountsDto(fleetQueries.unlinkedDriverAccounts(CurrentActor.get()).stream()
+                new UnlinkedDriverAccountsDto(fleetQueries.listUnlinkedDriverAccounts(CurrentActor.get()).stream()
                         .map(account ->
                                 new UnlinkedDriverAccountDto(account.account().value(), account.address()))
                         .toList()));
@@ -88,14 +88,14 @@ class FleetDriverController implements FleetDriversApi {
         RegisteredDriver registered = registerDriver.register(
                 CurrentActor.get(),
                 AccountId.of(registerDriverRequestDto.accountId()),
-                proposed(
+                buildProposedDriver(
                         registerDriverRequestDto.name(),
                         registerDriverRequestDto.phone(),
                         registerDriverRequestDto.defaultShift(),
                         registerDriverRequestDto.defaultVehicleId()));
         UUID account = registered.account().value();
-        return ResponseEntity.created(path(account))
-                .eTag(entityTag(registered.version()))
+        return ResponseEntity.created(toDriverUri(account))
+                .eTag(toEntityTag(registered.version()))
                 .body(new RegisteredDriverDto(account));
     }
 
@@ -109,21 +109,21 @@ class FleetDriverController implements FleetDriversApi {
         Version version = changeDriverDetails.change(
                 CurrentActor.get(),
                 AccountId.of(accountId),
-                proposed(
+                buildProposedDriver(
                         changeDriverDetailsRequestDto.name(),
                         changeDriverDetailsRequestDto.phone(),
                         changeDriverDetailsRequestDto.defaultShift(),
                         changeDriverDetailsRequestDto.defaultVehicleId()),
-                versionOf(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(version)).build();
+                parseVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(version)).build();
     }
 
-    private static ProposedDriver proposed(String name, String phone, ShiftHoursDto shift, UUID vehicle) {
+    private static ProposedDriver buildProposedDriver(String name, String phone, ShiftHoursDto shift, UUID vehicle) {
         return new ProposedDriver(
                 name, phone, LocalTime.parse(shift.start()), LocalTime.parse(shift.end()), VehicleId.of(vehicle));
     }
 
-    private static DriverViewDto driverDto(DriverView view) {
+    private static DriverViewDto toDriverDto(DriverView view) {
         return new DriverViewDto(
                 view.driver().value(),
                 view.contact().map(contact -> contact.name().value()).orElse(null),
@@ -133,21 +133,21 @@ class FleetDriverController implements FleetDriversApi {
                         HOUR_AND_MINUTE.format(view.defaultShift().end())),
                 view.defaultVehicle().value(),
                 view.status() instanceof DriverStatus.Active,
-                entityTag(view.version()));
+                toEntityTag(view.version()));
     }
 
-    private static URI path(UUID account) {
+    private static URI toDriverUri(UUID account) {
         return UriComponentsBuilder.fromPath(DRIVER_PATH)
                 .buildAndExpand(account)
                 .toUri();
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 
     /** The version an {@code If-Match} names, its form already checked by the contract's pattern. */
-    private static Version versionOf(String ifMatch) {
+    private static Version parseVersion(String ifMatch) {
         return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
     }
 }

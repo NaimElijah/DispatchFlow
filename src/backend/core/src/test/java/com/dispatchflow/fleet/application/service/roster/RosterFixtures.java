@@ -51,7 +51,7 @@ final class RosterFixtures {
 
     /** The date's stored roster, as an audit record names it. */
     NamedRecord storedRosterOn(DeliveryDate date) {
-        return NamedRecord.of(rosters.get(date).orElseThrow().id());
+        return NamedRecord.of(rosters.find(date).orElseThrow().id());
     }
 
     FillDayRoster fillDayRoster() {

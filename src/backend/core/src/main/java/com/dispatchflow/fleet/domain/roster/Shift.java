@@ -69,7 +69,7 @@ public record Shift(DeliveryDate date, ShiftHours hours) {
      *
      * @return the start's seconds within the day
      */
-    public DaySeconds startInDay() {
+    public DaySeconds startSinceMidnight() {
         return DaySeconds.at(start());
     }
 
@@ -78,7 +78,7 @@ public record Shift(DeliveryDate date, ShiftHours hours) {
      *
      * @return the end's seconds within the day
      */
-    public DaySeconds endInDay() {
+    public DaySeconds endSinceMidnight() {
         return DaySeconds.at(end());
     }
 }

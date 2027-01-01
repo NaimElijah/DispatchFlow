@@ -174,7 +174,7 @@ public class DayRoster extends AggregateRoot {
      * @return one entry per rostered driver, unmodifiable, in the order they were rostered
      */
     public List<RosterEntry> entries() {
-        return entries.stream().map(StoredRosterEntry::entry).toList();
+        return entries.stream().map(StoredRosterEntry::toRosterEntry).toList();
     }
 
     /**
@@ -204,7 +204,7 @@ public class DayRoster extends AggregateRoot {
      *     com.dispatchflow.fleet.domain.driver.Driver#rosterDefaultOn},
      *     with Access's answer on the account
      * @param activeVehicles the fleet register's active vehicles, from {@link
-     *     com.dispatchflow.fleet.domain.register.FleetRegister#activeVehicles()}
+     *     com.dispatchflow.fleet.domain.register.FleetRegister#activeVehicleIds()}
      * @param today the current date in {@code Asia/Jerusalem}
      * @return the drivers filled and the drivers skipped, each with its reason
      * @throws RuleViolation with {@link DateInPast} for a past date (BR-142)
@@ -217,20 +217,20 @@ public class DayRoster extends AggregateRoot {
         List<SkippedDriver> skipped = new ArrayList<>();
         for (RosterDefault fallback : defaults) {
             AccountId driver = fallback.driver();
-            RosterEntry current = find(driver).orElse(null);
+            RosterEntry current = findEntry(driver).orElse(null);
             boolean nothingToFill = current != null && !(current.vehicle() instanceof RosterVehicle.NotSet);
             // On a day off a driver not yet on the roster isn't rostered, so there is nothing to report.
             boolean dayOffAndNotRostered = current == null && fallback.hours().isEmpty();
             if (!seen.add(driver) || nothingToFill || dayOffAndNotRostered) {
                 continue;
             }
-            Optional<DomainError> refusal = refusalOf(fallback, current, active);
+            Optional<DomainError> refusal = findReasonToSkip(fallback, current, active);
             if (refusal.isPresent()) {
                 skipped.add(new SkippedDriver(driver, refusal.get()));
                 continue;
             }
             RosterVehicle vehicle = new RosterVehicle.Assigned(fallback.vehicle());
-            put(
+            addOrReplaceEntry(
                     current == null
                             ? new RosterEntry(
                                     driver,
@@ -247,7 +247,7 @@ public class DayRoster extends AggregateRoot {
     }
 
     /** Why a default can't fill its driver's unset values, or empty when it can. */
-    private Optional<DomainError> refusalOf(
+    private Optional<DomainError> findReasonToSkip(
             RosterDefault fallback, @Nullable RosterEntry current, Set<VehicleId> activeVehicles) {
         if (fallback.driverActiveState() != ActiveState.ACTIVE) {
             return Optional.of(new NotAnActiveDriver(fallback.driver()));
@@ -263,7 +263,7 @@ public class DayRoster extends AggregateRoot {
         if (!activeVehicles.contains(fallback.vehicle())) {
             return Optional.of(new VehicleNotActive(fallback.vehicle()));
         }
-        return holderOf(fallback.vehicle()).map(holder -> new VehicleAlreadyAssigned(fallback.vehicle(), holder));
+        return findDriverOf(fallback.vehicle()).map(holder -> new VehicleAlreadyAssigned(fallback.vehicle(), holder));
     }
 
     /**
@@ -286,7 +286,7 @@ public class DayRoster extends AggregateRoot {
         requireNotPast(today);
         requireActiveDriver(driver, activeState);
         Shift shift = Shift.on(date, hours);
-        put(find(driver)
+        addOrReplaceEntry(findEntry(driver)
                 .map(current -> current.withShift(shift))
                 .orElseGet(() -> new RosterEntry(driver, shift, new RosterVehicle.NotSet(), Availability.AVAILABLE)));
         requireInvariants();
@@ -307,7 +307,7 @@ public class DayRoster extends AggregateRoot {
      *     has no shift this date, {@link VehicleAlreadyAssigned} when another driver drives the
      *     vehicle, or {@link DriverAlreadyHasVehicle} when the driver drives another vehicle
      */
-    public void assign(
+    public void assignVehicle(
             AccountId driver,
             VehicleId vehicle,
             ActiveState driverActiveState,
@@ -320,11 +320,11 @@ public class DayRoster extends AggregateRoot {
         requireNotPast(today);
         requireActiveDriver(driver, driverActiveState);
         requireActiveVehicle(vehicle, vehicleActiveState);
-        RosterEntry entry = rostered(driver);
+        RosterEntry entry = requireEntry(driver);
         if (entry.drives(vehicle)) {
             return;
         }
-        Optional<AccountId> holder = holderOf(vehicle);
+        Optional<AccountId> holder = findDriverOf(vehicle);
         if (holder.isPresent()) {
             throw new RuleViolation(new VehicleAlreadyAssigned(vehicle, holder.get()));
         }
@@ -332,7 +332,7 @@ public class DayRoster extends AggregateRoot {
         if (own.isPresent()) {
             throw new RuleViolation(new DriverAlreadyHasVehicle(driver, own.get()));
         }
-        put(entry.withVehicle(new RosterVehicle.Assigned(vehicle)));
+        addOrReplaceEntry(entry.withVehicle(new RosterVehicle.Assigned(vehicle)));
         requireInvariants();
     }
 
@@ -345,9 +345,9 @@ public class DayRoster extends AggregateRoot {
      * @throws RuleViolation with {@link DateInPast} for a past date (BR-142), or {@link
      *     DriverNotRostered} when the driver has no shift this date
      */
-    public void unassign(AccountId driver, LocalDate today) {
+    public void unassignVehicle(AccountId driver, LocalDate today) {
         requireNotPast(today);
-        put(rostered(driver).withVehicle(new RosterVehicle.NoVehicle()));
+        addOrReplaceEntry(requireEntry(driver).withVehicle(new RosterVehicle.NoVehicle()));
         requireInvariants();
     }
 
@@ -362,7 +362,7 @@ public class DayRoster extends AggregateRoot {
      */
     public void markDriverUnavailable(AccountId driver, LocalDate today) {
         requireNotPast(today);
-        put(rostered(driver).withAvailability(Availability.UNAVAILABLE));
+        addOrReplaceEntry(requireEntry(driver).withAvailability(Availability.UNAVAILABLE));
         requireInvariants();
     }
 
@@ -377,7 +377,7 @@ public class DayRoster extends AggregateRoot {
      */
     public void markDriverAvailable(AccountId driver, LocalDate today) {
         requireNotPast(today);
-        put(rostered(driver).withAvailability(Availability.AVAILABLE));
+        addOrReplaceEntry(requireEntry(driver).withAvailability(Availability.AVAILABLE));
         requireInvariants();
     }
 
@@ -449,20 +449,20 @@ public class DayRoster extends AggregateRoot {
         Objects.requireNonNull(vehicle, "vehicle");
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
-        Optional<AccountId> holder = holderOf(vehicle);
+        Optional<AccountId> holder = findDriverOf(vehicle);
         if (holder.filter(to::equals).isPresent()) {
             return;
         }
         if (holder.isPresent() && !holder.get().equals(from)) {
             throw new RuleViolation(new VehicleAlreadyAssigned(vehicle, holder.get()));
         }
-        RosterEntry receiver = rostered(to);
+        RosterEntry receiver = requireEntry(to);
         Optional<VehicleId> own = receiver.drivenVehicle();
         if (own.isPresent()) {
             throw new RuleViolation(new DriverAlreadyHasVehicle(to, own.get()));
         }
-        holder.ifPresent(giver -> put(rostered(giver).withVehicle(new RosterVehicle.NoVehicle())));
-        put(receiver.withVehicle(new RosterVehicle.Assigned(vehicle)));
+        holder.ifPresent(giver -> addOrReplaceEntry(requireEntry(giver).withVehicle(new RosterVehicle.NoVehicle())));
+        addOrReplaceEntry(receiver.withVehicle(new RosterVehicle.Assigned(vehicle)));
         requireInvariants();
     }
 
@@ -485,7 +485,7 @@ public class DayRoster extends AggregateRoot {
         if (activeState != ActiveState.ACTIVE) {
             return new Assignability.NotAssignable(new NotAnActiveDriver(driver));
         }
-        Optional<RosterEntry> found = find(driver);
+        Optional<RosterEntry> found = findEntry(driver);
         if (found.isEmpty()) {
             return new Assignability.NotAssignable(new DriverNotRostered(driver));
         }
@@ -507,7 +507,7 @@ public class DayRoster extends AggregateRoot {
      * @return their entry, or empty when they are not on the roster
      */
     public Optional<RosterEntry> entryOf(AccountId driver) {
-        return find(Objects.requireNonNull(driver, "driver"));
+        return findEntry(Objects.requireNonNull(driver, "driver"));
     }
 
     private OptionalInt indexOf(AccountId driver) {
@@ -516,26 +516,26 @@ public class DayRoster extends AggregateRoot {
                 .findFirst();
     }
 
-    private Optional<RosterEntry> find(AccountId driver) {
+    private Optional<RosterEntry> findEntry(AccountId driver) {
         OptionalInt index = indexOf(driver);
-        return index.isPresent() ? Optional.of(entries.get(index.getAsInt()).entry()) : Optional.empty();
+        return index.isPresent() ? Optional.of(entries.get(index.getAsInt()).toRosterEntry()) : Optional.empty();
     }
 
     /** Replaces the driver's entry where it stands, or adds a driver not yet rostered at the end. */
-    private void put(RosterEntry entry) {
+    private void addOrReplaceEntry(RosterEntry entry) {
         StoredRosterEntry stored = new StoredRosterEntry(entry);
         indexOf(entry.driver()).ifPresentOrElse(index -> entries.set(index, stored), () -> entries.add(stored));
     }
 
-    private Optional<AccountId> holderOf(VehicleId vehicle) {
+    private Optional<AccountId> findDriverOf(VehicleId vehicle) {
         return entries().stream()
                 .filter(entry -> entry.drives(vehicle))
                 .map(RosterEntry::driver)
                 .findFirst();
     }
 
-    private RosterEntry rostered(AccountId driver) {
-        return find(Objects.requireNonNull(driver, "driver"))
+    private RosterEntry requireEntry(AccountId driver) {
+        return findEntry(Objects.requireNonNull(driver, "driver"))
                 .orElseThrow(() -> new RuleViolation(new DriverNotRostered(driver)));
     }
 

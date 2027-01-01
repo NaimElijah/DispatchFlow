@@ -43,9 +43,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link JpaFleetViews#drivers} against PostgreSQL (ADR-178): every driver record, in each state,
- * comes back whole with its version, in the order they were registered whatever their IDs sort as,
- * and a damaged row is a {@code StoredStateInvalid} incident.
+ * {@link JpaFleetViews#listDrivers} against PostgreSQL (ADR-178): every driver record, in each
+ * state, comes back whole with its version, in the order they were registered whatever their IDs
+ * sort as, and a damaged row is a {@code StoredStateInvalid} incident.
  *
  * <p>The read answers every driver, and other classes store some, so each test starts by deleting
  * them. It ends the same way, because a damaged row left behind would fail any other class that
@@ -102,7 +102,7 @@ class DriverViewsPersistenceIT {
         register(1);
         change(1, driver -> driver.anonymizeWithAccount(RETIRED_AT));
 
-        assertThat(views.drivers())
+        assertThat(views.listDrivers())
                 .containsExactly(
                         view(5, new DriverStatus.Active(), Optional.of(contact(5)), WeeklyShifts.none(), 0),
                         new DriverView(
@@ -130,7 +130,7 @@ class DriverViewsPersistenceIT {
 
     @Test
     void GivenNoDrivers_WhenTheDriversViewIsRead_ThenItIsEmpty() {
-        assertThat(views.drivers()).isEmpty();
+        assertThat(views.listDrivers()).isEmpty();
     }
 
     /** Each damage passes the schema's own checks, so only the read can refuse it. */
@@ -162,7 +162,7 @@ class DriverViewsPersistenceIT {
         change(6, driver -> driver.changeWeeklyShifts(ONE_DAY));
         assertThat(owner.sql(damage).update()).isOne();
 
-        Throwable thrown = catchThrowable(() -> views.drivers());
+        Throwable thrown = catchThrowable(() -> views.listDrivers());
 
         // Hibernate wraps what a converter throws, so a refused name is a cause and the rest are not.
         assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause)
@@ -179,7 +179,7 @@ class DriverViewsPersistenceIT {
 
     private void change(int n, Consumer<Driver> change) {
         transactions.inTransaction(() -> {
-            Driver driver = drivers.get(account(n)).orElseThrow();
+            Driver driver = drivers.find(account(n)).orElseThrow();
             change.accept(driver);
             drivers.save(driver);
         });

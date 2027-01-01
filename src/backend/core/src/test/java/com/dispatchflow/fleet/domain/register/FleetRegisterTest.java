@@ -259,7 +259,7 @@ class FleetRegisterTest {
         assertThat(vehicleIn(register, NEW_VEHICLE))
                 .isEqualTo(new VehicleDescription(NEW_VEHICLE, details(99), Optional.empty()));
         assertThat(register.activeStateOf(NEW_VEHICLE)).isEqualTo(ActiveState.ACTIVE);
-        assertThat(register.activeVehicles()).containsExactly(NEW_VEHICLE);
+        assertThat(register.activeVehicleIds()).containsExactly(NEW_VEHICLE);
         assertThat(register.pendingEvents()).isEmpty();
     }
 
@@ -269,7 +269,7 @@ class FleetRegisterTest {
 
         register.addVehicle(NEW_VEHICLE, details(99));
 
-        assertThat(register.activeVehicles()).hasSize(FleetRegister.MAX_ACTIVE_VEHICLES);
+        assertThat(register.activeVehicleIds()).hasSize(FleetRegister.MAX_ACTIVE_VEHICLES);
     }
 
     @Test
@@ -289,7 +289,7 @@ class FleetRegisterTest {
 
         register.addVehicle(NEW_VEHICLE, details(99));
 
-        assertThat(register.activeVehicles()).hasSize(15).contains(NEW_VEHICLE);
+        assertThat(register.activeVehicleIds()).hasSize(15).contains(NEW_VEHICLE);
     }
 
     @Test
@@ -547,7 +547,7 @@ class FleetRegisterTest {
 
         assertThat(vehicleIn(register, vehicleId(1)).retiredAt()).contains(NOW);
         assertThat(register.activeStateOf(vehicleId(1))).isEqualTo(ActiveState.NOT_ACTIVE);
-        assertThat(register.activeVehicles()).containsExactly(vehicleId(2));
+        assertThat(register.activeVehicleIds()).containsExactly(vehicleId(2));
         assertThat(register.pendingEvents()).isEmpty();
     }
 

@@ -12,9 +12,9 @@ import java.util.Objects;
  *
  * @param plan the plan
  * @param date the plan's delivery date
- * @param cancelled whether the plan is cancelled
+ * @param isCancelled whether the plan is cancelled
  */
-public record PlanUseFact(PlanId plan, DeliveryDate date, boolean cancelled) {
+public record PlanUseFact(PlanId plan, DeliveryDate date, boolean isCancelled) {
 
     /** Checks the plan and the date are present. */
     public PlanUseFact {

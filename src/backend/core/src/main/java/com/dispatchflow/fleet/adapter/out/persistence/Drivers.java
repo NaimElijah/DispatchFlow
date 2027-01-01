@@ -49,7 +49,7 @@ interface Drivers extends Repository<Driver, UUID> {
      * @return the accounts' UUIDs
      */
     @Query(value = "SELECT id FROM fleet.driver ORDER BY registration_order", nativeQuery = true)
-    List<UUID> inRegistrationOrder();
+    List<UUID> listIdsInRegistrationOrder();
 
     /**
      * The retired drivers whose retention has ended. The end is the retirement in Israel's calendar
@@ -67,5 +67,5 @@ interface Drivers extends Repository<Driver, UUID> {
             WHERE status = 'RETIRED'
               AND (retired_at AT TIME ZONE :zone + CAST(:retention AS interval)) AT TIME ZONE :zone <= :now
             """, nativeQuery = true)
-    List<UUID> retentionEndedBy(Instant now, String zone, String retention);
+    List<UUID> listIdsDueForAnonymization(Instant now, String zone, String retention);
 }

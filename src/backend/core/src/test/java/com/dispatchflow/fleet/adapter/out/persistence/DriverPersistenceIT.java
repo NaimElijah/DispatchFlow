@@ -122,7 +122,7 @@ class DriverPersistenceIT {
         });
 
         Driver loaded =
-                transactions.inTransaction(() -> repository.get(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
 
         assertThat(DriverDescription.of(loaded)).isEqualTo(DriverDescription.of(added));
         assertThat(loaded.id()).isEqualTo(account(n));
@@ -134,7 +134,8 @@ class DriverPersistenceIT {
 
     @Test
     void GivenAnAccountWithNoDriverRecord_WhenItsDriverIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(account(6)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(account(6))))
+                .isEmpty();
     }
 
     // --- versions, events and conflicts
@@ -146,20 +147,20 @@ class DriverPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            Driver driver = repository.get(account(n)).orElseThrow();
+            Driver driver = repository.find(account(n)).orElseThrow();
             driver.changeDetails(contact(100 + n), MORNING, vehicle(100 + n));
             repository.save(driver);
         });
         long changed = storedVersion(n);
         transactions.inTransaction(() -> {
-            Driver driver = repository.get(account(n)).orElseThrow();
+            Driver driver = repository.find(account(n)).orElseThrow();
             driver.changeWeeklyShifts(SUNDAY_AND_FRIDAY);
             repository.save(driver);
         });
 
         assertThat(List.of(added, changed, storedVersion(n))).containsExactly(0L, 1L, 2L);
         assertThat(transactions.inTransaction(
-                        () -> DriverDescription.of(repository.get(account(n)).orElseThrow())))
+                        () -> DriverDescription.of(repository.find(account(n)).orElseThrow())))
                 .isEqualTo(new DriverDescription(
                         account(n),
                         new DriverStatus.Active(),
@@ -175,7 +176,7 @@ class DriverPersistenceIT {
         transactions.inTransaction(() -> repository.add(active(n)));
 
         transactions.inTransaction(() -> {
-            Driver driver = repository.get(account(n)).orElseThrow();
+            Driver driver = repository.find(account(n)).orElseThrow();
             driver.retire(PlanUses.none(), TODAY, NOW);
             repository.save(driver);
         });
@@ -192,9 +193,9 @@ class DriverPersistenceIT {
         transactions.inTransaction(() -> repository.add(active(n)));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    Driver mine = repository.get(account(n)).orElseThrow();
+                    Driver mine = repository.find(account(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        Driver theirs = repository.get(account(n)).orElseThrow();
+                        Driver theirs = repository.find(account(n)).orElseThrow();
                         theirs.changeDetails(contact(100 + n), MORNING, vehicle(n));
                         repository.save(theirs);
                     });
@@ -207,7 +208,7 @@ class DriverPersistenceIT {
                 });
 
         Driver stored =
-                transactions.inTransaction(() -> repository.get(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.defaultShift()).isEqualTo(MORNING);
         assertThat(stored.weeklyShifts()).isEqualTo(WeeklyShifts.none());
@@ -230,7 +231,7 @@ class DriverPersistenceIT {
                 });
 
         Driver stored =
-                transactions.inTransaction(() -> repository.get(account(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(account(n)).orElseThrow());
         assertThat(stored.defaultShift()).isEqualTo(MORNING);
         assertThat(storedVersion(n)).isZero();
     }
@@ -248,7 +249,7 @@ class DriverPersistenceIT {
         transactions.inTransaction(() -> repository.add(anonymized(third)));
         Set<AccountId> ours = Set.of(account(first), account(second), account(third));
 
-        List<Driver> registered = transactions.inTransaction(() -> repository.registered());
+        List<Driver> registered = transactions.inTransaction(() -> repository.listAll());
 
         // Read outside the transaction, so a collection it didn't load would fail here.
         assertThat(registered.stream().map(DriverDescription::of).filter(driver -> ours.contains(driver.id())))
@@ -331,13 +332,14 @@ class DriverPersistenceIT {
         // registered drivers other tests read never include a damaged row.
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
                     damage(jdbc, n, damage);
-                    return repository.get(account(n));
+                    return repository.find(account(n));
                 }))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo("Driver");
                     assertThat(invalid.detail()).isEqualTo(detail);
                 });
-        assertThat(transactions.inTransaction(() -> repository.get(account(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(account(n))))
+                .isPresent();
     }
 
     /**
@@ -352,7 +354,7 @@ class DriverPersistenceIT {
         // The damage and the load share a transaction, which the refused load rolls back.
         Throwable thrown = catchThrowable(() -> transactions.inTransaction(() -> {
             damage(jdbc, n, "default_shift_ends_at = default_shift_starts_at");
-            return repository.get(account(n));
+            return repository.find(account(n));
         }));
 
         assertThat(Stream.iterate(thrown, Objects::nonNull, Throwable::getCause))
@@ -360,7 +362,8 @@ class DriverPersistenceIT {
                     assertThat(invalid.subject()).isEqualTo("ShiftHours");
                     assertThat(invalid.detail()).isEqualTo("a stored value is refused with INVALID_SHIFT");
                 }));
-        assertThat(transactions.inTransaction(() -> repository.get(account(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(account(n))))
+                .isPresent();
     }
 
     static Stream<Arguments> damageTheSchemaForbids() {
@@ -392,7 +395,8 @@ class DriverPersistenceIT {
         transactions.inTransaction(() -> repository.add(base.build(n)));
 
         assertThatThrownBy(() -> damage(owner, n, damage)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(account(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(account(n))))
+                .isPresent();
     }
 
     /** The valid states the damage cases start from. */
@@ -467,7 +471,7 @@ class DriverPersistenceIT {
      */
     private List<AccountId> dueInAUtcSession(Instant now) {
         jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();
-        return repository.dueForAnonymization(now);
+        return repository.listIdsDueForAnonymization(now);
     }
 
     /**

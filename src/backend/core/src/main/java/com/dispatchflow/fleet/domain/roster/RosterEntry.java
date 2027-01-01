@@ -38,7 +38,7 @@ public record RosterEntry(AccountId driver, Shift shift, RosterVehicle vehicle, 
     }
 
     Optional<VehicleId> drivenVehicle() {
-        return vehicle.driven();
+        return vehicle.drivenVehicle();
     }
 
     boolean drives(VehicleId candidate) {

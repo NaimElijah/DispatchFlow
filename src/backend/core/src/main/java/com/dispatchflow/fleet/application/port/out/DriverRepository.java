@@ -20,7 +20,7 @@ public interface DriverRepository {
      * @param id the driver's account
      * @return the record, or empty when the account has none
      */
-    Optional<Driver> get(AccountId id);
+    Optional<Driver> find(AccountId id);
 
     /**
      * The driver records of several accounts, read at once, so a roster's drivers cost one query
@@ -29,7 +29,7 @@ public interface DriverRepository {
      * @param ids the accounts
      * @return the records of those that have one, in no order
      */
-    List<Driver> getAll(Collection<AccountId> ids);
+    List<Driver> listByIds(Collection<AccountId> ids);
 
     /**
      * Every driver record, in any state, whose defaults a roster fill reads (FR-79, FR-189); {@code
@@ -37,7 +37,7 @@ public interface DriverRepository {
      *
      * @return the records, in the order they were registered
      */
-    List<Driver> registered();
+    List<Driver> listAll();
 
     /**
      * The retired drivers whose retention may be over at an instant: retired at least a year before
@@ -48,7 +48,7 @@ public interface DriverRepository {
      * @param now the time of the retention job
      * @return their IDs, in any order; an anonymized driver is never among them
      */
-    List<AccountId> dueForAnonymization(Instant now);
+    List<AccountId> listIdsDueForAnonymization(Instant now);
 
     /**
      * Stores a new driver record (DL §3.6).

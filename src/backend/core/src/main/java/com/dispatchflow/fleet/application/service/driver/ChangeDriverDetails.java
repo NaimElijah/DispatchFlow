@@ -49,8 +49,8 @@ public final class ChangeDriverDetails {
      * @param expected the version of the driver record the caller last read (BR-76)
      * @return the driver's version once saved, for the answer's {@code ETag}
      * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
-     *     ProposedDriver#contact} and {@link ProposedDriver#defaultShift} say; then with Fleet's {@code
-     *     NotAnActiveDriver} when the driver is retired or anonymized
+     *     ProposedDriver#toContact} and {@link ProposedDriver#toDefaultShift} say; then with
+     *     Fleet's {@code NotAnActiveDriver} when the driver is retired or anonymized
      * @throws NotFound when no driver record has the account's ID, once its refused record is stored
      * @throws StaleVersion when the driver record is no longer at {@code expected}, or changed
      *     before the save (BR-76)
@@ -64,8 +64,8 @@ public final class ChangeDriverDetails {
                 () -> change.apply(
                         actor,
                         account,
-                        proposed.contact(),
-                        proposed.defaultShift(),
+                        proposed.toContact(),
+                        proposed.toDefaultShift(),
                         proposed.defaultVehicle(),
                         expected));
     }

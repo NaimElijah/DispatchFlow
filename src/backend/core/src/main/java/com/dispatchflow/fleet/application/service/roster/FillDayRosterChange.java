@@ -94,7 +94,7 @@ public class FillDayRosterChange {
     public FilledRoster apply(Actor actor, DeliveryDate date) {
         Instant now = clock.now();
         LocalDate today = clock.today();
-        List<Driver> registered = drivers.registered();
+        List<Driver> registered = drivers.listAll();
         List<AccountId> activeRecords = registered.stream()
                 .filter(driver -> DriverActivity.hasActiveRecord(Optional.of(driver)))
                 .map(Driver::id)
@@ -108,23 +108,23 @@ public class FillDayRosterChange {
                         .stream())
                 .toList();
         List<VehicleId> activeVehicles =
-                registers.get().map(FleetRegister::activeVehicles).orElse(List.of());
+                registers.find().map(FleetRegister::activeVehicleIds).orElse(List.of());
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterFill fill = roster.fill(defaults, activeVehicles, today);
-        if (!fill.filled().isEmpty()) {
-            RosterStore.store(rosters, roster);
+        if (!fill.filledDrivers().isEmpty()) {
+            RosterStore.addOrSave(rosters, roster);
         }
-        auditLog.succeeded(actor.call(), now, recordsNamedBy(roster, fill));
+        auditLog.succeeded(actor.call(), now, buildAuditedRecords(roster, fill));
         return new FilledRoster(fill, roster.savedVersion());
     }
 
     /** The date's roster, when one is stored, and then the drivers filled. */
-    private static List<AuditedRecord> recordsNamedBy(DayRoster roster, RosterFill fill) {
+    private static List<AuditedRecord> buildAuditedRecords(DayRoster roster, RosterFill fill) {
         List<AuditedRecord> named = new ArrayList<>();
         if (roster.savedVersion().isPresent()) {
             named.add(AuditedRecord.of(roster.id()));
         }
-        fill.filled().forEach(driver -> named.add(AuditedRecord.of(driver)));
+        fill.filledDrivers().forEach(driver -> named.add(AuditedRecord.of(driver)));
         return List.copyOf(named);
     }
 }

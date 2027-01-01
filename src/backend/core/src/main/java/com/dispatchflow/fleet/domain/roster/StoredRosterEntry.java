@@ -15,10 +15,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * The columns one {@link RosterEntry} is stored in, a row of its {@link DayRoster}'s entry table
  * (ADR-127 decision 3). An entry has no ID of its own and its vehicle is a sealed state, so it is
- * stored as this embeddable, with the vehicle as a kind and a nullable vehicle; {@link #entry()}
- * builds the public record every caller sees. It is public only for the module's read side, which
- * selects it and calls that getter; only Hibernate and {@code DayRoster} make one (ADR-178 decision
- * 2).
+ * stored as this embeddable, with the vehicle as a kind and a nullable vehicle; {@link
+ * #toRosterEntry()} builds the public record every caller sees. It is public only for the module's
+ * read side, which selects it and calls that method; only Hibernate and {@code DayRoster} make one
+ * (ADR-178 decision 2).
  */
 @Embeddable
 public class StoredRosterEntry {
@@ -57,7 +57,7 @@ public class StoredRosterEntry {
         this.driver = entry.driver();
         this.shiftDate = entry.shift().date();
         this.shiftHours = entry.shift().hours();
-        this.vehicle = entry.vehicle().driven().orElse(null);
+        this.vehicle = entry.vehicle().drivenVehicle().orElse(null);
         this.vehicleChoice = switch (entry.vehicle()) {
             case RosterVehicle.NotSet notSet -> VehicleChoice.NOT_SET;
             case RosterVehicle.NoVehicle noVehicle -> VehicleChoice.NO_VEHICLE;
@@ -82,7 +82,7 @@ public class StoredRosterEntry {
      * @throws StoredStateInvalid when its shift falls in an hour the clock skips on its date, which a
      *     change to the time-zone rules can do to a stored shift
      */
-    public RosterEntry entry() {
+    public RosterEntry toRosterEntry() {
         Shift shift = StoredStateInvalid.whileRestoring(Shift.class, () -> Shift.on(shiftDate, shiftHours));
         RosterVehicle chosen = switch (vehicleChoice) {
             case NOT_SET -> new RosterVehicle.NotSet();

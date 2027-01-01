@@ -66,7 +66,7 @@ public class AddVehicleChange {
      * @throws StaleVersion when the register is no longer at {@code expected}
      */
     public AddedVehicle apply(Actor actor, VehicleDetails details, Optional<Version> expected) {
-        FleetRegister register = registers.get().orElseGet(FleetRegister::empty);
+        FleetRegister register = registers.find().orElseGet(FleetRegister::empty);
         StaleVersion.requireCurrent(KIND, FleetRegister.KEY, register.savedVersion(), expected);
         VehicleId vehicle = VehicleId.of(ids.next());
         register.addVehicle(vehicle, details);

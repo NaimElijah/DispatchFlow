@@ -205,9 +205,9 @@ class DriverTest {
         Driver driver = aDriver().build();
 
         assertThat(driver.rosterDefaultOn(SUNDAY, ActiveState.ACTIVE))
-                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE));
+                .contains(RosterDefault.forWorkday(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE));
         assertThat(driver.rosterDefaultOn(MONDAY, ActiveState.ACTIVE))
-                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE));
+                .contains(RosterDefault.forWorkday(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.ACTIVE));
     }
 
     @Test
@@ -217,7 +217,7 @@ class DriverTest {
                 .build();
 
         assertThat(driver.rosterDefaultOn(SUNDAY, ActiveState.ACTIVE))
-                .contains(RosterDefault.working(DANA, MORNING, DEFAULT_VEHICLE, ActiveState.ACTIVE));
+                .contains(RosterDefault.forWorkday(DANA, MORNING, DEFAULT_VEHICLE, ActiveState.ACTIVE));
     }
 
     @Test
@@ -227,7 +227,7 @@ class DriverTest {
                 .build();
 
         assertThat(driver.rosterDefaultOn(MONDAY, ActiveState.ACTIVE))
-                .contains(RosterDefault.dayOff(DANA, DEFAULT_VEHICLE, ActiveState.ACTIVE));
+                .contains(RosterDefault.forDayOff(DANA, DEFAULT_VEHICLE, ActiveState.ACTIVE));
     }
 
     @Test
@@ -235,7 +235,7 @@ class DriverTest {
         Driver driver = aDriver().build();
 
         assertThat(driver.rosterDefaultOn(SUNDAY, ActiveState.NOT_ACTIVE))
-                .contains(RosterDefault.working(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.NOT_ACTIVE));
+                .contains(RosterDefault.forWorkday(DANA, DEFAULT_SHIFT, DEFAULT_VEHICLE, ActiveState.NOT_ACTIVE));
     }
 
     @Test

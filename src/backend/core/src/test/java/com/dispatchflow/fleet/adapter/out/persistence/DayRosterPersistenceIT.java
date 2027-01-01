@@ -112,7 +112,7 @@ class DayRosterPersistenceIT {
                 }
                 case NO_VEHICLE_AND_A_VEHICLE -> {
                     roster.changeShift(DANA, DAY, ActiveState.ACTIVE, FIRST_DAY);
-                    roster.unassign(DANA, FIRST_DAY);
+                    roster.unassignVehicle(DANA, FIRST_DAY);
                     roster.fill(List.of(working(OMER, V2)), ALL_ACTIVE, FIRST_DAY);
                 }
                 case UNAVAILABLE_VEHICLES -> {
@@ -128,7 +128,8 @@ class DayRosterPersistenceIT {
         });
 
         // Read outside the transaction, so a collection the load left out would fail here.
-        DayRoster loaded = transactions.inTransaction(() -> repository.get(date).orElseThrow());
+        DayRoster loaded =
+                transactions.inTransaction(() -> repository.find(date).orElseThrow());
 
         assertThat(RosterDescription.of(loaded)).isEqualTo(RosterDescription.of(added));
         assertThat(loaded.date()).isEqualTo(date);
@@ -140,7 +141,7 @@ class DayRosterPersistenceIT {
 
     @Test
     void GivenADateNobodyRostered_WhenItsRosterIsLoaded_ThenThereIsNone() {
-        assertThat(transactions.inTransaction(() -> repository.get(dayOf(7)))).isEmpty();
+        assertThat(transactions.inTransaction(() -> repository.find(dayOf(7)))).isEmpty();
     }
 
     @Test
@@ -156,7 +157,7 @@ class DayRosterPersistenceIT {
         });
 
         DayRoster loaded = transactions.inTransaction(
-                () -> repository.get(dayAfter(dayOf(n))).orElseThrow());
+                () -> repository.find(dayAfter(dayOf(n))).orElseThrow());
 
         assertThat(loaded.entries()).extracting(RosterEntry::driver).containsExactly(OMER);
     }
@@ -170,13 +171,13 @@ class DayRosterPersistenceIT {
         long added = storedVersion(n);
 
         transactions.inTransaction(() -> {
-            DayRoster roster = repository.get(dayOf(n)).orElseThrow();
+            DayRoster roster = repository.find(dayOf(n)).orElseThrow();
             roster.changeShift(DANA, DAY, ActiveState.ACTIVE, FIRST_DAY);
             repository.save(roster);
         });
         long withDana = storedVersion(n);
         transactions.inTransaction(() -> {
-            DayRoster roster = repository.get(dayOf(n)).orElseThrow();
+            DayRoster roster = repository.find(dayOf(n)).orElseThrow();
             roster.markVehicleUnavailable(V2, ActiveState.ACTIVE, FIRST_DAY);
             repository.save(roster);
         });
@@ -192,7 +193,7 @@ class DayRosterPersistenceIT {
             DayRoster roster = DayRoster.open(DayRosterId.of(rosterId(n)), date);
             roster.fill(List.of(working(DANA, V1)), ALL_ACTIVE, FIRST_DAY);
             roster.changeShift(OMER, EARLY, ActiveState.ACTIVE, FIRST_DAY);
-            roster.unassign(OMER, FIRST_DAY);
+            roster.unassignVehicle(OMER, FIRST_DAY);
             roster.changeShift(NOA, DAY, ActiveState.ACTIVE, FIRST_DAY);
             roster.markVehicleUnavailable(V1, ActiveState.ACTIVE, FIRST_DAY);
             roster.markVehicleUnavailable(V2, ActiveState.ACTIVE, FIRST_DAY);
@@ -201,13 +202,14 @@ class DayRosterPersistenceIT {
         });
 
         transactions.inTransaction(() -> {
-            DayRoster roster = repository.get(date).orElseThrow();
+            DayRoster roster = repository.find(date).orElseThrow();
             roster.moveVehicleWithRoute(V1, DANA, OMER);
             roster.markVehicleAvailable(V2, FIRST_DAY);
             repository.save(roster);
         });
 
-        DayRoster loaded = transactions.inTransaction(() -> repository.get(date).orElseThrow());
+        DayRoster loaded =
+                transactions.inTransaction(() -> repository.find(date).orElseThrow());
         assertThat(loaded.entries())
                 .containsExactly(
                         new RosterEntry(
@@ -225,9 +227,9 @@ class DayRosterPersistenceIT {
         transactions.inTransaction(() -> repository.add(DayRoster.open(DayRosterId.of(rosterId(n)), dayOf(n))));
 
         assertThatThrownBy(() -> transactions.inTransaction(() -> {
-                    DayRoster mine = repository.get(dayOf(n)).orElseThrow();
+                    DayRoster mine = repository.find(dayOf(n)).orElseThrow();
                     transactions.inANewTransaction(() -> {
-                        DayRoster theirs = repository.get(dayOf(n)).orElseThrow();
+                        DayRoster theirs = repository.find(dayOf(n)).orElseThrow();
                         theirs.changeShift(DANA, DAY, ActiveState.ACTIVE, FIRST_DAY);
                         repository.save(theirs);
                     });
@@ -240,7 +242,7 @@ class DayRosterPersistenceIT {
                 });
 
         DayRoster stored =
-                transactions.inTransaction(() -> repository.get(dayOf(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(dayOf(n)).orElseThrow());
         assertThat(stored.version()).isEqualTo(Version.of(1));
         assertThat(stored.entries()).extracting(RosterEntry::driver).containsExactly(DANA);
         assertThat(stored.unavailableVehicles()).isEmpty();
@@ -267,7 +269,7 @@ class DayRosterPersistenceIT {
                 });
 
         DayRoster stored =
-                transactions.inTransaction(() -> repository.get(dayOf(n)).orElseThrow());
+                transactions.inTransaction(() -> repository.find(dayOf(n)).orElseThrow());
         assertThat(stored.entries()).extracting(RosterEntry::driver).containsExactly(OMER);
         assertThat(jdbc.sql("SELECT id FROM fleet.day_roster WHERE date = ?")
                         .param(dayOf(n).value())
@@ -307,7 +309,7 @@ class DayRosterPersistenceIT {
 
         damage.apply(new Rows(owner, n));
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(dayOf(n))))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(dayOf(n))))
                 .isInstanceOfSatisfying(StoredStateInvalid.class, invalid -> {
                     assertThat(invalid.subject()).isEqualTo(subject);
                     assertThat(invalid.detail()).isEqualTo(detail);
@@ -321,7 +323,7 @@ class DayRosterPersistenceIT {
 
         new Rows(owner, n).updateEntry(0, "starts_at = '02:30'");
 
-        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.get(NEXT_SPRING_FORWARD)))
+        assertThatThrownBy(() -> transactions.inTransaction(() -> repository.find(NEXT_SPRING_FORWARD)))
                 .isInstanceOfSatisfying(
                         StoredStateInvalid.class,
                         invalid -> assertThat(invalid.subject()).isEqualTo("Shift"));
@@ -351,7 +353,7 @@ class DayRosterPersistenceIT {
         Rows rows = new Rows(owner, n);
 
         assertThatThrownBy(() -> damage.apply(rows)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThat(transactions.inTransaction(() -> repository.get(dayOf(n)))).isPresent();
+        assertThat(transactions.inTransaction(() -> repository.find(dayOf(n)))).isPresent();
     }
 
     /** One damage done with SQL to a stored roster. */
@@ -410,7 +412,7 @@ class DayRosterPersistenceIT {
     }
 
     private static RosterDefault working(AccountId driver, VehicleId vehicle) {
-        return RosterDefault.working(driver, DAY, vehicle, ActiveState.ACTIVE);
+        return RosterDefault.forWorkday(driver, DAY, vehicle, ActiveState.ACTIVE);
     }
 
     // --- keys, dates and stored values

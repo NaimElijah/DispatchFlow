@@ -85,14 +85,14 @@ class FleetRosterController implements FleetRostersApi {
     @Override
     public ResponseEntity<DayRosterDto> getDayRoster(
             LocalDate date, @Nullable String xApp, @Nullable String xAppVersion) {
-        RosterView view = rosterQueries.roster(CurrentActor.get(), date);
+        RosterView view = rosterQueries.getRoster(CurrentActor.get(), date);
         DayRosterDto body = new DayRosterDto(
                 view.date().value(),
-                view.entries().stream().map(FleetRosterController::entryDto).toList(),
+                view.entries().stream().map(FleetRosterController::toEntryDto).toList(),
                 view.unavailableVehicles().stream().map(VehicleId::value).toList());
         ResponseEntity.BodyBuilder response = ResponseEntity.ok();
         if (view.version().isPresent()) {
-            response = response.eTag(entityTag(view.version().get()));
+            response = response.eTag(toEntityTag(view.version().get()));
         }
         return response.body(body);
     }
@@ -102,13 +102,15 @@ class FleetRosterController implements FleetRostersApi {
             LocalDate date, @Nullable String xApp, @Nullable String xAppVersion) {
         FilledRoster filled = fillDayRoster.fill(CurrentActor.get(), date);
         FilledRosterDto body = new FilledRosterDto(
-                filled.fill().filled().stream().map(AccountId::value).toList(),
-                filled.fill().skipped().stream()
-                        .map(FleetRosterController::skippedDto)
+                filled.fillResult().filledDrivers().stream()
+                        .map(AccountId::value)
+                        .toList(),
+                filled.fillResult().skippedDrivers().stream()
+                        .map(FleetRosterController::toSkippedDriverDto)
                         .toList());
         ResponseEntity.BodyBuilder response = ResponseEntity.ok();
         if (filled.version().isPresent()) {
-            response = response.eTag(entityTag(filled.version().get()));
+            response = response.eTag(toEntityTag(filled.version().get()));
         }
         return response.body(body);
     }
@@ -128,8 +130,8 @@ class FleetRosterController implements FleetRostersApi {
                 AccountId.of(accountId),
                 LocalTime.parse(shiftHoursDto.start()),
                 LocalTime.parse(shiftHoursDto.end()),
-                expected(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(version)).build();
+                parseExpectedVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(version)).build();
     }
 
     @Override
@@ -146,8 +148,8 @@ class FleetRosterController implements FleetRostersApi {
                 date,
                 AccountId.of(accountId),
                 VehicleId.of(assignVehicleRequestDto.vehicleId()),
-                expected(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(version)).build();
+                parseExpectedVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(version)).build();
     }
 
     @Override
@@ -158,25 +160,25 @@ class FleetRosterController implements FleetRostersApi {
             @Nullable String ifNoneMatch,
             @Nullable String xApp,
             @Nullable String xAppVersion) {
-        Version version =
-                unassignVehicle.unassign(CurrentActor.get(), date, AccountId.of(accountId), expected(ifMatch));
-        return ResponseEntity.noContent().eTag(entityTag(version)).build();
+        Version version = unassignVehicle.unassign(
+                CurrentActor.get(), date, AccountId.of(accountId), parseExpectedVersion(ifMatch));
+        return ResponseEntity.noContent().eTag(toEntityTag(version)).build();
     }
 
-    private static RosterEntryViewDto entryDto(RosterView.Line line) {
+    private static RosterEntryViewDto toEntryDto(RosterView.Line line) {
         RosterEntry entry = line.entry();
         return new RosterEntryViewDto(
                 entry.driver().value(),
                 new ShiftHoursViewDto(
                         HOUR_AND_MINUTE.format(entry.shift().hours().start()),
                         HOUR_AND_MINUTE.format(entry.shift().hours().end())),
-                vehicleDto(entry.vehicle()),
+                toVehicleDto(entry.vehicle()),
                 entry.availability() == Availability.AVAILABLE,
-                statusDto(line.status()));
+                toStatusDto(line.status()));
     }
 
     /** A driver's vehicle on the date, with its {@code kind} (ADR-155 decision 2). */
-    static RosterVehicleDto vehicleDto(RosterVehicle vehicle) {
+    static RosterVehicleDto toVehicleDto(RosterVehicle vehicle) {
         return switch (vehicle) {
             case RosterVehicle.NotSet notSet -> new RosterVehicleNotSetDto(RosterVehicleNotSetDto.KindEnum.NOT_SET);
             case RosterVehicle.NoVehicle noVehicle -> new RosterNoVehicleDto(RosterNoVehicleDto.KindEnum.NO_VEHICLE);
@@ -188,7 +190,7 @@ class FleetRosterController implements FleetRostersApi {
     }
 
     /** A driver's status, by a switch, so a status added to the fact fails here at compile time. */
-    private static RosterEntryViewDto.StatusEnum statusDto(DriverStatusFact status) {
+    private static RosterEntryViewDto.StatusEnum toStatusDto(DriverStatusFact status) {
         return switch (status) {
             case ACTIVE -> RosterEntryViewDto.StatusEnum.ACTIVE;
             case NOT_A_DRIVER -> RosterEntryViewDto.StatusEnum.NOT_A_DRIVER;
@@ -197,22 +199,22 @@ class FleetRosterController implements FleetRostersApi {
         };
     }
 
-    private static SkippedDriverDto skippedDto(SkippedDriver skipped) {
+    private static SkippedDriverDto toSkippedDriverDto(SkippedDriver skipped) {
         ProblemItem refusal = ProblemItem.refusal(skipped.reason());
         return new SkippedDriverDto(skipped.driver().value(), refusal.code(), refusal.params());
     }
 
     /** The version an {@code If-Match} names, or empty for the {@code If-None-Match: *} of a first save. */
-    private static Optional<Version> expected(@Nullable String ifMatch) {
-        return ifMatch == null ? Optional.empty() : Optional.of(versionOf(ifMatch));
+    private static Optional<Version> parseExpectedVersion(@Nullable String ifMatch) {
+        return ifMatch == null ? Optional.empty() : Optional.of(parseVersion(ifMatch));
     }
 
-    private static String entityTag(Version version) {
+    private static String toEntityTag(Version version) {
         return QUOTE + version.value() + QUOTE;
     }
 
     /** The version an {@code If-Match} names, its form already checked by the contract's pattern. */
-    private static Version versionOf(String ifMatch) {
+    private static Version parseVersion(String ifMatch) {
         return Version.of(Long.parseLong(ifMatch.substring(1, ifMatch.length() - 1)));
     }
 }

@@ -45,9 +45,9 @@ public record PlanUses(List<PlanUse> uses) {
      * @param today today's date in {@code Asia/Jerusalem}
      * @return the blocking use, or empty when the record may be retired
      */
-    public Optional<PlanUse> blockingOn(LocalDate today) {
+    public Optional<PlanUse> findUseBlockingRetirement(LocalDate today) {
         return uses.stream()
-                .filter(use -> !use.cancelled() && !use.date().isBefore(today))
+                .filter(use -> !use.isCancelled() && !use.date().isBefore(today))
                 .min(Comparator.comparing(PlanUse::date));
     }
 }

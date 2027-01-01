@@ -15,14 +15,14 @@ public interface FleetViews {
      * @return every depot and vehicle, with none and no version before the register is first
      *     stored
      */
-    RegisterView register();
+    RegisterView getFleetRegister();
 
     /**
      * Every driver record, retired and anonymized ones included (FR-56).
      *
      * @return the drivers, in the order they were registered, as the register lists its vehicles
      */
-    List<DriverView> drivers();
+    List<DriverView> listDrivers();
 
     /**
      * One date's roster (FR-54, FR-79). Each line's status is the driver record's alone: {@code
@@ -34,5 +34,5 @@ public interface FleetViews {
      * @param date the date
      * @return the roster, empty and with no version for a date nobody rostered
      */
-    RosterView roster(DeliveryDate date);
+    RosterView getRoster(DeliveryDate date);
 }

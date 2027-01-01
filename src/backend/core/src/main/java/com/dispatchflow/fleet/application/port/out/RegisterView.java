@@ -38,10 +38,10 @@ public record RegisterView(List<DepotRow> depots, List<VehicleRow> vehicles, Opt
      * @param name its name
      * @param location where it is, or empty until it is placed (FR-130, FR-197)
      * @param hours its opening hours, or empty when it sets none (FR-129)
-     * @param active whether it is active; a retired one stays on past plans (FR-193, BR-43)
+     * @param isActive whether it is active; a retired one stays on past plans (FR-193, BR-43)
      */
     public record DepotRow(
-            DepotId depot, DepotName name, Optional<GeoPoint> location, Optional<DepotHours> hours, boolean active)
+            DepotId depot, DepotName name, Optional<GeoPoint> location, Optional<DepotHours> hours, boolean isActive)
             implements PersonalData {
 
         /** Checks every part is present, possibly empty. */
@@ -68,9 +68,9 @@ public record RegisterView(List<DepotRow> depots, List<VehicleRow> vehicles, Opt
      *
      * @param vehicle the vehicle
      * @param details its name, plate, capacity and depots
-     * @param active whether it is active, so new plans may use it (FR-56, FR-193)
+     * @param isActive whether it is active, so new plans may use it (FR-56, FR-193)
      */
-    public record VehicleRow(VehicleId vehicle, VehicleDetails details, boolean active) {
+    public record VehicleRow(VehicleId vehicle, VehicleDetails details, boolean isActive) {
 
         /** Checks every part is present. */
         public VehicleRow {

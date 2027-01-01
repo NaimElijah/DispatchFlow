@@ -57,7 +57,7 @@ public record FleetDesk(
                         "FleetDesk depot",
                         Optional.of(at),
                         Optional.of(new ProposedDepotHours(LocalTime.of(6, 0), LocalTime.of(20, 0))),
-                        fleetQueries.register(dispatcher()).version())
+                        fleetQueries.getFleetRegister(dispatcher()).version())
                 .depot();
     }
 
@@ -75,7 +75,7 @@ public record FleetDesk(
                         dispatcher(),
                         new ProposedVehicle(
                                 name, plate, BigDecimal.valueOf(1000), BigDecimal.valueOf(5000), depot, depot),
-                        fleetQueries.register(dispatcher()).version())
+                        fleetQueries.getFleetRegister(dispatcher()).version())
                 .vehicle();
     }
 

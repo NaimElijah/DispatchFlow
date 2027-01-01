@@ -97,7 +97,7 @@ public class RouteQueriesChange {
     }
 
     private List<GeoPoint> pointsOf(RouteView route) {
-        RegisterFacts register = fleetFacts.register();
+        RegisterFacts register = fleetFacts.getFleetRegister();
         Optional<VehicleFact> vehicle = register.vehicles().stream()
                 .filter(candidate -> candidate.vehicle().equals(route.vehicle()))
                 .findFirst();

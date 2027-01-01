@@ -11,10 +11,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The read queries behind {@link JpaFleetViews#roster}: a date's roster version, its entries and its
- * unavailable vehicles, each read on its own and by the value's path, never by loading the {@code
- * DayRoster} (ADR-178 decision 4). An entry comes back as its stored form, whose getter rebuilds the
- * domain's record (decision 2), so the adapter maps no column by hand.
+ * The read queries behind {@link JpaFleetViews#getRoster}: a date's roster version, its entries and
+ * its unavailable vehicles, each read on its own and by the value's path, never by loading the
+ * {@code DayRoster} (ADR-178 decision 4). An entry comes back as its stored form, whose {@code
+ * toRosterEntry} rebuilds the domain's record (decision 2), so the adapter maps no column by hand.
  */
 interface RosterRows extends Repository<DayRoster, UUID> {
 
@@ -25,7 +25,7 @@ interface RosterRows extends Repository<DayRoster, UUID> {
      * @return the stored version, or empty when nobody rostered the date
      */
     @Query("select r.storedVersion from DayRoster r where r.date = :date")
-    Optional<Long> version(DeliveryDate date);
+    Optional<Long> findVersion(DeliveryDate date);
 
     /**
      * The date's entries, in the order the drivers were rostered.
@@ -34,7 +34,7 @@ interface RosterRows extends Repository<DayRoster, UUID> {
      * @return each entry's stored form, or none when nobody rostered the date
      */
     @Query("select e from DayRoster r join r.entries e where r.date = :date order by index(e)")
-    List<StoredRosterEntry> entries(DeliveryDate date);
+    List<StoredRosterEntry> listEntries(DeliveryDate date);
 
     /**
      * The keys of the vehicles marked unavailable on the date, in the order they were marked. It is
@@ -50,5 +50,5 @@ interface RosterRows extends Repository<DayRoster, UUID> {
             WHERE r.date = :date
             ORDER BY u.position
             """, nativeQuery = true)
-    List<UUID> unavailableVehicles(LocalDate date);
+    List<UUID> listUnavailableVehicles(LocalDate date);
 }

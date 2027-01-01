@@ -24,7 +24,7 @@ interface FleetRegisterRows extends Repository<FleetRegister, UUID> {
     @Query("select new com.dispatchflow.fleet.adapter.out.persistence.StoredDepotRow("
             + "d.id, d.name, d.location, d.hours, d.retiredAt) "
             + "from FleetRegister r join r.depots d where r.id = :key order by index(d)")
-    List<StoredDepotRow> depots(UUID key);
+    List<StoredDepotRow> listDepots(UUID key);
 
     /**
      * The register's vehicles, active and retired, in the order they were added.
@@ -35,7 +35,7 @@ interface FleetRegisterRows extends Repository<FleetRegister, UUID> {
     @Query("select new com.dispatchflow.fleet.adapter.out.persistence.StoredVehicleRow("
             + "v.id, v.details, v.retiredAt) "
             + "from FleetRegister r join r.vehicles v where r.id = :key order by index(v)")
-    List<StoredVehicleRow> vehicles(UUID key);
+    List<StoredVehicleRow> listVehicles(UUID key);
 
     /**
      * The register's version.
@@ -44,5 +44,5 @@ interface FleetRegisterRows extends Repository<FleetRegister, UUID> {
      * @return the stored version, or empty before the register is first stored
      */
     @Query("select r.storedVersion from FleetRegister r where r.id = :key")
-    Optional<Long> version(UUID key);
+    Optional<Long> findVersion(UUID key);
 }

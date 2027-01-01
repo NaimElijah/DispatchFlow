@@ -89,7 +89,7 @@ class FleetQueriesTest {
 
     private static List<DriverAccount> unlinked(FixedAccounts accounts, DriverView... drivers) {
         return new FleetQueries(new ListedDrivers(List.of(drivers)), accounts)
-                .unlinkedDriverAccounts(TestActors.dispatcher());
+                .listUnlinkedDriverAccounts(TestActors.dispatcher());
     }
 
     /** A driver's view in this status, with a contact until they are anonymized. */
@@ -110,15 +110,15 @@ class FleetQueriesTest {
     }
 
     /** Fleet's read models with these drivers, and no register or roster, which no test here reads. */
-    private record ListedDrivers(List<DriverView> drivers) implements FleetViews {
+    private record ListedDrivers(List<DriverView> listDrivers) implements FleetViews {
 
         @Override
-        public RegisterView register() {
+        public RegisterView getFleetRegister() {
             throw new UnsupportedOperationException("no test here reads the register");
         }
 
         @Override
-        public RosterView roster(DeliveryDate date) {
+        public RosterView getRoster(DeliveryDate date) {
             throw new UnsupportedOperationException("no test here reads a roster");
         }
     }

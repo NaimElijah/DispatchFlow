@@ -52,7 +52,7 @@ public final class AddVehicle {
      * @return the new vehicle's ID, with the register's version its add stored, for the answer's
      *     {@code ETag}
      * @throws RuleViolation once its refused record is stored: for a refused value, as {@link
-     *     ProposedVehicle#details} says; then with Fleet's {@code FleetFull} when 15 vehicles are
+     *     ProposedVehicle#toDetails} says; then with Fleet's {@code FleetFull} when 15 vehicles are
      *     active (BR-36), {@code UnknownDepot} when either depot is not active (BR-40), as every
      *     depot is before the register is first stored, or {@code DuplicateVehicleName} or {@code
      *     DuplicatePlate} when an active vehicle has the name or the plate (BR-48)
@@ -61,6 +61,10 @@ public final class AddVehicle {
      */
     public AddedVehicle add(Actor actor, ProposedVehicle vehicle, Optional<Version> expected) {
         return Refusals.recordedBy(
-                auditLog, actor.call(), clock.now(), List.of(), () -> change.apply(actor, vehicle.details(), expected));
+                auditLog,
+                actor.call(),
+                clock.now(),
+                List.of(),
+                () -> change.apply(actor, vehicle.toDetails(), expected));
     }
 }

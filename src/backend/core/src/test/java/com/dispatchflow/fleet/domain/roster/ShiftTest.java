@@ -55,8 +55,8 @@ class ShiftTest {
         assertThat(shift.date()).isEqualTo(ORDINARY_DAY);
         assertThat(shift.start()).isEqualTo(IsraelDateTime.of(ORDINARY_DAY, LocalTime.of(8, 0)));
         assertThat(shift.end()).isEqualTo(IsraelDateTime.of(ORDINARY_DAY, LocalTime.of(16, 0)));
-        assertThat(shift.startInDay().seconds()).isEqualTo(8 * HOUR);
-        assertThat(shift.endInDay().seconds()).isEqualTo(16 * HOUR);
+        assertThat(shift.startSinceMidnight().seconds()).isEqualTo(8 * HOUR);
+        assertThat(shift.endSinceMidnight().seconds()).isEqualTo(16 * HOUR);
     }
 
     @Test
@@ -81,8 +81,8 @@ class ShiftTest {
     void GivenAShiftAcrossTheSkippedHour_WhenPlacedOn26March2027_ThenItLastsAnHourLessThanItsWallClockHours() {
         Shift shift = Shift.on(SPRING_FORWARD, ShiftHours.of(LocalTime.of(1, 30), LocalTime.of(3, 30)));
 
-        assertThat(shift.startInDay().seconds()).isEqualTo(HOUR + HOUR / 2);
-        assertThat(shift.endInDay().seconds()).isEqualTo(2 * HOUR + HOUR / 2);
+        assertThat(shift.startSinceMidnight().seconds()).isEqualTo(HOUR + HOUR / 2);
+        assertThat(shift.endSinceMidnight().seconds()).isEqualTo(2 * HOUR + HOUR / 2);
     }
 
     @Test
@@ -90,15 +90,17 @@ class ShiftTest {
         Shift shift = Shift.on(FALL_BACK, ShiftHours.of(LocalTime.of(1, 30), LocalTime.of(9, 0)));
 
         assertThat(shift.start().toInstant()).isEqualTo(Instant.parse("2027-10-30T22:30:00Z"));
-        assertThat(shift.startInDay().seconds()).isEqualTo(HOUR + HOUR / 2);
-        assertThat(shift.endInDay().seconds()).isEqualTo(10 * HOUR);
+        assertThat(shift.startSinceMidnight().seconds()).isEqualTo(HOUR + HOUR / 2);
+        assertThat(shift.endSinceMidnight().seconds()).isEqualTo(10 * HOUR);
     }
 
     @Test
     void GivenAShiftWithinTheRepeatedHour_WhenPlacedOn31October2027_ThenItIsValidAndLastsItsWallClockMinutes() {
         Shift shift = Shift.on(FALL_BACK, ShiftHours.of(LocalTime.of(1, 0), LocalTime.of(1, 45)));
 
-        assertThat(shift.endInDay().seconds() - shift.startInDay().seconds()).isEqualTo(45 * 60);
+        assertThat(shift.endSinceMidnight().seconds()
+                        - shift.startSinceMidnight().seconds())
+                .isEqualTo(45 * 60);
     }
 
     @Test

@@ -65,7 +65,7 @@ class ChangeDepotHoursTest {
 
         assertThat(after).isEqualTo(Version.of(1));
         assertThat(registers.storedVersion()).contains(Version.of(1));
-        assertThat(registers.get().orElseThrow().depots().getFirst().hours()).contains(DAY);
+        assertThat(registers.find().orElseThrow().depots().getFirst().hours()).contains(DAY);
         assertRecorded(AuditOutcome.succeeded(), List.of(NamedRecord.of(DEPOT)));
     }
 
@@ -76,7 +76,7 @@ class ChangeDepotHoursTest {
         Version after = changeDepotHours().change(dispatcher, DEPOT, Optional.empty(), Version.of(0));
 
         assertThat(after).isEqualTo(Version.of(1));
-        assertThat(registers.get().orElseThrow().depots().getFirst().hours()).isEmpty();
+        assertThat(registers.find().orElseThrow().depots().getFirst().hours()).isEmpty();
         assertRecorded(AuditOutcome.succeeded(), List.of(NamedRecord.of(DEPOT)));
     }
 
@@ -90,7 +90,7 @@ class ChangeDepotHoursTest {
         assertRecorded(
                 AuditOutcome.refused(new InvalidDepotHours(LocalTime.of(18, 0), LocalTime.of(8, 0))),
                 List.of(NamedRecord.of(DEPOT)));
-        assertThat(registers.get().orElseThrow().depots().getFirst().hours()).isEmpty();
+        assertThat(registers.find().orElseThrow().depots().getFirst().hours()).isEmpty();
     }
 
     @Test

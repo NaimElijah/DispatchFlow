@@ -92,13 +92,15 @@ public class AssignVehicleChange {
             Actor actor, DeliveryDate date, AccountId driver, VehicleId vehicle, Optional<Version> expected) {
         Instant now = clock.now();
         LocalDate today = clock.today();
-        ActiveState driverState = DriverActivity.of(drivers.get(driver), accounts.isActiveDriver(driver));
-        ActiveState vehicleState =
-                registers.get().map(register -> register.activeStateOf(vehicle)).orElse(ActiveState.NOT_ACTIVE);
+        ActiveState driverState = DriverActivity.activeStateOf(drivers.find(driver), accounts.isActiveDriver(driver));
+        ActiveState vehicleState = registers
+                .find()
+                .map(register -> register.activeStateOf(vehicle))
+                .orElse(ActiveState.NOT_ACTIVE);
         DayRoster roster = RosterStore.loadOrOpen(rosters, ids, date);
         RosterStore.requireCurrent(roster, expected);
-        roster.assign(driver, vehicle, driverState, vehicleState, today);
-        Version version = RosterStore.store(rosters, roster);
+        roster.assignVehicle(driver, vehicle, driverState, vehicleState, today);
+        Version version = RosterStore.addOrSave(rosters, roster);
         auditLog.succeeded(
                 actor.call(),
                 now,
