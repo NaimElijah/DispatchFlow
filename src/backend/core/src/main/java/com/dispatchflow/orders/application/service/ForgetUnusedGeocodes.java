@@ -15,8 +15,8 @@ import java.time.Period;
  * own purge does: so an Admin can see that the step ran, and when (NFR-93, FR-126). A cache entry
  * has no ID an audit record could name, only an address, which is personal data (ADR-110, NFR-94).
  *
- * <p>The {@link Geocoder} is an outside call, so it deletes the entries before any transaction, and
- * {@link ForgetUnusedGeocodesChange} then records the run in one (ADR-129).
+ * <p>The {@link Geocoder} is an outside call, so the job deletes the entries before any
+ * transaction, and {@link ForgetUnusedGeocodesChange} then records the run in one (ADR-129).
  *
  * <p>To Be Implemented. It comes with the whole nightly retention run (ADR-121).
  */

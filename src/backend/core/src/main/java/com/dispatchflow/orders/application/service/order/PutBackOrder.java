@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Operations' {@link StopProgress} what happened at its stop, translates both, and calls {@code
  * Order.putBack} on the target date's capacity, read under its lock; the target date is the one the
  * new window carries. On its own date it doesn't count again toward the limit (BR-113); on another
- * date the order raises {@code OrderPutBack}, which leaves with the save, so Planning takes the old
- * attempt's drop off the old date's plan (ADR-115).
+ * date the order raises {@code OrderPutBack}, which leaves with the save; once Planning's listener
+ * is built, Planning takes the old attempt's drop off the old date's ready plan (ADR-115).
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).

@@ -65,10 +65,12 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * anonymization, a date's uncancelled orders, a customer's orders not yet anonymized, and the
  * stored states the load check and the schema refuse.
  *
- * <p>The database is shared and never cleaned, and the retention lookup reads every order. So test
- * {@code n} keys its own orders and customers ({@code orderId(n, o)}, {@code customerId(n)}), works
- * on its own delivery date, {@code dateOf(n)}, whose neighbours no test uses, and reads only its
- * own orders out of a lookup's answer.
+ * <p>The database is shared with other test classes and a test's orders stay in it, and the
+ * retention lookup reads every order. So test {@code n} keys its own orders and customers ({@code
+ * orderId(n, o)}, {@code customerId(n)}), works on its own delivery date, {@code dateOf(n)}, whose
+ * neighbouring days no other test uses, and reads only its own orders out of a lookup's answer.
+ * The retention test takes {@code dateOf(n)} as today and dates its orders 89 to 100 days before
+ * it.
  */
 @IntegrationTest
 class OrderPersistenceIT {
@@ -372,7 +374,8 @@ class OrderPersistenceIT {
     void GivenACustomersOrdersInEveryState_WhenThoseNotAnonymizedAreRead_ThenTheCancelledOnesAreAmongThem() {
         int n = 50;
         transactions.inTransaction(() -> {
-            // Only order 1 carries the reference: a date's orders never share one (FR-211).
+            // Only order 1 carries the reference: a date's uncancelled orders never share one
+            // (FR-211).
             repository.add(placedOrder(n, 1));
             Order cancelled = placedOrderWith(n, 2, dateOf(n), bareDetails());
             cancelled.cancel(NO_FACT, minutesAfterEight(n, 1));

@@ -18,14 +18,15 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The Orders context's free text goes through the kernel's {@code PlainText} (ADR-106): each value
- * with its kind, its cap and its forbidden characters, and its own blank error.
+ * is checked as its {@link TextKind}, so it has that kind's cap and forbidden characters. A blank
+ * address is refused with Orders' own error, and stored text is rebuilt through the same rule.
  */
 class FreeTextTest {
 
     private static final String RIGHT_TO_LEFT_OVERRIDE = String.valueOf((char) 0x202E);
     private static final String NO_BREAK_SPACE = String.valueOf((char) 0x00A0);
 
-    /** Each free-text value of the context, with the kind it is checked as. */
+    /** Each value of the context that {@code PlainText} checks, with the kind it is checked as. */
     static Stream<Arguments> values() {
         return Stream.of(
                 Arguments.of("customer or recipient name", TextKind.NAME, (Function<String, Object>) ContactName::of),

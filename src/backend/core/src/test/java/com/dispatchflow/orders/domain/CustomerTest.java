@@ -38,7 +38,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** {@link Customer}'s invariants (DL §4.3), its REQ-wins rows (BR-104, FR-217, FR-08, BR-124) and ADR-102. */
+/**
+ * {@link Customer}'s rules (DL §4.3): registration (FR-08, BR-124), address changes (BR-104),
+ * geocoding, placing by hand (FR-217), retiring, and anonymizing (ADR-102).
+ */
 class CustomerTest {
 
     /** 1 June 2026 at 09:00 in Israel, a year and two weeks before {@link OrdersTestData#NOW}. */

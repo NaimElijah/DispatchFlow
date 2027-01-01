@@ -42,11 +42,12 @@ import tools.jackson.databind.json.JsonMapper;
  * must be one an address below is sent as. No stub may clash with another, and only the catch-all
  * may answer every address.
  *
- * <p>The demo day's stubs, in {@code mappings/demo-day/}, are written by #179's command from the
- * demo CSV's addresses, with its own copy of FR-398's normalization. Each address of the core's copy
- * of that file is looked up here as the import's customer would be, so a drift between the two
- * normalizations for the demo's addresses, or a stub the file lost, fails here. The Python copy is
- * held to this one's own cases by {@code test_fake_esri.py}.
+ * <p>The demo day's stubs, in {@code mappings/demo-day/}, are written by the research project's
+ * {@code demo_day} command from the demo CSV's addresses (ADR-219), with its own copy of FR-398's
+ * normalization. Each address of the core's copy of that file is looked up here as the import's
+ * customer would be, so a drift between the two normalizations for the demo's addresses, or an
+ * address with no stub, fails here. The Python copy is held to the core's own
+ * {@code NormalizedAddressTest} cases by {@code test_fake_esri.py}.
  */
 class FakeEsriStubsTest {
 
@@ -83,7 +84,7 @@ class FakeEsriStubsTest {
                 Arguments.of("רחוב התקלה 1, באר שבע", "status 500"));
     }
 
-    /** Every address of the demo day's CSV, as the core's copy of it holds them (#179). */
+    /** Every address of the demo day's CSV, as the core's copy of it holds them. */
     static Stream<String> demoAddresses() {
         byte[] bytes;
         try (InputStream file = FakeEsriStubsTest.class.getResourceAsStream(DEMO_FILE)) {

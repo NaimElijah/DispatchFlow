@@ -22,17 +22,20 @@ import org.springframework.stereotype.Component;
  * DISPATCHFLOW_ESRI_API_KEY}. The key alone never selects Esri, and a blank mode reads as {@code
  * fake}.
  *
- * <p>The guards, each a refusal that stops the start and names its key, never a value:
+ * <p>The guards. Each refusal stops the start, names the setting at fault and never quotes the API
+ * key or a URL:
  *
  * <ul>
- *   <li>the {@code test} profile refuses {@code real}, so no test spends the day's lookups, pays for
- *       them or sends a test address out, even with the demo's variables exported in the shell;
+ *   <li>the {@code test} profile refuses {@code real}, so no integration test spends the day's
+ *       lookups, pays for them or sends a test address out, even with the demo's variables exported
+ *       in the shell;
  *   <li>{@code fake} needs exactly one active profile, {@code dev}, {@code test}, {@code e2e} or
  *       {@code schema-draft}, matched as the stand-ins match their own profiles: a deployment that
- *       forgot the mode fails at startup rather than retrying for 24 hours against a fake that isn't
- *       there (FR-64), and it needs the fake's base URL, which each run sets;
- *   <li>{@code real} needs a key that isn't blank and an {@code https} base URL, and never the
- *       fake's.
+ *       forgot the mode fails at startup rather than retrying for 24 hours against a fake that
+ *       isn't there (FR-64). {@code fake} also needs the fake's base URL, which each run that uses
+ *       the fake sets;
+ *   <li>{@code real} needs a key that isn't blank and an {@code https} base URL. It doesn't need
+ *       the fake's base URL.
  * </ul>
  *
  * <p>Once the guards pass it logs one INFO line naming the mode and nothing else, so a core calling
@@ -58,7 +61,7 @@ final class GeocoderProperties {
 
     /**
      * The profiles that may run the fake, one at a time: the stand-ins' two, the end-to-end tests'
-     * and the schema draft's (ADR-121 decision 5).
+     * and the schema draft's (ADR-139 decision 4).
      */
     static final Set<String> FAKE_PROFILES = Set.of(StandInProfiles.DEV, TEST_PROFILE, "e2e", "schema-draft");
 
@@ -83,8 +86,9 @@ final class GeocoderProperties {
      *
      * @param environment the core's configuration, whose active profiles the guards read
      * @param esri Esri's settings
-     * @throws IllegalStateException when the mode is neither {@code fake} nor {@code real}, or a guard
-     *     refuses, naming the key and never a value
+     * @throws IllegalStateException when the mode is neither {@code fake} nor {@code real}, or a
+     *     guard refuses; the message names the setting at fault and never quotes the API key or a
+     *     URL
      */
     GeocoderProperties(Environment environment, EsriProperties esri) {
         this.mode = modeOf(environment);

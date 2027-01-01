@@ -9,8 +9,11 @@ import java.util.Optional;
 
 /**
  * Cuts an address's door details before it is looked up (NFR-288, ADR-173 decision 1 as ADR-205
- * amends it). So the normalized {@code הרצל 30 דירה 4 קוד כניסה 1234 אופקים} is asked as {@code הרצל
- * 30 אופקים}, one building shares one cache entry, and a door code never leaves Israel.
+ * amends it). So the normalized {@code הרצל 30 דירה 4 קוד כניסה 1234 אופקים} is asked as
+ * {@code הרצל 30 אופקים}, and one building shares one cache entry. The cut is there so that a door
+ * code never leaves Israel, but it finds a code by the marker before it: a code written with no
+ * code marker (a word such as {@code קוד}) can still be sent, and so can one whose first digit
+ * comes more than {@value #CODE_WINDOW} words after its marker.
  *
  * <ul>
  *   <li>An apartment, floor or entrance marker goes together with the one word after it: a number or
@@ -28,12 +31,12 @@ import java.util.Optional;
  *       right after it, so {@code קוד12-34} goes whole.
  * </ul>
  *
- * <p>It reads the normalized text (FR-398), where every punctuation mark but {@code ׳} and {@code ״} is
- * already a space, words
- * are split by one space, Latin is lower case and {@code דיר׳}, {@code כנ׳} and {@code מס׳} are
- * written out. A marker matches only as whole words, so a street whose name holds a marker word keeps
- * it. Where markers overlap, the longest wins: {@code דירה מספר 4} cuts all three words. A marker
- * with no word after it stays whole, since there is no detail to cut.
+ * <p>It reads the normalized text (FR-398), where every punctuation mark but {@code ׳} and {@code
+ * ״} is already a space, words are split by one space, Latin is lower case and {@code דיר׳}, {@code
+ * כנ׳} and {@code מס׳} are written out. Apart from the prefixed and stuck forms above, a marker
+ * matches only a whole word, so a longer word that merely holds one, as in the street name {@code
+ * הקומהנה}, stays. Where markers overlap, the longest wins: {@code דירה מספר 4} cuts all three
+ * words. A marker with no word after it stays whole, since there is no detail to cut.
  */
 final class AddressDetails {
 
@@ -92,7 +95,7 @@ final class AddressDetails {
             .sorted(Comparator.comparingInt(Marker::wordCount).reversed())
             .toList();
 
-    /** The Hebrew letters a code marker's first word may carry in front of it (ADR-205, as amended). */
+    /** The Hebrew letters a code marker's first word may carry before it (ADR-205 decision 6). */
     private static final String PREFIX_LETTERS = "והבלש";
 
     /** The most prefix letters a code marker's first word may carry, as in {@code והקוד}. */
@@ -168,8 +171,9 @@ final class AddressDetails {
     }
 
     /**
-     * Where a marker's detail ends, the marker ending at {@code from}: {@code from} itself when no word
-     * follows it, so the marker stays.
+     * Returns the index of the first word after a marker's detail, where {@code from} is the word
+     * right after the marker. Returns {@code from} itself when no word follows the marker, so the
+     * marker stays.
      */
     private static int indexAfterDetail(List<String> words, int from, Kind kind) {
         if (from == words.size()) {
@@ -186,7 +190,7 @@ final class AddressDetails {
         return from + 1;
     }
 
-    /** Where the words holding a digit that start at {@code from} end. */
+    /** Returns the index after the run of words holding a digit that starts at {@code from}. */
     private static int indexAfterWordsWithDigits(List<String> words, int from) {
         int end = from;
         while (end < words.size() && holdsADigit(words.get(end))) {
@@ -196,8 +200,8 @@ final class AddressDetails {
     }
 
     /**
-     * The kind of the one-word marker a word is, with its number written right after it, such as
-     * {@code apt4} or {@code הקוד1234}; empty when it is none.
+     * Finds the kind of marker in a word that is a one-word marker with its number stuck to it,
+     * such as {@code apt4} or {@code הקוד1234}. Empty when the word isn't one.
      */
     private static Optional<Kind> findKindOfMarkerWithNumber(String word) {
         return MARKERS.stream()

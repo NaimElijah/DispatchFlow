@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A provider's answer for one address, as the cache keeps it (FR-13, ADR-173 decision 3): our match,
  * with the provider's own answer type and score beside it, so a cached answer can be mapped again
- * without paying for it again (#175). The point is a customer's location, so it prints redacted.
+ * without paying for it again. The point is a customer's location, so it prints redacted.
  *
  * @param match the point and our match quality
  * @param answerType the provider's own kind of answer, such as Esri's {@code PointAddress}

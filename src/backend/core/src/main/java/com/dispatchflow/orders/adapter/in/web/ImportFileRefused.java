@@ -4,7 +4,7 @@ import com.dispatchflow.orders.adapter.in.web.importfile.FileRefusal;
 import java.util.Objects;
 
 /**
- * An upload whose file the reader refused before any row reached Customers &amp; Orders (FR-209,
+ * An upload whose file the reader refused before any row reached a use case (FR-209,
  * FR-309, FR-314, FR-416, NFR-287). {@link OrderImportController} throws it once the refusal's
  * audit record is stored, and {@link OrdersErrorHandler} answers it with the refusal's code and
  * params. Its message names the reason only, never a cell's text (NFR-19).

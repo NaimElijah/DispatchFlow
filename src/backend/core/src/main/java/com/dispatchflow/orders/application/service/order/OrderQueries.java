@@ -32,16 +32,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The order screens' reads (FR-76, FR-421, BR-33): a date's orders and one order, each with its
- * status, and a page of every order, found by a search, without one. The
- * status is derived, never stored (DL §9.6): for a date, the queries read the orders, Planning's
- * {@link OrderPlacement} and Live Operations' {@link StopProgress} once each, translate the
- * answers, and call {@code OrderStatus.derive} per order, so 200 orders cost three reads; for one
- * order, they ask {@link OrderPlacement#getPlacement} with its date and current attempt. Every
- * read is the dispatcher's, authorized by role from its operation (ADR-068); no driver scope
- * applies.
+ * status, and pages of the list of every order, which a search narrows and which carry no status.
+ * The status is derived, never stored (DL §9.6): for a date, the queries read the orders,
+ * Planning's {@link OrderPlacement} and Live Operations' {@link StopProgress} once each,
+ * translate the answers, and call {@code OrderStatus.derive} per order, so 200 orders cost three
+ * reads; for one order, they ask {@link OrderPlacement#getPlacement} with its date and current
+ * attempt. Every read is the dispatcher's, authorized by role from its operation (ADR-068); no
+ * driver scope applies.
  *
  * <p>The ETA FR-76 asks for is Live Operations' projection, which Customers &amp; Orders can't read
- * (DL §2.1), so the screen takes it from Live Operations.
+ * (DL §2.1), so once Live Operations' projections are built, the screen takes it from there.
  *
  * <p>{@link #get} is To Be Implemented.
  */
@@ -145,7 +145,7 @@ public class OrderQueries {
      * @param fromDate the first delivery date listed, included, or empty for none
      * @param toDate the last delivery date listed, included, or empty for none
      * @param onlyAddressToCheck whether to list only the orders whose customer's address needs
-     *     checking
+     *     checking: the customer is active and has a flag other than {@code CREATED_BY_IMPORT}
      */
     public record Search(
             Optional<String> text, Optional<LocalDate> fromDate, Optional<LocalDate> toDate, boolean onlyAddressToCheck)

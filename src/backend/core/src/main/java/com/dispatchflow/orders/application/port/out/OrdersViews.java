@@ -19,8 +19,6 @@ import java.util.Optional;
  * Customers &amp; Orders' read port (DL §3.6, CQRS-lite): what its screens and its published API
  * read, straight from its own schema, without loading aggregates. A repository never grows a query
  * for a screen; this port holds them instead. Every answer is read now.
- *
- * <p>To Be Implemented.
  */
 public interface OrdersViews {
 
@@ -72,7 +70,7 @@ public interface OrdersViews {
 
     /**
      * The customers whose name, phone or address contains a text, retired ones included and
-     * anonymized ones never (FR-134, FR-259).
+     * anonymized ones never (FR-134, FR-259). A text that renders as nothing matches no customer.
      *
      * @param text what the dispatcher typed, matched against the name, the phone in any form the
      *     dispatcher types it, and the normalized address (FR-398)
@@ -104,7 +102,7 @@ public interface OrdersViews {
 
     /**
      * The active customers likely to duplicate one being saved: the same phone, or a matching
-     * normalized address (FR-212). A retired customer takes no new order (BR-43), so it is none.
+     * normalized address (FR-212). A retired customer takes no new order (FR-193), so it is none.
      *
      * @param phone the phone being saved
      * @param address the normalized address being saved
@@ -167,7 +165,8 @@ public interface OrdersViews {
 
     /**
      * An import's preview, while it is still previewed (FR-203, ADR-086), with the names and
-     * addresses of the customers its ambiguous rows match (FR-312).
+     * addresses of the customers its ambiguous rows match (FR-312). A preview whose hour has passed
+     * is still answered until the sweep expires it, so the caller checks the hour (FR-399).
      *
      * @param batch the import
      * @return the preview, or empty when no import has the ID or it is no longer previewed, so its

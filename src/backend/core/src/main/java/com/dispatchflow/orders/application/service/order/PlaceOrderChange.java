@@ -44,8 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
  * order, stores it and writes the audit record of its success, all in one transaction (DL §5, §6.1,
  * TS §6.2, ADR-060, ADR-129, ADR-149). The lock is taken last of the reads and held until the
  * transaction ends, so two placings on one date can't both take its last place or one reference
- * (BR-101, FR-211): a second one waits up to 2 seconds, then the call is re-run, and answers 503
- * once its retries are spent (ADR-136).
+ * (BR-101, FR-211). A second one waits for the lock; once it has waited 2 seconds, the call is
+ * re-run, and it answers 503 when its retries are spent (ADR-136).
  */
 @Transactional
 public class PlaceOrderChange {

@@ -14,10 +14,11 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The geocoding outbox, in memory, for application tests. It does what the JPA adapter does: a
- * request is due when never tried or tried at least 15 minutes ago (FR-64), the oldest first; a
- * claim marks it tried and adds it to the Israel day's count; {@link #delete} removes it. A test
- * seeds a day's count with {@link #setTriesOn}, and reads what waits with {@link #waiting}.
+ * The geocoding outbox, in memory, for application tests. As in the JPA adapter, a request is due
+ * when it was made no later than the claim's time and was never tried or was tried at least 15
+ * minutes before (FR-64), the oldest first; a claim marks it tried and adds it to the Israel day's
+ * count; {@link #delete} removes it. Unlike the adapter, it needs no transaction and takes no lock.
+ * A test seeds a day's count with {@link #setTriesOn}, and reads what waits with {@link #waiting}.
  */
 public final class InMemoryGeocodeRequests implements GeocodeRequests {
 

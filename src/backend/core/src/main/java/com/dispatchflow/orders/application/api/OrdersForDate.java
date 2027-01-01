@@ -7,17 +7,15 @@ import java.util.List;
 /**
  * A date's orders, as Planning and Live Operations read them (DL §2.2, BR-22). Each answer is read
  * now; the caller translates it into its own values (DL §2.3 rule 1).
- *
- * <p>To Be Implemented.
  */
 public interface OrdersForDate {
 
     /**
-     * Every uncancelled order of a date: what a solve and a publication read, and what Live
-     * Operations takes for its live map and for Navigate, the orders' locations and last change
-     * times alone (FR-15, FR-325, FR-397, BR-22, BR-71). Each order's {@code placedAt} is the time
-     * it joined its date, which {@code place}, {@code reschedule} and a put-back to another date
-     * set (BR-71).
+     * Every uncancelled order of a date: what a solve reads and, once they are built, what a
+     * publication reads and what Live Operations takes for its live map and for Navigate, the
+     * orders' locations and last change times alone (FR-15, FR-325, FR-397, BR-22, BR-71). Each
+     * order's {@code placedAt} is the time it joined its date, which {@code place}, {@code
+     * reschedule} and a put-back to another date set (BR-71).
      *
      * @param date the date
      * @return the orders, each once; empty for a date with none

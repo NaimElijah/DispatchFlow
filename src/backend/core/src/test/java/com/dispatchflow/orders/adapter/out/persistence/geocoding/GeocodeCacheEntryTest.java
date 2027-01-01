@@ -7,8 +7,9 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 /**
- * The cache's row and key hold an address and a point, but neither is {@code PersonalData}, so the
- * ArchUnit redaction rule doesn't reach them: these pin their redacting {@code toString}s.
+ * The cache's row holds an address and a point, and its key an address, but neither class is
+ * {@code PersonalData}, so the ArchUnit redaction rule doesn't reach them: these pin their
+ * redacting {@code toString}s.
  */
 class GeocodeCacheEntryTest {
 

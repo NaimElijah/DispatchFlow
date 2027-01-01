@@ -15,7 +15,7 @@ import java.util.Optional;
 
 /**
  * Places a date's orders the way a dispatcher does, through the use cases the API calls, for an
- * integration test that needs orders stored on a date, such as one that runs a solve (#211). Each
+ * integration test that needs orders stored on a date, such as one that runs a solve. Each
  * customer is registered with a default window and service time, then located by hand at a point
  * inside the service area, so its orders are never dropped as missing location (BR-14) nor flagged
  * outside the area (FR-217). Every call commits, so a test keeps its orders on a date no other test

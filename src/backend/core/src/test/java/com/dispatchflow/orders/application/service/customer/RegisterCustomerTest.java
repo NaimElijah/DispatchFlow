@@ -43,8 +43,8 @@ import org.junit.jupiter.api.Test;
  * Registering a customer against in-memory fakes and the real audit log (FR-08, FR-59, ADR-104,
  * ADR-149): the form's values are built in the transaction, the form's defaults are kept as sent, a
  * form without defaults takes the company's, success is recorded, and a refused value leaves a
- * refusal record and no customer. A new customer has no location until geocoding answers, so its
- * registration writes one geocoding request (FR-12, DL §6.1).
+ * refusal record and no customer. A new customer has no location yet, so its registration writes
+ * one geocoding request (FR-12, DL §6.1).
  */
 class RegisterCustomerTest {
 
@@ -111,8 +111,8 @@ class RegisterCustomerTest {
 
     /**
      * The company's default and a customer's are two types with one limit (BR-140), in modules whose
-     * domains may not import each other. A lower limit on the customer's would refuse every customer
-     * registered without defaults.
+     * domains may not import each other. A lower limit on the customer's would refuse a default the
+     * company allows, and with it every registration without defaults.
      */
     @Test
     void GivenACompanyDefaultOfExactlyADay_WhenRegisteredWithoutDefaults_ThenTheCustomerTakesIt() {

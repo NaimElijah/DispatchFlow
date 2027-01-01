@@ -34,8 +34,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
- * The adapter with an in-memory cache and WireMock as the fake Esri, with answers written by hand
- * with invented values (ADR-200).
+ * The adapter with an in-memory cache and WireMock as Esri, with answers written by hand with
+ * invented values (ADR-200).
  */
 class GeocodingAdapterTest {
 

@@ -60,8 +60,8 @@ public final class ConfirmOrderImport {
      * @return the orders and the customers the import created, and each rejected row's number and
      *     reasons
      * @throws NotFound when no import has the ID, once its refused record is stored
-     * @throws StaleVersion when the import changed since {@code expected}, unrecorded here: the call
-     *     wrapper records it
+     * @throws StaleVersion when the import changed since {@code expected} or while it was being
+     *     confirmed, unrecorded here: the call wrapper records it
      * @throws RuleViolation once its refused record is stored, with {@code ImportAlreadyConfirmed},
      *     {@code ImportDiscarded} or {@code ImportExpired}, then with {@code EncodingNotConfirmed}
      *     (FR-313), then with {@code NothingToImport} for an import with no row (FR-413)
@@ -79,8 +79,8 @@ public final class ConfirmOrderImport {
     }
 
     /**
-     * What a confirmed import created, by ID only, and what it left out, by row number and reasons,
-     * so it holds no personal value: IDs, dates and codes only (FR-204, ADR-172).
+     * What a confirmed import created, by ID only, and what it left out, by row number and reasons.
+     * It holds no personal value, only IDs, codes, dates, times and numbers (FR-204, ADR-172).
      *
      * @param orders the new orders, one per row that imported, in row order
      * @param newCustomers the customers the import created, in the order of their first rows that

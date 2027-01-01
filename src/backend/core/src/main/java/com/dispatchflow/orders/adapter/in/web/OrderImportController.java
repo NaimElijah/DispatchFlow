@@ -79,16 +79,19 @@ import org.springframework.web.util.UriComponentsBuilder;
  * FR-203, FR-204, FR-399, FR-414, ADR-086, ADR-172). It maps the contract's types to the use cases'
  * and back, and decides nothing.
  *
- * <p>The upload's {@code file} part goes to the file reader, which refuses a file it can't read
- * whole, then each row to the parser, then to {@link PreviewOrderImport}, and the answer is the
- * preview {@link ImportQueries#getPreview} reads back (ADR-086). A refused file never reaches
- * Customers &amp; Orders, so this writes its refused audit record itself, with the reader's code
- * and naming no record, since none was made (NFR-23), and then throws it for {@link
- * OrdersErrorHandler} to answer. The reader and the parser hold no state, so it holds one of each.
+ * <p>An upload with any part besides the one {@code file} is refused first, 400 {@code
+ * INVALID_REQUEST} (see {@code UploadParts}). Then the {@code file} part goes to the file reader,
+ * which refuses the whole file if it can't read it; each row goes to the parser, then to {@link
+ * PreviewOrderImport}, and the answer is the preview {@link ImportQueries#getPreview} reads back
+ * (ADR-086). Neither refusal reaches a use case, so this writes its audit record itself, with the
+ * refusal's code and naming no record, since none was made (NFR-23), and then throws it for {@link
+ * OrdersErrorHandler} to answer. The reader and the parser hold no state, so this holds one of
+ * each.
  *
  * <p>Each row's errors go out as the {@code code} and {@code params} a problem carries, through the
  * kernel's own mapping (ADR-043), and an {@code AmbiguousAddress} also carries each matching
- * customer by name and address, which the preview read with the rows (FR-312). An import's version
+ * customer by ID, name and address, which the preview read with the rows (FR-312); one anonymized
+ * since the upload is left out. An import's version
  * travels as a strong entity tag, {@code "<version>"} (ADR-057, ADR-157): the upload and the read of
  * a preview send it, and confirming or discarding sends it back as {@code If-Match}, which the
  * contract's pattern has already checked. A confirmed import never changes, so its read sends none.

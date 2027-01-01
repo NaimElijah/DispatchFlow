@@ -8,8 +8,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * An order moved to another date (FR-57, FR-315, DL §7.2). Planning takes its stop off the old
- * date's plan at once (FR-315, FR-316), and Messaging tells the recipient (FR-354).
+ * An order moved to another date (FR-57, FR-315, DL §7.2). Once the listeners are built, Planning
+ * takes the order's stop, or its drop, off the old date's ready or published plan at once (FR-315,
+ * FR-316), and Messaging tells the recipient if the stop's route has started (FR-354).
  *
  * @param eventId the event's ID
  * @param occurredAt when the order was moved

@@ -68,29 +68,30 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link JpaOrdersViews}, the core's first {@code *Views} read adapter, against PostgreSQL
- * (ADR-178, FR-134, FR-398, FR-63, FR-149, #196, #219): what each view reads back of customers
- * written through their commands and their repository. The search scans the table (ADR-192),
+ * {@link JpaOrdersViews}, Orders' {@code *Views} read adapter, against PostgreSQL (ADR-178,
+ * FR-134, FR-398, FR-63, FR-149): what its customer search and list, its likely duplicates, its
+ * flagged list, a date's two reads and the search of every order read back of customers and orders
+ * written through their commands and repositories. The customer search scans the table (ADR-192),
  * rebuilds each matching customer's whole summary through the rules that first made it, leaves
  * anonymized customers out, matches a phone in any form and an address through its normalized text,
  * and reports a damaged row as a {@code StoredStateInvalid} incident. The flagged list holds each
  * active customer with a flag once, with all its flags, ordered by name. The pooled connection's
  * reset to {@code READ COMMITTED} after a view's read-only transaction is covered by {@code
- * DispatchFlowApplicationIT} (ADR-178 decision 8). A date's two reads (#211) join each order to its
+ * DispatchFlowApplicationIT} (ADR-178 decision 8). A date's two reads join each order to its
  * customer: {@code listUncancelledOn} answers each uncancelled order's fact, with the customer's
  * point and its outside-service-area flag, and {@code listOrdersOn} each order's row, cancelled
  * ones included, with the customer's point and flags, ordered by window. The search of every order
- * (#533) reads a page of them, the latest date first, narrowed by a text, dates and the address
- * filter.
+ * reads a page of them, the latest date first, narrowed by a text, dates and the address filter.
  *
- * <p>The database is shared and never cleaned, so each test seeds customers of its own: a search
- * test under {@link #SEARCH_KEY_PREFIX}, searching a token only they carry, a flagged-list test
- * under {@link #FLAGGED_KEY_PREFIX} ({@code customerId(n)}), reading only its own out of the list,
- * and a date test under {@link #DATED_KEY_PREFIX}, with orders on a date of its own ({@code
- * dateOf(n)}). A search test keys its customers and orders under {@link #SEARCHED_KEY_PREFIX}, and
- * narrows the search to dates of its own ({@code searchDay(n)}), but for the tests of a search with
- * no filter: they place their orders in December 9998, later than any other test's, so they head
- * the list's first page, and read only their own out of it.
+ * <p>The database is shared with other test classes and a test's rows stay in it, so the customers
+ * a test seeds are its own: for a test of the customer search or list under {@link
+ * #SEARCH_KEY_PREFIX}, for a flagged-list test under {@link #FLAGGED_KEY_PREFIX} ({@code
+ * customerId(n)}), which reads only its own out of the list, and for a date test under {@link
+ * #DATED_KEY_PREFIX}, with orders on a date of its own ({@code dateOf(n)}). A test of the search of
+ * every order keys its customers and orders under {@link #SEARCHED_KEY_PREFIX}, and narrows the
+ * search to dates of its own ({@code searchDay(n)}), but for the tests of a search with no filter:
+ * they place their orders in December 9998, later than any other test's, so they head the list's
+ * first page, and read only their own out of it.
  */
 @IntegrationTest
 class OrdersViewsPersistenceIT {
@@ -179,7 +180,7 @@ class OrdersViewsPersistenceIT {
         List<CustomerId> found = ids(views.listCustomersMatching(token, 50));
 
         // An anonymized row holds no name, phone or address (customer_anonymized_holds_nothing, V7),
-        // so the token no longer matches it regardless of the query's state <> 'ANONYMIZED' (M17).
+        // so the token no longer matches it, even without the query's state <> 'ANONYMIZED'.
         assertThat(found).containsExactly(retired);
     }
 
@@ -218,7 +219,7 @@ class OrdersViewsPersistenceIT {
                     .isInstanceOf(StoredStateInvalid.class);
         } finally {
             // Every IT shares this database: a damaged row left behind fails any read of every
-            // customer, such as the list of them all (#534).
+            // customer, such as the list of them all.
             setStateSince(retired, RETIRED_AT);
         }
     }
@@ -232,7 +233,7 @@ class OrdersViewsPersistenceIT {
 
     @Test
     void GivenAPhoneEndingInDigitsThatStartWithZero_WhenSearchedByThoseDigits_ThenTheCustomerIsFound() {
-        // Stored +972527650123; "0123" drops its leading 0 to "123", which the E.164 contains (item 18).
+        // Stored +972527650123; "0123" drops its leading 0 to "123", which the E.164 contains.
         CustomerId customer = seed(8, ContactName.of("QXZERO מרכז"), PhoneNumber.parse("052-765-0123"));
 
         assertThat(ids(views.listCustomersMatching("0123", 50))).contains(customer);
@@ -240,7 +241,7 @@ class OrdersViewsPersistenceIT {
 
     @Test
     void GivenATextOfUnicodeSpace_WhenSearched_ThenNoCustomerIsFound() {
-        // Each passes the contract's \S but trims to empty, which must not match everyone (item 19).
+        // Each passes the contract's \S but trims to empty, which must not match everyone.
         for (int nothingToSee : RENDERS_AS_NOTHING) {
             assertThat(views.listCustomersMatching(Character.toString(nothingToSee), 50))
                     .as("U+%04X", nothingToSee)
@@ -254,7 +255,7 @@ class OrdersViewsPersistenceIT {
         CustomerId first = seed(11, ContactName.of("QXORDER 1"), PhoneNumber.parse("03-555-5555"));
         CustomerId second = seed(12, ContactName.of("QXORDER 2"), PhoneNumber.parse("03-666-6666"));
 
-        // Seeded out of name order; the SQL orders by name then ID (FR-134, M03).
+        // Seeded out of name order; the SQL orders by name then ID (FR-134).
         assertThat(ids(views.listCustomersMatching("QXORDER", 50))).containsExactly(first, second, third);
     }
 
@@ -263,14 +264,15 @@ class OrdersViewsPersistenceIT {
         CustomerId underscore = seed(13, ContactName.of("QX_ESC אחד"), PhoneNumber.parse("03-777-7777"));
         seed(14, ContactName.of("QXAESC שני"), PhoneNumber.parse("03-888-8888"));
 
-        // The underscore is escaped, so it matches itself, not any one character (M20).
+        // The underscore is escaped, so it matches itself, not any one character.
         assertThat(ids(views.listCustomersMatching("QX_ESC", 50))).containsExactly(underscore);
     }
 
     @Test
     void GivenASearchForPunctuationAlone_WhenSearched_ThenOnlyNamesHoldingItAreFound() {
-        // A "-" has no digit and an empty normalized form, so only the name branch runs; the
-        // empty-text guard keeps it from listing every customer (M21). Holds in the shared database.
+        // A "-" has no digit and an empty normalized form, so only the name branch can match: the
+        // query's <> '' tests stop the other two, which would otherwise match every customer. Holds
+        // in the shared database.
         assertThat(views.listCustomersMatching("-", 50))
                 .allSatisfy(summary -> assertThat(summary.name().text()).contains("-"));
     }
@@ -559,7 +561,7 @@ class OrdersViewsPersistenceIT {
         return Address.of("ויצמן " + n + ", תל אביב");
     }
 
-    // --- a date's orders (FR-15, FR-76, FR-320, BR-14, BR-22, #211)
+    // --- a date's orders (FR-15, FR-76, FR-320, BR-14, BR-22)
 
     @Test
     void GivenAnOrderWhoseCustomerHasNoLocation_WhenTheDatesUncancelledOrdersAreRead_ThenItsLocationIsEmpty() {
@@ -582,8 +584,9 @@ class OrdersViewsPersistenceIT {
         saveCustomer(customer);
         OrderId order = placeOrder(n, 1, bareDetails(false));
 
-        // Every other part comes from the order's own columns, its window and service time the
-        // customer's defaults that placing took (BR-49, BR-124).
+        // Apart from the point and the outside flag, each part comes from the order's own columns.
+        // Its window and service time are the customer's defaults, which placing copied (BR-49,
+        // BR-124).
         assertThat(factsOn(n))
                 .containsExactly(new OrderFact(
                         order,
@@ -638,7 +641,7 @@ class OrdersViewsPersistenceIT {
     void GivenAnImportedOrderWithDoorYes_WhenTheDatesUncancelledOrdersAreRead_ThenLeaveAtDoorIsTrue() {
         int n = 7;
         saveCustomer(customerPlacedByHand(datedCustomer(n)));
-        // An import row whose door column is "yes" carries leaveAtDoor into the order it places (#183).
+        // An import row whose door column is "yes" carries leaveAtDoor into the order it places.
         placeOrder(n, 1, bareDetails(true));
 
         assertThat(factsOn(n))
@@ -803,7 +806,7 @@ class OrdersViewsPersistenceIT {
         assertThat(read).extracting(OrderFact::order).containsExactly(order);
     }
 
-    // --- a page of every order (FR-421, FR-259, #533)
+    // --- a page of every order (FR-421, FR-259)
 
     @Test
     void GivenOrdersOnThreeDates_WhenSearchedWithNoFilter_ThenTheLatestDateComesFirstAndEachDateIsInWindowOrder() {
@@ -1062,7 +1065,8 @@ class OrdersViewsPersistenceIT {
         OrderId allDay = placeOrderForSearch(c, 3, next, LocalTime.of(9, 0), LocalTime.of(18, 0), Optional.empty());
         OrderId morning = placeOrderForSearch(c, 4, next, LocalTime.of(9, 0), LocalTime.of(11, 0), Optional.empty());
 
-        // One order a page shows the first query's order, which picks each page; a whole page shows the second's.
+        // Reading one order a page checks the order of the first query, which picks each page's
+        // IDs; reading all at once checks the order of the second.
         List<OrderId> oneAPage = new ArrayList<>();
         for (int offset = 0; offset < 4; offset++) {
             search(filterOnDays(day, next), offset, 1).forEach(row -> oneAPage.add(row.order()));

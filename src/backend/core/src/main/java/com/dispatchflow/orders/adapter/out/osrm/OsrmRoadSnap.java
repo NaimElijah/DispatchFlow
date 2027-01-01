@@ -42,13 +42,13 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>The point travels in the request's body, never in the URL, which proxies and traces record
  * (ADR-225). No failure and no log line carries the point, the HTTP client's message or the answer:
- * only the status, OSRM's code and a reason, with an exception's types alone ({@link
- * ValueFreeException}) (NFR-19). It adds no retry: the outbox retries.
+ * only the status, OSRM's code and a reason, with an exception's types and stack frames alone
+ * ({@link ValueFreeException}) (NFR-19). It adds no retry: the outbox retries.
  */
 @Component
 final class OsrmRoadSnap implements RoadSnap {
 
-    /** How long a connection to OSRM may take to open; it runs beside the core. */
+    /** How long a connection to OSRM may take to open; OSRM runs beside the core. */
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
 
     /** How long a whole answer may take; a snap is one index lookup. */
@@ -66,7 +66,7 @@ final class OsrmRoadSnap implements RoadSnap {
     /** The reason a failure carries when the answer can't be read. */
     static final String UNREADABLE = "unreadable answer";
 
-    /** OSRM's code for an answer. */
+    /** OSRM's code for a successful answer. */
     private static final String OK = "Ok";
 
     /** OSRM's code for a point with no road segment near it. */
@@ -157,7 +157,7 @@ final class OsrmRoadSnap implements RoadSnap {
             }
             return root;
         } catch (JacksonException broken) {
-            // The parser's message quotes the body, which holds the snapped point: only its type is logged.
+            // The parser's message quotes the body and its snapped point: log no message.
             throw unavailable(log.atError(), UNREADABLE, answer.status(), null, broken);
         }
     }
@@ -193,7 +193,8 @@ final class OsrmRoadSnap implements RoadSnap {
                 .build();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(httpClient);
         requests.setReadTimeout(readTimeout);
-        // Inflating a compressed answer would let it grow past MOST_BYTES before it is counted.
+        // A compressed answer of a few bytes could inflate far past MOST_BYTES, and closing the
+        // response reads all of it.
         requests.enableCompression(false);
         return requests;
     }
@@ -211,6 +212,6 @@ final class OsrmRoadSnap implements RoadSnap {
         }
     }
 
-    /** A status and the body, read before the connection is let go. */
+    /** A status and at most {@code MOST_BYTES + 1} bytes of the body. */
     private record Answer(int status, byte[] body) {}
 }

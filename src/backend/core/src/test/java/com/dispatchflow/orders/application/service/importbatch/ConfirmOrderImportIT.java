@@ -47,12 +47,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Two confirmations at once, against PostgreSQL (#460 review item 2, ADR-162 decision 6): a
- * confirmation takes the confirmations' lock before it loads its import, so one that waits reads
- * what the holder stored once it commits.
+ * Two confirmations at once, against PostgreSQL (ADR-162 decision 6): a confirmation takes the
+ * confirmations' lock before it loads its import, so one that waits reads what the holder stored
+ * once it commits.
  *
- * <p>It calls the use case, as {@code PlaceOrderIT} does: below the call wrapper, which would re-run
- * a refused attempt, so the test sees whether the waiting call read before or after the lock.
+ * <p>It calls the use case, as {@code PlaceOrderIT} does, below the call wrapper, so the test sees
+ * the use case's own outcome.
  */
 @IntegrationTest
 class ConfirmOrderImportIT {
@@ -199,7 +199,7 @@ class ConfirmOrderImportIT {
         }
     }
 
-    /** Each statement runs in a transaction of its own, so it reads the lock table afresh. */
+    /** Each statement runs in a transaction of its own, so it reads the sessions' waits afresh. */
     private int countSessionsWaitingOnAdvisoryLock() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity

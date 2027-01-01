@@ -7,10 +7,12 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * One customer's address waiting in the geocoding outbox (FR-12, FR-64, DL §12). The customer and
- * the address name it: a request for an address the customer no longer has is still answered,
- * and {@code Customer.recordGeocode} ignores the answer (BR-104). The address is personal data, so
- * it prints redacted.
+ * One customer's address waiting in the geocoding outbox (FR-12, FR-64, DL §12). The customer, the
+ * address and the time it was made name it. When the customer no longer has that address, or its
+ * location was placed by hand, the geocoding job deletes the request with no lookup, so it pays for
+ * no answer that is already sure to be thrown away (ADR-200 decision 4 prices each lookup). If the
+ * address changes during the lookup, {@code Customer.recordGeocode} ignores the answer (BR-104).
+ * The address is personal data, so it prints redacted.
  *
  * @param customer the customer to geocode
  * @param address its normalized address when the request was made

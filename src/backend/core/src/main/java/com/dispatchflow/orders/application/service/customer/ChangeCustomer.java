@@ -22,8 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
  * A dispatcher changes a customer's name, phone, notes for drivers or defaults (FR-56, FR-59). The
  * address changes through {@link ChangeCustomerAddress}, because it clears the location (BR-104).
  *
- * <p>Domain gap: {@code Customer} has no method that changes these fields yet; it is not added yet
- * and will refuse a retired or anonymized customer as its other commands do.
+ * <p>Domain gap: {@code Customer} has no method that changes these fields yet. When it is added, it
+ * refuses a retired or anonymized customer, as {@code changeAddress}, {@code placeLocation} and
+ * {@code retire} do.
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).

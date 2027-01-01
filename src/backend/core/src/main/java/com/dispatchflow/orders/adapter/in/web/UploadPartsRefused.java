@@ -4,7 +4,8 @@ import com.dispatchflow.shared.adapter.in.web.ProblemItem;
 import java.util.Objects;
 
 /**
- * An upload that holds more than the one {@code file} the contract declares (#460 review G1).
+ * An upload that holds something besides the one {@code file} the contract declares, such as a
+ * second file or a text field.
  * {@link OrderImportController} throws it once the refusal's audit record is stored, and {@link
  * OrdersErrorHandler} answers it 400 {@code INVALID_REQUEST} with its item. Its message names the
  * item's code only, never the part's name, which the caller chose.

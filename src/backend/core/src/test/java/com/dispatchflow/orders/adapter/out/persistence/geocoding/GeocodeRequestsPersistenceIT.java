@@ -43,8 +43,10 @@ import org.springframework.transaction.IllegalTransactionStateException;
 /**
  * {@link GeocodeRequests} against a real PostgreSQL, as {@code app} and in a transaction of its own,
  * as the geocoding job's: what a request stores, when it comes due, that two runs never claim one
- * request, and that the day's count follows Israel's calendar (FR-64, NFR-135). Each test starts
- * with an empty outbox, since other tests' customers write requests too.
+ * request, and that the day's count follows Israel's calendar (FR-64, NFR-135). It also covers the
+ * refusal to claim or count with no transaction, a damaged row, and a try dated before its request.
+ * Each test starts with an empty outbox, since other tests' customers write requests too, and with
+ * no counted tries.
  */
 @IntegrationTest
 @ExtendWith(OutputCaptureExtension.class)

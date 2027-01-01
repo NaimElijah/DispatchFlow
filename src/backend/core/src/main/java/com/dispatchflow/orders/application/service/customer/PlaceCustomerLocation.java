@@ -15,10 +15,11 @@ import java.util.List;
 
 /**
  * A dispatcher places a customer's location by hand, to fix a bad match or when geocoding found
- * none (FR-14, FR-218): {@code Customer.placeLocation}. The point wins over every later geocoding
- * result (BR-13), serves every future order (FR-215), clears the address's flags (FR-217), and
- * must lie inside the service area (FR-320). With no fallback geocoder in the Alpha, this is how
- * every address geocoding missed gets its location (ADR-173 decision 5).
+ * none (FR-14, FR-218): {@code Customer.placeLocation}. Until the customer's address changes
+ * (BR-104), the point wins over every later geocoding result (BR-13) and serves every future order
+ * (FR-215). Placing it clears the address's flags (FR-217), and it must lie inside the service area
+ * (FR-320). With no fallback geocoder in the Alpha, this is how every address geocoding missed gets
+ * its location (ADR-173 decision 5).
  *
  * <p>{@link PlaceCustomerLocationChange} holds the transaction, which places the point, saves the
  * customer and writes the audit record of its success (ADR-129).
@@ -52,13 +53,15 @@ public final class PlaceCustomerLocation {
      * @param actor the dispatcher
      * @param customer the customer
      * @param point the point placed on the map
-     * @param expected the version the dispatcher changed, from the customer's page ({@code
-     *     CustomerView}) or the flagged map ({@code FlaggedCustomer}) (BR-76)
+     * @param expected the version the dispatcher changed, from the flagged list ({@code
+     *     FlaggedCustomer}) or, once the customer's page is built, from that page ({@code
+     *     CustomerView}) (BR-76)
      * @return the customer's version once saved, which the answer's entity tag carries
      * @throws NotFound when no customer has the ID, once its refused record is stored
      * @throws RuleViolation with {@code CustomerAnonymized}, {@code CustomerRetired} or {@code
      *     OutsideServiceArea} (FR-320), in that order, once its refused record is stored
-     * @throws StaleVersion when the customer changed since {@code expected}, unrecorded here
+     * @throws StaleVersion when the customer changed since {@code expected} or while it was being
+     *     placed, unrecorded here
      */
     public Version place(Actor actor, CustomerId customer, GeoPoint point, Version expected) {
         return Refusals.runAndRecordAnyRefusal(

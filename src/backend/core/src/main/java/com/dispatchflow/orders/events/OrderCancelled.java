@@ -8,9 +8,10 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * An order was cancelled (FR-58, DL §7.2). Planning takes its stop off the plan of its date
- * (FR-207, FR-316), and Messaging tells the recipient (FR-354). Live Operations judges a late
- * report against {@link #occurredAt()} (BR-88, BR-130).
+ * An order was cancelled (FR-58, DL §7.2). Once the listeners are built, Planning takes the order's
+ * stop, or its drop, off the ready or published plan of its date (FR-207, FR-316), and Messaging
+ * tells the recipient if the stop's route has started (FR-354). A late report is judged against the
+ * time of the cancellation (BR-88, BR-130).
  *
  * @param eventId the event's ID
  * @param occurredAt when the order was cancelled

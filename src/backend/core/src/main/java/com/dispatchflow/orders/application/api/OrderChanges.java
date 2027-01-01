@@ -4,8 +4,8 @@ import com.dispatchflow.shared.OrderId;
 import java.util.List;
 
 /**
- * What changed among a date's orders since an instant, which Planning's {@code ChangesSinceBasis}
- * holds when a proposal is accepted (BR-25, BR-82, ADR-056).
+ * What changed among a date's orders since an instant. Its two lists go into Planning's {@code
+ * ChangesSinceBasis}, which accepting a proposal judges (BR-25, BR-82, ADR-056).
  *
  * <p>To Be Implemented.
  *

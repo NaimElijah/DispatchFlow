@@ -32,9 +32,11 @@ import java.util.Optional;
  * {@link Refusals}, naming the customer the order was for (NFR-23, ADR-110, ADR-149, ADR-150).
  *
  * <p>The date, the window, the quantities, the service time, the priority and the texts go in as
- * plain values and become domain values inside the recorded attempt, so a value the domain refuses
- * — a year outside 1 to 9999, a window in the hour the clock skips, an over-long or bidi-spoofed
- * text, an invalid phone — is refused and recorded (ADR-150 decision 4, ADR-160 decision 8).
+ * plain values and become domain values inside the recorded attempt. So a value the domain refuses
+ * is refused and recorded (ADR-150 decision 1, ADR-160 decision 8), such as a year outside 1 to
+ * 9999, a window in the hour the clock skips, a text that is over-long or holds a control character
+ * or a bidi embedding, override or isolate, or an invalid phone. {@link PlaceOrderChange#apply}
+ * lists them all.
  */
 public final class PlaceOrder {
 
@@ -145,8 +147,8 @@ public final class PlaceOrder {
     }
 
     /**
-     * An order's own window, as two wall-clock times on its date that the contract has already
-     * checked; the use case places them on the date (BR-35, BR-111).
+     * An order's own window, as two wall-clock times on its date, whose {@code HH:mm} form the
+     * contract has already checked; the use case places them on the date (BR-35, BR-111).
      *
      * @param start when the window opens
      * @param end when it closes

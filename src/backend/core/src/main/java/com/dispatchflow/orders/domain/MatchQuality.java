@@ -12,6 +12,9 @@ public enum MatchQuality {
      * street or the town (FR-63, ADR-173).
      */
     PARTIAL,
-    /** The geocoder found several candidates and returned one of them (FR-63). */
+    /**
+     * The geocoder found two or more places that fit about equally well, and returned the
+     * best-scored one (FR-63, ADR-173).
+     */
     AMBIGUOUS
 }

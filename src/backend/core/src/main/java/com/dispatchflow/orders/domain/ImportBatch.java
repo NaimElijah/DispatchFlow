@@ -51,19 +51,28 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One uploaded order file, previewed and then confirmed (DL §4.3, §9.4, ADR-086, ADR-172). It owns
- * the rules of an import: every row is checked and every rejected row reported with all its errors
- * (FR-203); confirming imports every row valid at that moment and lists every other row as rejected,
- * by its number with its reasons (FR-204, FR-412), and is refused when no row is valid (FR-413); a
- * file read as Windows-1255 is confirmed only when the dispatcher confirms its encoding (FR-313); and
- * a preview is confirmed once, within the hour after it was made (FR-399). Once confirmed, discarded
- * or expired, a batch keeps none of its rows, which hold personal data (NFR-31, ADR-086); a
- * confirmed one keeps each rejected row's number and reasons, which hold none (FR-414, FR-417).
+ * the rules of an import:
  *
- * <p>Each row's checks are an order's ({@link Order#place}'s, minus the first-refusal rule) plus the
- * rules across rows: the address names one customer or creates one (FR-310 to FR-312), a reference
- * is unique on its date within the file and among the date's orders (FR-211), and a date's orders,
- * existing and imported, stay within the limit (BR-101, BR-113). Only a row that will import takes a
- * place in its date's limit or claims its reference, in row order (BR-137).
+ * <ul>
+ *   <li>every row is checked and every rejected row reported with its reasons (FR-203);
+ *   <li>confirming imports every row valid at that moment and lists every other row as rejected, by
+ *       its number with its reasons (FR-204, FR-412), and is refused when no row is valid (FR-413);
+ *   <li>a file read as Windows-1255 is confirmed only when the dispatcher confirms its encoding
+ *       (FR-313);
+ *   <li>a preview is confirmed once, within the hour after it was made (FR-399).
+ * </ul>
+ *
+ * <p>Once confirmed, discarded or expired, a batch keeps none of its rows, which hold personal data
+ * (NFR-31, ADR-086). A confirmed one keeps each rejected row's number and reasons, which hold none
+ * (FR-414, FR-417).
+ *
+ * <p>A row the file reader could not read is checked no further: its errors are the reader's. A
+ * row read whole is checked by the rules of a new order, and every rule it breaks is kept, where
+ * {@link Order#place} stops at the first. It is also checked against the other rows and the stored
+ * records: the address names one customer or creates one (FR-310 to FR-312), a reference is unique
+ * on its date within the file and among the date's orders (FR-211), and a date's orders, existing
+ * and imported, stay within the limit (BR-101, BR-113). Only a row that will import takes a place
+ * in its date's limit or claims its reference, in row order (BR-137).
  *
  * <p>Its rows hold names, phones, addresses and entrance codes, which are personal data.
  *
@@ -71,7 +80,7 @@ import org.jspecify.annotations.Nullable;
  * time the state was reached, its rows an ordered element collection of {@link StoredPreviewRow}s
  * (ADR-127 decision 3), which a confirmed, discarded or expired batch empties, so its save deletes
  * them, and its rejected rows an ordered element collection of {@link StoredRejectedRow}s, filled
- * once at confirmation and never changed. Every method checks all its rules before it changes
+ * once at confirmation and never changed. Every command checks all its rules before it changes
  * anything, and every change ends by checking the invariants at rest.
  */
 @Entity
@@ -340,21 +349,24 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      *
      * <p>The new IDs are drawn in row order, over the rows that import: for each, first its new
      * customer's, when the row creates one, then its order's. Rows whose addresses normalize alike
-     * share one new customer, made from the first of them that imports (ADR-102). A row that gives no
-     * recipient, and whose name or phone differs from the customer it matches or shares, makes them
-     * its order's recipient (ADR-115).
+     * share one new customer, made from the first of them that imports (ADR-102). When a row gives
+     * no recipient, and its name or phone differs from those of the customer it matches or shares,
+     * its name and phone become its order's recipient. A row that gives a recipient keeps it, and
+     * an empty part of it takes the row's name or phone where that differs from the customer's
+     * (ADR-115).
      *
      * @param context the matches, date capacities and company defaults, read again
      * @param encodingConfirmed whether the dispatcher confirmed the decoded preview (FR-313)
-     * @param ids new IDs, at least two per row, a new customer's and an order's, the most a
-     *     confirmation draws; only the rows that import draw from it
+     * @param ids new IDs: only the rows that import draw from it, one for each new customer and one
+     *     for each order, so two for each row are always enough
      * @param today today in {@code Asia/Jerusalem}
      * @param now the time of the confirmation; a time before the preview, from a clock that stepped
      *     back, is recorded as the preview's, so its state is never older than its preview (ADR-115)
      * @return the new customers and orders, and each rejected row's number and reasons in row order
      * @throws RuleViolation with {@link ImportAlreadyConfirmed}, {@link ImportDiscarded} or {@link
      *     ImportExpired}, for a batch no longer previewed or past its hour, then with {@link
-     *     EncodingNotConfirmed}, then with {@link NothingToImport} of 0 for a batch with no row
+     *     EncodingNotConfirmed}, then with a {@link NothingToImport} that counts 0 rows for a batch
+     *     with no row
      * @throws RuleViolations with the summary {@link NothingToImport} and a {@link RowRefused} for
      *     each error of each row, in row order, when no row is valid; the batch stays previewed,
      *     unchanged (FR-203, FR-413)
@@ -395,13 +407,16 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The refusal of a confirmation that would import no row (FR-413), for the caller to throw. It
-     * throws every rejected row's errors under the summary itself, since {@link RuleViolations} is
-     * built only by {@link RuleViolations#throwIfAny}; for a batch with no row, which has no error to
-     * list and {@link RuleViolations} can't carry empty, it returns the summary alone as a {@link
-     * RuleViolation}.
+     * Refuses a confirmation that would import no row (FR-413), by throwing or returning the
+     * refusal.
      *
-     * @throws RuleViolations when a rejected row has an error, as every rejected row has
+     * <p>With a rejected row, this method throws the refusal itself, with every row's errors under
+     * the summary, since a {@link RuleViolations} is built only by {@link
+     * RuleViolations#throwIfAny}. A batch with no row has no error to list, and {@link
+     * RuleViolations} can't be empty, so the method returns the summary alone, as a {@link
+     * RuleViolation} for the caller to throw.
+     *
+     * @throws RuleViolations when there is a rejected row, since each one has an error
      */
     private static RuleViolation nothingToImport(List<RejectedRow> rejectedRows) {
         List<RowRefused> refusals = rejectedRows.stream()
@@ -414,7 +429,8 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Discards the preview at the dispatcher's request; its rows are deleted at once (FR-399).
+     * Discards the preview at the dispatcher's request; its rows are deleted at once (FR-399). A
+     * preview past its hour can still be discarded until the sweep expires it.
      *
      * @param now the time of discarding; a time before the preview, from a clock that stepped back,
      *     is recorded as the preview's, so its state is never older than its preview (ADR-115)
@@ -432,8 +448,8 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
      * Expires a preview whose hour has passed; its rows are deleted (FR-399). The hourly sweep calls
      * it (DL §10.3).
      *
-     * @param now the time of the sweep, which is never before the preview: an earlier one is refused
-     *     as not yet expired
+     * @param now the time of the sweep; a time before the hour has passed is refused, also one
+     *     before the preview, from a clock that stepped back
      * @throws RuleViolation with {@link ImportAlreadyConfirmed}, {@link ImportDiscarded} or {@link
      *     ImportExpired}, then with {@link ImportNotYetExpired} before the hour has passed
      */
@@ -540,8 +556,8 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
     /**
      * Builds the customers and orders of the rows that import, which were checked and found clean,
      * beside the rows rejected. Rows whose addresses normalize alike share one new customer, made
-     * from the first of them that imports, and a later row naming someone else gives its order that
-     * person as the recipient.
+     * from the first of them that imports. Each order gets its recipient from {@link #recipientOf},
+     * which keeps a person the row names who is not the customer.
      */
     private static ImportResult createCustomersAndOrders(
             List<ImportRow> valid, List<RejectedRow> rejectedRows, ImportContext context, FreshIds ids, Instant now) {
@@ -645,7 +661,7 @@ public class ImportBatch extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Its rows with their errors, for the preview screen (FR-203).
+     * Its rows, each with the errors the preview found (FR-203).
      *
      * @return the rows in row order, unmodifiable; empty once confirmed, discarded or expired
      */

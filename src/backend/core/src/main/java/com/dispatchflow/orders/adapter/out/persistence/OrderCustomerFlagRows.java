@@ -12,10 +12,10 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * The Spring Data interface behind {@link JpaOrdersViews}'s reads of orders: a date's (FR-15,
- * FR-76, BR-22) and a page of every order's (FR-421). Each joins the orders to their customers, and
- * to their customers' flags, within the {@code orders} schema, without loading an order or a
- * customer (ADR-178, DL §3.6). Each reads only what its caller uses: the solve's read takes no name,
- * address or reference.
+ * FR-76, BR-22) and a page of every order's (FR-421). A read of rows joins the orders to their
+ * customers, and to their customers' flags, within the {@code orders} schema, without loading an
+ * order or a customer (ADR-178, DL §3.6); the read of a page's IDs answers the IDs alone. Each read
+ * of rows takes only what its caller uses: the solve's takes no name, address or reference.
  */
 interface OrderCustomerFlagRows extends Repository<Order, UUID> {
 
@@ -58,9 +58,9 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
     List<OrderCustomerFlagRow> listAllOn(DeliveryDate date);
 
     /**
-     * The IDs of one page of every order, narrowed by a search's filters, without reading a flag
-     * (FR-421, FR-259). The flags are read apart, by {@link #listWithIds}: joined here, a customer
-     * with two flags would take two places of the page, which would come back short.
+     * The IDs of one page of every order, narrowed by a search's filters (FR-421, FR-259). It
+     * returns no flags: {@link #listWithIds} reads them apart, because joined here, a customer with
+     * two flags would take two places of the page, which would come back short.
      *
      * <p>A text matches the customer's name as typed, with {@code \}, {@code %} and {@code _}
      * escaped so a wildcard in the text is a literal, its normalized address and its phone, as the

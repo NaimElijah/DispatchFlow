@@ -3,7 +3,7 @@ package com.dispatchflow.orders.application.port.out;
 import java.util.List;
 
 /**
- * The order import's template: the fixed, named columns a file must have, in file order (FR-84,
+ * The order import's template: the fixed, named columns of an order file, in file order (FR-84,
  * FR-309). The web adapter writes it as the file the dispatcher downloads.
  *
  * <p>To Be Implemented.

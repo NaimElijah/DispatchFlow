@@ -37,13 +37,13 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The table holds ADR-086's three abbreviations, רח׳ for רחוב, שד׳ for שדרות and ת״א for תל אביב
  * (ADR-102), and the six ADR-137 adds: שכ׳ for שכונה, סמ׳ for סמטה, ת״ד for תא דואר, דיר׳ for דירה,
- * כנ׳ for כניסה and מס׳ for מספר. An abbreviation that stands for more than one word, such as ד׳ (a
- * flat, or Be'er Sheva's neighbourhood ד׳), ק׳ (a floor, or a town's קריית) or ב״ש (באר שבע, or בית
- * שמש), stays out, because expanding it wrongly would merge two customers.
+ * כנ׳ for כניסה and מס׳ for מספר. An abbreviation with more than one meaning in an address, such as
+ * ד׳ (a flat, or Be'er Sheva's neighbourhood ד׳), ק׳ (a floor, or a town's קריית) or ב״ש (באר שבע,
+ * or בית שמש), stays out, because expanding it wrongly would merge two customers.
  *
- * <p>It is a class whose one factory for new values computes it from an {@link Address}, so it is
- * never typed; {@link #ofStored} only rebuilds a text that is already in normal form. It is personal
- * data: {@link #toString()} hides it.
+ * <p>A new value is computed only from an {@link Address}, never written by a person; {@link
+ * #ofStored} only rebuilds a stored text that is already in normal form. It is personal data:
+ * {@link #toString()} hides it.
  */
 public final class NormalizedAddress implements PersonalData {
 
@@ -99,7 +99,7 @@ public final class NormalizedAddress implements PersonalData {
 
     /**
      * Rebuilds a normalized address that an adapter stored by its {@link #text()}, such as the
-     * geocoding outbox's (#208). Normalizing a normalized text changes nothing, so a text that
+     * geocoding outbox's. Normalizing a normalized text changes nothing, so a text that
      * normalization would still change, or one with no letter or digit, was never one of ours.
      *
      * @param stored the text as stored
@@ -115,11 +115,11 @@ public final class NormalizedAddress implements PersonalData {
     }
 
     /**
-     * The normalized text a customer search matches against a stored normalized address (FR-398, FR-134,
-     * #196): the same steps as {@link #of(Address)}, so a term typed with an abbreviation or in another
-     * form finds the stored address. It is the search text's normal form, not a {@link NormalizedAddress}
-     * value, which still comes only from an {@link Address}; a term that normalizes to nothing is the
-     * empty string, which matches no address.
+     * Returns the text a customer search matches against a stored normalized address (FR-398,
+     * FR-134). It takes the same steps as {@link #of(Address)}, so a term typed with an
+     * abbreviation or in another form finds the stored address. The result is a plain string, not a
+     * {@link NormalizedAddress}: a new value of that still comes only from an {@link Address}. A
+     * term that normalizes to nothing gives the empty string, which matches no address.
      *
      * @param typed the search term as the dispatcher typed it
      * @return its normalized text, possibly empty
@@ -128,7 +128,7 @@ public final class NormalizedAddress implements PersonalData {
         return normalize(typed);
     }
 
-    /** FR-398's steps, for {@link Address} to check that something is left. */
+    /** Applies FR-398's steps. Not private, so {@link Address} can check that something is left. */
     static String normalize(String typed) {
         String unformatted = FORMAT_CHARACTERS.matcher(typed).replaceAll("");
         String composed = Normalizer.normalize(unformatted, Normalizer.Form.NFC);

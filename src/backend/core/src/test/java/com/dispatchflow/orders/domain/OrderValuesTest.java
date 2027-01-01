@@ -15,7 +15,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** The Orders context's small values (DL §3.3): what each checks, and that personal ones hide themselves. */
+/**
+ * Small values of the Orders context (DL §3.3), such as addresses, service times and daily windows:
+ * what they check, and that names, notes, references and access details hide themselves when
+ * printed.
+ */
 class OrderValuesTest {
 
     @ParameterizedTest

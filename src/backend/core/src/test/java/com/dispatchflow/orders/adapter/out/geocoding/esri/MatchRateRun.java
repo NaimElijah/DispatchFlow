@@ -13,7 +13,10 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
-/** Asks Esri for each row of the list, once and one at a time (#175). It never retries: each lookup is paid. */
+/**
+ * Asks Esri for each row of the list, once and one at a time. It never retries: each lookup is
+ * paid.
+ */
 final class MatchRateRun {
 
     /** Esri's geocoding host, the only one whose answers this measures (ADR-173 decision 1). */

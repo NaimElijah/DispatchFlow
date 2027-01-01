@@ -5,9 +5,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A sweep that expired what it could and failed on the previews it names, each with its own cause:
- * defects, not outcomes. The application layer can't log (ADR-164 decision 11), so the schedule logs
- * them.
+ * A sweep that expired what it could and failed on the previews it names, each with its own cause.
+ * The sweep treats these failures as defects, not as outcomes. The application layer can't log
+ * (ADR-164 decision 11), so the schedule logs them.
  *
  * <p>Its own message says only how many. A cause's message may quote a row, so a log line carries it
  * value-free (NFR-19).

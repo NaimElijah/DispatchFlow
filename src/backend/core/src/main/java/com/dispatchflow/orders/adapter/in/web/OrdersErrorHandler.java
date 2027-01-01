@@ -15,9 +15,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Answers Customers &amp; Orders' own web exceptions, before {@code web}'s handlers are asked
- * (ADR-142). A file the import's reader refused is a refused rule, 422 with the reader's code and
- * params, but for one over 5 MB, which answers 413 {@code BODY_TOO_LARGE} as the multipart cap
- * does (client-api {@code CLAUDE.md}, #140). Its params never hold a cell's text (NFR-19).
+ * (ADR-142). An upload with a part besides its one file answers 400 {@code INVALID_REQUEST}, naming
+ * that part. A file the import's reader refused answers 422 with the reader's code and params, but
+ * for one over 5 MB, which answers 413 {@code BODY_TOO_LARGE} as the multipart cap does (client-api
+ * {@code CLAUDE.md}). The params never hold a cell's text (NFR-19).
  */
 @RestControllerAdvice
 @Order(HandlerOrder.MODULE)
@@ -25,7 +26,7 @@ class OrdersErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(OrdersErrorHandler.class);
 
-    /** Answers an upload of more than its one file with the part beyond it, logged by its code. */
+    /** Answers 400 {@code INVALID_REQUEST} naming the extra part, and logs the status and code. */
     @ExceptionHandler(UploadPartsRefused.class)
     ResponseEntity<ProblemDetail> uploadPartsRefused(UploadPartsRefused refused) {
         log.atInfo()
@@ -42,7 +43,8 @@ class OrdersErrorHandler {
                 ? HttpStatus.CONTENT_TOO_LARGE
                 : HttpStatus.UNPROCESSABLE_CONTENT;
         // As every other refusal, a line support can find by the request's trace ID: the code
-        // alone, since the params name only a column, a row or a limit, never a cell (NFR-19).
+        // alone, since the params name only a column, a position, a row or a limit, never a cell
+        // (NFR-19).
         log.atInfo()
                 .addKeyValue("status", status.value())
                 .addKeyValue("code", refusal.code())

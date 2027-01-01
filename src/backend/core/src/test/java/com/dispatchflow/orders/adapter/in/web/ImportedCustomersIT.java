@@ -33,15 +33,16 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The customers a confirmed import creates (FR-311, FR-204, ADR-102, ADR-115, ADR-172 decision 8),
- * through the generated {@code OrdersImportsApi} and {@code CustomersApi} as the stand-in Dispatcher
- * against PostgreSQL: a row at an address no active customer has creates one from its name and
- * phone, flagged {@code CREATED_BY_IMPORT}, rows whose addresses normalize alike share it, a
- * rejected row makes none, and a row without a phone is rejected while the others import.
+ * through the generated {@code OrdersImportsApi} and {@code OrdersCustomersApi} as the stand-in
+ * Dispatcher against PostgreSQL: a row at an address no active customer has creates one from its
+ * name and phone, flagged {@code CREATED_BY_IMPORT}, rows whose addresses normalize alike share it,
+ * a rejected row makes none, and a row that would make a customer but has no phone or no name is
+ * rejected while the others import.
  *
- * <p>The database is shared and never cleaned, so test {@code n} names its own addresses and names,
- * keyed by {@link #TAG} and {@code n}, and dates its rows on its own day, {@code dateOf(n)}, one of
- * this class's {@link DaysAhead}. {@code CustomerSummary} carries no flags, so the flag is read on
- * the stored customer.
+ * <p>This class never cleans the shared database, so test {@code n} names its own addresses and
+ * names, keyed by {@link #TAG} and {@code n}, and dates its rows on its own day, {@code dateOf(n)},
+ * one of this class's {@link DaysAhead}. {@code CustomerSummary} carries no flags, so the flag is
+ * read on the stored customer.
  */
 @IntegrationTest
 class ImportedCustomersIT {
@@ -55,7 +56,7 @@ class ImportedCustomersIT {
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("d/M/yyyy");
     private static final String HEADER = "customer_name,address,phone,date,window_start,window_end,"
             + "weight_kg,volume_l,service_min,priority,leave_at_door,reference";
-    /** Phones from the range kept for made-up numbers (NFR-207), so no test names a real one. */
+    /** Phones from the range kept for made-up numbers (NFR-207): these tests name no real one. */
     private static final String PHONE = "050-0012340";
 
     private static final String OTHER_PHONE = "050-0012345";
@@ -206,7 +207,7 @@ class ImportedCustomersIT {
                 .orElseThrow();
     }
 
-    /** A row with every field read but the recipient's, so its name and phone are the customer's. */
+    /** A row with no recipient columns: its name and phone are in the customer's columns. */
     private static String row(String name, String address, String phone, LocalDate date) {
         return name + "," + address + "," + phone + "," + date.format(FILE_DATE) + ",08:00,12:00,1.5,2,15,3,no,";
     }

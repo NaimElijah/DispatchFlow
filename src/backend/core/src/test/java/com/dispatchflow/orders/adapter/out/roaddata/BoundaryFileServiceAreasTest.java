@@ -17,17 +17,18 @@ import org.springframework.boot.test.context.assertj.AssertableApplicationContex
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
- * The service area read from the committed Be'er Sheva boundary, {@code
- * infra/osrm/beer-sheva.geojson} (FR-320, #309), in a context holding the adapter alone. Maven runs
- * the tests from {@code src/backend/core}, as {@code just core-run} runs the core, so the default
- * path reaches the committed file.
+ * The service area read from a boundary file (FR-320), in a context holding the adapter alone: the
+ * committed Be'er Sheva boundary, {@code infra/osrm/beer-sheva.geojson}, by default, other files
+ * the tests write, and the files that must fail the start. Maven runs the tests from {@code
+ * src/backend/core}, as {@code just core-run} runs the core, so the default path reaches the
+ * committed file.
  */
 class BoundaryFileServiceAreasTest {
 
     /** Be'er Sheva's central bus station. */
     private static final GeoPoint CENTRAL_BEER_SHEVA = GeoPoint.of(31.2433, 34.7965);
 
-    /** Tel Aviv's Dizengoff Square, about 100 km north of the boundary. */
+    /** Tel Aviv's Dizengoff Square, about 75 km north of the committed boundary. */
     private static final GeoPoint TEL_AVIV = GeoPoint.of(32.0779, 34.7740);
 
     /** Inside the committed clip, by its south-west corner. */

@@ -27,27 +27,21 @@ import org.springframework.context.annotation.Import;
 /**
  * Makes Orders' use cases beans, TS §2.1's configuration layer (ADR-140 decision 10). A use case
  * and its {@code Change} join this {@code @Import} list in the pull request that builds its body,
- * so a throwing body is never wired (ADR-119 decision 4), but as below. {@code @Import} lets Spring
- * call each constructor, so none is written twice: no {@code @Bean} method and no scan. It stays
- * package-private and lists only this module's {@code application.service} classes ({@code
- * ApplicationRules} rule 15).
+ * so a throwing body is never wired (ADR-119 decision 4), except as below. {@code @Import} lets
+ * Spring call each constructor, so none is written twice: no {@code @Bean} method and no scan. It
+ * stays package-private and lists only this module's {@code application.service} classes
+ * ({@code ApplicationRules} rule 15).
  *
- * <p>{@code OrdersForDateService} was wired before its body was built, because Planning's daily
- * solve takes it (ADR-187 decision 9), and #211 built its {@code listUncancelledOn}; its {@code
- * changesSince} still throws, which only re-optimization calls. {@code ServiceAreaCheckService} was
- * wired early for the same reason, and #209 built it. {@code StopOrdersService} is wired the same
- * way, because Planning's {@code RouteQueries} takes it for a route's printout, which nothing calls
- * yet: #232 builds it. ADR-214 makes this the rule: a class a built use case's constructor needs is
- * wired before its own bodies are built.
+ * <p>Some wired classes still have a body that throws, and nothing calls any of those bodies yet.
+ * {@code CustomerQueries}, {@code OrderQueries}, {@code ImportQueries} and {@code
+ * OrdersForDateService} are wired because their other bodies are built and called (ADR-203). What
+ * still throws is {@code get} of the first two, {@code getTemplateColumns} of {@code ImportQueries}
+ * and {@code changesSince} of {@code OrdersForDateService}, which is for re-optimization, once that
+ * is built. Planning's daily solve takes {@code OrdersForDateService} (ADR-187 decision 9).
  *
- * <p>{@code CustomerQueries} is wired once its first called body is built (ADR-203): its {@code
- * search}, which #196 builds, its {@code listFlaggedAddresses}, which #219 builds, its {@code
- * getGeocodingBacklog}, which #396 builds, and its {@code listLikelyDuplicates}, which #535 builds,
- * while its {@code get} still throws until its ticket builds it. {@code OrderQueries} is wired the
- * same way: its {@code listForDate}, which #211 built, and its {@code search}, which #533 builds,
- * while its {@code get} still throws until its ticket builds it; and {@code ImportQueries}: its
- * {@code getPreview} and {@code getPreviewOrRejectedRows}, which #213 built, while its {@code
- * getTemplateColumns} still throws.
+ * <p>{@code StopOrdersService} is wired before its own body is built, because Planning's {@code
+ * RouteQueriesChange} takes it in its constructor, for a route's printout (ADR-214, which allows
+ * this). Its {@code listForOrders} still throws: #232 builds it.
  */
 @Configuration(proxyBeanMethods = false)
 @Import({

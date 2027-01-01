@@ -23,10 +23,10 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 /**
- * The one builder of {@link ImportBatch}es for tests: {@link #previewed()} goes through {@link
+ * The test builder of {@link ImportBatch}: {@link #previewed()} goes through {@link
  * ImportBatch#preview}, and {@link #build()} then confirms, discards or expires the preview to reach
- * the state asked for, and saves it (ADR-127 decision 2). It also builds rows and the context they
- * are checked against.
+ * the state asked for (ADR-127 decision 1), and saves it in memory (decision 2). With no row given,
+ * the file has one clean row. It also builds rows and the context they are checked against.
  */
 final class ImportBatchBuilder {
 
@@ -140,12 +140,15 @@ final class ImportBatchBuilder {
 
     /**
      * Previews the rows at {@link OrdersTestData#NOW}, takes the command that leads to the state
-     * asked for, and saves the batch. A confirmation reads {@link #context()} again with the
-     * dispatcher's confirmation of the encoding, and needs at least one row to import; it keeps
-     * every other row as rejected.
+     * asked for, and saves the batch. A confirmation reads {@link #context(DateCapacity...)} again
+     * with the dispatcher's confirmation of the encoding, and needs at least one row to import; it
+     * keeps every other row as rejected.
      *
      * @return the batch, at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the one asked for
+     * @throws com.dispatchflow.shared.RuleViolation when the command refuses, such as an expiry
+     *     before the hour has passed
+     * @throws com.dispatchflow.shared.RuleViolations when a confirmation has no row to import
      */
     ImportBatch build() {
         ImportBatch batch = previewed();

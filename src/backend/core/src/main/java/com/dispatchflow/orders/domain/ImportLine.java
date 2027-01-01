@@ -12,11 +12,14 @@ import java.util.Optional;
  * that need the customers, the dates and the other rows.
  *
  * @param address the {@code address} column
- * @param name the {@code customer_name} column, needed when no customer matches (FR-311); when it
- *     differs from the customer's and the row gives no recipient, it names the order's recipient
- *     (ADR-115)
- * @param phone the {@code phone} column, needed when no customer matches (FR-311); when it differs
- *     from the customer's and the row gives no recipient, it is the order's recipient's (ADR-115)
+ * @param name the {@code customer_name} column, needed when no customer matches (FR-311). It can
+ *     also become the order's recipient name (ADR-115): when the row gives no recipient and its
+ *     name or phone differs from the customer's, or when the row gives only a recipient phone and
+ *     this name differs
+ * @param phone the {@code phone} column, needed when no customer matches (FR-311). It can also
+ *     become the order's recipient phone (ADR-115): when the row gives no recipient and its name or
+ *     phone differs from the customer's, or when the row gives only a recipient name and this phone
+ *     differs
  * @param date the {@code date} column
  * @param order the order's columns
  */

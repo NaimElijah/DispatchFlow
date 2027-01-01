@@ -14,9 +14,9 @@ import java.util.Objects;
  * A customer's default time window, as wall-clock times on no particular date (FR-08, BR-49): a
  * start strictly before an end. An order given no window of its own takes this one on its date.
  *
- * <p>It is not a {@link TimeWindow}, which lies on one date. A new customer starts with the company's
- * default, which Access's company profile holds and the application layer passes in (FR-125,
- * ADR-104).
+ * <p>It is not a {@link TimeWindow}, which lies on one date. A new customer gets the company's
+ * default unless the dispatcher gives another. Access's company profile holds the company's, and
+ * the application layer passes it in (FR-125, ADR-104).
  *
  * <p>A customer embeds it, stored in two {@code time} columns. Its constructor checks a rule, so the
  * persistence adapter's instantiator rebuilds it, and a stored pair the rule refuses is an incident

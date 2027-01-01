@@ -11,9 +11,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Rebuilding a stored import state (ADR-178 decision 3, #460 review S3): Orders' read adapter
- * answers an import by the state {@code ofStored} rebuilds, so a renamed state is a {@link
- * StoredStateInvalid} incident, never a read that quietly finds nothing.
+ * Rebuilding a stored import state (ADR-178 decision 3). Orders' read adapter picks which imports
+ * to answer for by the state {@code ofStored} rebuilds, so a stored name the code no longer knows
+ * is a {@link StoredStateInvalid} incident, never a read that quietly finds nothing.
  */
 class ImportBatchStateOfStoredTest {
 

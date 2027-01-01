@@ -54,13 +54,14 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The order import operations of the generated {@code OrdersImportsApi} (FR-10, FR-203, FR-204,
  * FR-312, FR-399, FR-413, FR-414, ADR-086, ADR-172), as the stand-in Dispatcher against PostgreSQL:
- * a file uploaded and previewed, read again, confirmed or discarded, with the statuses, headers and
- * audit records each answers with.
+ * a file uploaded and previewed, read again, confirmed or discarded, with each call's statuses and
+ * headers, and the audit records it leaves.
  *
- * <p>The database is shared and never cleaned, so test {@code n} names its own addresses, keyed by
- * {@link #ADDRESS_TAG} and {@code n}, and dates its rows on its own day, {@code dateOf(n)}, one of
- * this class's {@link DaysAhead}. The clock is the shared {@link SettableClock}, which one test moves
- * past a preview's hour.
+ * <p>This class never cleans the shared database, so a test keys its addresses by {@link
+ * #ADDRESS_TAG} and its number {@code n}, and dates its rows on {@code dateOf(n)}, one of this
+ * class's {@link DaysAhead}; the test that fills a date takes {@code dateOf(5)} too. Two tests that
+ * only preview share number 0. The clock is the shared {@link SettableClock}, which a test moves
+ * when it needs time to pass.
  */
 @IntegrationTest
 class OrderImportControllerIT {
@@ -130,7 +131,7 @@ class OrderImportControllerIT {
         assertThat(recordedOutcomesNaming(UUID.fromString(id))).containsExactly("SUCCEEDED");
     }
 
-    /** The demo's file (ARD §5.2): the screen names the rejected row's customer and shows its two times. */
+    /** The row ADR-228 starts from: the screen needs its customer and its two times (FR-420). */
     @Test
     void GivenARowWhoseWindowEndsBeforeItStarts_WhenUploadedAndReadAgain_ThenItGivesItsCellsTextsWithTheWrongOne() {
         String date = dateOf(0).format(FILE_DATE);
@@ -491,7 +492,7 @@ class OrderImportControllerIT {
         assertThat(read(uploaded, "$.params." + param)).isEqualTo(value);
     }
 
-    /** MockMvc parses no multipart body, so no servlet cap applies, and the reader's own answers. */
+    /** MockMvc parses no multipart body, so no servlet cap applies and the reader's cap answers. */
     @Test
     void GivenAFileOverTheReadersCapThatNoServletCapStopped_WhenUploaded_Then413BodyTooLarge() {
         byte[] file = new byte[5 * 1024 * 1024 + 1];
@@ -582,7 +583,7 @@ class OrderImportControllerIT {
         return HEADER + "\n" + String.join("\n", rows) + "\n";
     }
 
-    /** A row with every field read, for a customer the import creates at its own address. */
+    /** A row with every field read, at the address of its test and row. */
     private static String goodRow(int test, int row, LocalDate date) {
         return "Buyer " + test + row + "," + addressOf(test, row) + ",052-345-6780," + date.format(FILE_DATE)
                 + ",08:00,12:00,1.5,2,15,3,no,";
@@ -640,7 +641,7 @@ class OrderImportControllerIT {
 
     /**
      * The outcome and error code of each audit record that names the import. The shared clock
-     * stands still, so records of one test share their time and come in no order.
+     * stands still until a test moves it, so records may share their time and come in no order.
      */
     private List<String> recordedOutcomesNaming(UUID batch) {
         return owner.sql("""

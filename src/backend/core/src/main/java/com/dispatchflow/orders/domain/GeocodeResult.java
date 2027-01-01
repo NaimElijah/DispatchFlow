@@ -5,11 +5,14 @@ import com.dispatchflow.shared.PersonalData;
 import java.util.Objects;
 
 /**
- * The geocoder's answer for one address, which the geocoding job builds from the {@code Geocoder}'s
- * and the {@code RoadSnap}'s answers, in this context's language (FR-12, FR-63). It names the normalized address it was looked up for, so an
- * answer that arrives after the address changed is ignored (BR-104). An unreachable geocoder is
- * retried by the outbox for 24 hours (FR-64); only when the retries stop does it become a result,
- * {@link GaveUp}.
+ * What the lookup of one address came to, which the geocoding job builds from the {@code
+ * Geocoder}'s and the {@code RoadSnap}'s answers, in Orders' own terms (FR-12, FR-63). It names the
+ * normalized address it was looked up for, so an answer that arrives after the address changed is
+ * ignored (BR-104).
+ *
+ * <p>A lookup fails when either of the two can't be reached, refuses the call or gives an
+ * unreadable answer. The outbox then hands the request out again, 15 minutes or more later (FR-64).
+ * Only a failure 24 hours or more after the request was made becomes a result, {@link GaveUp}.
  */
 public sealed interface GeocodeResult extends PersonalData {
 
@@ -74,9 +77,10 @@ public sealed interface GeocodeResult extends PersonalData {
     }
 
     /**
-     * The geocoder, or OSRM asked how far its point lies from a road, could not answer for 24 hours,
-     * so the outbox stopped retrying (FR-64, DL §12).
-     * The customer stays flagged for a hand-placed location.
+     * The lookup still failed 24 hours or more after it was requested, so it is not retried (FR-64,
+     * DL §12). The failure was the geocoder's, or OSRM's when asked how far the geocoder's point
+     * lies from a road. Recording this result flags the customer, for a location to be placed by
+     * hand.
      *
      * @param lookedUpAddress the address the lookup was for
      */

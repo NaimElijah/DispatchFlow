@@ -29,20 +29,26 @@ import org.apache.commons.csv.CSVRecord;
 /**
  * Reads an uploaded order file's bytes into numbered rows of named fields, or refuses it with its
  * reason (FR-10, FR-209, FR-309, FR-314, FR-412, FR-415, FR-416, FR-418, NFR-37, NFR-287, ADR-086,
- * ADR-172). It is the CSV import's web adapter, so Customers &amp; Orders never reads bytes.
+ * ADR-172). It is part of the module's web adapter, so no use case or domain class reads a file's
+ * bytes.
  *
  * <p>The bytes are read in ADR-086's fixed order: an over-size file (NFR-37), then a workbook, then
  * a UTF-16 byte order mark or a NUL byte (FR-314), then bytes that are not strict UTF-8 (FR-209),
  * then a line of more than {@value #MAX_LINE_CHARS} characters (NFR-287), which the parser would
- * build whole as one record, are each refused before the file is parsed. The Alpha reads strict UTF-8 only, so the reader
- * always answers {@link FileEncoding#UTF_8}; Windows-1255 and Excel arrive in M7 (TS §6).
+ * build whole as one record, are each refused before the file is parsed. The Alpha reads strict
+ * UTF-8 only, so the reader always answers {@link FileEncoding#UTF_8}; Windows-1255 and Excel are
+ * read once that is built (TS §6).
  *
  * <p>Rows are numbered as a spreadsheet shows them: the header is row 1 and the first data row is 2
  * (FR-412). An empty row — an empty line, a line of only spaces or a line of only commas — is
  * skipped but keeps its place, so the rows below keep their numbers (FR-415). A broken quote or a
  * line break inside a cell refuses the whole file, naming the row (FR-416, FR-418); a file of more
- * than {@value #MAX_DATA_ROWS} data rows is refused before any row is checked (NFR-287). The reader
- * holds no more than the data rows it keeps: it reads the records one by one.
+ * than {@value #MAX_DATA_ROWS} data rows is refused before any row is checked (NFR-287). Besides
+ * the file's text, the reader holds only the header and the rows it keeps: it reads the records one
+ * by one.
+ *
+ * <p>A file is also refused when its first line is no header, when the header names an unknown or
+ * repeated column or lacks one of Table A.1's twelve (FR-309), and when it has no data row.
  *
  * <p>{@code OrderImportController} holds the one instance.
  */
@@ -68,9 +74,9 @@ public class OrderFileReader {
     private static final byte[] UTF16_LE_BOM = {(byte) 0xFF, (byte) 0xFE};
 
     // RFC 4180's comma delimiter and double quotes, with empty lines kept as records (not dropped),
-    // so CSVRecord.getRecordNumber() is the spreadsheet row and an empty row keeps the next row's
-    // number (FR-412). The library's lenient settings stay off, so no cell's text is changed and no
-    // later row is swallowed into an unclosed cell.
+    // so CSVRecord.getRecordNumber() is the spreadsheet row: an empty row is counted too, so the
+    // rows after it keep their numbers (FR-412). The library's lenient settings stay off, so no
+    // cell's text is changed and no later row is swallowed into an unclosed cell.
     private static final CSVFormat FORMAT =
             CSVFormat.DEFAULT.builder().setIgnoreEmptyLines(false).get();
 
@@ -183,7 +189,10 @@ public class OrderFileReader {
         }
     }
 
-    /** After an empty first line: empty when every line is empty, otherwise a file with no header. */
+    /**
+     * Refuses a file whose first line is blank: as {@code EMPTY} when every other row is blank too,
+     * otherwise as {@code NO_HEADER}, also when a later row has a broken quote.
+     */
     private static OrderFileReadResult refuseHeaderlessOrEmpty(Iterator<CSVRecord> records) {
         while (true) {
             CSVRecord record;
@@ -201,7 +210,7 @@ public class OrderFileReader {
         }
     }
 
-    /** The header cells without the trailing blank ones a spreadsheet's padding leaves (item 17). */
+    /** The header cells without the trailing blank ones a spreadsheet's padding leaves. */
     private static List<String> withoutTrailingBlanks(CSVRecord header) {
         int width = header.size();
         while (width > 0 && header.get(width - 1).isBlank()) {
@@ -241,7 +250,7 @@ public class OrderFileReader {
     /**
      * The refusal for the first unknown header cell: no header when no cell of the whole line resolves
      * (the line is data, not a header), else an unknown column named by its 1-based position alone,
-     * because a header's text can be a customer's name in a file saved without its header (item 16).
+     * because a header's text can be a customer's name in a file saved without its header.
      */
     private static FileRefusal unknownColumnOrNoHeader(List<String> headerCells, int unknownPosition) {
         boolean anyResolved = headerCells.stream()

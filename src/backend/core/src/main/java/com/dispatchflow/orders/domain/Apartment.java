@@ -15,8 +15,8 @@ import org.jspecify.annotations.Nullable;
  * An order's apartment (FR-86), as typed. Blank text is no apartment, so an apartment always has
  * text. The driver sees it at the stop.
  *
- * <p>It is a class with one factory rather than a record, so a blank one can't be built. It is
- * personal data with the order's address: {@link #toString()} hides it. It takes the kernel's
+ * <p>It is a class with a private constructor rather than a record, so a blank one can't be built.
+ * It is personal data with the order's address: {@link #toString()} hides it. It takes the kernel's
  * shared text rule, {@code PlainText} with {@code TextKind.NAME} (ADR-106).
  */
 public final class Apartment implements PersonalData {

@@ -12,9 +12,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * FR-398's normalization, step by step, as ADR-086 and ADR-102 define it: punctuation becomes a space,
- * and the geresh and gershayim stay. Each case names the step it shows. The abbreviation table holds
- * ADR-086's three entries and ADR-137's six, each with a case of its own, and the abbreviations ADR-137
- * leaves out stay as typed.
+ * and the geresh and gershayim stay. Each case of the step-by-step table names the step it shows.
+ * The abbreviation table holds ADR-086's three entries and ADR-137's six, each with a case of its
+ * own, and those ADR-137 leaves out for having two meanings or two full forms stay as typed.
  */
 class NormalizedAddressTest {
 

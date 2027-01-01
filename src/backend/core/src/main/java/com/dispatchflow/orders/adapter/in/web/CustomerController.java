@@ -55,7 +55,9 @@ import org.springframework.web.util.UriComponentsBuilder;
  * plain values: each is a value only the domain can refuse, so the use case builds it inside its
  * recorded attempt, where a bad one — an invalid phone, a blank or over-long text, or an inverted
  * window — is refused with its code and leaves an audit record (FR-377, ADR-160 decision 8). The
- * window's two wall-clock times the contract has already checked, so this parses them here.
+ * default service time goes plain beside them, though the contract's bounds have already refused a
+ * bad one with a 400. The window's two wall-clock times the contract has already checked, so this
+ * parses them here.
  *
  * <p>A customer's version travels as a strong entity tag, {@code "<version>"}: a register's 201 and
  * a place's 204 send the new one, and the next change sends it back as {@code If-Match} (ADR-057,
@@ -64,11 +66,13 @@ import org.springframework.web.util.UriComponentsBuilder;
  * use case answers. The flagged list carries each customer's version as the same tag, in its
  * {@code etag} field, so the screen that places the location sends it back unchanged.
  *
- * <p>Finding customers is a {@code POST} that only reads: what the dispatcher types is personal data,
- * so it comes in the body and never in the URL (ADR-223). So is finding the likely duplicates, whose
+ * <p>Finding customers is a {@code POST} that only reads, marked {@code @ReadsOnly} so that its
+ * refusals leave no audit record (NFR-23): what the dispatcher types is personal data, so it comes
+ * in the body and never in the URL (ADR-223). So is finding the likely duplicates, whose
  * phone and address go plain to the use case, which builds them as registering does, so a bad one is
  * refused on its field (ADR-215), and it carries {@code @ReadsOnly} by hand too (ADR-236). A new
- * customer is never its own duplicate, so it sends no {@code except}.
+ * customer is never its own duplicate, so this passes an empty {@code except}, the customer the use
+ * case leaves out.
  *
  * <p>Placing a location: the contract bounds the latitude to -90 to 90 and the longitude to -180 to
  * 180, the kernel's own ranges, so the {@code GeoPoint} built here is never refused: only the

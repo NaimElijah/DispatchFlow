@@ -14,9 +14,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * One row of {@code orders.geocode_request}: a customer's address waiting in the geocoding outbox
  * (FR-12, FR-64, DL §12). It is an adapter table, not an aggregate (ADR-204): no events and no
- * version, and its key is its natural key, {@link GeocodeRequestKey}. Only the geocoding job changes a row, by claiming it under {@code FOR UPDATE SKIP LOCKED}
- * and deleting it, so no update is ever lost. {@link JpaGeocodeRequests} rebuilds the address
- * through {@code NormalizedAddress.ofStored}, and logs and leaves out a row it can't rebuild.
+ * version, and its key is its natural key, {@link GeocodeRequestKey}. Only the geocoding job
+ * changes a row, by claiming it under {@code FOR UPDATE SKIP LOCKED} and deleting it, so no update
+ * is ever lost. {@link JpaGeocodeRequests} rebuilds the address through {@code
+ * NormalizedAddress.ofStored}, and logs and leaves out a row it can't rebuild.
  *
  * <p>The address is personal data (NFR-19), so its column carries {@link PersonalColumn} and the
  * data inventory lists it (ADR-181).
@@ -59,7 +60,7 @@ class GeocodeRequestEntry {
     }
 
     /**
-     * Records a try, from which the next comes due (FR-64).
+     * Records a try. The next try comes due 15 minutes after it (FR-64).
      *
      * @param at when the job claimed the request
      */

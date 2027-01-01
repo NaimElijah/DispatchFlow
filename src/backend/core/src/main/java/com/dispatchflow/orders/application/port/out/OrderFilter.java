@@ -10,9 +10,10 @@ import java.util.Optional;
  * the parts combine: an order is listed only when it matches every one given. The text may be a
  * customer's name, phone or address, so the filter prints redacted.
  *
- * @param text what the dispatcher typed, matched against the customer's name, its phone in any form
- *     it is typed, and its normalized address (FR-398), or against a part of the order's reference,
- *     in any letter case; empty to match every order. A text that renders as nothing matches none
+ * @param text what the dispatcher typed. An order matches when the text is part of its customer's
+ *     name, phone (in any form it is typed) or normalized address (FR-398), or part of the order's
+ *     reference, in any letter case. Empty to match every order; a text that renders as nothing
+ *     matches none
  * @param from the first delivery date listed, included; empty for no first date
  * @param to the last delivery date listed, included; empty for no last date. A {@code to} before
  *     the {@code from} matches no order

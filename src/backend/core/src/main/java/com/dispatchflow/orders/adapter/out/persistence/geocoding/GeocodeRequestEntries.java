@@ -26,7 +26,7 @@ interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, GeocodeR
 
     /**
      * Locks the due requests, the oldest first, skipping those another run holds, so two runs never
-     * claim one (#208 step 5). A request made after the run's {@code now} is left for the next run,
+     * claim the same request. A request made after the run's {@code now} is left for the next run,
      * since a try before its request would break {@code geocode_request_tried_after_requested}.
      *
      * @param now the time of the run, the latest request it claims
@@ -73,7 +73,7 @@ interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, GeocodeR
      * How many requests were claimed on a day.
      *
      * @param day the Israel day
-     * @return the count, or empty when none was
+     * @return the count, or empty when no request was claimed that day
      */
     @Query(value = "SELECT tried FROM orders.geocode_tries WHERE day = :day", nativeQuery = true)
     Optional<Integer> findTryCountOn(LocalDate day);
@@ -83,7 +83,7 @@ interface GeocodeRequestEntries extends Repository<GeocodeRequestEntry, GeocodeR
      *
      * @param day the Israel day
      * @param tried how many were claimed
-     * @return 1, the row written
+     * @return 1, the number of rows written
      */
     @Modifying
     @Query(value = """

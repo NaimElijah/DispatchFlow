@@ -14,9 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A dispatcher cancels an order (FR-58): {@code Order.cancel}, after Live Operations' {@link
- * StopProgress} says nothing happened at its stop (BR-92). The order raises {@code
- * OrderCancelled}, which leaves with the save, so Planning takes its stop off the published route
- * at once, with no optimization (FR-207, DL §6.2). The order is never deleted (BR-43).
+ * StopProgress} says nothing happened at its stop (BR-92). The order raises {@code OrderCancelled},
+ * which leaves with the save; once Planning's listener is built, Planning takes the order's stop or
+ * drop off a ready or published plan at once, with no optimization (FR-207, FR-316, DL §6.2). The
+ * order is never deleted (BR-43).
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).

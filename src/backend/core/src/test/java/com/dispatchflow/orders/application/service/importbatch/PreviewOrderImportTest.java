@@ -66,7 +66,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Previewing an import against in-memory fakes of Orders' ports and the real audit log (ADR-086):
  * the use case reads each address's candidates and each date's capacity, keeps every row's errors,
- * and stores the preview, which is never refused. The dates are locked in ascending order (ADR-060).
+ * and stores the preview, which is never refused. The dates are locked in ascending order (ADR-162
+ * decision 6).
  */
 class PreviewOrderImportTest {
 

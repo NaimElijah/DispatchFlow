@@ -23,8 +23,9 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
      * matches the text as typed, with {@code \}, {@code %} and {@code _} escaped so a wildcard in
      * the text is a literal. An empty phone or normalized text matches no customer. A text that
      * holds a letter is never searched as a phone (its phone term is empty), so a name search that
-     * happens to hold a digit does not match every phone; a text of punctuation only leaves every
-     * term but the name's empty, which the adapter answers before the query.
+     * happens to hold a digit does not match every phone. A text of punctuation only leaves every
+     * term but the name's empty, so only names that hold it match. The adapter answers a text that
+     * renders as nothing before the query.
      *
      * @param nameLike the search text with its {@code LIKE} wildcards escaped, for the name match
      * @param normalizedText the search text in normalized form, empty when it holds no letter or
@@ -86,8 +87,8 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
 
     /**
      * The active customers with the phone or the normalized address, ordered by name then ID
-     * (FR-212, FR-398). A retired customer takes no new order (BR-43), so it is no duplicate, and an
-     * anonymized one has neither to match.
+     * (FR-212, FR-398). A retired customer takes no new order (FR-193), so it is no duplicate, and
+     * an anonymized one has neither to match.
      *
      * @param phone the phone in its E.164 form, as {@code phone} stores it
      * @param normalizedAddress the address in its normalized form, as {@code normalized_address}

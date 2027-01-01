@@ -11,7 +11,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * Counts how well Esri placed the public places (#175). It does no I/O, and keeps no point of
+ * Counts how well Esri placed the public places. It does no I/O, and keeps no point of
  * Esri's: only an answer's quality, type, score and distances (ADR-200).
  *
  * <p>Two groups stay out of {@link #mainGroup()}, and so out of the main rate, its distances and

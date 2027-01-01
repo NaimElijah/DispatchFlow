@@ -9,8 +9,8 @@ import com.dispatchflow.shared.GeoPoint;
 import org.junit.jupiter.api.Test;
 
 /**
- * Whether a position lies inside the current service area, as Planning asks for each position it
- * sends to a re-optimization (FR-320, ADR-050), against a fixed area.
+ * Whether a position lies inside the current service area, which Planning will ask for each
+ * position it sends to a re-optimization (FR-320, ADR-050), against a fixed area.
  */
 class ServiceAreaCheckServiceTest {
 

@@ -4,15 +4,18 @@ import com.dispatchflow.shared.DomainError;
 
 /**
  * Names each refusal a single import field can raise when the reader builds its value (FR-203,
- * ADR-086). It is the reason of an {@link OrdersError.FieldRefused}, so the preview and the response
- * say which rule a cell broke without naming the kernel error type, which carries parameters an
- * import column could not. Each constant's name is the {@code code} of the refusal it stands for, so
- * {@link #of} finds it and a stored field refusal reads back as itself (ADR-127 decision 7).
+ * ADR-086). It is the reason of an {@link OrdersError.FieldRefused}, which keeps this name in place
+ * of the value's own error. So the preview and the response say which rule a cell broke without
+ * that error's type or details.
+ *
+ * <p>Each constant's name is the {@code code} of the refusal it stands for, so {@link #of} finds
+ * the constant by that code. A stored field refusal holds the constant's name, and reads back as
+ * the same constant (ADR-127 decision 7).
  */
 public enum FieldRefusal {
-    /** The address held no text but whitespace (FR-08, FR-310). */
+    /** The address held no letter or digit, such as {@code -} (FR-08, FR-310). */
     BLANK_ADDRESS,
-    /** A name held no text but whitespace (FR-59, FR-87). */
+    /** A name held nothing visible, such as only a no-break space (FR-59, FR-87). */
     BLANK_CONTACT_NAME,
     /** The phone was not a valid number (FR-377). */
     INVALID_PHONE_NUMBER,

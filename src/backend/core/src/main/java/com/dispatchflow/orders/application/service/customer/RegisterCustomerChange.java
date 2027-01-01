@@ -31,9 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The transaction of {@link RegisterCustomer}: it builds the form's values, stores the customer and
  * writes the audit record of its success, all in one transaction (DL §6.1, TS §6.2, ADR-129,
  * ADR-149). The phone arrives as typed and becomes E.164 through {@link PhoneNumber#parse}
- * (FR-377). The customer has no location until geocoding answers (FR-12), so the registration
- * writes a geocoding request in this transaction, which commits with the customer or not at all
- * (DL §6.1 point 2), and the geocoding job answers it later.
+ * (FR-377). The customer has no location until geocoding answers or a dispatcher places one (FR-12,
+ * FR-14), so the registration writes a geocoding request in this transaction, which commits with
+ * the customer or not at all (DL §6.1 point 2), and the geocoding job answers it later.
  */
 @Transactional
 public class RegisterCustomerChange {
@@ -78,10 +78,10 @@ public class RegisterCustomerChange {
      * @param actor the dispatcher
      * @param command what the form gives, as plain values
      * @return the new customer's ID and the version its first entity tag carries
-     * @throws RuleViolation with the customer value the domain refused — {@code BlankContactName},
-     *     {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code InvalidDailyWindow}, {@code
-     *     NonPositiveServiceTime}, {@code ServiceTimeTooLong}, or a kernel text error. A refused text or
-     *     phone names its field (ADR-215)
+     * @throws RuleViolation with the error for the value the domain refused: {@code
+     *     BlankContactName}, {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code
+     *     InvalidDailyWindow}, {@code NonPositiveServiceTime}, {@code ServiceTimeTooLong} or a
+     *     kernel text error. A refused text or phone names its field (ADR-215)
      */
     public RegisteredCustomer apply(Actor actor, Command command) {
         Instant now = clock.now();
@@ -113,7 +113,7 @@ public class RegisterCustomerChange {
 
     /**
      * The company's default window and service time, for a form that sends none (FR-125, ADR-104).
-     * The migration creates the one profile (#182), so this reads it with no absence to handle.
+     * A migration creates the one profile, so there is always one to read.
      *
      * @return the company's defaults
      */

@@ -54,13 +54,15 @@ public interface OrderRepository {
      * A date's uncancelled orders, read after taking the date's transaction-scoped advisory lock,
      * which the caller's transaction holds until it ends (BR-101, BR-113, NFR-05, ADR-060, DL §5).
      * Every use case that adds an order to a date reads it, so two of them can't both take the
-     * date's last place or one reference. It must run in the caller's transaction, and is refused
-     * when none is open, because a lock taken and released within the call would guard nothing. A
-     * caller that reads several dates reads them in ascending date order, so two imports that share
-     * dates take their locks in one order and can't deadlock.
+     * date's last place or one reference. It must run in the caller's read-write transaction, and
+     * is refused without one, because a lock taken and released within the call would guard
+     * nothing. A caller that reads several dates reads them in ascending date order, so two imports
+     * that share dates take their locks in one order and can't deadlock.
      *
      * @param date the date
      * @return the date's capacity, failed orders included (BR-113)
+     * @throws org.springframework.transaction.IllegalTransactionStateException when no read-write
+     *     transaction is open
      */
     DateCapacity readCapacityUnderLock(DeliveryDate date);
 
@@ -74,7 +76,8 @@ public interface OrderRepository {
     List<OrderId> listIdsDueForAnonymization(LocalDate today);
 
     /**
-     * A date's uncancelled orders, whole, which a copy to another date places again (FR-62).
+     * A date's uncancelled orders, whole, which copying them to another date places again, once
+     * copying is built (FR-62).
      *
      * @param date the date copied from
      * @return the orders, each once; empty for a date with none
@@ -82,9 +85,9 @@ public interface OrderRepository {
     List<Order> listUncancelledOn(DeliveryDate date);
 
     /**
-     * Every order of a customer not yet anonymized, cancelled ones and every date included, which
-     * retiring the customer asks Planning about. Planning owns whether a plan is completed, so this
-     * filters by no date (BR-43, DL §4.3).
+     * Every order of a customer not yet anonymized, cancelled ones and every date included. Once
+     * retiring a customer is built, it asks Planning about these orders. Planning owns whether a
+     * plan is completed, so this filters by no date (BR-43, DL §4.3).
      *
      * @param customer the customer
      * @return the orders' IDs, each once; empty when the customer has none

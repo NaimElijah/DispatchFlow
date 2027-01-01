@@ -7,8 +7,8 @@ import jakarta.persistence.Embeddable;
  * table (ADR-127 decision 3, ADR-172). A rejected row has no ID of its own, so it is stored as this
  * embeddable: the row's number and its errors, the one {@link RowErrors} JSON column (ADR-127
  * decision 7). {@link #toRejectedRow()} builds the public record every caller sees. Only {@code
- * ImportBatch} makes one, and Orders' read adapter selects it in JPQL to read a confirmed import's
- * rejected rows without loading its batch (ADR-178 decision 2).
+ * ImportBatch} and Hibernate make one, and Orders' read adapter selects it in JPQL to read a
+ * confirmed import's rejected rows without loading its batch (ADR-178 decision 2).
  */
 @Embeddable
 public class StoredRejectedRow {

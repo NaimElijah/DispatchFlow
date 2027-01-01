@@ -15,14 +15,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Customers &amp; Orders' {@link Geocoder}: Esri in stored mode, behind the cache (ADR-085, ADR-173).
- * In the Alpha it asks Esri alone, the real one or its fake as {@link GeocoderProperties} picks;
- * Nominatim joins as the fallback before the pilot (ADR-173 decisions 5 and 8).
+ * It asks Esri alone, the real one or its fake as {@link GeocoderProperties} picks. Once the
+ * Nominatim fallback is built, a composite asks Nominatim too (ADR-173 decisions 5 and 8).
  *
  * <p>A lookup cuts the address's door details first, before the cache is read and before Esri is
  * asked ({@link AddressDetails}, NFR-288). An address that held only door details answers no match
  * without either. A cached answer is served and its use recorded; otherwise Esri is asked, and a
- * found answer is kept with Esri's answer type and score. A miss and a failure are never kept, so a
- * failure leaves the request in the outbox (FR-64).
+ * found answer is kept with Esri's answer type and score. A miss and a failure are never kept. A
+ * failure throws {@code GeocoderUnavailable}, and the geocoding job then leaves the request in the
+ * outbox of addresses waiting for a lookup, to try again (FR-64).
  */
 @Component
 final class GeocodingAdapter implements Geocoder {
@@ -66,7 +67,9 @@ final class GeocodingAdapter implements Geocoder {
     }
 
     /**
-     * To Be Implemented: retention comes with ADR-075's jobs.
+     * Deletes every cache entry that no lookup has used since an instant (NFR-259, ADR-075).
+     *
+     * <p>To Be Implemented.
      *
      * @param cutoff the instant an entry's last use must predate to be deleted
      * @return never

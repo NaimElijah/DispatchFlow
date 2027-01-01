@@ -20,7 +20,7 @@ import org.springframework.mock.env.MockEnvironment;
 
 /**
  * Which geocoder the core calls, and each of the guards on it (ADR-139 decision 4, ADR-173 decision 4).
- * Every case runs under {@code dev} unless it names other profiles.
+ * Every case runs under {@code dev} unless it sets other profiles, or none.
  */
 class GeocoderPropertiesTest {
 
@@ -32,8 +32,8 @@ class GeocoderPropertiesTest {
     private static final String FAKE_URL = "http://127.0.0.1:8089/arcgis/rest/services/World/GeocodeServer";
 
     /**
-     * The committed {@code application.properties} under these values, which set no fake address, as a
-     * run that doesn't use the fake sets none.
+     * The committed {@code application.properties}, which sets no fake address, under these values.
+     * A run that doesn't use the fake sets none.
      */
     private static MockEnvironment environment(Map<String, String> values, String... profiles) {
         MockEnvironment environment = new MockEnvironment();

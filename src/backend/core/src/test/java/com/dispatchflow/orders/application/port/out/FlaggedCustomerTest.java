@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A flagged customer carries at least one flag, as the contract's {@code minItems: 1} promises
- * (FR-63): a view or fake that yields one with none fails here, not as a 200 that breaks the
- * contract.
+ * (FR-63). So a view or fake that yields one with no flag fails when it builds the record, not as a
+ * 200 that breaks the contract.
  */
 class FlaggedCustomerTest {
 

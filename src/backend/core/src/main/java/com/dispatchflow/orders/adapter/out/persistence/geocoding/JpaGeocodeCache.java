@@ -20,12 +20,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * provider (FR-13, ADR-085, ADR-173 decision 3).
  *
  * <p>The geocoder is called outside any transaction (ADR-129, as ADR-204 amends it), and this adapter
- * opens none of its own: each repository call runs in Spring Data's own short one. So a hit is one
- * read and one write of its last use, and nothing here takes a lock. Two runs that look up one new
- * address at once, such as two customers of one building, both ask the provider, and both store: the
- * first answer stored is kept, and the second store finds it, or meets it on the key, and returns,
- * but for a moment, as {@link GeocodeCache#store} says (ADR-204). A store inside a caller's
- * transaction would meet the key only at that commit, so it is refused.
+ * opens none of its own: each repository call runs in Spring Data's own short one. So a hit reads
+ * the row in one transaction and writes its last use in another, and nothing here takes a lock.
+ *
+ * <p>Two runs of the geocoding job can look up one new address at once, for example for two
+ * customers of one building. Both ask the provider and both store. The first answer stored is kept:
+ * the second store finds it, or meets it on the key, and returns. {@link GeocodeCache#store} says
+ * when the second answer replaces the first instead (ADR-204).
+ *
+ * <p>A store inside a caller's transaction would meet the key only at that commit, so it is
+ * refused.
  */
 @Component
 class JpaGeocodeCache implements GeocodeCache {

@@ -68,7 +68,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** {@link Order}'s invariants (DL §4.3) and its REQ-wins rows (ADR-102 and the plan's Appendix A). */
+/** Tests {@link Order}'s rules (DL §4.3, ADR-102), command by command and state by state. */
 class OrderTest {
 
     private static final StopState NO_FACT = new StopState.NoFact();

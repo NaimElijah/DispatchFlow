@@ -58,8 +58,10 @@ import org.junit.jupiter.api.Test;
 /**
  * The hourly sweep of import previews against in-memory fakes of Orders' ports, the real audit log
  * and a clock the test moves (FR-399, NFR-31, ADR-086, ADR-066): a preview past its hour is expired
- * with no row left and one record, one within it is kept, one that ended since it was listed is
- * skipped, and a second run finds nothing more.
+ * with no row left and one record, one within it is kept, one that ended or changed since it was
+ * listed is skipped, and a second run finds nothing more. A preview that fails in another way, such
+ * as one listed too soon or one that can't load, fails the run, which names it, after the rest are
+ * expired.
  */
 class ExpireImportPreviewsTest {
 

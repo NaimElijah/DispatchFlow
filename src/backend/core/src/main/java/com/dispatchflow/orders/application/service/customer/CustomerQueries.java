@@ -28,13 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
  * duplicate, and the flagged addresses checked before a solve, with the geocoding lookups still
  * waiting (NFR-135). Every read is the dispatcher's, authorized by role from its operation
  * (ADR-068); no driver scope applies (BR-02), so no check depends on the data.
- *
- * <p>To Be Implemented.
  */
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class CustomerQueries {
 
-    /** The most customers one search answers, so a short text can't read the whole table. */
+    /** The most customers one search answers, so a short text can't list the whole table. */
     public static final int MAX_SEARCH_RESULTS = 50;
 
     /** The most customers one page of the list holds, as the contract caps it. */
@@ -55,17 +53,18 @@ public class CustomerQueries {
     }
 
     /**
-     * Finds customers by name, phone or address (FR-134), so the dispatcher also finds an order by
-     * its customer (FR-259).
+     * Finds customers by name, phone or address (FR-134). From a customer's page, once it is built,
+     * the dispatcher reaches its orders (FR-259).
      *
      * @param actor the dispatcher
      * @param text what the dispatcher typed
      * @param limit the most customers to answer, from 1 to {@value #MAX_SEARCH_RESULTS}; the web
      *     adapter refuses any other value at the boundary
-     * @return the first {@code limit} customers found, retired ones included, ordered by name, with
-     *     {@code hasMore} set when the search was cut at {@code limit}: the use case asks {@code
-     *     OrdersViews.listCustomersMatching} for one more than {@code limit}, and an extra one
-     *     found sets it
+     * @return the first {@code limit} customers found, retired ones included and anonymized ones
+     *     never, ordered by name, with {@code hasMore} set when the search was cut at {@code
+     *     limit}: the use case asks {@code OrdersViews.listCustomersMatching} for one more than
+     *     {@code limit}, and an extra one found sets it. A text with only blank or invisible
+     *     characters finds none
      */
     public CustomerList search(Actor actor, String text, int limit) {
         List<CustomerSummary> found = views.listCustomersMatching(text, limit + 1);
@@ -141,9 +140,10 @@ public class CustomerQueries {
     }
 
     /**
-     * Every active customer whose address is flagged: no, a partial or an ambiguous match, outside
-     * the service area, far from a road, or created by an import (FR-63, FR-311). The map shows
-     * them apart from routed stops (FR-149), and no flag stops a solve (FR-216).
+     * Every active customer whose address is flagged: a match that is missing, partial or
+     * ambiguous, a point outside the service area or far from a road, or a customer created by an
+     * import (FR-63, FR-311). Once the map shows them, they stand apart from routed stops (FR-149).
+     * No flag stops a solve (FR-216).
      *
      * @param actor the dispatcher, authorized by role from the operation, so the list depends on no
      *     one's data
@@ -159,7 +159,7 @@ public class CustomerQueries {
      *
      * @param actor the dispatcher, authorized by role from the operation, so the backlog depends on no
      *     one's data
-     * @return the backlog, today's in {@code Asia/Jerusalem}
+     * @return the backlog as of today's date in {@code Asia/Jerusalem}
      */
     public GeocodingBacklog getGeocodingBacklog(Actor actor) {
         return views.getGeocodingBacklog(clock.today());

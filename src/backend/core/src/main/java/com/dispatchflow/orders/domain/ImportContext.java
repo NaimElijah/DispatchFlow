@@ -13,13 +13,13 @@ import java.util.stream.Collectors;
 /**
  * The facts an import's rows are checked against, which the use case reads before it calls {@link
  * ImportBatch#preview} or {@link ImportBatch#confirm} (ADR-086): the active customers matching each
- * row's address, each date's uncancelled orders under the date's lock, and the company's defaults for
- * a customer the import creates (FR-125, FR-184, ADR-104). Confirmation reads them again, because
- * they may have changed since the preview.
+ * parsed row's address, the uncancelled orders of each parsed row's date, read under the date's
+ * lock, and the company's defaults for a customer the import creates (FR-125, FR-184, ADR-104).
+ * Confirmation reads them again, because they may have changed since the preview.
  *
- * <p>It indexes the matches by address and the snapshots by date, so checking a file costs one lookup
- * per row, whatever its length. The indexes are only looked up, never iterated, so their order never
- * shows.
+ * <p>It indexes the matches by address and the snapshots by date, so checking a row takes the same
+ * few lookups however long the file is. The indexes are only looked up, never iterated, so their
+ * order never shows.
  */
 public final class ImportContext implements PersonalData {
 
@@ -64,9 +64,9 @@ public final class ImportContext implements PersonalData {
     /**
      * Builds the context.
      *
-     * @param matches one match for each distinct normalized address in the file
-     * @param capacities one snapshot for each distinct date in the file
-     * @param companyDefaults the window and service time a new customer starts with
+     * @param matches one match for each distinct normalized address that a parsed row names
+     * @param capacities one snapshot for each distinct date that a parsed row names
+     * @param companyDefaults the window and service time a customer the import creates starts with
      * @return the context
      * @throws IllegalStateException from the JDK's collector when two matches share an address or two
      *     snapshots a date: a programming error in the use case

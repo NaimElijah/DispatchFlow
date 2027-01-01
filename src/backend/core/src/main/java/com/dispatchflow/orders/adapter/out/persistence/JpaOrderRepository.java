@@ -32,7 +32,8 @@ class JpaOrderRepository implements OrderRepository {
      *
      * @param orders the Spring Data interface
      * @param versionedSave the shared save, which moves the version by exactly 1
-     * @param entityManager the transaction-bound entity manager, which {@code add} flushes
+     * @param entityManager the transaction-bound entity manager, which {@code add} and {@code
+     *     addAll} flush
      */
     JpaOrderRepository(Orders orders, VersionedSave versionedSave, EntityManager entityManager) {
         this.orders = Objects.requireNonNull(orders, "orders");

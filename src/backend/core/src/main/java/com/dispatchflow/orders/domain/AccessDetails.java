@@ -33,6 +33,10 @@ public record AccessDetails(Optional<Floor> floor, Optional<Apartment> apartment
      * @param apartment the apartment text
      * @param entranceCode the entrance code text
      * @return the details
+     * @throws com.dispatchflow.shared.RuleViolation with {@link
+     *     com.dispatchflow.shared.SharedKernelError.TextTooLong} past the {@link
+     *     com.dispatchflow.shared.TextKind#NAME} cap, or with {@link
+     *     com.dispatchflow.shared.SharedKernelError.TextHasForbiddenCharacters}
      */
     public static AccessDetails of(String floor, String apartment, String entranceCode) {
         return new AccessDetails(Floor.of(floor), Apartment.of(apartment), EntranceCode.of(entranceCode));

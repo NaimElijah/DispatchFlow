@@ -10,8 +10,8 @@ import java.util.Optional;
 
 /**
  * What a new order is placed with, from the order form (FR-09) or an import row (ADR-086). Its
- * values have checked themselves; {@link Order#place} adds the rules that need the date, the
- * customer's defaults and the date's other orders.
+ * values have checked themselves; {@link Order#place}, or {@link ImportBatch} for an import row,
+ * adds the rules that need the date, the customer's defaults and the date's other orders.
  *
  * @param window its own window, or empty for the customer's default (BR-49)
  * @param weight the weight demand (BR-50)

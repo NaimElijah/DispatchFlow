@@ -53,8 +53,10 @@ import org.junit.jupiter.params.provider.MethodSource;
  * and fakes of Planning's {@link OrderPlacement} and Live Operations' {@link StopProgress} (FR-76,
  * BR-33, DL §9.6): it reads each of the three once for the date, keeps the view's rows in the
  * view's order, and derives each order's status from them, for each kind of placement and stop
- * fact, on the first attempt and a later one. Both sides answer no entry until their reads are
- * built (ADR-214), so every order not cancelled is then unplanned.
+ * fact, on the first attempt and a later one. A search cuts the page at its limit, says whether
+ * more follow and hands its filters to the view, both reads refuse a year outside 1 to 9999 before
+ * they read anything, and the search text is never printed. Both sides answer no entry until their
+ * reads are built (ADR-214), so every order not cancelled is then unplanned.
  */
 class OrderQueriesTest {
 

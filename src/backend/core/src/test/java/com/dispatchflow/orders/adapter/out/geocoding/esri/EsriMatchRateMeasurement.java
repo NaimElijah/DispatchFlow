@@ -19,15 +19,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
- * Measures Esri's match rate on the public places, by hand (#175, ADR-085, ADR-173).
+ * Measures Esri's match rate on the public places, by hand (ADR-085, ADR-173).
  *
- * <p><b>Every row is a paid lookup on a team member's card</b>, 177 of them, so its name ends in
- * neither {@code Test} nor {@code IT}: Surefire and Failsafe pass it by, and {@code just check} and CI
- * never call Esri. It also needs the {@code real} mode, a key, and {@code DISPATCHFLOW_ESRI_MEASUREMENT}
- * set to {@code paid}, which nothing else reads, so a shell set up for another check by hand can't start
- * it. It is skipped without them. Before the first lookup it refuses a server other than Esri's over
- * https, a key with a character no key has, a list with uncommitted changes, and a folder that already
- * holds a report. It stops after 5 rows in a row go unanswered.
+ * <p><b>Every row is a paid lookup on a team member's card</b>, 177 of them, so this class's name
+ * ends in neither {@code Test} nor {@code IT}: Surefire and Failsafe pass it by, and
+ * {@code just check} and CI never call Esri. It also needs the {@code real} mode, a key, and
+ * {@code DISPATCHFLOW_ESRI_MEASUREMENT} set to {@code paid}, which nothing else reads, so a shell
+ * set up for another check by hand can't start it. It is skipped without them. Before the first
+ * lookup it refuses a server other than Esri's over https, a key with a character no key has, a
+ * list with uncommitted changes, and a folder that already holds a report. It stops after 5 rows in
+ * a row go unanswered.
  *
  * <p>Run it once, from {@code src/backend/core} in Git Bash. This reads the key straight from the {@code
  * .env} that holds it, and the brackets keep the variables out of the shell once it ends:
@@ -84,7 +85,10 @@ class EsriMatchRateMeasurement {
                 .isEqualTo(rows.size());
     }
 
-    /** Replaces the report in one step, so a run stopped while it writes keeps the last whole one. */
+    /**
+     * Writes the new report beside the old one and then replaces it, so a run stopped while it
+     * writes keeps the last whole one.
+     */
     private static void write(Path report, String text) {
         try {
             Path next = report.resolveSibling(report.getFileName() + ".next");
