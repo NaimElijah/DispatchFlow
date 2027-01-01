@@ -15,16 +15,20 @@ import org.springframework.stereotype.Component;
  * once at startup, so a missing or refused value stops the start, naming its key (ADR-051, ADR-151).
  *
  * <p>The base URL has no default: the dev stack's Compose file points it at the {@code optimizer}
- * service, {@code just core-run} at {@code just optimizer-run}'s port, and the tests at a closed one,
- * so none reaches a running optimizer. The grace is 30 seconds in {@code application.properties}, the
- * slack ADR-051 gives the optimizer's own backstop; tests set it in milliseconds. An environment
- * variable outranks either, under Spring Boot's relaxed name: {@code DISPATCHFLOW_OPTIMIZER_BASEURL}
- * and {@code DISPATCHFLOW_OPTIMIZER_GRACE}.
+ * service, {@code just core-run} at {@code just optimizer-run}'s port, and the core's tests at a
+ * closed one, so none of them reaches a running optimizer. The grace is 30 seconds in {@code
+ * application.properties}, the slack ADR-051 gives the optimizer's own backstop; tests set it in
+ * milliseconds. An environment variable outranks {@code application.properties}, so it can set
+ * either, under Spring Boot's relaxed name: {@code DISPATCHFLOW_OPTIMIZER_BASEURL} and {@code
+ * DISPATCHFLOW_OPTIMIZER_GRACE}.
  */
 @Component
 final class OptimizerConnection {
 
-    /** The optimizer's base URL's key, such as {@code http://optimizer:8000}. */
+    /**
+     * The configuration key for the optimizer's base URL, whose value looks like {@code
+     * http://optimizer:8000}.
+     */
     static final String BASE_URL = "dispatchflow.optimizer.base-url";
 
     /** The grace's key: how long past a solve's limit the call waits, 30 seconds by default. */
@@ -44,6 +48,8 @@ final class OptimizerConnection {
      * @param environment the core's configuration
      * @throws IllegalStateException when the base URL is missing or not an HTTP URL with a host, or the
      *     grace is missing, has no unit or is negative, naming the key
+     * @throws org.springframework.boot.context.properties.bind.BindException when the grace can't
+     *     be read as a duration, naming the key
      */
     OptimizerConnection(Environment environment) {
         Binder binder = Binder.get(environment);
@@ -61,7 +67,8 @@ final class OptimizerConnection {
     }
 
     /**
-     * The optimizer's base URL, with no trailing slash, which each operation's path follows.
+     * The optimizer's base URL, without the trailing slash it may be written with, which each
+     * operation's path follows.
      *
      * @return the base URL
      */

@@ -9,8 +9,9 @@ import java.util.regex.Pattern;
  * (ADR-004, ADR-044, ADR-050). It is a defect of the request the core built, or a race with a
  * redeploy that dropped a solver, never an outage and never a domain refusal, so it is no {@code
  * DomainError} and fails loudly. Its message holds the optimizer's code only, never the request's
- * orders or places (NFR-19), and the code is refused unless it is one, in capitals and underscores
- * as the optimizer's codes are, so a value the optimizer echoed never reaches a log line through it.
+ * orders or places (NFR-19). The constructor refuses a text not shaped as a code (capitals, digits
+ * and underscores, as the optimizer's codes are), so free text the optimizer echoed, such as a
+ * coordinate or a line break, can't reach a log line through it.
  */
 public final class OptimizerRefusedRequest extends RuntimeException {
 

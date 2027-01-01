@@ -12,8 +12,9 @@ import java.util.Optional;
 /**
  * What one revision of a published plan did to its stops, read from the stored revisions
  * (ADR-059). Recipient Messaging reads it to message a stop that joined a route in progress, and
- * one the revision moved or took off a route (FR-354, FR-372); {@code PlanRevised} names only the
- * routes, because an event carries no copy of the plan (DL §7.3).
+ * one the revision moved or took off a route (FR-354, FR-372); {@code PlanRevised} names the
+ * changed routes, withdrawn vehicles and added orders, but no stop, because an event carries no
+ * copy of the plan (DL §7.3).
  *
  * <p>To Be Implemented.
  *

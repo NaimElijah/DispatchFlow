@@ -7,16 +7,19 @@ import com.dispatchflow.planning.application.port.out.LiveUpdates;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * Takes a cancelled or rescheduled order's stop off the plan of its date at once, without optimizing
- * (FR-207, FR-315, FR-316, DL §6.2). It overrides a lock. On a ready plan the journal is cleared; on a
- * published plan it is a revision with the cause, and raises {@code PlanRevised}. The stop's route is
- * then <em>not yet checked</em>, for the re-check job (FR-395).
+ * Takes a cancelled or rescheduled order's stop off the plan of its date (for a reschedule, the old
+ * date) at once, without optimizing (FR-207, FR-315, FR-316, DL §6.2). When the plan only dropped
+ * the order, the drop leaves instead. It overrides a lock. On a ready plan the journal (the edits
+ * that can be undone) is cleared; on a published plan it is a revision with the cause, and raises
+ * {@code PlanRevised}. A route that lost a stop is then <em>not yet checked</em>, for the re-check
+ * job (FR-395).
  *
- * <p>It is idempotent by nature: {@code Plan.removeStopOf} changes nothing for an order the plan
- * doesn't hold, or in any other state (ADR-101). It writes its audit record with the listener's server step (ADR-110).
+ * <p>It is idempotent by nature: {@code Plan.removeStopOf} changes nothing for an order and attempt
+ * the plan doesn't hold, or for a plan neither ready nor published (ADR-101). It writes its audit
+ * record with the listener's server step (ADR-110).
  *
- * <p>{@link RemoveStopOfOrderChange} holds the transaction, which takes the stop off and writes the
- * audit record; after it commits, the dispatchers' open screens are told (ADR-129).
+ * <p>{@link RemoveStopOfOrderChange} holds the transaction, which takes the stop or drop off and
+ * writes the audit record; after it commits, the dispatchers' open screens are told (ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -37,8 +40,8 @@ public final class RemoveStopOfOrder {
     }
 
     /**
-     * Takes a cancelled order's stop off its date's plan, with the cause {@code ORDER_CANCELLED}
-     * (FR-207).
+     * Takes a cancelled order's stop or drop off its date's plan, with the cause
+     * {@code ORDER_CANCELLED} (FR-207).
      *
      * <p>To Be Implemented.
      *
@@ -52,8 +55,8 @@ public final class RemoveStopOfOrder {
     }
 
     /**
-     * Takes a rescheduled order's stop off its old date's plan, with the cause {@code
-     * ORDER_RESCHEDULED} (FR-315). A reschedule within the same date changes no plan.
+     * Takes a rescheduled order's stop or drop off its old date's plan, with the cause {@code
+     * ORDER_RESCHEDULED} (FR-315). An order can't be rescheduled to the date it is already on.
      *
      * <p>To Be Implemented.
      *

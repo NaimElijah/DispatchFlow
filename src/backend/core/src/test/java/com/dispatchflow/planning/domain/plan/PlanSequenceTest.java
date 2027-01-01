@@ -364,10 +364,10 @@ class PlanSequenceTest {
 
     /**
      * A proposal as the optimizer would make it for the plan's current revision: each active route
-     * may keep a reported prefix off every route (BR-10), the remaining stops are dealt to the active
-     * vehicles, a vehicle may be withdrawn with no stops (BR-108), and every drop is dropped again.
-     * One in eight leaves a drop out, as after a put-back onto another date, so acceptance must carry
-     * it forward (ADR-112).
+     * may keep a reported prefix off every route (BR-10), each remaining stop is dealt to an active
+     * vehicle or, one time in six, dropped, a vehicle may be withdrawn with no stops (BR-108), and
+     * every drop is dropped again. One in eight leaves a drop out, as after a put-back onto another
+     * date, so acceptance must carry it forward (ADR-112).
      */
     private static ReoptimizationProposal proposalFor(Plan plan, Random random, int step) {
         PlanDescription s = PlanDescription.of(plan);

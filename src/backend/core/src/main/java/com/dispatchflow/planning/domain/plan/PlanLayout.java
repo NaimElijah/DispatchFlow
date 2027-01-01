@@ -18,9 +18,9 @@ import java.util.Optional;
  * A plan's routes, drops and pins as they are, or as a change would leave them, without times: what
  * the optimizer is asked to judge, and what an {@link
  * com.dispatchflow.planning.domain.solution.Evaluation} must describe (ADR-101 point 15, DL §6.3).
- * {@link Plan}'s queries return one and change nothing, so the use case asks the optimizer about the
- * plan after a change before it makes the change, and each command leaves exactly the layout its
- * query returned (ADR-112). It is a read-only view: no command takes one.
+ * {@link Plan}'s queries return one and change nothing, so a use case can ask the optimizer about
+ * the plan after a change before it makes the change, and each command leaves exactly the layout
+ * its query returned (ADR-112). It is a read-only view: no command takes one.
  *
  * <p>Its package-private methods derive the layout a change would leave, for those queries; the
  * plan's commands make the same change to its own fields in place, and check they left this layout.

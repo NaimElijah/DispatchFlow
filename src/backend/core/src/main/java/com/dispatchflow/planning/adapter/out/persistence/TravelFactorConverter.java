@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 
 /**
  * Stores a {@link TravelFactor} as its value, in a {@code numeric} column. A stored factor of zero or
- * less is refused when read.
+ * less, or above 5, is refused when read (BR-138).
  */
 @Converter(autoApply = true)
 public final class TravelFactorConverter extends StoredValueConverter<TravelFactor, BigDecimal> {

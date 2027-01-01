@@ -11,8 +11,8 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A route moved to another driver (DL §7.2, FR-55). Planning's own listener moves the date's vehicle
- * assignment with it through Fleet (FR-191).
+ * A route moved to another driver (DL §7.2, FR-55). Once hand-overs are built, Planning's own
+ * listener moves the date's vehicle assignment with it through Fleet (FR-191).
  *
  * @param eventId the event's ID
  * @param occurredAt when the hand-over took effect

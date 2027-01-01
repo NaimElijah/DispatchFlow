@@ -19,7 +19,7 @@ import org.springframework.core.io.support.ResourcePropertySource;
 /**
  * {@link OptimizerConnection}: the core's {@code application.properties} gives the 30-second grace and
  * no base URL, an environment variable under its relaxed name sets either, as Compose does, and a
- * missing or refused value stops the start naming its key (ADR-051, ADR-151, #198).
+ * missing or refused value stops the start naming its key (ADR-051, ADR-151).
  */
 class OptimizerConnectionTest {
 

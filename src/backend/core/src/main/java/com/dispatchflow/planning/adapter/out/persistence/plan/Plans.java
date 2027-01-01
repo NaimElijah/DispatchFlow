@@ -12,8 +12,9 @@ import org.springframework.data.repository.Repository;
 /**
  * The Spring Data interface behind {@link JpaPlanRepository}: {@code save}, the loads that fetch a
  * plan's routes with their stops in one query and each of its seven other collections in one query
- * each (ADR-126), the date's advisory lock, and the native reads by date and by route check. A
- * date is bound as its {@code LocalDate}, and a status by its name, as their columns store them.
+ * each (ADR-126), the date's advisory lock, and the native reads of a plan's date, by date and by
+ * route check. The native reads bind a date as its {@code LocalDate} and write a status by its
+ * name, as the columns store them; the date's lock binds the date as its ISO text instead.
  * The fetches run whatever the plan's load check read: loading whole must not depend on it,
  * because Jakarta Persistence calls touching a relationship in a lifecycle callback unportable.
  */

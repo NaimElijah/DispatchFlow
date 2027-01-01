@@ -44,10 +44,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link ProposalRepository} against a real PostgreSQL (ADR-126, ADR-127): what a proposal stores and
- * loads as, ready and declined, the version, and the stored states the load check refuses.
+ * loads as, ready and declined, the version, the stored states the load check refuses, and the
+ * writes the database itself refuses.
  *
- * <p>The database is shared and never cleaned, and no query here reads more than one proposal, so
- * test {@code n} keys its own proposal, job and plan.
+ * <p>The database is shared, and no query here reads more than one proposal, so test {@code n} keys
+ * its own proposal, job and plan.
  */
 @IntegrationTest
 class ProposalPersistenceIT {
@@ -195,7 +196,7 @@ class ProposalPersistenceIT {
                 .hasSize(3);
     }
 
-    // --- the load check (ADR-127 decision 1), one case for each damaged state the domain tests used to build
+    // --- the load check (ADR-127 decision 1): stored rows damaged with SQL
 
     static Stream<Arguments> damagedRows() {
         String once = "an order and attempt is served or dropped at most once";

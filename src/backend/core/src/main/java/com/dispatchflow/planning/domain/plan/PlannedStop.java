@@ -19,12 +19,14 @@ import org.jspecify.annotations.Nullable;
 /**
  * An order's place on a route, an entity inside {@link Plan} keyed by its {@link StopId} (DL §4.4,
  * §17 "Stop", ADR-126). Its ID stays the same while it moves between routes (DL §3.1): a move takes
- * this same instance off one route's list and puts it on another's. A stop that joined its route
- * through a late fact may have no planned times.
+ * this same instance off one route's list and puts it on another's. A stop may have no planned
+ * times: one the validator couldn't time, or one that joined its route through a late fact
+ * (ADR-112).
  *
- * <p>Only its plan changes it: a judged route gives it times, and a late fact marks how it joined.
- * The plan's own collection of stops creates and deletes it; its route's list holds only where it is.
- * Its planned times are stored in {@link StoredStopPlan}'s columns, all of them or none.
+ * <p>Only its plan changes it: the validator's evaluation gives it times, and a late fact marks how
+ * it joined. The plan's own collection of stops creates and deletes it; its route's list holds only
+ * its place in the route. Its planned times are stored in {@link StoredStopPlan}'s columns, all of
+ * them or none.
  */
 @Entity
 @Table(schema = "planning", name = "planned_stop")
@@ -96,7 +98,7 @@ class PlannedStop {
         return new StopKey(order, attempt);
     }
 
-    /** Gives the stop the times a judged route has for it, or none when the validator couldn't time it. */
+    /** Gives the stop an evaluation's times for it, or none when the validator couldn't time it. */
     void changeStopPlan(Optional<StopPlan> next) {
         this.plan = next.map(StoredStopPlan::new).orElse(null);
     }

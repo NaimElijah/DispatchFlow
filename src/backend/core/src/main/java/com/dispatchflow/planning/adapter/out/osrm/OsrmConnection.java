@@ -10,20 +10,23 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * Where OSRM answers, and how long the core waits for an answer, bound once at startup, so a missing
- * or refused value stops the start, naming its key.
+ * Where OSRM answers, and how long Planning's calls to it wait for an answer, bound once at
+ * startup, so a missing or refused value stops the start, naming its key.
  *
  * <p>The base URL has no default, so a deployment that leaves it out stops at startup: the dev stack's
- * Compose file points it at the {@code osrm} service, {@code just core-run} at that service's port on
- * the host, and the tests at a closed one, so none reaches a running OSRM. The timeout is
- * 10 seconds in {@code application.properties}, twice the 5 seconds NFR-57 gives a plan's matrix, so a
- * slow moment doesn't fail a solve. An environment variable outranks either, under Spring Boot's
- * relaxed name: {@code DISPATCHFLOW_OSRM_BASEURL} and {@code DISPATCHFLOW_OSRM_TIMEOUT}.
+ * Compose file points it at the {@code osrm} service, and {@code just core-run} at that service's
+ * port on the host. The tests' configuration points it at a closed port, so no test reaches a
+ * running OSRM by accident. The timeout is 10 seconds in {@code application.properties}, twice the
+ * 5 seconds NFR-57 gives a plan's matrix, so a slow moment doesn't fail a solve. An environment
+ * variable overrides either value, under Spring Boot's relaxed name: {@code
+ * DISPATCHFLOW_OSRM_BASEURL} and {@code DISPATCHFLOW_OSRM_TIMEOUT}.
  */
 @Component
 final class OsrmConnection {
 
-    /** OSRM's base URL's key, such as {@code http://osrm:5000}. */
+    /**
+     * The configuration key for OSRM's base URL, whose value looks like {@code http://osrm:5000}.
+     */
     static final String BASE_URL = "dispatchflow.osrm.base-url";
 
     /** The timeout's key: how long one call waits for its whole answer, 10 seconds by default. */
@@ -43,6 +46,8 @@ final class OsrmConnection {
      * @param environment the core's configuration
      * @throws IllegalStateException when the base URL is missing or not an HTTP URL with a host, or the
      *     timeout is missing, has no unit or isn't positive, naming the key
+     * @throws org.springframework.boot.context.properties.bind.BindException when the timeout can't
+     *     be read as a duration
      */
     OsrmConnection(Environment environment) {
         Binder binder = Binder.get(environment);
@@ -60,7 +65,8 @@ final class OsrmConnection {
     }
 
     /**
-     * OSRM's base URL, with no trailing slash, which each service's path follows.
+     * OSRM's base URL, without the trailing slash it may be written with. Each service's path
+     * follows it.
      *
      * @return the base URL
      */

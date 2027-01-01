@@ -20,9 +20,10 @@ import org.springframework.stereotype.Component;
  * ADR-052, ADR-231). A store is one native upsert in the caller's transaction, which leaves a row
  * over the same list as it is; a read loads the row and decodes it. {@link #findMatching} compares
  * the hash of the caller's list with the stored one, so it needs no stored list, which retention
- * drops (ADR-121 decision 8), and gives the rows the caller's locations. Stored numbers it can't
- * read are an ERROR in the log and no match: the road network can give them again, and a damaged
- * row must not end every later solve of its plan.
+ * drops (ADR-121 decision 8), and gives the rows the caller's locations. Stored numbers that {@code
+ * findMatching} can't read are an ERROR in the log and no match: the road network can give them
+ * again, and a damaged row must not end every later solve of its plan. {@link #of} throws {@link
+ * StoredStateInvalid} for a damaged row instead.
  */
 @Component
 class JpaStoredMatrices implements StoredMatrices {
@@ -82,9 +83,11 @@ class JpaStoredMatrices implements StoredMatrices {
     }
 
     /**
-     * Not built yet: retention isn't in the Alpha, so nothing calls it.
+     * To Be Implemented.
      *
-     * @throws UnsupportedOperationException always, until the nightly retention run builds it
+     * <p>Nothing calls it: the nightly retention run is not built either.
+     *
+     * @throws UnsupportedOperationException always
      */
     @Override
     public int eraseLocationsDatedBefore(DeliveryDate cutoff) {

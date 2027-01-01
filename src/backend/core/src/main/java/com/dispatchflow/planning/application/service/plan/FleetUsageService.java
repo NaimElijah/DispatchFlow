@@ -13,9 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Planning's implementation of Fleet's {@link RecordUsage}, which Fleet asks before it retires a
- * depot, a vehicle or a driver (FR-305, DL §2.1's dashed arrow, placement P9). It reads the plans
- * dated today or later through {@link PlanningViews}; Fleet's {@code PlanUses} then decides that only
- * an uncancelled one blocks.
+ * depot, a vehicle or a driver (FR-305, DL §2.1's dashed arrow). It reads the plans dated today or
+ * later through {@link PlanningViews}; Fleet's {@code PlanUses} then decides that only an
+ * uncancelled one blocks.
  *
  * <p>To Be Implemented.
  */

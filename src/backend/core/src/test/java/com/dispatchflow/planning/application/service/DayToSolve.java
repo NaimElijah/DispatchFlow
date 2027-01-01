@@ -42,7 +42,7 @@ public final class DayToSolve {
     /** The date as a delivery date. */
     public static final DeliveryDate DATE = DeliveryDate.of(TODAY);
 
-    /** When the facts were last changed. */
+    /** When each order was placed and last changed. */
     public static final Instant CHANGED = Instant.parse("2027-06-14T12:00:00Z");
 
     /** The one depot. */
@@ -57,7 +57,7 @@ public final class DayToSolve {
     /** A fourth order. */
     public static final OrderId O4 = OrderId.of(PlanningFixtures.uuid(304));
 
-    /** Where each order of the standard day is, in turn. */
+    /** The first order's place in the standard day. */
     public static final GeoPoint FIRST_PLACE = GeoPoint.of(31.2600, 34.8000);
 
     /** The second order's place. */
@@ -72,7 +72,7 @@ public final class DayToSolve {
     private DayToSolve() {}
 
     /**
-     * The register: the depot, and the three vehicles, all active and based there.
+     * Returns the register: the depot, and the three vehicles, all active and based there.
      *
      * @return the register
      */
@@ -81,7 +81,7 @@ public final class DayToSolve {
     }
 
     /**
-     * A register of the depot and the given vehicles.
+     * Returns a register of the depot and the given vehicles.
      *
      * @param vehicles the vehicles
      * @return the register
@@ -95,7 +95,7 @@ public final class DayToSolve {
     }
 
     /**
-     * An active vehicle of 500 kilograms and 2,000 litres, based at the depot.
+     * Returns an active vehicle of 500 kilograms and 2,000 litres, based at the depot.
      *
      * @param vehicle the vehicle
      * @return its fact
@@ -112,7 +112,7 @@ public final class DayToSolve {
     }
 
     /**
-     * The roster: D1 on V1 and D2 on V2, both available, and D3 on V3, unavailable.
+     * Returns the roster: D1 on V1 and D2 on V2, both available, and D3 on V3, unavailable.
      *
      * @return the roster
      */
@@ -125,7 +125,7 @@ public final class DayToSolve {
     }
 
     /**
-     * A roster of the given drivers, with vehicles marked unavailable.
+     * Returns a roster of the given drivers, with vehicles marked unavailable.
      *
      * @param unavailableVehicles the vehicles marked unavailable on the date
      * @param drivers the rostered drivers
@@ -136,7 +136,7 @@ public final class DayToSolve {
     }
 
     /**
-     * An active driver on a 07:00 to 15:00 shift.
+     * Returns an active driver on a 07:00 to 15:00 shift.
      *
      * @param driver the driver
      * @param vehicle the vehicle they drive
@@ -153,7 +153,7 @@ public final class DayToSolve {
     }
 
     /**
-     * The standard day's orders: O1, O2 and O3 at the first three places.
+     * Returns the standard day's orders: O1, O2 and O3 at the first three places.
      *
      * @return the orders
      */
@@ -165,7 +165,8 @@ public final class DayToSolve {
     }
 
     /**
-     * An order at its first attempt, of 20 kilograms and 50 litres, due between 08:00 and 12:00.
+     * Returns an order at its first attempt, of 20 kilograms and 50 litres, due between 08:00 and
+     * 12:00.
      *
      * @param order the order
      * @param at its customer's place
@@ -176,7 +177,7 @@ public final class DayToSolve {
     }
 
     /**
-     * An order whose customer's place may be unknown.
+     * Returns an order whose customer's place may be unknown.
      *
      * @param order the order
      * @param at its customer's place, or empty

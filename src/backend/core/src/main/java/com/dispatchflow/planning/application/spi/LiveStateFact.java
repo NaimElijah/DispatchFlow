@@ -12,7 +12,7 @@ import java.util.List;
  * <p>To Be Implemented.
  *
  * @param stops every reported stop among the stops given, each once; a stop left out is pending
- * @param finishedRoutes the routes whose run has finished, which get nothing more (BR-117)
+ * @param finishedRoutes the routes whose run has finished, which get no more stops (BR-108)
  * @param positions the last positions of each route that has any
  */
 public record LiveStateFact(

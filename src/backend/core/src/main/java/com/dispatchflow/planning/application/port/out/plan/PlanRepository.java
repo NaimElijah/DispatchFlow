@@ -9,20 +9,22 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Where plans are kept, whole: a plan with its routes, stops, drops, pins, violations and journal,
- * never its past revisions (DL §3.6, §4.4 "What {@code Plan} loads", ADR-059). The persistence
- * adapter loads a plan whole, which its {@code @PostLoad} check checks (ADR-126), appends its
- * pending revision as rows when it saves it, and stores the events it raised with the change, in
- * the same transaction (DL §3.6, ADR-064). Opening a plan takes its date's lock, and a partial
- * unique index on the date backs one uncancelled plan per date (BR-34).
+ * Where plans are kept, whole: a plan with its routes, stops, drops, excluded vehicles, pins,
+ * violations and journal, never its past revisions (DL §3.6, §4.4 "What {@code Plan} loads",
+ * ADR-059). The persistence adapter loads a plan whole, and the plan's {@code @PostLoad} check then
+ * checks it (ADR-126). It appends a plan's pending revision as rows when it saves it, and stores
+ * the events it raised with the change, in the same transaction (DL §3.6, ADR-064). Opening a plan
+ * takes its date's lock, and a partial unique index on the date backs one uncancelled plan per date
+ * (BR-34).
  */
 public interface PlanRepository {
 
     /**
-     * One plan.
+     * Loads a plan whole by its ID.
      *
      * @param id the plan
      * @return the plan, or empty when no plan has the ID
+     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored plan breaks its load check
      */
     Optional<Plan> find(PlanId id);
 
@@ -42,8 +44,11 @@ public interface PlanRepository {
      * @param plan the plan, never saved
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanAlreadyExists} when
      *     another uncancelled plan for the date was stored first, a race the read missed: the date's
-     *     lock puts two openings in order, and a partial unique index backs it (BR-34). The refusal
-     *     marks the caller's transaction to roll back, so it can't commit
+     *     lock puts two openings in order, and a partial unique index backs it (BR-34). It is
+     *     thrown before anything is written; let it leave the caller's transaction, which then
+     *     rolls back
+     * @throws org.springframework.transaction.IllegalTransactionStateException when no read-write
+     *     transaction is open
      */
     void add(Plan plan);
 
@@ -57,16 +62,18 @@ public interface PlanRepository {
     void save(Plan plan);
 
     /**
-     * The date's uncancelled plan, which a listener on an order's event and Live Operations' calls
-     * change (FR-207, FR-315, FR-316, FR-404).
+     * The date's uncancelled plan, loaded whole, which the listeners on an order's events and Live
+     * Operations' calls change once they are built (FR-207, FR-315, FR-316, FR-404).
      *
      * @param date the date
      * @return the plan, or empty when the date has none
+     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored plan breaks its load check
      */
     Optional<Plan> findUncancelledOn(DeliveryDate date);
 
     /**
-     * The date's uncancelled plan, if it has one, which opening a plan judges (BR-34, ADR-101).
+     * Reads the ID of the date's uncancelled plan, if it has one, which opening a plan judges
+     * (BR-34, ADR-101).
      *
      * @param date the date
      * @return the date's plans as {@code Plan.open} takes them
@@ -75,16 +82,16 @@ public interface PlanRepository {
 
     /**
      * The ready or published plans with a route not yet checked, which the re-check job evaluates
-     * (FR-304, FR-395, NFR-42, ADR-058).
+     * once it is built (FR-304, FR-395, NFR-42, ADR-058).
      *
      * @return the plans, each once
      */
     List<PlanId> listIdsWithUncheckedRoutes();
 
     /**
-     * The date's plan that the midnight job completes or abandons: draft, solving, ready or published
-     * (BR-102, BR-127). There is at most one, because a date has at most one uncancelled plan
-     * (BR-34).
+     * The date's plan that the midnight job completes or abandons once it is built: draft, solving,
+     * ready or published (BR-102, BR-127). There is at most one, because a date has at most one
+     * uncancelled plan (BR-34).
      *
      * @param date the date that just ended
      * @return the plan, or empty when the date has none left to close

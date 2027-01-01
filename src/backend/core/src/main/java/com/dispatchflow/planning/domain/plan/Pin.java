@@ -5,8 +5,10 @@ import com.dispatchflow.shared.OrderId;
 import java.util.Objects;
 
 /**
- * An order fixed to a vehicle or a driver, which the next solve honours or drops the order for
- * (FR-91, FR-228). A plan holds at most one pin per order.
+ * An order fixed to a vehicle or a driver. A daily solve serves the order there or drops it
+ * (FR-91). The pin is the drop's reason when its target drives no route, or can't serve the order
+ * even alone (FR-228); otherwise the drop has another reason, such as <em>displaced</em>. A plan
+ * holds at most one pin per order.
  *
  * @param order the order
  * @param target what it is pinned to

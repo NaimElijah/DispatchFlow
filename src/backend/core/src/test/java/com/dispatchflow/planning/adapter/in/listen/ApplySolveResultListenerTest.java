@@ -112,7 +112,7 @@ class ApplySolveResultListenerTest {
         assertRetriedAs(2, 3, 4);
     }
 
-    /** The midnight job abandoned the plan first, so the second try finds nothing to do (ADR-053). */
+    /** The plan was abandoned first, as at midnight, so the retry finds nothing to do (ADR-101). */
     @Test
     void GivenARaceLostToThePlansAbandonment_WhenTheListenerRuns_ThenThePlanStaysAbandoned() {
         SolveSucceeded event = aSucceededSolve();

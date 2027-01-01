@@ -32,7 +32,7 @@ import java.util.Optional;
  *
  * <p>It holds Planning's data only. A stop's window, demand, door flag and location are Customers
  * &amp; Orders', and a vehicle's capacity and a driver's shift are Fleet's: the screen reads them
- * through those modules' queries, as {@code planning.application.api} says.
+ * through those modules' queries.
  *
  * @param plan the plan that holds the route
  * @param date the plan's delivery date
@@ -86,8 +86,9 @@ public record RouteView(
      *
      * <p>There is a sum only for a route the validator judged as it is now, and timed whole. A route
      * that lost a stop since is not yet checked (FR-395): it keeps its other stops' old legs, which no
-     * longer join up. So this takes a checked route's legs as joined up, which three commands of
-     * {@code Plan} that nothing calls yet would break (#457).
+     * longer join up. So this takes a checked route's legs as joined up. {@code Plan}'s {@code
+     * recordRouteCheck}, {@code handOver} and {@code reconcileLateOutcome}, which nothing calls
+     * yet, would break that (#457).
      *
      * @return the sums, or empty when a leg is missing or may be out of date, and for a route with no
      *     stops, which isn't driven

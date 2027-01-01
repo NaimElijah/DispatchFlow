@@ -5,8 +5,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What reconciling a late fact changed, which the caller uses to raise the dispatcher's alert (DL §8,
- * DL §7.4).
+ * What reconciling a late fact changed in the plan (DL §8, DL §7.4). It only reports the change:
+ * the dispatcher's alert is raised before the plan is reconciled (ADR-121).
  *
  * @param kind what was done
  * @param from the route the stop left, for {@link ReconciliationKind#MOVED_FROM_ROUTE}
@@ -30,7 +30,7 @@ public record Reconciliation(ReconciliationKind kind, Optional<RouteId> from) {
     }
 
     /**
-     * The stop left another driver's route.
+     * Returns the reconciliation for a stop that left another route for the serving one.
      *
      * @param from the route it left
      * @return the value

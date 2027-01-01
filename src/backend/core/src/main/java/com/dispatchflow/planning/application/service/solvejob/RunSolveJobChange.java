@@ -36,9 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The phase changes of {@link RunSolveJob}, each a transaction of its own that saves the job and
  * writes its audit record: the claim, the start of the search, and the job's end, which stores the
- * request's matrix on success and, for a re-optimization, adds its proposal (DL §6.1, §9.2, TS §6.2,
- * ADR-063, ADR-129). Each audit record names the job, the one record each changes; an empty lane
- * writes none.
+ * request's matrix on success (DL §6.1, §9.2, TS §6.2, ADR-063, ADR-129). Once re-optimization is
+ * built, its job's success also adds its proposal. Each audit record names the job alone; an empty
+ * lane writes none.
  */
 @Transactional
 public class RunSolveJobChange {
@@ -58,7 +58,7 @@ public class RunSolveJobChange {
      * Creates the phase changes.
      *
      * @param jobs where solve jobs are kept, and the lane's queue
-     * @param plans where plans are kept, for a daily job's locks
+     * @param plans where plans are kept, for a claimed job's date and a daily job's locks
      * @param proposals where a re-optimization's proposal is added
      * @param storedMatrices each plan's stored matrix, which the success transaction writes
      *     (ADR-052, ADR-121)
@@ -90,12 +90,12 @@ public class RunSolveJobChange {
      * one, and a claim only moves a job from queued to started on the same plan, so a request that
      * races it reads a lane no emptier than it is (ADR-187 decision 4).
      *
-     * @param lane the worker's lane
-     * @param call the worker's server step, which the audit record names (ADR-110)
      * <p>It reads the plan's date alone, never the plan whole, so a plan whose stored state its load
      * check refuses fails its job after the claim, as a defect, rather than failing every claim of
      * the lane's oldest job (ADR-187).
      *
+     * @param lane the worker's lane
+     * @param call the worker's server step, which the audit record names (ADR-110)
      * @return the claimed job, with its plan and the plan's date, or empty when the lane had none
      *     queued
      * @throws NotFound when the claimed job's plan is gone, a broken store
@@ -122,10 +122,11 @@ public class RunSolveJobChange {
      * @param job the claimed job
      * @param call the worker's server step, which the audit record names (ADR-110)
      * @throws NotFound when no job has the ID
-     * @throws StaleVersion when the job changed between its read and its save; the worker reloads it
-     *     and moves on
+     * @throws StaleVersion when the job changed between its read and its save; the worker moves on
+     *     if the job has ended, and otherwise it is a defect
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code JobAlreadyEnded} when the
-     *     watchdog or the midnight job ended it meanwhile
+     *     watchdog or the midnight job ended it meanwhile, or {@code JobNotBuildingMatrix} when it
+     *     is queued or already running
      */
     public void startSearch(JobId job, CallContext call) {
         SolveJob solveJob = load(job);
@@ -136,24 +137,28 @@ public class RunSolveJobChange {
     }
 
     /**
-     * Ends a daily job with the optimizer's answer: it succeeds with the validated solution unless
-     * that breaks a lock or no plan could hold it, and stores the request's matrix on success; it
-     * fails with the answer's reason otherwise (FR-65, FR-238, ADR-052, ADR-112). A failure keeps the
-     * answer's stats whenever the optimizer answered (NFR-11).
+     * Ends a daily job with the optimizer's answer (FR-65, FR-238, ADR-052, ADR-112). A validated
+     * solution makes the job succeed and stores the request's matrix, unless it breaks a lock,
+     * which fails the job as lock not honoured, or is a result no plan could hold, which fails it
+     * as rejected. A failed answer fails the job with its reason. A failure keeps the answer's
+     * stats whenever the optimizer answered (NFR-11).
      *
-     * <p>It reads the plan before it changes the job, and saves the job before it stores the matrix:
-     * a store may write at once everything the transaction holds, and the job's change written there
-     * would make the job's own save fail (ADR-128).
+     * <p>For a validated solution it reads the plan before it changes the job. It saves the job
+     * before it stores the matrix: a store may write at once everything the transaction holds, and
+     * the job's change written there would make the job's own save fail (ADR-128).
      *
      * @param job the job
      * @param request the request the optimizer was asked, whose matrix a success stores
      * @param answer the optimizer's answer
      * @param call the worker's server step, which the audit record names (ADR-110)
-     * @throws NotFound when no job has the ID
-     * @throws StaleVersion when the job changed between its read and its save; the worker reloads it
-     *     and moves on
+     * @throws NotFound when no job has the ID, or a validated solution's plan is gone
+     * @throws StaleVersion when the job changed between its read and its save; the worker moves on
+     *     if the job has ended, and otherwise it is a defect
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code JobAlreadyEnded} when the
-     *     watchdog or the midnight job ended it meanwhile, and the worker drops the answer
+     *     watchdog or the midnight job ended it meanwhile, and the worker drops the answer; {@code
+     *     JobNotRunning} or {@code ResultForAnotherLane} when a solution that keeps the locks meets
+     *     a job that is not a running daily one; or {@code InvalidSolveStats} when the stats of a
+     *     solution, or of a failure that lists violations, have no replay count (NFR-13)
      */
     public void endDailyJob(JobId job, SolveRequest request, DailyAnswer answer, CallContext call) {
         SolveJob solveJob = load(job);
@@ -170,9 +175,9 @@ public class RunSolveJobChange {
     }
 
     /**
-     * Ends a job with a validated solution: it fails on a lock the solution doesn't keep, succeeds
-     * otherwise, and fails as rejected when the result breaks a rule no plan could hold, naming that
-     * rule as the validator would (FR-238, ADR-112).
+     * Ends a job that has a validated solution. A lock the solution doesn't keep fails the job. So
+     * does a result no plan could hold, as rejected, naming the broken rule as the validator would.
+     * Otherwise the job succeeds (FR-238, ADR-112).
      */
     private static void succeedOrFailJob(SolveJob job, Plan plan, DailyAnswer.Solved solved, Instant now) {
         Optional<SolveStats> stats = Optional.of(solved.stats());
@@ -191,7 +196,7 @@ public class RunSolveJobChange {
 
     /**
      * The violation the validator would have reported for a result {@code SolveJob.succeed} refused,
-     * or empty for a refusal that isn't about the result, such as the job having ended.
+     * or empty for any other refusal, such as the job having ended.
      */
     private static Optional<Violation> toValidatorViolation(RuleViolation refused) {
         return switch (refused.error()) {
@@ -206,10 +211,11 @@ public class RunSolveJobChange {
     }
 
     /**
-     * Ends a re-optimization job with the optimizer's answer: it succeeds with the {@code
-     * ReoptimizationResult} built from the answer and the request, adds the proposal and stores the
-     * request's new matrix, unless the proposal refuses the result; it fails with the answer's
-     * reason otherwise (FR-35, FR-36, ADR-052, ADR-112, ADR-121).
+     * Ends a re-optimization job with the optimizer's answer (FR-35, FR-36, ADR-052, ADR-112,
+     * ADR-121). A validated solution becomes a {@code ReoptimizationResult}, built from the answer
+     * and the request: the job succeeds, adds the proposal and stores the request's new matrix,
+     * unless the proposal refuses the result, which fails the job as rejected. A failed answer
+     * fails the job with its reason.
      *
      * <p>To Be Implemented.
      *
@@ -218,8 +224,8 @@ public class RunSolveJobChange {
      * @param answer the optimizer's answer
      * @param call the worker's server step, which the audit record names (ADR-110)
      * @throws NotFound when no job has the ID
-     * @throws StaleVersion when the job changed between its read and its save; the worker reloads it
-     *     and moves on
+     * @throws StaleVersion when the job changed between its read and its save; the worker moves on
+     *     if the job has ended, and otherwise it is a defect
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code JobAlreadyEnded} when the
      *     watchdog or the midnight job ended it meanwhile, and the worker drops the answer
      */
@@ -229,16 +235,16 @@ public class RunSolveJobChange {
     }
 
     /**
-     * Fails a job that got no answer to end with: an unreachable road network, a date with no
-     * orders, a request the optimizer refused, or a defect in the step, as <em>interrupted</em>
+     * Fails a job that has no answer to keep: for a road network with no usable answer, a date with
+     * no orders, a request the optimizer refused, or a defect in the step, as <em>interrupted</em>
      * (FR-65, ADR-121, ADR-187).
      *
      * @param job the job
      * @param failure why it failed
      * @param call the worker's server step, which the audit record names (ADR-110)
      * @throws NotFound when no job has the ID
-     * @throws StaleVersion when the job changed between its read and its save; the worker reloads it
-     *     and moves on
+     * @throws StaleVersion when the job changed between its read and its save; the worker moves on
+     *     if the job has ended, and otherwise it is a defect
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code JobAlreadyEnded} when the
      *     watchdog or the midnight job ended it meanwhile
      */
@@ -251,8 +257,8 @@ public class RunSolveJobChange {
     }
 
     /**
-     * Whether a job has ended, which a worker that lost a version race reads to know the job was
-     * ended by another, the watchdog or the midnight job, and so moves on (DL §11).
+     * Returns whether a job has ended. A worker that lost a version race asks: an ended job means
+     * the watchdog or the midnight job won, so the worker moves on (DL §11).
      *
      * @param job the job
      * @return {@code true} when it succeeded or failed

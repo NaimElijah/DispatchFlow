@@ -66,9 +66,10 @@ public record SolveFailure(SolveFailureReason reason, List<Violation> violations
     }
 
     /**
-     * The validator rejected the solution (BR-57).
+     * Creates the failure of a rejected solution: the validator rejected it (BR-57), or Planning
+     * found that no plan could hold it (ADR-112).
      *
-     * @param violations every violation it found, at least one
+     * @param violations every violation found, at least one
      * @return the failure
      * @throws AssertionError when there is none
      */
@@ -77,7 +78,8 @@ public record SolveFailure(SolveFailureReason reason, List<Violation> violations
     }
 
     /**
-     * A locked route could not be kept (FR-238), as {@code Plan.locksBrokenBy} names them.
+     * Creates the failure of a solution that did not keep a locked route (FR-238). {@code
+     * Plan.locksBrokenBy} gives a violation for each such route.
      *
      * @param violations the violations naming each such route, at least one
      * @return the failure

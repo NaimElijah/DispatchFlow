@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transactions of {@link RecoverSolveJobsAtStartup}: a read-only one that lists the unfinished
- * jobs, and one per job that fails it as <em>interrupted</em> when a restart cut it off, saves it
- * and writes the audit record (TS §6.2, ADR-063, ADR-129).
+ * jobs, and one per job that fails it as <em>interrupted</em> when a restart cut it off, a queued
+ * re-optimization included, saves it and writes the audit record (TS §6.2, ADR-063, ADR-129).
  *
  * <p>To Be Implemented.
  */

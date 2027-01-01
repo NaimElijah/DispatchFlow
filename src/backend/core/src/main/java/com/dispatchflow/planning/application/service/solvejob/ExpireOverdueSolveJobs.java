@@ -9,9 +9,9 @@ import com.dispatchflow.planning.application.port.out.LiveUpdates;
  * (BR-32, BR-84, BR-112, DL §12, ADR-101). {@code SolveJob.expireIfOverdue} decides, and changes
  * nothing for a job within its deadline. Each job changes in a transaction of its own; one that ended
  * meanwhile refuses with {@code JobAlreadyEnded}, and the watchdog moves on (DL §11). A lost version
- * race on {@code SolveJobRepository.save} is no error of the watchdog either: it reloads the job,
- * finds it ended ({@code JobAlreadyEnded}), and moves on to the next job, never retrying its change
- * (DL §11).
+ * race on {@code SolveJobRepository.save} is no error of the watchdog either: it reloads the job
+ * and moves on to the next one, never retrying its change, whether the winner ended the job or
+ * moved it to its next phase (DL §11).
  *
  * <p>It loops over the jobs {@link ExpireOverdueSolveJobsChange#listUnfinished} lists, and {@link
  * ExpireOverdueSolveJobsChange} holds each job's transaction; after each commits, the dispatchers'

@@ -36,7 +36,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * Reading a route's line over HTTP (FR-24), with the real controller, use case and error handler over
  * fakes of the road network, the fleet and the date's orders. It starts no Spring context, because
- * replacing Fleet's and Customers &amp; Orders' unbuilt services there would start a second one, with a
+ * replacing Fleet's and Customers &amp; Orders' services there would start a second one, with a
  * second database, for this class alone; {@code PlanReadsIT} covers the wiring.
  */
 class RouteControllerTest {

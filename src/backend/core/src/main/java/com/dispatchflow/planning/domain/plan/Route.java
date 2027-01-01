@@ -38,9 +38,9 @@ import org.jspecify.annotations.Nullable;
  * <p>It is mapped for JPA (ADR-126, ADR-127): its lock, check state and withdrawal's cause are
  * stored by name, its confirmed return as a date and seconds, its times as {@link
  * StoredRoutePlan}'s columns, all of them or none, and its stops as {@link PlannedStop} entities in
- * order. Its list holds which stops it serves and in what order, never their lifecycle: the plan's
- * own collection of stops creates and deletes them, so a stop that moves to another route is never
- * an orphan of the route it left (ADR-127 decision 11).
+ * order. Its list holds only which stops it serves and in what order, and never deletes one: the
+ * plan's own collection of stops does that, so a stop that moves to another route is never an
+ * orphan of the route it left (ADR-127 decision 11).
  */
 @Entity
 @Table(schema = "planning", name = "route")

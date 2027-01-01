@@ -13,10 +13,10 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 /**
  * A refused command, or a query, leaves a plan as it was: the same description, no pending event,
  * and the pending revision it had, because every rule is checked before the state changes (DL
- * §3.10). A command that returns having changed nothing also leaves no pending revision, since each
- * command sets it to the one it made. A plan saved in memory keeps the revision its last command
- * made, so these compare with what it had before the call. A refused job keeps the same description
- * and records no event.
+ * §3.10). A command that returns having changed nothing also leaves no pending revision, except
+ * {@link Plan#requestReoptimization}, which leaves it as it was. A plan saved in memory keeps the
+ * revision its last command made, so these compare with what it had before the call. A refused job
+ * keeps the same description and records no event.
  */
 final class PlanAssertions {
 

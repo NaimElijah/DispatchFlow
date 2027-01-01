@@ -6,24 +6,26 @@ import com.dispatchflow.shared.DeliveryDate;
 import com.dispatchflow.shared.OrderId;
 
 /**
- * Takes a put-back's stop off its plan after the failed stop before it was corrected to delivered
- * (FR-404, FR-258, ADR-107, ADR-114). Live Operations' own listener on {@code PutBackSuperseded}
- * calls it with the event's fields, so Planning never listens to Live Operations.
+ * Takes a put-back's stop, or its drop, off its plan after the failed stop before it was corrected
+ * to delivered (FR-404, FR-258, ADR-107, ADR-114). Live Operations' own listener on {@code
+ * PutBackSuperseded} calls it with the event's fields, so Planning never listens to Live
+ * Operations.
  *
  * <p>To Be Implemented.
  */
 public interface RemoveSupersededPutBack {
 
     /**
-     * Finds the plan of the date and takes the attempt's stop off it with the cause {@code
-     * CORRECTED_AFTER_PUT_BACK}. It is idempotent: when the stop is already gone, or the date has no
-     * plan, nothing changes, so a retried listener is safe (ADR-114).
+     * Finds the plan of the date and takes the attempt's stop, or its drop, off it with the cause
+     * {@code CORRECTED_AFTER_PUT_BACK}. It is idempotent: nothing changes when the plan holds
+     * neither, the date has no uncancelled plan, or that plan is neither ready nor published
+     * (ADR-101), so a retried listener is safe (ADR-114).
      *
      * <p>To Be Implemented.
      *
      * @param order the corrected stop's order
-     * @param laterAttempt the put-back's attempt, whose stop leaves
-     * @param date the delivery date the put-back's stop is on
+     * @param laterAttempt the put-back's attempt, whose stop or drop leaves
+     * @param date the delivery date of the plan that holds the put-back's attempt
      * @param call the listener's server step
      * @throws com.dispatchflow.shared.application.StaleVersion when the plan changed between its read
      *     and its save (BR-76); the caller's listener or job adapter retries at once, up to three

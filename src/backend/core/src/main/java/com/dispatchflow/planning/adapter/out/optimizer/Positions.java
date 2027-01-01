@@ -11,9 +11,10 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What each position of a daily request stands for, so the answer's indexes turn back into the core's
- * IDs (#156 items 1 and 2): the contract refers to everything by its position in the request's lists,
- * and an order's attempt and a pin's absent target never travel.
+ * What each position of a daily request stands for, so the answer's indexes turn back into the
+ * core's IDs: the contract refers to an order, a vehicle or a driver by its position in the
+ * request's lists. An order's attempt is never sent, nor is the target of a pin whose vehicle or
+ * driver the request leaves out, so both are kept here.
  *
  * @param orders each order by its position, with its attempt
  * @param vehicles each vehicle by its position
@@ -33,7 +34,7 @@ record Positions(
     }
 
     /**
-     * One order of the request and the attempt it was sent at.
+     * One order of the request, and the attempt it was on when the request was built.
      *
      * @param order the order
      * @param attempt its current attempt
@@ -52,7 +53,7 @@ record Positions(
      *
      * @param index the answer's {@code orderIndex}
      * @return the order with its attempt
-     * @throws UnknownAnswer when the index is outside the request's orders
+     * @throws UnknownAnswer when the index is missing or outside the request's orders
      */
     OrderAt requireOrderAt(@Nullable Integer index) {
         return requireElementAt(orders, index, "orderIndex");
@@ -63,7 +64,7 @@ record Positions(
      *
      * @param index the answer's {@code vehicleIndex}
      * @return the vehicle
-     * @throws UnknownAnswer when the index is outside the request's vehicles
+     * @throws UnknownAnswer when the index is missing or outside the request's vehicles
      */
     VehicleId requireVehicleAt(@Nullable Integer index) {
         return requireElementAt(vehicles, index, "vehicleIndex");
@@ -74,7 +75,7 @@ record Positions(
      *
      * @param index the answer's {@code driverIndex}
      * @return the driver's account
-     * @throws UnknownAnswer when the index is outside the request's drivers
+     * @throws UnknownAnswer when the index is missing or outside the request's drivers
      */
     AccountId requireDriverAt(@Nullable Integer index) {
         return requireElementAt(drivers, index, "driverIndex");

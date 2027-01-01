@@ -6,8 +6,8 @@ import jakarta.persistence.Converter;
 import java.time.Duration;
 
 /**
- * Stores a {@link SolveLimit} as its nanoseconds, in a {@code bigint} column, as every duration is
- * stored (ADR-127). A stored limit outside 5 to 60 whole seconds is refused when read.
+ * Stores a {@link SolveLimit} as its nanoseconds, in a {@code bigint} column, as a bare duration is
+ * stored (ADR-128). A stored limit outside 5 to 60 whole seconds is refused when read.
  */
 @Converter(autoApply = true)
 public final class SolveLimitConverter extends StoredValueConverter<SolveLimit, Long> {

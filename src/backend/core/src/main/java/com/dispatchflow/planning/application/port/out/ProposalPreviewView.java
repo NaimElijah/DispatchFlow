@@ -20,9 +20,9 @@ import java.util.Objects;
 
 /**
  * A re-optimization's preview, before a dispatcher accepts or declines it; nothing changes for the
- * drivers until then (FR-36, FR-103, FR-255, FR-334, BR-81). Its lists keep IDs and durations only,
- * until re-optimization is built and the optimizer's report settles their shape (ADR-101 point
- * 41).
+ * drivers until then (FR-36, FR-103, FR-255, FR-334, BR-81). Its late stops, vehicles without a
+ * usable position, driver changes and goods hand-overs keep IDs, attempts and durations only, until
+ * re-optimization is built and the optimizer's report settles their shape (ADR-101 point 41).
  *
  * <p>To Be Implemented.
  *

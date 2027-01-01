@@ -29,7 +29,7 @@ import java.util.Optional;
  * {@code SolveRequestAssembler} builds it from Customers &amp; Orders' {@code OrdersForDate},
  * Fleet's {@code FleetFacts}, the planning settings, the configured {@link SolveConfiguration} and
  * the stored matrix; the optimizer adapter turns it into the {@code optimization-api} request, and the
- * Python {@code ProblemFactory} applies every rule (DL §10.2, ADR-050).
+ * Python {@code ProblemFactory} turns that into the problem to solve (DL §10.2, ADR-050).
  *
  * @param date the delivery date
  * @param orders the date's uncancelled orders, each once, at their current attempt (BR-22, FR-258);
@@ -50,8 +50,9 @@ import java.util.Optional;
  * @param travel the travel model's settings, and the configured values every solve takes (FR-321,
  *     FR-322, FR-227, FR-21, FR-67, BR-120, FR-81, ADR-121)
  * @param matrix the base travel matrix over every distinct location of the orders and depots
- *     (ADR-052): the plan's stored matrix, or a new one over the new list of locations when the
- *     stored one lacks a location (ADR-121)
+ *     (ADR-052). A daily solve reuses the plan's stored matrix only when it was built over exactly
+ *     these locations; a re-optimization and an evaluation reuse it while it has every location
+ *     they need. Otherwise it is a new matrix over the new list of locations (ADR-121)
  */
 public record ProblemFacts(
         DeliveryDate date,
@@ -199,7 +200,8 @@ public record ProblemFacts(
      *
      * @param driver the driver's account
      * @param shift their shift on the date
-     * @param vehicle the vehicle they drive that date, or empty when they have none
+     * @param vehicle the vehicle they drive that date, or empty when they drive none of the
+     *     request's vehicles
      */
     public record Driver(AccountId driver, TimeWindow shift, Optional<VehicleId> vehicle) {
 
@@ -220,7 +222,7 @@ public record ProblemFacts(
      * <p>The optimizer applies the departure allowance. The core sends it as it is and never folds
      * it into the shift times, so the Python {@code ProblemFactory} alone decides how a route's
      * start and its planned times take it (ADR-050, ADR-121). The core sends it as the contract's
-     * {@code departureAllowanceSeconds} (#198).
+     * {@code departureAllowanceSeconds}.
      *
      * @param buckets the travel-time buckets and their factors
      * @param buffer the travel-time buffer

@@ -15,11 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The reads and the transactions of {@link RecheckRoutes}. {@link #listPlansToRecheck} lists the
- * plans with an unchecked route and {@link #getCurrentLayout} reads one plan as it is, each in a
- * read-only transaction. {@link #apply} then loads the plan again, checks the version that read
- * returned, records the check with {@code Plan.recordRouteCheck}, saves the plan and writes the
- * audit record, in a transaction of its own for each plan (DL §6.3, §12, TS §6.2, ADR-063,
- * ADR-129).
+ * ready or published plans with an unchecked route and {@link #getCurrentLayout} reads one plan as
+ * it is, each in a read-only transaction. {@link #apply} then loads the plan again, checks the
+ * version that read returned, records the check with {@code Plan.recordRouteCheck}, saves the plan
+ * and writes the audit record, in a transaction of its own for each plan (DL §6.3, §12, TS §6.2,
+ * ADR-063, ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -44,7 +44,7 @@ public class RecheckRoutesChange {
     }
 
     /**
-     * The plans that have a route <em>not yet checked</em>.
+     * Lists the ready or published plans that have a route <em>not yet checked</em>.
      *
      * <p>To Be Implemented.
      *
@@ -76,9 +76,9 @@ public class RecheckRoutesChange {
      *
      * @param plan the plan
      * @param planVersion the version {@link #getCurrentLayout} read
-     * @param evaluation the validator's judgement of the plan as it was read, or the one {@code
-     *     FeasibilityChecker.createUnavailableEvaluation} gave when the validator or the road
-     *     network couldn't be reached
+     * @param evaluation the validator's judgement of the plan as it was read. It is unavailable
+     *     when the validator gave no usable answer. When the road network gave none,
+     *     {@code FeasibilityChecker.createUnavailableEvaluation} gave it
      * @param call the job's server step
      * @return the plan, for the dispatchers' open screens
      * @throws NotFound when no plan has the ID

@@ -61,13 +61,13 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link RunSolveJobChange}'s transactions on the real database, beside {@code RunSolveJobTest}'s
- * fakes: the claim, the search's start and the job's end each commit the job, its audit record and
- * its event, and a job the watchdog ended first refuses the answer (ADR-129, ADR-128, ADR-187). Each
- * job is queued through the real {@code OpenPlan} and {@code RequestSolve}.
+ * fakes: the claim, the search's start and the job's end each commit the job and its audit record,
+ * the end its event too, and a job that was ended first refuses the answer (ADR-129, ADR-128,
+ * ADR-187). Each job is queued through the real {@code OpenPlan} and {@code RequestSolve}.
  *
- * <p>The tests share one database, whose daily lane holds 5 queued jobs at most and other tests' jobs
- * besides, so each test ends every unfinished daily job before and after it, as {@code
- * PlanControllerIT} does, and so claims its own.
+ * <p>The tests share one database with other tests, and its daily lane holds 5 queued jobs at most.
+ * So each test ends every unfinished daily job before and after it, as {@code PlanControllerIT}
+ * does, and claims only its own.
  */
 @IntegrationTest
 class RunSolveJobChangeIT {
@@ -290,8 +290,9 @@ class RunSolveJobChangeIT {
     }
 
     /**
-     * Fails a running job as the watchdog does, past its limit, in a transaction of its own that
-     * commits first: it ends as <em>overran</em>, and keeps only its end, as a failed job does (BR-32).
+     * Fails a running job as the watchdog will once it is built, past its limit, in a transaction
+     * of its own that commits first: it ends as <em>overran</em>, and keeps only its end, as a
+     * failed job does (BR-32).
      */
     private void failJobAsOverrun(JobId job) {
         owner.sql("""

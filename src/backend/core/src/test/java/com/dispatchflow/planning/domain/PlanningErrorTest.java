@@ -8,8 +8,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins Planning's error codes, which both apps translate (NFR-144). That each error has a refusal
- * test is checked for every module by {@code ErrorRefusalTestsTest}.
+ * Pins Planning's error codes, which a client chooses a refusal's text by (NFR-69, NFR-144). That
+ * each error has a refusal test is checked for every module by {@code ErrorRefusalTestsTest}.
  */
 class PlanningErrorTest {
 

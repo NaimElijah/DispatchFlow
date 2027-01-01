@@ -11,9 +11,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One broken rule the validator reports, with what it concerns and by how much (BR-16, BR-57, DL §17).
- * It mirrors the Python {@code feasibility.Violation}; the adapter turns the optimizer's indices
- * into these IDs. While open it blocks publishing (BR-17).
+ * One broken rule, with what it concerns and by how much (BR-16, BR-57, DL §17). It mirrors the
+ * Python {@code feasibility.Violation}; the adapter turns the optimizer's indices into these IDs.
+ * Planning also makes one itself, for a broken lock or a result no plan could hold (FR-238,
+ * ADR-112). While open on a plan it blocks publishing (BR-17).
  *
  * @param rule the rule broken
  * @param route the route it concerns, if one
@@ -123,7 +124,7 @@ public record Violation(
     }
 
     /**
-     * Whether this violation breaks a rule on a route.
+     * Whether this violation is of the given rule and concerns the given route.
      *
      * @param code the rule
      * @param routeId the route

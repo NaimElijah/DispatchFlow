@@ -14,9 +14,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Answers Planning's own application exceptions, before {@code web}'s handlers are asked (ADR-142).
- * The road network being down is a 503 a client waits out, not a defect, so it is logged at WARN with
- * the adapter's reason, which never holds a point (NFR-19).
+ * Answers {@link RoadNetworkUnavailable} with a 503 and a {@code Retry-After}, before {@code web}'s
+ * handlers are asked (ADR-142). The road network being down is something a client waits out, not a
+ * defect, so it is logged at WARN with the adapter's reason, which never holds a point (NFR-19).
  */
 @RestControllerAdvice
 @Order(HandlerOrder.MODULE)

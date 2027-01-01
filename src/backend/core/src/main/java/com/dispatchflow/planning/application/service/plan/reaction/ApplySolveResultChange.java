@@ -20,8 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link ApplySolveResult}: it loads the plan and the job, applies the job's result
  * with {@code Plan.applySolveResult}, saves the plan and writes the audit record (TS §6.2, ADR-063,
- * ADR-129). The record names the plan and the job its routes came from, as the solve's request does:
- * a delivery from the event registry has a trace ID of its own, which ties it to no other record.
+ * ADR-129). The record names the plan and the job its routes came from, as the solve's request
+ * does. The job is named because the trace ID can't always tie the two records: an event the
+ * registry delivers again runs outside any trace, and gets a new trace ID.
  *
  * <p>When the plan isn't waiting for the job, it stops before it loads the job and saves nothing. A
  * save moves the plan's version even when nothing changed, so saving for a repeated delivery would

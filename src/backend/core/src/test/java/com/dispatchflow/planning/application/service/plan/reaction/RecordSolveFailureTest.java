@@ -150,7 +150,7 @@ class RecordSolveFailureTest {
                         daily.reason()));
     }
 
-    /** The midnight job fails a date's jobs just before it abandons the plan (BR-128, ADR-053). */
+    /** At midnight a date's jobs fail just before its plan is abandoned (BR-128, ADR-053). */
     @Test
     void GivenAPlanAbandonedWhileItsJobRan_WhenTheFailureArrives_ThenNothingChanges() {
         Plan plan = keepInRepository(aPlan().solving());

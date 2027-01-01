@@ -6,8 +6,8 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * One uncancelled order of the plan's date, as Customers &amp; Orders answered when publishing was
- * requested (BR-22, BR-71, FR-317).
+ * One uncancelled order of the plan's date, as Customers &amp; Orders answers when publishing is
+ * requested, once publishing is built (BR-22, BR-71, FR-317).
  *
  * @param order the order
  * @param attempt its current attempt

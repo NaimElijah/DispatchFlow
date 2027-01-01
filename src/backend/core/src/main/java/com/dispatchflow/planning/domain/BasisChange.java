@@ -6,8 +6,10 @@ import com.dispatchflow.shared.StopId;
 import com.dispatchflow.shared.VehicleId;
 
 /**
- * One change since a proposal's basis that the proposal moves, drops or relies on, which refuses its
- * acceptance and is named to the dispatcher (BR-25, BR-82, ADR-056, ADR-101).
+ * One change, made since a re-optimization proposal's basis, that stops the proposal from being
+ * accepted: it touches something the proposal moves, drops or relies on, or it is a new revision of
+ * the plan. The <em>basis</em> is the plan revision and the time the proposal was computed from.
+ * The dispatcher is told every such change (BR-25, BR-82, ADR-056, ADR-101).
  */
 public sealed interface BasisChange {
 

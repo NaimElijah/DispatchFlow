@@ -4,7 +4,8 @@
  * Planning can read what happened on its routes without depending on Live Operations.
  *
  * <p>Its types use only kernel types, JDK types and their own records and enums (DL §2.3 rule 1).
- * A record that holds a position is personal data and prints redacted (NFR-19, ADR-106).
+ * A position is a person's location, so it prints redacted, also inside a record that holds it
+ * (NFR-19, ADR-106).
  */
 @NullMarked
 @NamedInterface("spi")

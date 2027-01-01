@@ -19,11 +19,10 @@ import java.util.Objects;
  * a dispatcher took off, and the routes a lock keeps. {@code
  * SolveRequestAssembler.assembleDailySolveRequest} builds it.
  *
- * <p>The optimizer has no lock rule yet, so the adapter doesn't send {@code locks} until it has one
- * (ADR-112, ADR-121). Until then {@code RunSolveJob} checks the validated result with {@code
- * Plan.locksBrokenBy}, and a broken lock fails the job (FR-238).
- *
- * <p>To Be Implemented. Its locked routes come with {@code LockRoute}.
+ * <p>{@code locks} is empty until {@code LockRoute} is built. The optimizer has no lock rule yet,
+ * so the adapter doesn't send {@code locks} until it has one (ADR-112, ADR-121). Until then {@code
+ * RunSolveJob} checks the validated result with {@code Plan.locksBrokenBy}, and a broken lock fails
+ * the job (FR-238).
  *
  * @param job the job
  * @param plan the plan it solves
@@ -31,10 +30,11 @@ import java.util.Objects;
  * @param limit the search limit, which runs from the start of the search (FR-19, BR-75)
  * @param seed the seed (NFR-13)
  * @param facts the date's orders, fleet, roster, settings and matrix
- * @param pins the plan's pins (FR-91)
- * @param removedByDispatcher the plan's dropped orders a dispatcher took off a route (FR-146), which
- *     the adapter sends as {@code orderIndexesRemovedByDispatcher}, so a drop keeps that reason;
- *     the solve may serve them again (BR-95)
+ * @param pins the plan's pins on the orders in {@code facts} (FR-91)
+ * @param removedByDispatcher the orders in {@code facts} that a dispatcher took off a route at
+ *     their current attempt (FR-146), which the adapter sends as {@code
+ *     orderIndexesRemovedByDispatcher}, so a drop keeps that reason; the solve may serve them again
+ *     (BR-95)
  * @param locks the plan's locked routes, which the solve must keep (FR-147, FR-238); not sent
  *     until the optimizer has a lock rule (ADR-112, ADR-121)
  */

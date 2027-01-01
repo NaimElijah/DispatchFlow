@@ -75,7 +75,10 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-/** Stable route and stop identity, route indexes, and the facts a published plan keeps (ADR-101). */
+/**
+ * Stable route and stop identity, route indexes, locks and pins, and the facts a published plan
+ * keeps (ADR-101).
+ */
 class PlanRoutesAndFactsTest {
 
     /** The published plan's drops, which a proposal that serves neither order drops again. */

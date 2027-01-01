@@ -13,10 +13,12 @@ import java.util.Optional;
 public interface ProposalRepository {
 
     /**
-     * One proposal.
+     * Finds a proposal by its ID.
      *
      * @param id the proposal
      * @return the proposal, or empty when no proposal has the ID
+     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored proposal breaks its load
+     *     check
      */
     Optional<ReoptimizationProposal> find(ProposalId id);
 

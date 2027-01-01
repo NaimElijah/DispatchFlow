@@ -2,7 +2,7 @@ package com.dispatchflow.planning.adapter.out.optimizer;
 
 /**
  * The optimizer's answers to {@link DailyRequests#ordinaryDay()}, in the contract's own shapes, that
- * the adapter's tests stub the optimizer with (#198). A test changes one part of one with {@code
+ * the adapter's tests stub the optimizer with. A test changes one part of one with {@code
  * String.replace}, so each part's text is unique where a test replaces it.
  */
 final class OptimizerAnswers {

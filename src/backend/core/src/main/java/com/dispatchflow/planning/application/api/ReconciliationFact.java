@@ -24,11 +24,14 @@ public record ReconciliationFact(Kind kind, Optional<RouteId> from) {
     public enum Kind {
         /** The stop was already on the route that served it. */
         UNCHANGED,
-        /** The stop left another driver's route for the serving one (BR-89). */
+        /** The stop left another route for the serving one (BR-89). */
         MOVED_FROM_ROUTE,
         /** The stop left the drops for the serving route. */
         FROM_DROPPED,
-        /** The stop's order was cancelled; it joined the serving route as served after cancellation (BR-130). */
+        /**
+         * The stop had left the plan, as when its order was cancelled or rescheduled; it joined the
+         * serving route as served after cancellation (BR-130).
+         */
         AFTER_CANCELLATION,
         /** The plan is cancelled and stays as it is; Live Operations records the fact (ADR-101). */
         PLAN_CANCELLED

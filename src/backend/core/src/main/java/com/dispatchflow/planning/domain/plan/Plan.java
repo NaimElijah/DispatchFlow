@@ -131,10 +131,14 @@ import org.jspecify.annotations.Nullable;
 /**
  * The intent for one delivery date: its routes and dropped orders, solved, edited, published and
  * changed by named revisions (DL §4.4, §9.1, BR-12). It is one aggregate on purpose: each order is
- * served or dropped once (BR-07), each vehicle and driver has at most one route (BR-39), a move is
- * atomic, and a revision is a consistent snapshot of every route (BR-110). Facts from the street
- * live in Live Operations; a late one corrects the plan through {@link #reconcileLateOutcome}
- * (DL §8, ADR-065).
+ * served or dropped once (BR-07), each vehicle and driver has at most one route that isn't
+ * withdrawn (BR-39), a move is atomic, and a revision is a consistent snapshot of every route
+ * (BR-110). Facts from the street live in Live Operations; a late one corrects the plan through
+ * {@link #reconcileLateOutcome} (DL §8, ADR-065).
+ *
+ * <p>So far only opening a plan and its daily solve have built use cases. The commands for edits,
+ * publishing, hand-overs, re-optimizations, cancelling, completing, abandoning, late reports,
+ * order changes and route re-checks get their callers once those features are built.
  *
  * <p>Every command checks every rule before it changes any field, so a refused call leaves the state
  * and the pending events as they were. It then changes the fields in place and ends by checking the
@@ -142,15 +146,16 @@ import org.jspecify.annotations.Nullable;
  * state that would not load again (ADR-126 decisions 8 and 11). The rules no document settled are
  * ADR-101's, and the readings ADR-112 records.
  *
- * <p>It is mapped for JPA (ADR-126, ADR-127): its key is its {@code PlanId}'s UUID; its status is a
- * kind beside the basis, revision and time each status keeps, and its applied solve three nullable
- * columns. Its routes are {@link Route} entities and their stops {@link PlannedStop} entities, in
- * order; the plan's own collection of stops creates and deletes them, so a stop that changes routes
- * is never deleted (ADR-127 decision 11). Its drops, excluded vehicles, pins, violations and both journals are a table
- * each. A command changes the collections Hibernate loaded and never assigns new ones. The revision a change makes
- * is not part of the plan's rows: the repository appends it as rows of its own when it saves the
- * plan, and never loads it again (ADR-059). Only Hibernate rebuilds a stored plan, and {@link
- * #checkStored} refuses one that breaks an invariant at rest (ADR-126 decision 8).
+ * <p>It is mapped for JPA (ADR-126, ADR-127): its key is its {@code PlanId}'s UUID; its status is
+ * stored by name beside columns for what a status keeps (the basis it solves for, the revision, the
+ * cancellation time), and its applied solve as three nullable columns. Its routes are {@link Route}
+ * entities and their stops {@link PlannedStop} entities, in order; the plan's own collection of
+ * stops creates and deletes them, so a stop that changes routes is never deleted (ADR-127 decision
+ * 11). Its drops, excluded vehicles, pins, violations, undo journal and redo journal are a table
+ * each. A command changes the collections Hibernate loaded and never assigns new ones. The revision
+ * a change makes is not part of the plan's rows: the repository appends it as rows of its own when
+ * it saves the plan, and never loads it again (ADR-059). Only Hibernate rebuilds a stored plan, and
+ * {@link #checkStored} refuses one that breaks an invariant at rest (ADR-126 decision 8).
  */
 @Entity
 @Table(schema = "planning", name = "plan")
@@ -165,11 +170,12 @@ public class Plan extends AggregateRoot {
     /** Where a plan is in its lifecycle (DL §3.4, §9.1, BR-12). */
     public sealed interface Status {
 
-        /** Opened, never solved, or its first solve failed. */
+        /** Opened and not yet solved: no solve was asked for yet, or every one so far failed. */
         record Draft() implements Status {}
 
         /**
-         * A solve is queued or running; only its job may end it (BR-59).
+         * A solve is queued or running. Only that job's result or failure returns the plan to ready
+         * or draft (BR-59); at the midnight after its date it is abandoned instead (BR-127).
          *
          * @param pending the solve the plan waits for
          */
@@ -181,11 +187,12 @@ public class Plan extends AggregateRoot {
             }
         }
 
-        /** Solved, and open to edits and publishing (BR-60, BR-61). */
+        /** Solved, and open to edits, publishing and another solve (BR-60, BR-61). */
         record Ready() implements Status {}
 
         /**
-         * The drivers' plan, changed only by new revisions (BR-47, BR-77).
+         * The drivers' plan. Its routes and drops change only as new revisions (BR-47, BR-77); a
+         * route re-check records only check states and violations.
          *
          * @param revision its current revision
          */
@@ -325,10 +332,10 @@ public class Plan extends AggregateRoot {
     @OrderColumn(name = "position", nullable = false)
     private List<Route> routes = new ArrayList<>();
 
-    // Every stop on any of the routes, unordered: it alone creates and deletes the stops, so a stop
-    // that changes routes stays in it and is never an orphan (ADR-127 decision 11). A route's list
-    // holds only which stops it serves, in order (see Route.stops). The migration keeps a stop's
-    // plan its route's plan.
+    // Every stop on any of the routes, unordered: it alone deletes stops, so a stop that changes
+    // routes stays in it and is never an orphan (ADR-127 decision 11). A route's list holds only
+    // which stops it serves, in order (see Route.stops). A foreign key keeps each stop on a route
+    // of its own plan.
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "plan_id", nullable = false)
     private Set<PlannedStop> stops = new HashSet<>();
@@ -365,8 +372,9 @@ public class Plan extends AggregateRoot {
 
     // The last command's revision, which the repository appends as rows of their own when it saves
     // the plan. Every command that changes the plan and returns sets it, to none when it made no
-    // revision, so saving the plan again never appends one revision twice; a loaded plan has none.
-    // requestReoptimization leaves it alone: it changes nothing, and its use case saves no plan.
+    // revision, so a save after a later command never appends an earlier revision again; a loaded
+    // plan has none. requestReoptimization leaves it alone: it changes nothing, and its use case
+    // saves no plan.
     @Transient
     private @Nullable PlanRevision pendingRevision;
 
@@ -407,16 +415,18 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Checks the plan as Hibernate loaded it, which alone rebuilds a stored plan (ADR-126 decision
-     * 8). It rebuilds every stored value and checks the invariants that hold at rest, never one that
-     * needs {@code today} or an outside fact.
+     * Checks the plan as Hibernate loaded it; only Hibernate rebuilds a stored plan (ADR-126
+     * decision 8). It rebuilds every stored value and checks the invariants that hold at rest,
+     * never one that needs {@code today} or an outside fact.
      *
      * @throws StoredStateInvalid when the stored state breaks an invariant: a stored list, a route's
-     *     stops included, has a gap in its positions, a status's fields don't match it, an order and
-     *     attempt appears twice (BR-07), a vehicle or driver drives two routes (BR-39), an ID or
-     *     route index repeats, an order has two pins, the drops or pins are out of the order the
-     *     commands keep them in, a violation or journal entry names a route or stop the plan doesn't
-     *     hold as it should, or a stored value is refused
+     *     stops included, has a gap in its positions; a status's fields don't match it, or what the
+     *     plan holds doesn't fit its status; an order and attempt appears twice (BR-07); a vehicle
+     *     or driver has two routes that aren't withdrawn (BR-39); an ID or route index repeats; an
+     *     order has two pins; the drops or pins are out of the order the commands keep them in; a
+     *     violation or journal entry names a route or stop the plan doesn't hold as it should; the
+     *     journals hold more than {@link #JOURNAL_LIMIT} edits; the solve was applied before it was
+     *     requested; the plan's stops and its routes' stops differ; or a stored value is refused
      */
     @PostLoad
     void checkStored() {
@@ -513,15 +523,15 @@ public class Plan extends AggregateRoot {
 
     /**
      * Applies the result of the job the plan is solving for: its routes, drops and excluded vehicles
-     * replace the plan's, and the plan becomes ready (BR-15, BR-59, FR-197). A result from any other
-     * job, or in any other state, changes nothing, so the listener's repeats are harmless; that
+     * replace the plan's, and the plan becomes ready (BR-15, FR-197). A result from any other job,
+     * or in any other state, changes nothing (BR-59), so the listener's repeats are harmless; that
      * includes an abandoned plan (ADR-101).
      *
      * <p>A vehicle keeps its route's ID and index, an order and attempt keeps its stop's ID, and a
      * new vehicle takes the lowest free index (ADR-101). A locked route must come back as locked
-     * (FR-147); the journal is cleared (FR-145). The worker asks {@link #locksBrokenBy} before the
-     * job succeeds, so the lock check here is a backstop (ADR-112). A {@code now} before the
-     * request counts as the request's time (ADR-112).
+     * (FR-147). The open violations are cleared, and so is the journal (FR-145). The worker asks
+     * {@link #locksBrokenBy} before the job succeeds, so the lock check here is a backstop
+     * (ADR-112). A {@code now} before the request counts as the request's time (ADR-112).
      *
      * @param job the ended job, whose result the plan applies
      * @param ids new IDs for new routes and stops: it draws at most one per route of the result and one
@@ -580,7 +590,9 @@ public class Plan extends AggregateRoot {
     // ---- Manual edits (ready only, except pins) ------------------------------------------------
 
     /**
-     * Moves a stop to a position in its route or another (FR-22). The stop keeps its ID.
+     * Moves a stop to a position in its route or another (FR-22). The stop keeps its ID. The plan
+     * takes the evaluation's times and violations, and journals the move, which clears redo (FR-23,
+     * FR-145).
      *
      * @param stop the stop
      * @param toRoute the route it goes to
@@ -599,7 +611,8 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Takes a stop off its route into the drops, as removed by the dispatcher (FR-146, FR-236).
+     * Takes a stop off its route into the drops, as removed by the dispatcher (FR-146, FR-236). The
+     * plan takes the evaluation's times and violations, and journals the edit.
      *
      * @param stop the stop
      * @param evaluation the validator's judgement of the plan after the removal
@@ -615,7 +628,8 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Puts a dropped order on a route by hand, as a new stop (FR-235).
+     * Puts a dropped order on a route by hand, as a new stop (FR-235). The plan takes the
+     * evaluation's times and violations, and journals the edit.
      *
      * @param order the order
      * @param attempt its attempt
@@ -681,7 +695,7 @@ public class Plan extends AggregateRoot {
 
     /**
      * Locks a route against edits and daily solves, replacing any lock it had (FR-147). A lock
-     * changes no route, so it needs no evaluation. Locking a route with the lock it already has
+     * moves no stop, so it needs no evaluation. Locking a route with the lock it already has
      * changes nothing and journals nothing (ADR-112). Publishing clears every lock.
      *
      * @param route the route
@@ -718,7 +732,8 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Undoes the last edit since the last solve (FR-145).
+     * Undoes the last edit since the last solve (FR-145). The plan takes the evaluation's times and
+     * violations.
      *
      * @param evaluation the validator's judgement of the plan after the undo
      * @param today the current date in {@code Asia/Jerusalem}
@@ -742,7 +757,7 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Redoes the last undone edit (FR-145).
+     * Redoes the last undone edit (FR-145). The plan takes the evaluation's times and violations.
      *
      * @param evaluation the validator's judgement of the plan after the redo
      * @param today the current date in {@code Asia/Jerusalem}
@@ -768,9 +783,10 @@ public class Plan extends AggregateRoot {
     // ---- Publishing and the published plan -----------------------------------------------------
 
     /**
-     * Publishes the plan as revision 1, with the re-checked times (FR-26, BR-68). The re-check must
-     * describe this version and layout before any step runs. Then the four checks of BR-72 run in
-     * order, and the first that refuses lists every refusal it found. Publishing clears every lock,
+     * Publishes the plan as revision 1, with the re-checked times (FR-26, BR-68). Before any step
+     * runs, the re-check must be for this version and, when it is available, describe this layout.
+     * Then the four checks of BR-72 run in order, and the first that refuses lists every refusal it
+     * found; a plan with no routes needs no re-check. Publishing clears the journal and every lock,
      * because a lock binds daily solves only and a re-optimization takes none (ADR-105, ADR-112).
      * Raises {@link PlanPublished}.
      *
@@ -822,10 +838,10 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Accepts a re-optimization: its routes, drops and excluded vehicles replace the plan's, as a new
-     * revision that cites it (FR-36, BR-62, ADR-056, FR-197). It takes the proposal itself, which only
-     * a succeeded job or persistence builds, so only a validated solution reaches the plan (BR-15).
-     * Raises {@link PlanRevised}.
+     * Accepts a re-optimization as a new revision that cites it: the plan takes the proposal's
+     * routes, drops and excluded vehicles, and clears its open violations (FR-36, BR-62, ADR-056,
+     * FR-197). It takes the proposal itself, which only a succeeded job or persistence builds, so
+     * only a validated solution reaches the plan (BR-15). Raises {@link PlanRevised}.
      *
      * <p>A proposal holds no stop already reported done or in progress (BR-10, BR-108), so every route
      * of the plan in force stays, and keeps the stops the proposal neither serves nor drops ahead of
@@ -834,11 +850,12 @@ public class Plan extends AggregateRoot {
      * <ul>
      *   <li>A vehicle keeps its route's ID and index, and its confirmed return when it keeps its
      *       driver; an order and attempt keeps its stop's ID, from any route, withdrawn ones included.
-     *   <li>A route the proposal gives no route stays with its prefix, or with no stops left, and is
-     *       marked withdrawn when the proposal withdraws its vehicle (FR-271). When the proposal takes
-     *       stops from it, it is not yet checked (FR-395), and with no stops left it has no times.
-     *   <li>A vehicle withdrawn earlier that the proposal withdraws again and routes keeps that
-     *       withdrawn route: its ID, index and stops, and takes the proposal's cause.
+     *   <li>A route whose vehicle the proposal gives no route stays with its prefix, or with no
+     *       stops left, and is marked withdrawn when the proposal withdraws its vehicle (FR-267).
+     *       When the proposal takes stops from it, it is not yet checked (FR-395), and with no
+     *       stops left it has no times.
+     *   <li>A vehicle withdrawn earlier that the proposal both withdraws again and gives a route
+     *       keeps that withdrawn route: its ID, index and stops, and takes the proposal's cause.
      *   <li>Any other route withdrawn earlier stays as it is (FR-268), and an order it holds that the
      *       proposal serves or drops elsewhere refuses the acceptance (BR-07, ADR-101).
      *   <li>The proposal's drops replace the plan's. A drop of the plan that the proposal neither
@@ -864,8 +881,9 @@ public class Plan extends AggregateRoot {
      * @param now the time of acceptance
      * @throws RuleViolation with {@link PlanNotPublished}, {@link DateInPast}, {@link
      *     ProposalForAnotherPlan}, {@link ProposalDeclined}, {@link ProposalOutdated} naming every
-     *     change, including any revision since its basis (BR-25, BR-82), {@link VehicleUnavailable}
-     *     naming every vehicle (BR-64, BR-65), {@link OrderAlreadyInPlan}, {@link
+     *     change that outdates it, any revision since its basis included (BR-25, BR-82), {@link
+     *     VehicleUnavailable} naming every vehicle the proposal keeps driving that is no longer
+     *     available with its solved driver (BR-64, BR-65), {@link OrderAlreadyInPlan}, {@link
      *     VehicleAlreadyHasRoute}, {@link DriverAlreadyHasRoute}, or {@link RouteIndexesUsedUp}
      */
     public void accept(
@@ -959,13 +977,16 @@ public class Plan extends AggregateRoot {
      * reported stops keep their deliveries (FR-55, FR-192, FR-303). Raises {@link PlanRevised}, then
      * {@link RouteHandedOver}, so the roster follows (FR-191).
      *
-     * <p>With an available evaluation, the route is checked. The evaluation must have judged the
-     * route with the new driver, and the validator judges a shift by the vehicle's rostered driver,
-     * so the use case asks for it with the vehicle rostered to the new driver (ADR-112). A broken
-     * shift (BR-06) needs the dispatcher's confirmation. A confirmed one sets the route's confirmed
-     * return to the evaluated return (FR-304, FR-394), and waives the route's BR-06 and its BR-105
-     * break reserve, which the same late return breaks (ADR-112). With no evaluation, or an
-     * unavailable one, the route is not yet checked (FR-395, ADR-058).
+     * <p>With an available evaluation, every route is marked checked and the evaluation's
+     * violations replace the plan's. The evaluation must have judged the route with the new driver,
+     * and the validator judges a shift by the vehicle's rostered driver, so the use case asks for
+     * it with the vehicle rostered to the new driver (ADR-112). A broken shift (BR-06) needs the
+     * dispatcher's confirmation. A confirmed one sets the route's confirmed return to the evaluated
+     * return (FR-304, FR-394), and waives the route's BR-06 violation and, where a break
+     * reserve applies, its BR-105 one, which the same late return causes (ADR-112). With no
+     * evaluation, or an unavailable one, the route is not yet checked (FR-395, ADR-058). A
+     * hand-over that breaks no shift, or that no evaluation judged, clears the route's confirmed
+     * return.
      *
      * @param route the route
      * @param newDriver the new driver, and whether they are an active driver and available
@@ -1035,12 +1056,12 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Takes an order's stop off the plan at once, without optimizing, after the order was cancelled,
-     * rescheduled or corrected after a put-back (FR-207, FR-315, FR-316, FR-404). It overrides a lock.
-     * On a ready plan the journal is cleared (FR-145); on a published plan it is a revision with the
-     * cause, and raises {@link PlanRevised}. The stop's route becomes not yet checked, for the re-check
-     * job (FR-395). In any other state, or for an order the plan doesn't hold, nothing changes
-     * (ADR-101).
+     * Takes an order's stop, or its drop, off the plan at once, without optimizing, after the order
+     * was cancelled, rescheduled or corrected after a put-back (FR-207, FR-315, FR-316, FR-404). It
+     * overrides a lock. On a ready plan the journal is cleared (FR-145); on a published plan it is
+     * a revision with the cause, and raises {@link PlanRevised}. The stop's route becomes not yet
+     * checked, for the re-check job (FR-395). In any other state, or for an order the plan doesn't
+     * hold, nothing changes (ADR-101).
      *
      * @param order the order
      * @param attempt its attempt
@@ -1077,18 +1098,18 @@ public class Plan extends AggregateRoot {
 
     /**
      * Takes a dropped order and attempt off the plan of its old date after it was put back onto
-     * another date (FR-75, ADR-112). Its listener calls it with the attempt that was dropped or
-     * failed, when Customers &amp; Orders announces a put-back to another date. The drop leaves at
-     * once, as a date change takes an order off a ready plan (FR-316), and the journal is cleared
-     * (FR-145).
+     * another date (FR-75, ADR-112). The caller passes the attempt that was dropped or failed, when
+     * Customers &amp; Orders announces a put-back to another date. The drop leaves at once, as a
+     * date change takes an order off a ready plan (FR-316), and the journal is cleared (FR-145).
      *
      * <p>Only a drop leaves. A stop of that attempt stays where it is, because a put-back stop can
-     * only have failed, and the earlier stop's outcome stays as recorded (FR-258, BR-07). Only a ready
-     * plan changes, so its publishing isn't refused for an order its date no longer has (BR-71). A
-     * draft holds no orders. A published, completed or cancelled plan keeps the drop as the day's
-     * history. A solving plan changes nothing either: its routes and drops wait for its new solve's
-     * result, and publishing refuses an order the date no longer has until a solve leaves it out
-     * (BR-71). An order the plan doesn't drop changes nothing, so a repeat is harmless (ADR-101).
+     * only have failed, and the earlier stop's outcome stays as recorded (FR-258, BR-07). Only a
+     * ready plan changes: taking the drop off keeps its publishing from being refused for an order
+     * its date no longer has (BR-71). A draft holds no orders. A published, completed or cancelled
+     * plan keeps the drop as the day's history. A solving plan changes nothing either: its routes
+     * and drops wait for its new solve's result, and publishing refuses an order the date no longer
+     * has until a solve leaves it out (BR-71). An order the plan doesn't drop changes nothing, so a
+     * repeat is harmless (ADR-101).
      *
      * @param order the order
      * @param attempt the attempt that was dropped or failed
@@ -1111,7 +1132,7 @@ public class Plan extends AggregateRoot {
      *
      * @param fact the accepted outcome and the route that served it
      * @param now the time of the reconciliation
-     * @return what changed, for the dispatcher's alert
+     * @return what changed in the plan; the dispatcher's alert is raised before this call (ADR-121)
      * @throws RuleViolation with {@link PlanNotPublished} for a plan never published, or {@link
      *     RouteNotInPlan} for an unknown serving route
      */
@@ -1233,8 +1254,8 @@ public class Plan extends AggregateRoot {
 
     /**
      * Abandons a plan still unpublished at the midnight after its date; it is then final and
-     * read-only (BR-127, ADR-053). A solve it waited for is forgotten: the midnight job failed it first
-     * (BR-128).
+     * read-only (BR-127, ADR-053). The journal is cleared. A solve it waited for is forgotten,
+     * because BR-128 fails that job first, at the same midnight.
      *
      * @param today the current date in {@code Asia/Jerusalem}
      * @throws RuleViolation with {@link PlanNotDraftSolvingOrReady}, or {@link DateNotOver} before that
@@ -1419,7 +1440,7 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * The plan's delivery date, of which a date has at most one uncancelled plan (BR-34).
+     * Returns the plan's delivery date; a date has at most one uncancelled plan (BR-34).
      *
      * @return the date
      */
@@ -1465,7 +1486,7 @@ public class Plan extends AggregateRoot {
         return Collections.unmodifiableSet(stops);
     }
 
-    /** The solve its routes came from, which three nullable columns hold, all of them or none. */
+    /** The last daily solve applied, which three nullable columns hold, all of them or none. */
     Optional<AppliedSolve> appliedSolve() {
         if (appliedJob == null || appliedRequestedAt == null || appliedAt == null) {
             return Optional.empty();
@@ -1798,7 +1819,7 @@ public class Plan extends AggregateRoot {
         return routes.stream().filter(candidate -> candidate.id().equals(route)).findFirst();
     }
 
-    /** A route a command already found, while it changes the plan. */
+    /** Returns the route with this ID; a command asks only for one it found, so a miss is a bug. */
     private Route requireRoute(RouteId route) {
         return findRoute(route).orElseThrow(() -> new AssertionError("a plan command changes only routes it holds"));
     }
@@ -1979,7 +2000,10 @@ public class Plan extends AggregateRoot {
         return new Edit.Unpinned(order, before);
     }
 
-    /** {@link #undo}'s edit, which {@link #layoutAfterUndo} also undoes. */
+    /**
+     * Returns the edit that {@link #undo} and {@link #layoutAfterUndo} undo, or refuses with {@link
+     * NothingToUndo} when there is none.
+     */
     private Edit requireEditToUndo() {
         if (undo.isEmpty()) {
             throw new RuleViolation(new NothingToUndo());
@@ -1987,7 +2011,10 @@ public class Plan extends AggregateRoot {
         return undo.get(undo.size() - 1).toEdit();
     }
 
-    /** {@link #redo}'s edit, which {@link #layoutAfterRedo} also makes again. */
+    /**
+     * Returns the edit that {@link #redo} and {@link #layoutAfterRedo} make again, or refuses with
+     * {@link NothingToRedo} when there is none.
+     */
     private Edit requireEditToRedo() {
         if (redo.isEmpty()) {
             throw new RuleViolation(new NothingToRedo());
@@ -2148,7 +2175,7 @@ public class Plan extends AggregateRoot {
         stops.remove(at.stop());
     }
 
-    /** A stop a command already found, while it changes the plan. */
+    /** Returns where a stop is; a command asks only for one it found, so a miss is a bug. */
     private Located requireStop(StopId stop) {
         return locate(stop).orElseThrow(() -> new AssertionError("a plan command changes only stops it holds"));
     }
@@ -2327,8 +2354,8 @@ public class Plan extends AggregateRoot {
      *       keeps of that route ahead of the solved ones, and its confirmed return when its driver
      *       stays;
      *   <li>an order and attempt on any route of {@code stopSource} keeps its stop's ID and late mark;
-     *   <li>the rest take new IDs and the lowest index that neither {@code keptAlongside} nor the other
-     *       routes hold;
+     *   <li>every other route and stop takes a new ID, and a new route takes the lowest index that
+     *       neither {@code keptAlongside} nor the other routes hold;
      *   <li>no route takes a lock: {@link #carryLocks} gives a daily solve's routes theirs.
      * </ul>
      *
@@ -2424,8 +2451,8 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * Whether solved routes keep a locked route as its lock says (FR-147, ADR-101). Every route has
-     * the same empty sequence, so an empty sequence is kept only on its own vehicle's route (ADR-112).
+     * Whether solved routes keep a locked route as its lock says (FR-147, ADR-101). All empty stop
+     * sequences look alike, so an empty sequence is kept only on its own vehicle's route (ADR-112).
      */
     private static boolean isLockKept(Route locked, List<SolvedRoute> solved) {
         List<StopKey> keys = locked.stopKeys();
@@ -2480,7 +2507,7 @@ public class Plan extends AggregateRoot {
         return keys;
     }
 
-    /** Every order and attempt placed routes serve or drops drop, routes first, in order. */
+    /** Returns the orders and attempts that placed routes serve and drops drop, routes first. */
     private static List<StopKey> keysOfPlacedRoutes(List<PlacedRoute> routes, List<DroppedOrder> dropped) {
         List<StopKey> keys = new ArrayList<>();
         routes.forEach(route -> keys.addAll(route.stopKeys()));
@@ -2599,9 +2626,9 @@ public class Plan extends AggregateRoot {
     }
 
     /**
-     * The withdrawn routes a proposal routes again: a vehicle the proposal withdraws, with no active
-     * route but a route withdrawn earlier, keeps its last such route's ID, index and stops (ADR-101,
-     * ADR-112).
+     * The withdrawn routes a proposal uses again. A vehicle that it both withdraws and gives a
+     * route may have no active route, only routes withdrawn earlier. The vehicle then keeps the
+     * last of those: its ID, index and stops (ADR-101, ADR-112).
      */
     private static List<PlacedRoute> withdrawnRoutesUsedAgain(
             ReoptimizationProposal proposal,
@@ -2757,7 +2784,11 @@ public class Plan extends AggregateRoot {
                 .toList();
     }
 
-    /** Step 2's refusals: every order not accounted for, then every order changed since the solve. */
+    /**
+     * Step 2's refusals: every order not accounted for, then every order that was placed after the
+     * solve's request, changed while the plan was solving, or left the date (BR-71, FR-317). A
+     * change after the result was applied isn't refused here: it waits for the re-check (ADR-101).
+     */
     private List<PlanningError> orderRefusals(List<DateOrder> orders) {
         AppliedSolve solve = appliedSolve().orElseThrow(() -> new AssertionError("a ready plan has an applied solve"));
         List<StopKey> keys = servedAndDroppedKeys();

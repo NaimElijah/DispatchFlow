@@ -50,8 +50,8 @@ public interface ExecutionFacts {
      * @param routes the plan's routes
      * @param stops the plan's stops
      * @param now the re-optimization's {@code now}; nothing recorded after it counts
-     * @return the reported stops with their corrected times, the finished routes and each route's
-     *     last two positions
+     * @return the reported stops with their times, the finished routes, and the last positions, two
+     *     at most, of each route that has any
      */
     LiveStateFact getLiveState(List<RouteId> routes, List<StopId> stops, Instant now);
 }

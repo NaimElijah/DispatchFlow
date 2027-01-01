@@ -13,7 +13,7 @@ import java.util.Optional;
 /**
  * The optimizer's answer to a re-optimization: a validated solution with what the optimizer
  * computed for the preview, or why it failed, which leaves the plan as it was (FR-36, BR-26,
- * ADR-050). The optimizer adapter builds it from the optimizer's answer alone.
+ * ADR-050). The optimizer adapter builds it from the optimizer's answer.
  *
  * <p>It is not the {@code ReoptimizationResult}: the worker, {@code RunSolveJob}, builds that from
  * this answer and the facts it gathered, as the result's own contract says. The worker adds the
@@ -69,15 +69,14 @@ public sealed interface ReoptimizationAnswer {
      * same name (FR-65, ADR-121), never to {@code VALIDATOR_REJECTED}, which carries every
      * violation.
      *
-     * <p>{@code SolveJob.fail} keeps the stats beside the failure (NFR-11), which {@code
-     * RunSolveJob} passes on once it ends re-optimizations.
+     * <p>Once re-optimizations are built, {@code RunSolveJob} passes the stats to {@code
+     * SolveJob.fail}, which keeps them beside the failure (NFR-11).
      *
      * <p>To Be Implemented.
      *
      * @param failure why
-     * @param stats how the search ran, up to its failure, whenever the optimizer answered: a
-     *     validator rejection or its own failure; empty when it was unreachable or overran, since
-     *     no answer came (NFR-11)
+     * @param stats how the search ran, up to its failure, for a validator rejection or the
+     *     optimizer's own failure; empty when there was no usable answer (NFR-11)
      */
     record Failed(SolveFailure failure, Optional<SolveStats> stats) implements ReoptimizationAnswer {
 

@@ -35,7 +35,7 @@ public final class ReadPlans {
     private ReadPlans() {}
 
     /**
-     * The plan's workspace, with its one route.
+     * Returns the plan's workspace, with its one route.
      *
      * @param status the plan's status
      * @param driver the route's driver

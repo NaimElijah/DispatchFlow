@@ -39,8 +39,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /**
  * {@link PlanningSettingsRepository} against a real PostgreSQL (ADR-126, ADR-127): the starting
  * values before an Admin saves any, what the settings store and load as under their constant key,
- * the version, and the stored values the load refuses. The settings are one row, so each test starts
- * with none stored.
+ * the version, and the stored values the load or the schema refuses. The settings are one row, so
+ * each test starts with none stored.
  */
 @IntegrationTest
 class PlanningSettingsPersistenceIT {

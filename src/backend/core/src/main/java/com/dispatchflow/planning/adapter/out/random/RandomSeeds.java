@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
  * optimizer takes: 0 to {@link Seed#LARGEST}.
  *
  * <p>A seed needs no secrecy: it only fixes the solver's search, and the job stores the seed it ran
- * with, so the same input, seed and budget give the same solution when a solve is run again
- * (NFR-13). Reproducing a solve takes its stored seed, never this generator's state, so the seed
- * need not be predictable, and {@code SecureRandom} would add nothing.
+ * with. With that seed, the same input and the same iteration budget, the DispatchFlow solver gives
+ * the same solution again (NFR-13). A replay takes the stored seed, never this generator's state,
+ * so the seed need not be predictable, and {@code SecureRandom} would add nothing.
  */
 @Component
 final class RandomSeeds implements Seeds {

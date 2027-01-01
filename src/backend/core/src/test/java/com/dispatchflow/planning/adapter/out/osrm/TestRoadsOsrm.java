@@ -9,7 +9,7 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * A real OSRM on {@code osrm/test-roads.osm}, the road map written by hand for Planning's OSRM tests
- * (#178, #221, TS §17.1). The container prepares the map as {@code just data} prepares Be'er Sheva's,
+ * (TS §17.1). The container prepares the map as {@code just data} prepares Be'er Sheva's,
  * then serves it. Six corners: a two-way street 1-2-3, a one-way street from 2 to 4, a two-way street
  * 4-3, and 5-6, joined to nothing.
  */
@@ -30,7 +30,7 @@ final class TestRoadsOsrm {
 
     private static final String MAP = "osrm/test-roads.osm";
 
-    /** Where the map goes: the one folder the unprivileged user may write the prepared files to. */
+    /** Where the map goes: a folder the unprivileged user may write the prepared files to. */
     private static final String IN_THE_CONTAINER = "/tmp/test-roads.osm";
 
     private static final int OSRM_PORT = 5000;

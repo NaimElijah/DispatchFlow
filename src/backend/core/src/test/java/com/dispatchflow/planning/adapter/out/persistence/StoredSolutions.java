@@ -41,9 +41,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The solutions, violations and preview facts the persistence tests of solve jobs and proposals
- * store: values with every shape their tables can take. None of them is a key, so the tests share
- * them; each test keys its own jobs, plans and proposals.
+ * The solutions, violations and preview facts the persistence tests of solve jobs, proposals and
+ * Planning's views store: values of many shapes, filled and empty. None of them is a key, so
+ * the tests share them; each test keys its own jobs, plans and proposals.
  */
 final class StoredSolutions {
 
@@ -62,9 +62,9 @@ final class StoredSolutions {
 
     /**
      * A solution with every shape a stored route, stop, drop and exclusion can take: V1 serves orders
-     * 1 and 2 (a second attempt), V2 serves none and has no plan, V3 serves order 3; times hold a
-     * fraction of a second and pass the day's end; and every drop reason is there, both kinds of pin
-     * included, on orders 10 to 21.
+     * 1 and 2 (a second attempt), V2 serves none and has no plan, V3 serves order 3; a travel time
+     * holds a fraction of a second and some times pass the day's end; and every drop reason is
+     * there, both kinds of pin included, on orders 10 to 21.
      *
      * @return the solution
      */
@@ -135,9 +135,9 @@ final class StoredSolutions {
     }
 
     /**
-     * A re-optimization of a solution with every preview list filled: it withdraws V3, keeps order 1
-     * late, finds V2 without a usable position, changes two drivers' orders, one of them in none of
-     * the three lists, and hands over order 3's goods.
+     * A re-optimization of a solution with every preview list filled: it withdraws V3, lists order
+     * 1 as late, finds V2 without a usable position, holds two drivers' changes, the second with
+     * all three of its order lists empty, and lists orders 3 and 1 as needing a goods hand-over.
      *
      * @param solution the solution
      * @param factsAt when its facts were gathered

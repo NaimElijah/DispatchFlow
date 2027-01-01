@@ -55,7 +55,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * into the result the plan must refuse, as a bug or a since-changed rule would leave it; the job's
  * own load check accepts it, since it checks no plan's rules. Only the job's rows are damaged, so
  * the plan is built and saved in memory. It sits beside {@code Plan}, the type it tests, and each
- * test keys its own job, because the database is shared and never cleaned.
+ * test keys its own job, because the database is shared.
  */
 @IntegrationTest
 class StoredResultAppliedIT {

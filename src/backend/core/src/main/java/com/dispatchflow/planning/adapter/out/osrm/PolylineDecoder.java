@@ -24,7 +24,10 @@ final class PolylineDecoder {
     /** Each character is a chunk plus this, so that it prints. */
     private static final int OFFSET = 63;
 
-    /** The highest character a chunk makes: 63 plus the six bits a chunk holds. */
+    /**
+     * The highest character a chunk makes: 63 plus the largest chunk, which is five bits of a value
+     * and one bit that says another chunk follows.
+     */
     private static final int HIGHEST = OFFSET + 0x3f;
 
     private static final int CHUNK_BITS = 5;
@@ -32,8 +35,8 @@ final class PolylineDecoder {
     private static final int MORE_FOLLOWS = 0x20;
 
     /**
-     * Six chunks hold 30 bits, past any difference of degrees at six places, which needs 30 with its
-     * sign. A longer value is no polyline, and would overflow the shift.
+     * Six chunks hold 30 bits, enough for the difference between any two coordinates at six decimal
+     * places, sign included. A longer value is no polyline, and would overflow the shift.
      */
     private static final int MOST_CHUNKS = 6;
 

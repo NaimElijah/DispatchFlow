@@ -45,15 +45,15 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * Opening a date's plan and requesting its solve through the generated {@code PlanningPlansApi},
- * as the stand-in Dispatcher, against PostgreSQL (#184, #161): the contract's validation, the
+ * as the stand-in Dispatcher, against PostgreSQL: the contract's validation, the
  * statuses and headers, and what the calls store.
  *
- * <p>Every test opens its plan for a date of its own, from {@link #FIRST_DATE}, far from the other
- * tests' dates and from any today the tests' clock reads, since the database is shared and
- * never cleaned. The daily lane is shared too, and refuses a sixth queued job (BR-112), so each test
- * starts and ends by ending every unfinished daily job, its own and those other test classes left,
- * as {@code SolveJobPersistenceIT} does inside its transactions: here the calls commit, so the
- * owner does it, as test damage goes (ADR-145 decision 8).
+ * <p>Every test that opens a plan does so for a date of its own, from {@link #FIRST_DATE}, far from
+ * the other tests' dates and from any today the tests' clock reads, since the database is shared.
+ * The daily lane is shared too, and refuses a sixth queued job (BR-112), so each test starts and
+ * ends by ending every unfinished daily job, its own and those other test classes left, as {@code
+ * SolveJobPersistenceIT} does inside its transactions: here the calls commit, so the owner does it,
+ * as test damage goes (ADR-145 decision 8).
  */
 @IntegrationTest
 class PlanControllerIT {
@@ -191,7 +191,7 @@ class PlanControllerIT {
                 .isEqualTo("/date");
     }
 
-    /** A lenient reader takes each form for the date, and opens its plan (#438). */
+    /** A lenient reader would take each of these for the date, and open its plan (ADR-212). */
     @ParameterizedTest
     @MethodSource("aDateInOtherForms")
     void GivenADateInAnotherForm_WhenOpeningAPlan_Then400AtTheDate(String date) {
@@ -299,7 +299,7 @@ class PlanControllerIT {
 
     // --- requestSolve
 
-    /** #161 step 9: a call from the stand-in Dispatcher reaches the use case behind the interface. */
+    /** A call from the stand-in Dispatcher reaches the use case behind the interface. */
     @Test
     void GivenAGeneratedOperationWithACapability_WhenADispatcherCallsIt_ThenTheUseCaseRuns() {
         String plan = planIdOf(openPlan(dateOf(10)));
@@ -474,7 +474,10 @@ class PlanControllerIT {
         assertThat(countJobsOf(plan)).isEqualTo(1);
     }
 
-    /** The lane's sixth job is refused (BR-112), and the refusal changes nothing it would have. */
+    /**
+     * The lane's sixth job is refused (BR-112), and the refusal leaves the plan in draft, with no
+     * job.
+     */
     @Test
     void GivenFiveQueuedDailyJobs_WhenRequestSolve_Then422SolveQueueFull() {
         String plan = planIdOf(openPlan(dateOf(50)));
@@ -498,10 +501,11 @@ class PlanControllerIT {
     }
 
     /**
-     * Two requests for one plan, with room for one more job in the lane: one holds the lane's lock
-     * while the call waits for it, then queues its job and commits. The call then loads the plan
-     * the first saved, so it answers 412 {@code STALE_VERSION}, and not the full lane's 422 it
-     * would have met had it loaded the plan before the lock (BR-76, BR-112, ADR-162).
+     * Two requests for one plan, with room for one more job in the lane: the first holds the lane's
+     * lock while the second, the HTTP call, waits for it, then queues its job and commits. The call
+     * then loads the plan the first saved, so it answers 412 {@code STALE_VERSION}, and not the
+     * full lane's 422 it would have met had it loaded the plan before the lock (BR-76, BR-112,
+     * ADR-162).
      *
      * <p>That proof holds while the first request commits within the call's {@code lock_timeout} of
      * 2 seconds, as it does at once here. Past it, the call's wait fails, {@code CallRetry} runs it
@@ -586,8 +590,8 @@ class PlanControllerIT {
     // --- every answer
 
     /**
-     * Every kind of answer, to the {@code Accept} both apps send: each is never stored, and is JSON
-     * or a problem, never a 406 (ADR-157, ADR-160 decision 4).
+     * Successes and refusals of both operations, to the {@code Accept} both apps send: each is
+     * never stored, and is JSON or a problem, never a 406 (ADR-157, ADR-160 decision 4).
      */
     @Test
     void GivenTheAppsAcceptAndAnyAnswer_WhenAnOperationIsCalled_ThenNoStoreNoTransformAndJsonOrAProblem() {
@@ -681,7 +685,7 @@ class PlanControllerIT {
         }
     }
 
-    /** Each statement of the core's pool runs in a transaction of its own, so it reads the state afresh. */
+    /** This statement runs outside a transaction, so each call reads the sessions' state afresh. */
     private int countSessionsWaitingOnAdvisoryLock() {
         return app.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity

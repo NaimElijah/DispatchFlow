@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 /**
  * {@link LiveUpdatesStandIn} exists only where the stand-in session does, under exactly {@code dev}
  * or exactly {@code test}, so a deployment that still lacks #193's adapter fails at startup instead
- * of dropping its messages (#184, ADR-140 decision 10).
+ * of dropping its messages (ADR-140 decision 10).
  */
 class LiveUpdatesStandInTest {
 

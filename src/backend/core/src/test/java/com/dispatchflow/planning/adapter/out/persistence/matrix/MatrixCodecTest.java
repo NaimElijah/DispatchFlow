@@ -17,13 +17,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The stored form of a matrix, which ADR-231 fixes: a change of it would leave every stored row
- * unreadable, or unfound, so these tests hold the bytes and not only the round trip. And what the
- * codec makes of a stored value nobody could have written, whose text no failure may quote (NFR-19).
+ * The stored form of a matrix, which ADR-231 fixes: a change to it could leave the stored rows
+ * unfound, unreadable or read wrongly, so these tests hold the bytes and not only the round trip.
+ * And what the codec makes of a stored value it never writes, whose text no failure may quote
+ * (NFR-19).
  */
 class MatrixCodecTest {
 
-    /** As many locations as a plan's matrix has at most: 15 depots, 200 customers and one more. */
+    /** One location more than a plan's matrix has at most, which is 15 depots and 200 customers. */
     private static final int MOST_LOCATIONS = 216;
 
     private static final int FOUR_VALUES = 4;
@@ -52,7 +53,7 @@ class MatrixCodecTest {
 
     @Test
     void GivenAsManyLocationsAsAPlanHas_WhenRoundTripped_ThenEveryValueKept() {
-        // Random numbers hardly shrink, so the part is many times the codec's chunk.
+        // Random numbers shrink little, so the part is many times the codec's chunk.
         List<Integer> values = new Random(191)
                 .ints((long) MOST_LOCATIONS * MOST_LOCATIONS, -1, 20_000)
                 .boxed()

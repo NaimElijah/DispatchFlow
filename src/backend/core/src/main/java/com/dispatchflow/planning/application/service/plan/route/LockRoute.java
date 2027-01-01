@@ -10,14 +10,14 @@ import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * Locks a route of a ready plan, or the sequence of its stops, against edits and the next daily solve
- * (FR-147, FR-238, FR-239). A lock changes no route, so it needs no evaluation; publishing clears
- * every lock (ADR-112).
+ * Locks a route of a ready plan, or the sequence of its stops, against edits and daily solves
+ * (FR-147, FR-238, FR-239). The lock holds until a dispatcher removes it or the plan is published,
+ * which clears every lock (ADR-112). A lock moves no stop, so it needs no evaluation.
  *
- * <p>FR-147 is a Could, and the class is kept although ADR-120's P11 gives a Could row no class
- * until it is planned, because the domain already holds locks (ADR-112, ADR-121). Until the
- * optimizer has a lock rule, a solve isn't sent the locks, and {@code Plan.locksBrokenBy} checks
- * its result.
+ * <p>FR-147 has priority Could. Such a requirement normally gets no class until it is planned
+ * (ADR-120), but this one is kept because the domain already holds locks (ADR-112, ADR-121). Until
+ * the optimizer has a lock rule, a solve isn't sent the locks, and {@code Plan.locksBrokenBy}
+ * checks its result.
  *
  * <p>{@link LockRouteChange} holds the transaction, which locks the route and writes the audit
  * record; after it commits, the dispatchers' open screens are told (ADR-129).
@@ -44,7 +44,8 @@ public final class LockRoute {
     }
 
     /**
-     * Locks the route, replacing any lock it had.
+     * Locks the route, replacing any lock it had. Asking for the lock it already has changes
+     * nothing in the plan (ADR-112).
      *
      * <p>To Be Implemented.
      *

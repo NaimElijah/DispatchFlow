@@ -7,8 +7,9 @@ import java.util.Optional;
 
 /**
  * One reported stop of a date, as a re-optimization takes it as fact (ADR-050 point 1, BR-10,
- * BR-91): its status and its times, each corrected for the device's clock (BR-114). A held report
- * is not a fact until a dispatcher confirms it (BR-132).
+ * BR-91): its status, when the driver arrived and the time of its outcome. A time from a
+ * driver's phone is corrected for the phone's clock (BR-114). A held report is not a fact until a
+ * dispatcher confirms it (BR-132).
  *
  * <p>To Be Implemented.
  *

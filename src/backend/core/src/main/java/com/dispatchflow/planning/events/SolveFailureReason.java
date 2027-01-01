@@ -8,7 +8,11 @@ public enum SolveFailureReason {
     MATRIX_TOO_LONG,
     /** Its search ran 30 seconds past its limit (BR-32, BR-84). */
     OVERRAN,
-    /** The optimization service could not be reached (FR-65). */
+    /**
+     * The optimization service gave no answer the core can use: it couldn't be reached, answered
+     * with an error status that is neither a refusal nor its own timeout, or sent something that
+     * can't be read (FR-65).
+     */
     OPTIMIZER_UNAVAILABLE,
     /** The road-routing service could not build the matrix (FR-65). */
     ROAD_NETWORK_UNAVAILABLE,

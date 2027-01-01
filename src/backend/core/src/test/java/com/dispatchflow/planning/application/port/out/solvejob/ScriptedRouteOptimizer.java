@@ -7,9 +7,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * {@link RouteOptimizer} that answers a daily solve with the answer it was given, or refuses it, and
- * keeps each request it was asked. It can run something while it "solves", as the watchdog ending
- * the job meanwhile would.
+ * {@link RouteOptimizer} that answers a daily solve with the answer it was given, or refuses the
+ * request, and keeps each request it was asked. It can run an action while it "solves", so a test
+ * can end the job meanwhile, as the watchdog would.
  */
 public final class ScriptedRouteOptimizer implements RouteOptimizer {
 
@@ -51,7 +51,7 @@ public final class ScriptedRouteOptimizer implements RouteOptimizer {
     }
 
     /**
-     * Each daily request it was asked.
+     * Returns each daily request it was asked.
      *
      * @return the requests, in order
      */

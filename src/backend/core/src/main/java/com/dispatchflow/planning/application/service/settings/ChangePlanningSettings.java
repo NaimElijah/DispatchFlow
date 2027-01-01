@@ -18,17 +18,17 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Changes the planning settings, all in one place, from the Admin's settings page (FR-183, FR-19,
- * FR-21, FR-67, FR-226, FR-227, FR-321, FR-322, FR-408, placement P7). Each value checked itself when
- * the web adapter built it, so the settings refuse nothing more. A change applies to the next solve,
- * evaluation or re-optimization; a plan already solved keeps the values it was solved with (BR-37,
- * ADR-052).
+ * FR-21, FR-67, FR-226, FR-227, FR-321, FR-322, FR-408). The settings page changes each settings
+ * aggregate through a use case of its own (ADR-120). Each value checked itself when the web adapter
+ * built it, so the settings refuse nothing more. A change applies to the next solve, evaluation or
+ * re-optimization; a completed or past plan keeps the values it was solved with (BR-37, ADR-052).
  *
  * <p>The change is Admin-only, so it first asks Access's {@link StepUp} whether the acting session
  * gave its password within the step-up window, before it reads the settings (NFR-214, ADR-068,
  * ADR-104). The step-up check is not built yet.
  *
  * <p>{@code PlanningSettings} has no default solver of each kind yet, which ADR-004 puts there: a
- * domain gap that the solver choice closes (placement P3). Until the field is added, the {@link
+ * domain gap that the solver choice closes (ADR-120). Until the field is added, the {@link
  * Command} has no default solver to change, and a solve with no solver runs OR-Tools, the default
  * that ADR-004 and FR-20 name. The daily and the re-optimization defaults join the command with the
  * field.

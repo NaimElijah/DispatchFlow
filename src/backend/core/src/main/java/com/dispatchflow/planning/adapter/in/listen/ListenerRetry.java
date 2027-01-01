@@ -24,10 +24,11 @@ import org.springframework.dao.PessimisticLockingFailureException;
  * second try at once would most likely meet it too. Neither writes an audit record: a server step's
  * failure is nobody's refused call (ADR-150 decision 3).
  *
- * <p>The trace ID and the event's ID stay in the MDC after it returns, so the line Spring logs for a
- * listener that failed carries both: its own text names neither the event nor its aggregate, and only
- * some exceptions' messages do. So it runs only where {@code MdcTaskDecorator} puts the pooled
- * thread's own MDC back, as it does for every {@code @Async} listener (ADR-140 decision 8).
+ * <p>It leaves the trace ID and the event's ID in the MDC, also when it throws, so the line Spring
+ * logs for a listener that failed carries both: that line's own text names neither the event nor
+ * its aggregate, and only some exceptions' messages do. So it runs only where {@code
+ * MdcTaskDecorator} puts the pooled thread's own MDC back, as it does for every {@code @Async}
+ * listener (ADR-140 decision 8).
  */
 final class ListenerRetry {
 
@@ -82,8 +83,9 @@ final class ListenerRetry {
     }
 
     /**
-     * The trace ID of the step that raised the event, or a fresh one put in the MDC when the registry
-     * delivers the event again: its every-minute job and a restart run outside any trace.
+     * Returns the trace ID the MDC holds, that of the step that raised the event. When the registry
+     * delivers the event again, through its every-minute job or a restart, there is none, so this
+     * puts a fresh one in the MDC and returns it.
      */
     private static String keepOrStartTrace() {
         String carried = MDC.get(Problems.TRACE_ID);

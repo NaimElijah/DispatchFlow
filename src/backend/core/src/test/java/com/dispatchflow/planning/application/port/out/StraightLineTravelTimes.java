@@ -7,7 +7,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Travel times for the tests and {@code just core-run}, from the straight line between two points at
- * a fixed speed, so a solve there gets a matrix without OSRM (#197's decision of 23 November). It
+ * a fixed speed, so a solve there gets a matrix without OSRM. It
  * lives in test code only: main code's {@code OsrmTravelTimes} asks the road network, and this
  * one takes its place wherever {@link TravelTimesTestConfiguration} is imported.
  * Its times are made up, so no test of a route's real duration reads them. It keeps each list of

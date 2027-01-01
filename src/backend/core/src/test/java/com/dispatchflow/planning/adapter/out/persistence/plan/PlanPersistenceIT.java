@@ -89,9 +89,10 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * {@link PlanRepository} against a real PostgreSQL (ADR-126, ADR-127): what a plan stores and loads
  * as in every state its builder reaches, a stop that changes routes, the version, the revisions a
  * save appends, the journal at its limit, one uncancelled plan per date (BR-34), the reads by date
- * and by route check, and the stored states the load check refuses.
+ * and by route check, the stored states the load check refuses, and the writes the database itself
+ * refuses.
  *
- * <p>The database is shared and never cleaned, so test {@code n} keys its plan, routes and stops on
+ * <p>The database is shared, so test {@code n} keys its plan, routes and stops on
  * a prefix of its own and opens its plan for a date of its own. The builder drives every command
  * through the repository: each command loads the plan in a transaction, changes it and saves it,
  * and the plan is loaded again in another. The read of the plans with a route not yet checked sees
@@ -143,8 +144,9 @@ class PlanPersistenceIT {
     // --- round trips (ADR-127 decision 1)
 
     /**
-     * The ten states the domain's restore tests round-tripped, the two whose last edit the damage
-     * cases need, and a redo after a save, each reached through the builder's commands.
+     * The states a plan is saved and loaded in: ten stages of a plan's life, the two whose last
+     * edit the damage cases need, a redo after a save, and a second solve that left a vehicle out,
+     * each reached through the builder's commands.
      */
     enum State {
         DRAFT(PlanBuilder::draft),
@@ -576,8 +578,8 @@ class PlanPersistenceIT {
         assertThat(toRecheck).doesNotContain(checked.id(), completedUnchecked.id());
     }
 
-    // --- the load check (ADR-127 decision 1): one case for each damaged snapshot the domain tests
-    // built, PlanRestoreTest's and PlanOptimizerOutputsTest's, then the stored values it rebuilds
+    // --- the load check (ADR-127 decision 1): stored states that break a plan's invariants, then
+    // stored values it can't rebuild
 
     static Stream<Arguments> damagedRows() {
         String undoUnpinnedO1 = sqlInsertingUnpinsOfO1("plan_undo", 1);

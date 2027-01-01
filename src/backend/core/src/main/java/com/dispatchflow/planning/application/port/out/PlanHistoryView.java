@@ -13,8 +13,8 @@ import java.util.Optional;
 
 /**
  * A published plan's revisions: who made each, when, why, and which routes it changed (FR-104,
- * BR-77, ADR-059). An accepted re-optimization names its proposal. The stops each change added,
- * removed or reordered on a route come from {@code RouteQueries.changesSince} (FR-249).
+ * BR-77, ADR-059). An accepted re-optimization names its proposal. The stops added, removed or
+ * reordered on a route since a revision come from {@code RouteQueries.changesSince} (FR-249).
  *
  * <p>To Be Implemented.
  *

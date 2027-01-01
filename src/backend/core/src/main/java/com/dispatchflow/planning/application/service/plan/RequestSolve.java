@@ -19,10 +19,10 @@ import java.util.Optional;
 
 /**
  * Requests a daily solve of a draft or ready plan: the plan becomes solving, and a job joins the
- * daily lane in the same transaction, read under the lane's lock (FR-15, FR-16, FR-19, FR-20,
- * FR-92, FR-224, FR-225, BR-112, DL §6.1, §6.2). Solving again discards the plan's manual edits,
- * which the screen warns about first (FR-92). With no limit it runs the planning settings' default
- * limit (FR-19, FR-183).
+ * daily lane in the same transaction, which reads that lane under its lock (FR-15, FR-16, FR-19,
+ * FR-20, FR-92, FR-224, FR-225, BR-112, DL §6.1, §6.2). A solve that succeeds replaces the plan's
+ * manual edits; once edits are built, the screen warns about that first (FR-92). With no limit it
+ * runs the planning settings' default limit (FR-19, FR-183).
  *
  * <p><b>The solver.</b> Until the solver choice is built, it offers OR-Tools alone and asks the
  * optimizer nothing: a request with no solver runs OR-Tools, the default ADR-004 and FR-20 name, and
@@ -30,8 +30,10 @@ import java.util.Optional;
  * transaction, so no job is queued for a solver the optimizer may not hold (FR-224, DL §6.3).
  * Planning's domain has no error for it, because only the optimizer knows its solvers. The solver
  * choice brings the check against {@code RouteOptimizer#listSolvers()}, which lists only FR-20's
- * solvers, with its rule for an optimizer that can't be reached (ADR-121 P16), and {@code
- * PlanningSettings}' default solver of each kind, which ADR-004 puts there.
+ * solvers; when the optimizer can't be reached for them, the request then goes on unchecked, and
+ * if the optimizer is still unreachable when the job runs, it fails as <em>optimizer
+ * unavailable</em> (ADR-121 P16). The solver choice also brings
+ * {@code PlanningSettings}' default solver of each kind, which ADR-004 puts there.
  *
  * <p>{@link RequestSolveChange} holds the transaction, which makes the plan solving, queues the job
  * and writes the audit record of its success; after it commits, the dispatchers' open screens are

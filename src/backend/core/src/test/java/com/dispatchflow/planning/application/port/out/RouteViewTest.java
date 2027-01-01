@@ -28,7 +28,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A route's planned distance and driving time, summed from its legs (FR-232), and when there is no
- * sum to give. Every leg here has its own length and time, so one left out or read twice shows.
+ * sum to give. The first test's legs each have their own length and time, so one left out or read
+ * twice shows.
  */
 class RouteViewTest {
 
@@ -64,7 +65,7 @@ class RouteViewTest {
                 .isEmpty();
     }
 
-    /** A stop served late joins a route with no times of its own, on a route that keeps its own. */
+    /** A stop served late joins a route without times of its own; the route keeps its times. */
     @Test
     void GivenATimedRouteWithAnUntimedStop_WhenItsTravelIsSummed_ThenThereIsNone() {
         assertThat(route(CheckState.CHECKED, TIMES, FIRST, stop(2, O2, Optional.empty()))

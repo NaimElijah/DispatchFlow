@@ -8,8 +8,8 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A solve job ended without a result (DL §7.2). A daily job's plan returns to draft or ready
- * (BR-59); a failed re-optimization changes nothing (BR-26).
+ * A solve job ended without a result (DL §7.2). A daily job's plan, if it still waits for that job,
+ * returns to draft or ready (BR-59); a failed re-optimization changes nothing (BR-26).
  *
  * @param eventId the event's ID
  * @param occurredAt when the job ended

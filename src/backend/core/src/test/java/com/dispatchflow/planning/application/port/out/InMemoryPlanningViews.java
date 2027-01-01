@@ -30,9 +30,10 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * {@link PlanningViews} in memory, for the query services' tests: it answers the views a test gave it,
- * and nothing for any other ID. It keeps the time a progress was asked at, which the caller's clock
- * gives.
+ * {@link PlanningViews} in memory, for the query services' tests. Its reads of a date's plans, a
+ * workspace, a route and a job's progress answer what a test gave it, and nothing for any other
+ * date or ID; its other reads throw. A progress carries the time it was read, which the caller's
+ * clock gives.
  */
 public final class InMemoryPlanningViews implements PlanningViews {
 

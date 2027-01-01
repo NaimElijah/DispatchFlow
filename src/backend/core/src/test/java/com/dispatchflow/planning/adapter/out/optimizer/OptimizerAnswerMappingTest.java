@@ -68,8 +68,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
- * What Planning's optimizer adapter makes of each answer the optimizer can give a daily solve (#156,
- * #198): every part of a solved, rejected or failed answer mapped back to the core's values, and
+ * What Planning's optimizer adapter makes of each answer the optimizer can give a daily solve:
+ * what the core keeps of a solved, rejected or failed answer mapped to its values, and
  * every answer it can't map whole ending as <em>optimizer unavailable</em>, with the reason it logs.
  * Each test goes through {@link OptimizerRouteOptimizer#solve} against a stub optimizer on loopback,
  * as {@link OptimizerRouteOptimizerTest} does for the request and the transport.
@@ -211,10 +211,11 @@ class OptimizerAnswerMappingTest {
     }
 
     /**
-     * One row per drop kind of the contract, each with distinct values in its facts, so a fact read
-     * from another's field fails; a pin's target at index 1, so one read from index 0 fails. O3 is
-     * the order a dispatcher took off, so its {@code REMOVED_BY_DISPATCHER} row is the drop that
-     * request's {@code orderIndexesRemovedByDispatcher} asks for.
+     * Rows for every drop kind of the contract, a pin's drop with both kinds of target, each with
+     * distinct values in its facts, so a fact read from another's field fails; a pin's target at
+     * index 1, so one read from index 0 fails. O3 is the order a dispatcher took off, so its {@code
+     * REMOVED_BY_DISPATCHER} row is the drop that request's {@code
+     * orderIndexesRemovedByDispatcher} asks for.
      */
     static Stream<Arguments> dropKinds() {
         return Stream.of(
@@ -645,7 +646,9 @@ class OptimizerAnswerMappingTest {
         assertUnreadable(UnknownAnswer.MALFORMED, "body");
     }
 
-    /** A number of a few bytes whose value no duration or quantity holds, and which would take long to expand. */
+    /**
+     * Numbers of a few bytes, too large or too precise to hold, which would take long to expand.
+     */
     static Stream<Arguments> numbersTooLarge() {
         return Stream.of(
                 Arguments.of(

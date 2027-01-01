@@ -5,11 +5,11 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * The fixed values every solve is scored and checked with, which the core sends in each problem
- * (ADR-029, ADR-121): the door-window rate (BR-120), the lateness rate and the moved-stop cost
- * (BR-115), and whether routes reserve time for breaks (FR-81, BR-105). They are tuned constants,
- * fixed before the study's measured runs, so no Admin changes them on screen and they are not
- * planning settings (ADR-121).
+ * The fixed values solves are scored and checked with, which the core sends in each problem that
+ * takes them (ADR-029, ADR-121): the door-window rate (BR-120), the lateness rate and the
+ * moved-stop cost (BR-115), and whether routes reserve time for breaks (FR-81, BR-105). They are
+ * tuned constants, fixed before the study's measured runs, so no Admin changes them on screen and
+ * they are not planning settings (ADR-121).
  *
  * <p>The configuration adapter binds them from the core's configuration once, at startup, with
  * their defaults in {@code application.properties} (ADR-187 decision 7).
@@ -31,7 +31,7 @@ public interface SolveConfiguration {
      * @param latenessRate the seconds a re-optimization adds for each second a stop is served past
      *     its hard window's end; a daily solve keeps hard windows and takes none (BR-03, BR-115)
      * @param movedStopCost what a re-optimization adds for each stop that leaves its vehicle; a daily
-     *     solve has no stop on a vehicle yet and takes none (BR-115)
+     *     solve takes none (BR-115)
      * @param breaksReserved whether routes reserve time for driver breaks (FR-81, BR-105)
      */
     record Values(Factor doorWindowRate, Factor latenessRate, Duration movedStopCost, boolean breaksReserved) {

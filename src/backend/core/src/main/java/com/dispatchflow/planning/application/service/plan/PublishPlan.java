@@ -24,8 +24,8 @@ import com.dispatchflow.shared.application.StaleVersion;
  * vehicle with the route's driver, whatever their availability, so the evaluation never refuses a
  * problem for it.
  *
- * <p>When the road network can't be reached for the re-check's matrix, the assembler throws {@code
- * RoadNetworkUnavailable}, and the use case asks {@code
+ * <p>When the road network gives no usable answer for the re-check's matrix, the assembler throws
+ * {@code RoadNetworkUnavailable}, and the use case asks {@code
  * FeasibilityChecker.createUnavailableEvaluation} for the plan's version. Publishing then refuses
  * with {@code RecheckUnavailable}, as for an unreachable optimizer (BR-70).
  *

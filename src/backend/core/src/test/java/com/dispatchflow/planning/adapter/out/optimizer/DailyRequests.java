@@ -36,8 +36,8 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 /**
- * One daily solve that meets every rule the optimizer adapter's request follows (#198), on an
- * ordinary date or a clock-change one:
+ * One daily solve that meets every rule the optimizer adapter's request follows, on an ordinary
+ * date or a clock-change one:
  *
  * <ul>
  *   <li>one depot with opening hours, at the matrix's first location;

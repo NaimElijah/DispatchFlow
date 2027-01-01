@@ -12,9 +12,10 @@ import java.util.Optional;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The transactions of {@link RemoveStopOfOrder}, one for each event: each loads the date's
- * uncancelled plan, takes the order's stop off with {@code Plan.removeStopOf}, saves the plan and
- * writes the audit record (TS §6.2, ADR-063, ADR-129).
+ * The transactions of {@link RemoveStopOfOrder}, one for each event: each loads the uncancelled
+ * plan of the date the order leaves, takes the order's stop or drop off with
+ * {@code Plan.removeStopOf}, saves the plan and writes the audit record (TS §6.2, ADR-063,
+ * ADR-129).
  *
  * <p>To Be Implemented.
  */
@@ -39,8 +40,8 @@ public class RemoveStopOfOrderChange {
     }
 
     /**
-     * Takes a cancelled order's stop off its date's plan, with the cause {@code ORDER_CANCELLED}
-     * (FR-207).
+     * Takes a cancelled order's stop or drop off its date's plan, with the cause
+     * {@code ORDER_CANCELLED} (FR-207).
      *
      * <p>To Be Implemented.
      *
@@ -55,8 +56,8 @@ public class RemoveStopOfOrderChange {
     }
 
     /**
-     * Takes a rescheduled order's stop off its old date's plan, with the cause {@code
-     * ORDER_RESCHEDULED} (FR-315). A reschedule within the same date changes no plan.
+     * Takes a rescheduled order's stop or drop off its old date's plan, with the cause {@code
+     * ORDER_RESCHEDULED} (FR-315). An order can't be rescheduled to the date it is already on.
      *
      * <p>To Be Implemented.
      *

@@ -12,8 +12,9 @@ import com.dispatchflow.shared.adapter.in.web.model.SolveSucceededDto;
 
 /**
  * Writes Planning's view of a solve's progress as the contract's type. It names each {@code kind}
- * itself, as {@link PlanMapper} does (ADR-155 decision 2). A failed job gives its reason alone: its
- * violations and its search's stats are the team's, in the job's row.
+ * itself, as {@link PlanMapper} does (ADR-155 decision 2). Of a failed job it gives the reason and
+ * when it ended. The violations and the search's stats stay stored with the job, and are not
+ * served.
  */
 final class SolveProgressMapper {
 

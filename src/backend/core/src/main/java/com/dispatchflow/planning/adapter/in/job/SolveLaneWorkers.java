@@ -25,30 +25,33 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.stereotype.Component;
 
 /**
- * Planning's solve workers: one virtual thread per lane, each running {@link RunSolveJob#runNext} in
- * a loop, one job at a time (ADR-051, ADR-187 decision 1). After a job it claims the next at once;
- * an empty lane pauses it for {@link #IDLE_PAUSE}, so a queued job starts within a second (ADR-187
- * decision 3). Only the daily lane runs until the re-optimization's ticket adds its own.
+ * Planning's solve workers: one virtual thread for each lane in {@link #LANES}, each running {@link
+ * RunSolveJob#runNext} in a loop, one job at a time (ADR-051, ADR-187 decision 1). After a job it
+ * claims the next at once; an empty lane pauses it for {@link #IDLE_PAUSE}, so a job queued on an
+ * idle lane is claimed within a second (ADR-187 decision 3). Only the daily lane has a worker until
+ * re-optimization is built.
  *
  * <p>It is an {@link ApplicationRunner}, as a startup step is (ADR-133): the threads start once the
- * context has started. #205's startup recovery is to run first in the same {@link #run}, so that no
- * job is claimed before an interrupted one is failed (BR-74). Not {@code @Scheduled}: a solve would
- * hold one of the scheduler's two threads (ADR-213) for its whole length, and the watchdog and
- * the other jobs would share the one left. On shutdown,
- * {@link #destroy} stops each loop, interrupts its thread and waits for it up to {@link #STOP_WAIT}.
- * The step it cuts short fails its job as <em>interrupted</em> where it can still write, and is
- * logged at WARN, since a deploy is no defect; a job it can't fail stays started, and its plan
- * <em>solving</em>, until #205's recovery fails it.
+ * context has started. Once the recovery at startup is built (#205), it runs first in the same
+ * {@link #run}, so that no job is claimed before an interrupted one is failed (BR-74). Not
+ * {@code @Scheduled}: a solve would hold one of the scheduler's two threads (ADR-213) for its whole
+ * length, and the watchdog and the other jobs would share the one left.
  *
- * <p>Each step runs under a fresh trace ID, in the MDC and as its server step's, which its audit
- * records and its log lines share (ADR-140 decision 8). A {@link SolveJobDefect} is logged at ERROR
- * with the job's ID, and the optimizer's code for a refused request; any other failure, with no job
- * to name, such as the database being unreachable at the claim, pauses the loop for {@link
- * #FAILURE_PAUSE}, so an outage logs a line every 30 seconds, not every second. An {@link Error}
- * that leaves a step ends its worker, which is logged at ERROR with the lane, so the lane's stop is
- * seen; the core must restart to run that lane again. Every line carries the exception value-free:
- * its types and stack frames, never a message, which may quote what a request held (NFR-19,
- * ADR-170, ADR-187 decision 5).
+ * <p>On shutdown, {@link #destroy} stops each loop, interrupts its thread and waits for it up to
+ * {@link #STOP_WAIT}. The step it cuts short fails its job as <em>interrupted</em> where it can
+ * still write, and is logged at WARN, since a deploy is no defect. A job it can't fail stays
+ * started, and its plan <em>solving</em>: failing it is the startup recovery's work, once that is
+ * built (#205).
+ *
+ * <p>Each step runs under a fresh trace ID, which its log lines and its audit records share
+ * (ADR-140 decision 8): it goes into the MDC and into the step's {@code CallContext}. A {@link
+ * SolveJobDefect} is logged at ERROR with the job's ID, and the optimizer's code for a refused
+ * request. Any other exception or {@link AssertionError}, with no job to name, such as the database
+ * being unreachable at the claim, pauses the loop for {@link #FAILURE_PAUSE}, so an outage logs a
+ * line every 30 seconds, not every second. Any other {@link Error} that leaves a step ends its
+ * worker, which is logged at ERROR with the lane, so the lane's stop is seen; the core must restart
+ * to run that lane again. Every line carries the exception value-free: its types and stack frames,
+ * never a message, which may quote what a request held (NFR-19, ADR-170, ADR-187 decision 5).
  *
  * <p>The property {@link #ENABLED} turns it off: the integration tests do, so no worker claims the
  * jobs a test queued (ADR-187 decision 2), and they call {@code runNext} themselves.
@@ -60,7 +63,10 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
     /** The property that turns the workers off; on unless set false. */
     static final String ENABLED = "dispatchflow.solve-worker.enabled";
 
-    /** The server step's name, which each phase change's audit record carries as its operation. */
+    /**
+     * The worker's name in the audit trail. The record of each phase change it makes carries it as
+     * the operation.
+     */
     static final String STEP = "runSolveJob";
 
     /** The lanes that have a worker: the daily one, until the re-optimization's is built. */
@@ -81,7 +87,10 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
     /** The log line's field for the code the optimizer refused a request with. */
     static final String CODE = "code";
 
-    /** The log line's field for the lane whose step failed with no job to name. */
+    /**
+     * The log field for the lane: one whose step failed with no job to name, or whose worker
+     * stopped.
+     */
     static final String LANE = "lane";
 
     /** The log line's field for the failure's own type, which the line's exception only mirrors. */
@@ -131,8 +140,8 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
     }
 
     /**
-     * Stops every worker: each ends its loop, its thread is interrupted, and shutdown waits for it up
-     * to {@link #STOP_WAIT}.
+     * Stops every worker: each ends its loop, its thread is interrupted, and shutdown waits for it
+     * up to {@link #STOP_WAIT}.
      */
     @Override
     public void destroy() {
@@ -142,7 +151,8 @@ class SolveLaneWorkers implements ApplicationRunner, DisposableBean {
             try {
                 thread.join(STOP_WAIT);
             } catch (InterruptedException stopping) {
-                // Shutdown itself was interrupted: keep the flag for whoever stops next, and stop waiting.
+                // Shutdown itself was interrupted: keep the flag for whoever stops next, and stop
+                // waiting.
                 Thread.currentThread().interrupt();
                 return;
             }

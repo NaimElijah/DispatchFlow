@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The {@code kind} each sealed value is written with (ADR-155 decision 2), read from the JSON: Jackson
  * writes it from the contract's discriminator mapping and ignores the model's own, so only the JSON
  * shows what a client gets. Each is its record's {@code codeOf}, the name a problem's {@code params}
- * give the same variant.
+ * give the same variant. A rule check, an enum, is written as its own name.
  */
 class ContractKindsTest {
 

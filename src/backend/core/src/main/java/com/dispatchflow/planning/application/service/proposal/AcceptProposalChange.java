@@ -88,9 +88,10 @@ public class AcceptProposalChange {
      * @throws StaleVersion when the plan changed since {@code planVersion}
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotPublished},
      *     {@code DateInPast}, {@code ProposalForAnotherPlan}, {@code ProposalDeclined}, {@code
-     *     ProposalOutdated} naming every change, a revision since its basis included (BR-25,
-     *     BR-82), {@code VehicleUnavailable} naming every vehicle (BR-64, BR-65), {@code
-     *     OrderAlreadyInPlan}, {@code VehicleAlreadyHasRoute}, {@code DriverAlreadyHasRoute}, or
+     *     ProposalOutdated} naming every change that outdates it, a revision since its basis
+     *     included (BR-25, BR-82), {@code VehicleUnavailable} naming every vehicle it keeps driving
+     *     that is no longer as solved (BR-20, BR-64, BR-65), {@code OrderAlreadyInPlan},
+     *     {@code VehicleAlreadyHasRoute}, {@code DriverAlreadyHasRoute}, or
      *     {@code RouteIndexesUsedUp}
      */
     public PlanId apply(Actor actor, ProposalId proposal, Version planVersion) {

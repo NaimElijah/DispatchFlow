@@ -61,8 +61,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Each refusal checked on every command that has it (DL §14), through {@link
- * PlanAssertions#assertPlanRefused}: the plan is unchanged and raised nothing.
+ * The refusals several commands share (a passed date, an unreachable validator and a stale
+ * evaluation), each checked on every command that has it (DL §14), and some refusals of single
+ * commands. A refusal goes through {@link PlanAssertions#assertPlanRefused}: the plan is unchanged
+ * and raised nothing.
  */
 class PlanRefusalsTest {
 
@@ -205,7 +207,7 @@ class PlanRefusalsTest {
         assertPlanRefused(plan, () -> command.run(plan, unavailable, TODAY), new ValidatorUnavailable());
     }
 
-    // ---- StaleEvaluation, step 6 ----------------------------------------------------------------
+    // ---- StaleEvaluation ------------------------------------------------------------------------
 
     static Stream<Arguments> commandsJudgedByAnEvaluation() {
         return Stream.concat(

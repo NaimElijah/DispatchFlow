@@ -14,7 +14,7 @@ public final class TravelBucketInstantiator extends StoredEmbeddableInstantiator
     private static final int FACTOR = 1;
     private static final int START = 2;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public TravelBucketInstantiator() {
         super(TravelBucket.class);
     }

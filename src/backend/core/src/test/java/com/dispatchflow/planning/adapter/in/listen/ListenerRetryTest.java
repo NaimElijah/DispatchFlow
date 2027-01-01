@@ -29,7 +29,7 @@ import org.springframework.dao.CannotAcquireLockException;
 /**
  * What {@link ListenerRetry} counts as a lost race: a save's conflict, and a lock a use case waited
  * for and didn't get, in each type Spring Data and JPA report it by (ADR-136 decisions 4 and 5).
- * Neither of today's listeners reads under a lock, so no use case reaches those here.
+ * The two listeners' tests raise only a save's conflict, so this test throws each type itself.
  */
 class ListenerRetryTest {
 

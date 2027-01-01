@@ -5,8 +5,9 @@ import com.dispatchflow.shared.StopId;
 import java.util.List;
 
 /**
- * What has happened on a published plan's routes, from Live Operations' {@code ExecutionFacts}, which
- * cancelling the plan judges (FR-336). A stop recorded on a driver's behalf starts no route, so both
+ * Which routes of a published plan have started and which of its stops are reported, which
+ * cancelling the plan judges (FR-336). Once cancelling is built, Live Operations answers them
+ * through {@code ExecutionFacts}. A stop recorded on a driver's behalf starts no route, so both
  * lists count.
  *
  * @param startedRoutes the routes that have started
@@ -21,7 +22,7 @@ public record StartedRoutes(List<RouteId> startedRoutes, List<StopId> reportedSt
     }
 
     /**
-     * Nothing has happened on the plan's routes.
+     * Returns the value for a plan with no started route and no reported stop.
      *
      * @return the value
      */

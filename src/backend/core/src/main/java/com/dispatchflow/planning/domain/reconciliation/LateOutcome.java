@@ -4,6 +4,8 @@ package com.dispatchflow.planning.domain.reconciliation;
 public enum LateOutcome {
     /** The plan had moved or dropped the stop before its fact arrived (BR-89). */
     SERVED_LATE,
-    /** Its order had been cancelled after the fact's corrected time (BR-130). */
+    /**
+     * Its order was cancelled, or moved to another date, after the fact's corrected time (BR-130).
+     */
     SERVED_AFTER_CANCELLATION
 }

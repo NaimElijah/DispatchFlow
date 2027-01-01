@@ -37,8 +37,9 @@ public class ProposalQueries {
      * @param actor the dispatcher
      * @param proposal the proposal
      * @return what changes for each driver, the drops, the broken windows, the withdrawn vehicles, the
-     *     vehicles without a usable position, the goods hand-overs, the change in the totals, and the
-     *     proposal's and the plan's versions that a decline and an accept send (BR-76)
+     *     vehicles without a usable position, the goods hand-overs, the change in the totals, the
+     *     objective, whether the proposal is ready or declined, and the proposal's and the plan's
+     *     versions that a decline and an accept send (BR-76)
      * @throws NotFound when no proposal has the ID
      */
     public ProposalPreviewView getPreview(Actor actor, ProposalId proposal) {

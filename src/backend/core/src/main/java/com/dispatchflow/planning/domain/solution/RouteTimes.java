@@ -12,8 +12,8 @@ import java.util.Optional;
  * driver it judged the route with, and its stops in the order it judged them (FR-23). A plan refuses
  * an evaluation whose vehicle, driver or stops differ from the route after the change, so an
  * evaluation made with the old driver can't pass a hand-over (ADR-101). The validator reads the
- * driver from the roster, so a hand-over's evaluation is made with the vehicle rostered to the new
- * driver (ADR-112). A route the validator couldn't time to its end has no plan, and keeps none
+ * driver from the roster, so a hand-over's evaluation must be made with the vehicle rostered to the
+ * new driver (ADR-112). A route the validator couldn't time to its end has no plan, and keeps none
  * once the plan takes these times (ADR-112, ADR-113).
  *
  * @param route the route

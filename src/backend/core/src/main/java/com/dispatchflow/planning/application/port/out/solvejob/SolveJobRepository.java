@@ -11,20 +11,23 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Where solve jobs are kept, the {@code solve_job} queue, with each job's input, result and failure
- * (DL §3.6, §9.7, ADR-051, ADR-052). The persistence adapter loads a job whole, which its
+ * Where solve jobs are kept, the {@code solve_job} queue, with each job's result and failure (DL
+ * §3.6, §9.7, ADR-051, ADR-052). The persistence adapter loads a job whole, which its
  * {@code @PostLoad} check checks (ADR-126), and stores the events it raised with the change
  * (ADR-064).
  *
- * <p>The two that erase a job's input are not built yet; every other method is built.
+ * <p>Nothing stores a job's input yet, so the two methods that erase it are not built; every other
+ * method is built. The watchdog, startup recovery and the midnight job, which the methods below
+ * name, are not built yet.
  */
 public interface SolveJobRepository {
 
     /**
-     * One job.
+     * Finds a job by its ID.
      *
      * @param id the job
      * @return the job, or empty when no job has the ID
+     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored job breaks its load check
      */
     Optional<SolveJob> find(JobId id);
 
@@ -56,10 +59,10 @@ public interface SolveJobRepository {
     void save(SolveJob job);
 
     /**
-     * A lane's queued and started jobs, read under the lane's advisory lock, which the caller's
+     * Reads a lane's queued and started jobs under the lane's advisory lock, which the caller's
      * transaction holds until it commits (BR-38, BR-112, DL §5). It is the only caller of {@code
-     * LaneCapacity.readUnderLock}. It must run in the caller's transaction, and is refused when none
-     * is open, because a lock taken and released within the call would guard nothing.
+     * LaneCapacity.readUnderLock}. It must run in the caller's read-write transaction, and is
+     * refused without one, because a lock released before the caller's write would guard nothing.
      *
      * @param lane the lane a new job joins
      * @return the lane's capacity
@@ -67,26 +70,27 @@ public interface SolveJobRepository {
     LaneCapacity readCapacityUnderLock(Lane lane);
 
     /**
-     * The lane's oldest queued job, locked for the caller's transaction so no other worker takes it
-     * (ADR-051). The caller claims it in that transaction, so the call must run in one, and is
-     * refused when none is open.
+     * Locks the lane's oldest queued job for the caller's transaction, so no other worker takes it,
+     * and returns it (ADR-051). The caller claims it in that transaction, so the call must run in a
+     * read-write one, and is refused without it.
      *
      * @param lane the worker's lane
      * @return the job, or empty when the lane has none queued, or when every job it has queued is
-     *     locked by another worker's transaction, which this call skips rather than waits for
+     *     locked by another transaction, which this call skips rather than waits for
+     * @throws com.dispatchflow.shared.StoredStateInvalid when the stored job breaks its load check
      */
     Optional<SolveJob> lockOldestQueued(Lane lane);
 
     /**
-     * Every job queued, building its matrix or running, in any lane, which the watchdog and startup
-     * recovery check (BR-32, BR-74, BR-85, BR-112, NFR-12).
+     * Lists every job queued, building its matrix or running, in any lane, which the watchdog and
+     * startup recovery check (BR-32, BR-74, BR-85, BR-112, NFR-12).
      *
      * @return the jobs, oldest first
      */
     List<JobId> listUnfinished();
 
     /**
-     * Every job of a date's plans that is queued, building its matrix or running, which the
+     * Lists every job of a date's plans that is queued, building its matrix or running, which the
      * midnight job fails first (BR-128).
      *
      * @param date the date that just ended

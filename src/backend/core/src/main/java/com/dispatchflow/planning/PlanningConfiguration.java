@@ -29,12 +29,13 @@ import org.springframework.context.annotation.Import;
  * package-private and lists only this module's {@code application.service} classes ({@code
  * ApplicationRules} rule 15).
  *
- * <p>{@code SolveRequestAssembler} and {@code RunSolveJobChange} are wired with their daily bodies
- * built and their re-optimization's and evaluation's still throwing, since the daily lane's worker
- * needs them whole (ADR-187 decision 9). {@code PlanQueries}, {@code RouteQueries} and {@code
- * RouteQueriesChange} are wired the same way: the planning screen's reads are built, and no handler
- * calls the ones that still throw. A plan holds a route once its date has a stored fleet, roster and
- * orders, which Fleet's facts and {@code OrdersForDate} read (#210, #211).
+ * <p>{@code RunSolveJob}, {@code SolveRequestAssembler} and their {@code Change} classes are wired
+ * before everything in them is built, since the daily lane's worker needs them (ADR-187 decision
+ * 9): the daily work is built, and that for re-optimization and evaluation still throws. {@code
+ * PlanQueries}, {@code RouteQueries} and {@code RouteQueriesChange} are wired the same way: the
+ * reads a handler calls are built, and the rest still throw. A plan gets its routes from a daily
+ * solve, which reads the date's stored fleet, roster and orders through Fleet's facts and {@code
+ * OrdersForDate}.
  *
  * <p>{@code OrderPlacementService} is wired before it is built because Customers &amp; Orders'
  * order list takes it (ADR-214): its {@code listPlacementsOn} answers no entry, and its {@code

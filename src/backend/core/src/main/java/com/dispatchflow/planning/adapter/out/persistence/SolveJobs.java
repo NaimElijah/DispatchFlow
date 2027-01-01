@@ -12,10 +12,10 @@ import org.springframework.data.repository.Repository;
 /**
  * The Spring Data interface behind {@link JpaSolveJobRepository}: {@code save}, the loads that fetch
  * a job's five collections one query each (ADR-126), and the native statements of the queue: the
- * lane's advisory lock and the claim with {@code FOR UPDATE SKIP LOCKED}. A lane is bound by its
- * name, as its column stores it. The fetches run whatever the job's load check read: loading whole
- * must not depend on it, because Jakarta Persistence calls touching a relationship in a lifecycle
- * callback unportable.
+ * lane's advisory lock, the claim with {@code FOR UPDATE SKIP LOCKED}, and the reads of queued,
+ * started and unfinished jobs. A lane is bound by its name, as its column stores it. The fetches
+ * run whatever the job's load check read: loading whole must not depend on it, because Jakarta
+ * Persistence calls touching a relationship in a lifecycle callback unportable.
  */
 interface SolveJobs extends Repository<SolveJob, UUID> {
 

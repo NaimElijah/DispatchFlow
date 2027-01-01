@@ -4,8 +4,9 @@ import com.dispatchflow.planning.domain.PlanningError.SeedOutOfRange;
 import com.dispatchflow.shared.RuleViolation;
 
 /**
- * The seed a solve runs with, so the same input, seed and budget give the same solution (NFR-13).
- * The use case draws it from a seeded generator; the domain never makes one.
+ * The seed a solve runs with. With the same input, seed and iteration budget, the DispatchFlow
+ * solver gives the same solution (NFR-13). A use case gets it from the {@code Seeds} port; the
+ * domain never makes one.
  *
  * <p>A seed is 0 to {@link #LARGEST}, the range the optimization API takes (ADR-112, which left it to
  * the contract): OR-Tools' {@code random_seed} is an {@code int32}, and numpy refuses a negative seed.
