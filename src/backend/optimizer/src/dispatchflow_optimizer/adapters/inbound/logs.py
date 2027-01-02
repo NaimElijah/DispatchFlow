@@ -70,9 +70,9 @@ _UNNAMED_PART = "*"
 _UNKNOWN_KEY_ERRORS = frozenset({"extra_forbidden", "unexpected_keyword_argument"})
 _BUILTINS = "builtins"
 _EXC_INFO = "exc_info"
-# The attribute structlog's wrap_for_formatter gives the record of each of its own calls, and by
-# which its formatter tells them from a library's.
-_STRUCTLOG_MARK = "_logger"
+# The attributes structlog's wrap_for_formatter gives the record of each of its own calls, and by
+# which, both there, its formatter tells them from a library's.
+_STRUCTLOG_MARKS = ("_logger", "_name")
 # What stands for a container inside itself, as in Python's own repr().
 _HOLDS_ITSELF = "..."
 
@@ -230,12 +230,15 @@ class _NoValidationInput(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         # A structlog record's message is its event dict, which the processors rewrite; its own
         # exception must stay an exception there. A library's message may be a dict too.
-        if not (isinstance(record.msg, dict) and hasattr(record, _STRUCTLOG_MARK)):
+        if not all(hasattr(record, mark) for mark in _STRUCTLOG_MARKS):
             record.msg = _hide_refused_input(record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(_hide_refused_input(argument) for argument in record.args)
         elif isinstance(record.args, Mapping):
-            record.args = {key: _hide_refused_input(value) for key, value in record.args.items()}
+            # logging takes a mapping that is the only argument as the arguments themselves.
+            given = record.args if isinstance(record.args, dict) else dict(record.args)
+            hidden: Any = _hide_refused_input(given)
+            record.args = hidden
         return True
 
 
@@ -244,8 +247,9 @@ def _hide_refused_input(value: object, holders: tuple[int, ...] = ()) -> object:
 
     It looks inside lists, tuples, sets and dicts, a dict's keys included, and gives back the value
     itself when nothing in it changed, so every other value is written as before. An exception
-    whose ``errors()`` can't be read is written by its type alone, which holds no value. ``holders``
-    are the containers the value sits in: one that is its own holder is written ``...``.
+    whose ``errors()`` can't be read is written by its type alone, which holds no value. Errors of
+    one place and type become one key of a dict or one member of a set. ``holders`` are the
+    containers the value sits in: one that is its own holder is written ``...``.
     """
     if isinstance(value, BaseException):
         try:
@@ -262,14 +266,12 @@ def _hide_refused_input(value: object, holders: tuple[int, ...] = ()) -> object:
     if id(value) in holders:
         return _HOLDS_ITSELF
     inner = (*holders, id(value))
-    if isinstance(value, dict):
-        entries = [_hide_refused_input(entry, inner) for entry in value.items()]
-        same = all(new is old for new, old in zip(entries, value.items(), strict=True))
-        return value if same else dict(entries)
-    items = list(value)
-    new_items = [_hide_refused_input(item, inner) for item in items]
+    items: list[Any] = list(value.items() if isinstance(value, dict) else value)
+    new_items: list[Any] = [_hide_refused_input(item, inner) for item in items]
     if all(new is old for new, old in zip(new_items, items, strict=True)):
         return value
+    if isinstance(value, dict):
+        return dict(new_items)
     if isinstance(value, list):
         return new_items
     if isinstance(value, tuple):

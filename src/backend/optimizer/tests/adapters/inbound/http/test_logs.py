@@ -751,9 +751,11 @@ def test_given_a_validation_error_as_a_dict_key_when_logged_then_it_is_written_b
     )
     logging.getLogger(LOGGER).warning({_stop_validation_error(): 1})
     logging.getLogger(LOGGER).warning("Solves rejected: %s", [{_stop_validation_error(): 1}])
+    # logging takes a dict that is the only argument as the arguments themselves.
+    logging.getLogger(LOGGER).warning("Solves rejected: %s", {_stop_validation_error(): 1})
 
     captured = capsys.readouterr()
-    assert captured.out.count("latitude: float_parsing") == 4
+    assert captured.out.count("latitude: float_parsing") == 5
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text
@@ -778,16 +780,38 @@ def test_given_a_list_that_holds_itself_and_a_validation_error_when_logged_then_
         assert PHONE not in text
 
 
-def test_given_a_librarys_record_with_structlogs_mark_when_logged_then_its_input_is_still_hidden(
+class _HiddenDict(dict[str, str]):
+    """A dict that keeps its values out of its own text."""
+
+    def __repr__(self) -> str:
+        return "_HiddenDict(hidden)"
+
+
+def test_given_a_dict_with_no_error_in_it_when_logged_then_it_is_written_by_its_own_text(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     create_app()
 
-    logging.getLogger(LOGGER).warning(_stop_validation_error(), extra={"_logger": "a library's"})
+    logging.getLogger(LOGGER).warning("Contact: %s", [_HiddenDict(phone=PHONE)])
+
+    (line,) = parse_json_lines(capsys.readouterr().out)
+    assert line["message"] == "Contact: [_HiddenDict(hidden)]"
+
+
+@pytest.mark.parametrize("as_dict", [False, True])
+def test_given_a_librarys_record_with_structlogs_mark_when_logged_then_its_input_is_still_hidden(
+    capsys: pytest.CaptureFixture[str], as_dict: bool
+) -> None:
+    create_app()
+    error = _stop_validation_error()
+
+    logging.getLogger(LOGGER).warning(
+        {"reason": error} if as_dict else error, extra={"_logger": "a library's"}
+    )
 
     captured = capsys.readouterr()
     (line,) = parse_json_lines(captured.out)
-    assert line["message"] == "latitude: float_parsing"
+    assert "latitude: float_parsing" in line["message"]
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text
