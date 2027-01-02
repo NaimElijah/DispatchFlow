@@ -16,8 +16,9 @@ all. A commit that holds both files was refused, in either order, and so was one
 `vitest.config.ts` after another package's file:
 
 ```
-vitest.config.ts was not found by the project service.
-allowDefaultProject is set to ["generate.ts"]
+…/vitest.config.ts was not found by the project service. Consider either including it in the
+tsconfig.json or including it in allowDefaultProject.
+allowDefaultProject is set to ["generate.ts"], which does not match 'vitest.config.ts'.
 ```
 
 `just web-check` never showed it, since it lints each package in a run of its own.
@@ -47,6 +48,10 @@ Decided on 2027-01-02. This amends [ADR-161] decision 7, whose other parts stand
 - **A run of ESLint per package in the hook.** Rejected: it needs a loop in `lefthook.yml` that
   sorts the staged files by package, and a commit to several packages would start ESLint several
   times.
+- **Each file in its package's own `tsconfig.json`.** Rejected: for `vitest.config.ts` it would bring
+  Node's types into the formatters' sources, where a use of `process` fails today and would then
+  pass. `generate.ts` could join at no cost we found, and would then be type-checked, but the list
+  is needed for the other file anyway.
 - **A tsconfig for each of the two files,** as the web app has for `vite.config.ts`. Rejected: one
   more file in each package, for a file that only a tool runs.
 - **`*.config.ts` in the list.** Rejected for the reason [ADR-161] gives: the web app's
