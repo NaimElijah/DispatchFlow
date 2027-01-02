@@ -25,9 +25,11 @@ on:
       - .lefthook/**
       - .gitleaks.toml
       - .gitattributes
+      - .editorconfig
       - justfile
       - src/backend/core/pom.xml
       - src/backend/core/.mvn/**
+      - src/backend/core/mvnw*
       - src/backend/optimizer/pyproject.toml
       - src/backend/optimizer/uv.lock
       - src/research/pyproject.toml
@@ -36,13 +38,17 @@ on:
       - src/frontend/pnpm-workspace.yaml
       - src/frontend/pnpm-lock.yaml
       - src/frontend/.prettierrc.json
+      - src/frontend/**/.prettierignore
       - src/frontend/commitlint.config.mjs
       - src/frontend/**/eslint.config.js
+      - src/frontend/**/tsconfig*.json
       - src/frontend/packages/eslint-config/**
+      - src/frontend/packages/tsconfig/**
       - src/frontend/mobile/package-lock.json
       - tests/e2e/package.json
       - tests/e2e/package-lock.json
       - tests/e2e/playwright.config.ts
+      - tests/e2e/.prettierignore
       - .github/workflows/toolchain.yml
   pull_request:
     branches: [dev, main]
@@ -53,9 +59,11 @@ on:
       - .lefthook/**
       - .gitleaks.toml
       - .gitattributes
+      - .editorconfig
       - justfile
       - src/backend/core/pom.xml
       - src/backend/core/.mvn/**
+      - src/backend/core/mvnw*
       - src/backend/optimizer/pyproject.toml
       - src/backend/optimizer/uv.lock
       - src/research/pyproject.toml
@@ -64,13 +72,17 @@ on:
       - src/frontend/pnpm-workspace.yaml
       - src/frontend/pnpm-lock.yaml
       - src/frontend/.prettierrc.json
+      - src/frontend/**/.prettierignore
       - src/frontend/commitlint.config.mjs
       - src/frontend/**/eslint.config.js
+      - src/frontend/**/tsconfig*.json
       - src/frontend/packages/eslint-config/**
+      - src/frontend/packages/tsconfig/**
       - src/frontend/mobile/package-lock.json
       - tests/e2e/package.json
       - tests/e2e/package-lock.json
       - tests/e2e/playwright.config.ts
+      - tests/e2e/.prettierignore
       - .github/workflows/toolchain.yml
   workflow_dispatch:
 
