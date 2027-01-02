@@ -9,7 +9,7 @@ import java.util.Optional;
 
 /**
  * Cuts an address's door details before it is looked up (NFR-288, ADR-173 decision 1 as ADR-205
- * amends it). So the normalized {@code הרצל 30 דירה 4 קוד כניסה 1234 אופקים} is asked as
+ * and ADR-244 amend it). So the normalized {@code הרצל 30 דירה 4 קוד כניסה 1234 אופקים} is asked as
  * {@code הרצל 30 אופקים}, and one building shares one cache entry. The cut is there so that a door
  * code never leaves Israel, but it finds a code by the marker before it: a code written with no
  * code marker (a word such as {@code קוד}) can still be sent, and so can one whose first digit
@@ -22,6 +22,9 @@ import java.util.Optional;
  *       digit, within {@value #CODE_WINDOW} words, and the words holding a digit right after that
  *       one, so {@code קוד הכניסה 1234} and {@code קוד 12 34} go whole. With no such word, it goes
  *       with the one word after it, as the others do.
+ *   <li>The one word after a marker is never another marker. Of two in a row, the first goes alone
+ *       and the second with its own detail, so {@code כניסה קוד 1234} goes whole and never leaves
+ *       the code behind.
  *   <li>A code marker's first word may carry one or two of the prefix letters {@code ו}, {@code ה},
  *       {@code ב}, {@code ל} and {@code ש}, so {@code הקוד}, {@code וקוד} and {@code והקוד} are code
  *       markers too. An apartment, floor or entrance marker never takes one: {@code בכניסה הרצל 30}
@@ -119,12 +122,13 @@ final class AddressDetails {
             Optional<Marker> marker = longestMarkerAt(words, at);
             if (marker.isPresent()) {
                 int markerEnd = at + marker.get().wordCount();
-                int detailEnd = indexAfterDetail(words, markerEnd, marker.get().kind());
-                if (detailEnd == markerEnd) {
+                if (markerEnd == words.size()) {
                     // The address's own words, since a code marker's may carry prefix letters.
                     kept.addAll(words.subList(at, markerEnd));
+                    at = markerEnd;
+                } else {
+                    at = indexAfterDetail(words, markerEnd, marker.get().kind());
                 }
-                at = detailEnd;
             } else if (findKindOfMarkerWithNumber(words.get(at)).isPresent()) {
                 at = findKindOfMarkerWithNumber(words.get(at)).get() == Kind.CODE
                         ? indexAfterWordsWithDigits(words, at + 1)
@@ -173,13 +177,10 @@ final class AddressDetails {
 
     /**
      * Returns the index of the first word after a marker's detail, where {@code from} is the word
-     * right after the marker. Returns {@code from} itself when no word follows the marker, so the
-     * marker stays.
+     * right after the marker, which must exist. Returns {@code from} itself when another marker
+     * starts there, so the first has no detail and the other is read next (ADR-244).
      */
     private static int indexAfterDetail(List<String> words, int from, Kind kind) {
-        if (from == words.size()) {
-            return from;
-        }
         if (kind == Kind.CODE) {
             int windowEnd = Math.min(words.size(), from + CODE_WINDOW);
             for (int digits = from; digits < windowEnd; digits++) {
@@ -188,7 +189,9 @@ final class AddressDetails {
                 }
             }
         }
-        return from + 1;
+        boolean isAnotherMarker = longestMarkerAt(words, from).isPresent()
+                || findKindOfMarkerWithNumber(words.get(from)).isPresent();
+        return isAnotherMarker ? from : from + 1;
     }
 
     /** Returns the index after the run of words holding a digit that starts at {@code from}. */

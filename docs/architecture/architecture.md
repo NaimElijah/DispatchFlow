@@ -911,7 +911,8 @@ customer, the list of every order, the list of flagged addresses, the location p
   minutes later, and given up as no match after 24 hours. A confirmed import writes one request for each
   customer it creates (`ConfirmOrderImportChange`). `GeocodingAdapter`
   cuts the normalized address's apartment, floor, entrance and code details (`AddressDetails`,
-  [ADR-205](../ADRs/ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md)),
+  [ADR-205](../ADRs/ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md),
+  [ADR-244](../ADRs/ADR-244-a-door-marker-never-takes-another-marker-as-its-detail.md)),
   and an address of door details alone answers no match. It reads `orders.geocode_cache` by the cut
   text and the provider, `esri` or `esri-fake`, through `JpaGeocodeCache`, whose every call runs in
   Spring Data's own transaction, outside any service's, and a hit moves the row's last use. On a miss

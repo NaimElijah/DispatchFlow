@@ -138,7 +138,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-139](ADR-139-govmap-geocoding-comes-into-the-alpha.md) | GovMap geocoding comes into the Alpha, behind the `Geocoder` port, and the demo reaches the real GovMap | Accepted; amended by ADR-173 |
 | [ADR-173](ADR-173-esri-arcgis-geocodes-in-stored-mode-with-nominatim-as-the-fallback.md) | Esri ArcGIS geocodes in stored mode, with self-hosted Nominatim as the fallback | Accepted; extended by ADR-204; amended by ADR-200 and ADR-205 |
 | [ADR-200](ADR-200-esris-agreement-is-accepted-with-its-conditions-and-a-lookup-asks-esri-for-two-candidates.md) | Esri's agreement is accepted with its conditions, and a lookup asks Esri for two candidates | Accepted; amended by ADR-219 |
-| [ADR-205](ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md) | A door code's cut reaches its digits, and a marker stuck to its number is cut | Accepted |
+| [ADR-205](ADR-205-a-door-codes-cut-reaches-its-digits-and-a-marker-stuck-to-its-number-is-cut.md) | A door code's cut reaches its digits, and a marker stuck to its number is cut | Accepted; amended by ADR-244 |
+| [ADR-244](ADR-244-a-door-marker-never-takes-another-marker-as-its-detail.md) | A door marker never takes another marker as its detail | Accepted |
 | [ADR-219](ADR-219-the-demo-days-esri-stubs-are-generated-at-openstreetmaps-points.md) | The demo day's Esri stubs are generated at OpenStreetMap's points | Accepted; extended by ADR-221 |
 | [ADR-102](ADR-102-order-references-are-checked-on-every-move-to-a-date.md) | Order references are checked on every move to a date, and the abbreviation table starts with three | Accepted; extended by ADR-137; amended by ADR-115 and ADR-172 |
 | [ADR-137](ADR-137-the-address-abbreviation-table-gains-six-entries.md) | The address abbreviation table gains six entries, and ambiguous ones stay out | Accepted |
@@ -969,5 +970,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-243, on 2027-01-02, gives the web packages one list of the files no tsconfig includes, so the
 > commit hook can lint several packages' files in one run. It amends ADR-161.
+>
+> ADR-244, on 2027-01-02, cuts a door marker alone when another marker follows it, since the code in
+> `כניסה קוד 1234` still reached the geocoder (NFR-288). It amends ADR-205.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
