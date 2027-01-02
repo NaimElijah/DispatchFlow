@@ -81,7 +81,8 @@ public class Driver extends AggregateRoot implements PersonalData {
             "a driver has a name and phone exactly until they are anonymized";
 
     /** The load check's rule on a driver's times, which {@link DriverStatus#ofStored} checks too. */
-    static final String ANONYMIZED_AFTER_RETIRED = "a driver is anonymized only after being retired";
+    static final String ANONYMIZED_AFTER_RETIRED =
+            "a retired driver's anonymization is not dated before their retirement";
 
     /** Which {@link DriverStatus} a driver is in, by the name its column stores. */
     private enum StatusKind {

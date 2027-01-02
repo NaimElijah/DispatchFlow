@@ -148,7 +148,7 @@ class DriverViewsPersistenceIT {
                 Arguments.of(
                         "UPDATE fleet.driver SET status = 'ANONYMIZED', name = NULL, phone = NULL, "
                                 + "retired_at = '2030-06-11T07:00:00Z', anonymized_at = '2029-06-11T07:00:00Z'",
-                        "a driver is anonymized only after being retired"),
+                        "a retired driver's anonymization is not dated before their retirement"),
                 Arguments.of(
                         "UPDATE fleet.driver_weekly_shift SET ends_at = starts_at",
                         "a stored value is refused with INVALID_SHIFT"));

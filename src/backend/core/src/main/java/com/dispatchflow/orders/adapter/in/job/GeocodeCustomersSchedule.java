@@ -78,7 +78,7 @@ public final class GeocodeCustomersSchedule {
             if (run.finishedCount() > 0) {
                 log.atInfo()
                         .addKeyValue("finished", run.finishedCount())
-                        .log("Geocoding requests answered or given up on");
+                        .log("Geocoding requests answered, given up on or deleted");
             }
             run.capReachedOn().ifPresent(this::warnOnce);
         } catch (RuntimeException failed) {
