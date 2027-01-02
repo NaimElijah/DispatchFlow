@@ -54,7 +54,7 @@ public record LiveMapView(DeliveryDate date, Instant readAt, List<RouteOnMap> ro
      * @param vehicle its vehicle
      * @param driver its current driver
      * @param runState where its run stands (FR-244)
-     * @param position its vehicle's latest kept position, or empty when none was received, which
+     * @param position its vehicle's latest kept position, or empty when none was kept, which
      *     the map says (FR-74)
      * @param stops its stops, in planned order
      */
@@ -99,7 +99,7 @@ public record LiveMapView(DeliveryDate date, Instant readAt, List<RouteOnMap> ro
      */
     public record VehiclePosition(GeoPoint coordinates, Instant receivedAt, boolean isStale) implements PersonalData {
 
-        /** Checks both instants and the point are present. */
+        /** Checks the point and the receipt time are present. */
         public VehiclePosition {
             Objects.requireNonNull(coordinates, "coordinates");
             Objects.requireNonNull(receivedAt, "receivedAt");
@@ -126,7 +126,8 @@ public record LiveMapView(DeliveryDate date, Instant readAt, List<RouteOnMap> ro
      * @param location its customer's coordinates, or empty when not known
      * @param status its delivery's status; {@link DeliveryStatus#PENDING} with nothing recorded
      * @param isAtRisk whether its projected arrival is past its window end less 15 minutes; never
-     *     for a leave-at-door stop (FR-253, FR-369)
+     *     for a leave-at-door stop, or for a skipped stop on its planned arrival alone (FR-253,
+     *     FR-369, ADR-114)
      * @param hasChangedSincePublishing whether its order changed after publishing, until a
      *     re-optimization applies it or the stop has an outcome (FR-397)
      */

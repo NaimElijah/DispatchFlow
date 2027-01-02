@@ -8,8 +8,9 @@
  * com.dispatchflow.liveops.domain.LiveOpsError}), the types they name, and the values that more than
  * one aggregate uses (ADR-118). ADR-107 records the rules DL left open.
  *
- * <p>It is pure (DL §3.9): it imports only the JDK, JSpecify, the shared kernel and its own {@code
- * events} package, and takes {@code now} and every outside fact as parameters.
+ * <p>It is pure (DL §3.9): it imports only the JDK, JSpecify, the Jakarta Persistence annotations
+ * (ADR-126), the shared kernel and its own {@code events} package, and takes {@code now} and every
+ * outside fact as parameters.
  */
 @NullMarked
 package com.dispatchflow.liveops.domain;

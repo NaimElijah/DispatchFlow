@@ -9,15 +9,16 @@ import java.util.Optional;
 
 /**
  * When stops are now expected to be reached, propagated along the stored legs when asked (DL
- * §10.4, ADR-067, ADR-114), and how far a route and a stop have come. Messaging's minute job asks
- * it instead of hearing an event, because projections change as time passes (DL §7.4).
+ * §10.4, ADR-067, ADR-114), and how far a route and a stop have come. Once messages are built,
+ * Messaging's minute job asks it instead of hearing an event, because projections change as time
+ * passes (DL §7.4).
  *
  * <p>To Be Implemented.
  */
 public interface ArrivalProjections {
 
     /**
-     * Every stop of a date's routes in force, with its projection.
+     * Every stop of a date's routes in force, with its projection if it has one.
      *
      * <p>To Be Implemented.
      *

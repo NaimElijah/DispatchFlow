@@ -4,8 +4,9 @@ import com.dispatchflow.reporting.domain.ReportingError.NegativeDistance;
 import com.dispatchflow.shared.RuleViolation;
 
 /**
- * A planned distance in whole metres, as the optimizer's legs give it (FR-38, FR-39, FR-341). It is
- * kept exact; only a screen converts it to kilometres and rounds (ADR-109).
+ * A distance in whole metres: planned, as the optimizer's legs give it (FR-38, FR-39, FR-341), or
+ * actually driven (FR-106). It is kept exact; only a screen converts it to kilometres and rounds
+ * (ADR-109).
  *
  * @param metres the distance, 0 or more
  */

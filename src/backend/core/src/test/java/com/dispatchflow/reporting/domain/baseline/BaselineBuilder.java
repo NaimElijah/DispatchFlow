@@ -10,9 +10,9 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * The test builder of {@link Baseline}: {@code aBaseline()} is a saved baseline of {@link
+ * The test builder of {@link Baseline}: {@code aBaseline().build()} is a saved baseline of {@link
  * ReportingFixtures#PLAN}, computed when the plan was published. Every state is one the commands
- * reach (ADR-127 decision 2): a baseline that names withdrawn vehicles was computed at {@link
+ * reach (ADR-127 decision 1): a baseline that names withdrawn vehicles was computed at {@link
  * #PUBLISHED_AT} and recomputed once, at {@link #COMPUTED_AT}, from the figures given.
  * {@link #build} computes a new baseline each time and saves it, so one builder may build many.
  */

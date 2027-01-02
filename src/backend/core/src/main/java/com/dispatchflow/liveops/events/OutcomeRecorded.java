@@ -10,9 +10,10 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A stop got its first outcome (DL §7.2, BR-18). Live Operations' own listener reconciles it with
- * the plan through Planning (DL §8), and Messaging sends *delivered* or *missed you* (FR-355,
- * FR-356, FR-374). A held report raises it only once a dispatcher confirms it (BR-132).
+ * A stop got its first outcome (DL §7.2, BR-18). Once the listeners are built, Live Operations'
+ * own listener reconciles it with the plan through Planning (DL §8), and Messaging sends
+ * *delivered* or *missed you* (FR-355, FR-356, FR-374). A held report raises it only once a
+ * dispatcher confirms it (BR-132).
  *
  * @param eventId the event's ID
  * @param occurredAt when the server recorded the outcome

@@ -16,17 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
  * dashed arrow, DL §2.3 rule 2): what has happened at orders' stops, which an order's change,
  * reschedule or cancel is judged by (BR-92) and its status derived from (BR-33, DL §9.6). It reads
  * the attempt's delivery: the effective outcome counts, after any correction (FR-333), and a held
- * report is not an outcome, though an arrival recorded before it counts (BR-132). A date's answer
+ * report is not an outcome, though an arrival at the stop still counts (BR-132). A date's answer
  * takes the date's stops from Planning's {@link PublishedRoutes}.
  *
- * <p>The order screens and order changes, through the order records and the CSV import, need an
- * answer before Live Operations records any report, so it first answers <em>no report</em> for
- * every stop: {@link StopProgressFact.NoFact} for one attempt, and no entry for a date's orders. It
- * answers in full, from the deliveries, once publishing and the drivers' reports are built
- * (ADR-121).
+ * <p>Order screens and order changes need an answer before Live Operations records any report. So
+ * its first version answers <em>no report</em> for every stop: {@link StopProgressFact.NoFact}
+ * for one attempt, and no entry for a date's orders. It answers from the deliveries once publishing
+ * and the drivers' reports are built (ADR-121).
  *
- * <p>To Be Implemented. It answers no report for every stop first: {@link #getState} still throws,
- * and {@link #listStatesOn} answers no entry until the deliveries are read.
+ * <p>To Be Implemented. Today {@link #getState} throws, and {@link #listStatesOn} answers with no
+ * entry.
  */
 @Transactional(readOnly = true)
 public class StopProgressService implements StopProgress {
@@ -48,7 +47,8 @@ public class StopProgressService implements StopProgress {
     /**
      * {@inheritDoc}
      *
-     * <p>To Be Implemented. It answers {@link StopProgressFact.NoFact} first.
+     * <p>To Be Implemented. Its first version answers {@link StopProgressFact.NoFact} for every
+     * attempt.
      */
     @Override
     public StopProgressFact getState(OrderId order, Attempt attempt) {

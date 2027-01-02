@@ -7,8 +7,8 @@ import java.util.Optional;
 
 /**
  * Where baselines are kept, as whole {@link Baseline} aggregates keyed by their plan (DL §3.6,
- * §4.7, FR-39). A baseline holds no personal data, so it stays as long as its plan (NFR-152,
- * ADR-109).
+ * §4.7, FR-39), and where the refusal is kept for a plan the optimizer found no baseline for. A
+ * baseline holds no personal data, so it stays as long as its plan (NFR-152, ADR-109).
  */
 public interface BaselineRepository {
 
@@ -26,8 +26,8 @@ public interface BaselineRepository {
      *
      * @param baseline the baseline, never saved
      * @throws StaleVersion when the plan already has a baseline or a recorded refusal, as when a
-     *     concurrent delivery of the same publication stored one first; the listener retries, and the
-     *     retry finds the plan settled
+     *     concurrent delivery of the same publication stored one first; a retry finds the plan
+     *     settled
      */
     void add(Baseline baseline);
 
@@ -49,8 +49,8 @@ public interface BaselineRepository {
      * @param plan the plan
      * @param cause why the optimizer found no baseline
      * @throws StaleVersion when the plan already has a baseline or a recorded refusal, as when a
-     *     concurrent delivery of the same publication stored one first; the listener retries, and the
-     *     retry finds the plan settled
+     *     concurrent delivery of the same publication stored one first; a retry finds the plan
+     *     settled
      */
     void recordRefusal(PlanId plan, RefusalCause cause);
 

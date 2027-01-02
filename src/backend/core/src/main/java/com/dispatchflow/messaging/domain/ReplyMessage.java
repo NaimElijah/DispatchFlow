@@ -8,7 +8,10 @@ package com.dispatchflow.messaging.domain;
 public enum ReplyMessage {
     /** A rating's one thank-you (FR-358). */
     THANK_YOU,
-    /** The one reminder of the rating format, for the first reply that is not a rating (FR-359). */
+    /**
+     * The one reminder of the rating format, for the first reply before a rating that is neither a
+     * rating nor an opt-out word (FR-359).
+     */
     FORMAT_REMINDER,
     /** The one confirmation of an opt-out, for a phone messaged in the last 48 hours (FR-363). */
     OPT_OUT_CONFIRMATION

@@ -68,14 +68,17 @@ import org.jspecify.annotations.Nullable;
  * The facts recorded for one stop (DL §4.5, §9.3), keyed by its {@link StopId} and created by its
  * first fact. It holds the driver's arrival, the outcome with every correction beside the original
  * (FR-333), and the reports held for a dispatcher (BR-132). Its state is derived from those
- * records, never stored, so the two can't disagree.
+ * records, never stored, so the state and the records can't disagree.
  *
  * <p>The first outcome wins (BR-18): a report that repeats it is refused silently, and one that
  * contradicts it is refused and shown to the dispatcher (BR-88, BR-90). A late outcome that would
  * take the stop off another driver's route or override a cancellation is held when the reporting
- * account was in contact meanwhile (BR-132), and an outcome on the stop's current route overtakes
- * a held report (BR-134). Every method checks all its rules before it changes anything. Its
- * records hold reasons, proofs and notes, so it is personal data.
+ * account was in contact meanwhile (BR-132). Two more kinds of report are held whatever the
+ * contacts: one from a driver the route was handed away from since (ADR-114), and, while a report
+ * is held, one from another driver or route, unless the stop is still on that route (BR-136). An
+ * outcome on the stop's current route overtakes a held report (BR-134). Every method checks all its
+ * rules before it changes anything. Its records hold reasons, proofs and notes, so it is personal
+ * data.
  *
  * <p>It is mapped for JPA (ADR-126): its key is its stop's UUID (ADR-127 decision 5), its arrival
  * nullable columns, its outcome records an ordered element collection of {@link
@@ -126,8 +129,9 @@ public class Delivery extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * A stop's delivery before its first fact, which the caller records next (DL §3.5). Saved only
-     * once a command records something; with nothing recorded it is *pending*, as no delivery is.
+     * A stop's delivery before its first fact. The caller records the fact next, and stores the
+     * delivery only then (DL §3.5). With nothing recorded it is *pending*, the same as a stop that
+     * has no delivery.
      *
      * @param stop the stop, which keys the delivery
      * @param order its order
@@ -146,10 +150,11 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * decision 8), never one that needs an outside fact.
      *
      * @throws StoredStateInvalid when a stored list has a gap in its positions, or the state breaks
-     *     an invariant: a correction comes first or changes nothing, a report stays held beside an
-     *     outcome, a held report is overtaken with no outcome, two held reports share an ID, a
-     *     confirmed held report is not the original outcome, a reported outcome doesn't count from
-     *     its report's time, or a driver's delivered lacks its proof
+     *     an invariant: a correction comes first, a later record is not a correction, a correction
+     *     changes nothing, a report stays held beside an outcome, a held report is overtaken with
+     *     no outcome, two held reports share an ID, a confirmed held report is not the original
+     *     outcome, a reported outcome doesn't count from its report's time, or a driver's delivered
+     *     lacks its proof, or a photo when left at the door
      */
     @PostLoad
     void checkStored() {
@@ -244,12 +249,12 @@ public class Delivery extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Where the delivery stands, for {@code StopProgress} and {@code ExecutionFacts} (DL §9.3,
-     * §9.6): the effective outcome, then an open held report, then an arrival.
+     * Where the delivery stands, for {@code StopProgress} and {@code ExecutionFacts} once their
+     * reads are built (DL §9.3, §9.6): the effective outcome, then an open held report, then an
+     * arrival.
      *
      * @return the derived state; a held report is not an outcome (BR-132), and {@link
-     *     DeliveryStatus#HELD} hides an arrival recorded before it, which {@link #hasArrival()}
-     *     still answers
+     *     DeliveryStatus#HELD} hides a recorded arrival, which {@link #hasArrival()} still answers
      */
     public DeliveryStatus status() {
         if (!outcomes.isEmpty()) {
@@ -275,9 +280,9 @@ public class Delivery extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * When the effective outcome happened, the time Live Operations' view gives (ADR-107): the
-     * report's corrected time, the time a dispatcher recorded it on a driver's behalf, or for a
-     * correction the time it states, else the original's.
+     * When the effective outcome happened, the time Live Operations' view gives once built
+     * (ADR-107): the report's corrected time, the time a dispatcher recorded it on a driver's
+     * behalf, or for a correction the time it states, else the original's.
      *
      * @return the time, or empty when the stop has no outcome
      */
@@ -288,9 +293,9 @@ public class Delivery extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Whether the driver's arrival is recorded, whatever the state shows. A rule that turns on the
-     * stop being *arrived* or having an outcome, such as BR-92's order lock and FR-373's message
-     * cut-off, asks this beside {@link #effectiveOutcome()}, because {@link #status()} shows
+     * Whether the driver's arrival is recorded, whatever the state shows. Ask this beside {@link
+     * #effectiveOutcome()} for a rule that turns on the stop being *arrived* or having an outcome,
+     * such as BR-92's order lock and FR-373's message cut-off, because {@link #status()} shows
      * {@link DeliveryStatus#HELD} over an arrival while a report is held.
      *
      * @return {@code true} once an arrival is recorded
@@ -312,17 +317,17 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * Records the driver's arrival (FR-29, BR-87). An arrival is never held (DL §9.3), and nothing
      * reacts to it alone (DL §7.4), so it raises no event. While a report is held it is recorded and
      * the state stays *held* (BR-132). An arrival from a driver the route was handed away from since
-     * is refused, even for a time before the hand-over, because an arrival can't be held and it
-     * would end the recipient's messages (FR-373, ADR-114).
+     * is refused, even for a time before the hand-over, because an arrival can't be held, and
+     * recording it would end the recipient's messages (FR-373, ADR-114).
      *
      * @param report who sent it, for which route, and when
      * @param entitlement Planning's answer for the report's route at its corrected time
      * @param where where the stop is now
      * @throws RuleViolation with {@link ReportAfterCancellation} when the report is timed at or after
-     *     a cancellation (BR-90), {@link StopNotOnYourRoute} when the report's driver did not drive
-     *     the route then or does not drive it now (BR-02, BR-110, ADR-114), {@link
-     *     ArrivalAfterOutcome} when an outcome stands, or {@link ArrivalAlreadyRecorded}, in that
-     *     order
+     *     a cancellation (BR-90), {@link StopNotOnYourRoute} when the stop was not on the report's
+     *     route then, or the report's driver did not drive that route then or does not drive it now
+     *     (BR-02, BR-110, ADR-114), {@link ArrivalAfterOutcome} when an outcome stands, or {@link
+     *     ArrivalAlreadyRecorded}, in that order
      */
     public void recordArrival(DriverReport report, Entitlement entitlement, StopWhereabouts where) {
         Objects.requireNonNull(report, "report");
@@ -344,8 +349,8 @@ public class Delivery extends AggregateRoot implements PersonalData {
 
     /**
      * Records a driver's *delivered* report, or holds it for a dispatcher (FR-29, BR-132). A report
-     * from a driver the route was handed away from since is always held, whatever the contacts
-     * (ADR-114).
+     * from a driver the route was handed away from since is never recorded directly: unless a rule
+     * refuses it, it is held, whatever the contacts (ADR-114).
      *
      * @param report who sent it, for which route, and when
      * @param proof the proof sent with it (FR-30)
@@ -360,7 +365,8 @@ public class Delivery extends AggregateRoot implements PersonalData {
      *     NotALeaveAtDoorOrder} (FR-366), {@link LeftAtDoorNeedsPhoto} (FR-368), {@link
      *     ReportAfterCancellation} (BR-88, BR-90), {@link StopNotOnYourRoute} (BR-02, BR-110,
      *     ADR-114), {@link SameOutcomeAlreadyRecorded} or {@link OutcomeAlreadyRecorded} (BR-18,
-     *     BR-88, BR-90, and against the same driver's open held report, ADR-107), in that order
+     *     BR-88, BR-90, and against the same driver and route's open held report, ADR-107), in that
+     *     order
      */
     public ReportAnswer recordOrHoldDelivered(
             DriverReport report,
@@ -391,8 +397,8 @@ public class Delivery extends AggregateRoot implements PersonalData {
 
     /**
      * Records a driver's *failed* report, or holds it for a dispatcher (FR-29, FR-242, BR-132). A
-     * report from a driver the route was handed away from since is always held, whatever the
-     * contacts (ADR-114).
+     * report from a driver the route was handed away from since is never recorded directly: unless
+     * a rule refuses it, it is held, whatever the contacts (ADR-114).
      *
      * @param report who sent it, for which route, and when
      * @param reason why it failed (BR-109)
@@ -403,8 +409,8 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * @return what was done: recorded, with any held reports it overtook, or held
      * @throws RuleViolation with {@link ReportAfterCancellation} (BR-88, BR-90), {@link
      *     StopNotOnYourRoute} (BR-02, BR-110, ADR-114), {@link SameOutcomeAlreadyRecorded} or {@link
-     *     OutcomeAlreadyRecorded} (BR-18, BR-88, BR-90, and against the same driver's open held
-     *     report, ADR-107), in that order
+     *     OutcomeAlreadyRecorded} (BR-18, BR-88, BR-90, and against the same driver and route's
+     *     open held report, ADR-107), in that order
      */
     public ReportAnswer recordOrHoldFailed(
             DriverReport report,
@@ -421,8 +427,8 @@ public class Delivery extends AggregateRoot implements PersonalData {
 
     /**
      * Records an outcome a dispatcher made on a driver's behalf (FR-73, FR-257), needing no proof
-     * (FR-367) and no entitlement. It overtakes every held report (BR-134) and starts no route run:
-     * it takes no {@link DriverReport} (ADR-107).
+     * (FR-367) and no entitlement. It overtakes every open held report (BR-134) and starts no route
+     * run: it takes no {@link DriverReport} (ADR-107).
      *
      * @param by the dispatcher
      * @param route the route whose driver it is recorded for
@@ -452,9 +458,9 @@ public class Delivery extends AggregateRoot implements PersonalData {
      * change the kind, the reason or its text, or *left at the door* alone; the proof is not
      * compared, because a dispatcher's outcome never carries one (ADR-114). Correcting a failed stop
      * to delivered after a put-back is allowed while the put-back's stop has no outcome, and then
-     * raises {@link PutBackSuperseded}, on which Live Operations' own listener asks Planning to take
-     * that stop off (FR-404, ADR-114). A correction raises no other event: nothing reacts to one
-     * (FR-374, ADR-064).
+     * raises {@link PutBackSuperseded}, on which Live Operations' own listener, once built, asks
+     * Planning to take that stop, or its drop, off (FR-404, ADR-114). A correction raises no other
+     * event: nothing reacts to one (FR-374, ADR-064).
      *
      * @param corrected the outcome the stop now has, which can't carry a proof (FR-367)
      * @param reason why (FR-333)
@@ -523,8 +529,8 @@ public class Delivery extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Confirms a held report: it becomes the stop's outcome, and every other held report is refused
-     * as BR-90 says (BR-132, BR-18).
+     * Confirms a held report: it becomes the stop's outcome, and every other open held report is
+     * refused as BR-90 says (BR-132, BR-18).
      *
      * @param report the held report
      * @param by the dispatcher

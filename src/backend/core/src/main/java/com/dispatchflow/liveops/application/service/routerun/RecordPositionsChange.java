@@ -73,13 +73,13 @@ public class RecordPositionsChange {
      * @param route the route the batch was sent for
      * @param fixes the positions, in the order recorded
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
-     * @return how many positions it kept; none when the rule accepts none, or the call is a resend
-     *     whose stored answer it returns
+     * @param digest the request's hash
+     * @return how many positions it kept; 0 when the rule accepts none, or the call is a resend,
+     *     which keeps none
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code
      *     DeviceTimeOutOfRange} for a fix's device instant outside the years 1 to 9999
      * @throws NotFound when no plan in force holds the route
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's (NFR-130)
      * @throws StaleVersion when a concurrent send recorded the key first
      */

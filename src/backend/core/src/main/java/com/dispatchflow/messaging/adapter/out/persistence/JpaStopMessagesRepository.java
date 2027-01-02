@@ -28,9 +28,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>A day's cap counts the messages that reached, during that Israel day, a state that counts
  * toward it ({@code MessageState.countsTowardTheDailyCap}), because a message keeps no claim time
- * once its state moves on. A message reaches every such state when it is claimed or later, so a
- * claim made today is never missed; one claimed late yesterday whose state moved on today counts
- * today too, which errs on the side of NFR-196's limit.
+ * once its state moves on. A message reaches every such state when it is claimed or later, so every
+ * claim made today counts unless the provider refused it. One claimed late yesterday whose state
+ * moved on today counts today too, which errs on the side of NFR-196's limit.
  */
 @Component
 class JpaStopMessagesRepository implements StopMessagesRepository {
@@ -74,12 +74,12 @@ class JpaStopMessagesRepository implements StopMessagesRepository {
     /**
      * {@inheritDoc}
      *
-     * <p>A message a trigger added is numbered from the messages loaded, so two triggers that change
-     * one loaded version give their messages the same type and sequence. Hibernate inserts the new
-     * message before it updates the root, so the later one breaks the messages' uniqueness before
-     * its version is checked. The messages keep that uniqueness themselves, so only a concurrent
-     * save breaks it, and the violation answers {@code StaleVersion} as the version check would
-     * have. Any other constraint violation passes through.
+     * <p>A message a trigger added is numbered from the messages loaded, so two triggers that each
+     * add a message of one type to the same loaded version give it the same sequence. Hibernate
+     * inserts the new message before it updates the root, so the later one breaks the messages'
+     * uniqueness before its version is checked. The aggregate keeps that uniqueness itself, so only
+     * a concurrent save breaks it, and the violation answers {@code StaleVersion} as the version
+     * check would have. Any other constraint violation passes through.
      */
     @Override
     public void save(StopMessages messages) {

@@ -20,9 +20,15 @@ public record Answer(Counted countedAs, Optional<ReplyMessage> messageToSendBack
         RATING_AND_COMMENT,
         /** A comment only (FR-360). */
         COMMENT,
-        /** Nothing: an opt-out word, a blank reply, or a bare rating after the first (FR-357). */
+        /**
+         * Nothing: an opt-out word, a blank reply, a bare rating after the first (FR-357), or any
+         * reply once the request keeps its most comments (FR-423).
+         */
         NOTHING,
-        /** Not an answer to this request: received outside its 48 hours, so not kept (FR-379). */
+        /**
+         * Not an answer to this request, so not kept by it: received outside its 48 hours (FR-379),
+         * or handled after its phone was removed.
+         */
         DISCARDED
     }
 

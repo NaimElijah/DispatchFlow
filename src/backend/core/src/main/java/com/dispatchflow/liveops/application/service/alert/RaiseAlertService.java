@@ -10,10 +10,11 @@ import com.dispatchflow.shared.StopId;
 
 /**
  * Live Operations' implementation of {@link RaiseAlert}, which Messaging's listener on {@code
- * RatingReceived} calls (FR-361, DL §2.2). A rated stop was delivered, so its delivery names the
- * route that served it, and Planning's {@link PublishedRoutes} that route's plan and its date; the
- * {@code AlertSubject.LowRating} is keyed on the rating request, so a retried listener raises it
- * once (ADR-107 point 4). {@link RaiseAlertServiceChange} holds the transaction that raises it.
+ * RatingReceived} calls once it is built (FR-361, DL §2.2). A rated stop was delivered, so its
+ * delivery names the route that served it, and Planning's {@link PublishedRoutes} that route's plan
+ * and its date; the {@code AlertSubject.LowRating} is keyed on the rating request, so a retried
+ * listener raises it once (ADR-107 point 4). {@link RaiseAlertServiceChange} holds the transaction
+ * that raises it.
  *
  * <p>After the commit, it tells the open screens of the alert raised through {@link LiveUpdates},
  * and calls {@link PushNotifier#alertStaff}, so a staff phone app in the background learns of it

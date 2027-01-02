@@ -91,14 +91,16 @@ public class MessagePlanRevisedChange {
      * in force, each joined stop's arrival from {@link ArrivalProjections#findStopArrival}, each
      * dropped stop's progress from {@link ArrivalProjections#getProgress} with the route that held
      * it, and the phones from {@link RecipientContacts} in one call for the stops' orders. A joined
-     * stop with no projection, which a later revision already took off, is left out.
+     * stop that {@code findStopArrival} answers empty for, because a later revision took it off, is
+     * left out.
      *
      * <p>To Be Implemented.
      *
      * @param event the revision
      * @param now the time the arrivals are projected for
      * @return the stops to trigger
-     * @throws NotFound when a stop's order is gone, so the delivery is retried
+     * @throws NotFound when a stop's order is gone or the plan has no such revision, so the event
+     *     is delivered again
      */
     @Transactional(readOnly = true)
     public Triggers listJoinedAndDroppedStops(PlanRevised event, Instant now) {
@@ -139,7 +141,7 @@ public class MessagePlanRevisedChange {
     }
 
     /**
-     * The stops a revision triggers, as {@link #listJoinedAndDroppedStops} read them. They hold
+     * The stops a revision triggers, as {@link #listJoinedAndDroppedStops} read them. It holds
      * phones, so it prints redacted.
      *
      * @param joinedStops the stops that joined a route in progress

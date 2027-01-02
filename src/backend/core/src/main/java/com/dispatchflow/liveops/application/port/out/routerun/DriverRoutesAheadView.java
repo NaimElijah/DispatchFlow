@@ -10,8 +10,8 @@ import java.util.Objects;
 
 /**
  * A driver's own routes from today on, each listed with its date, so a route for a later date is
- * found and opened, as the alert of FR-152 opens it (FR-324). It names IDs and dates only; the stops
- * and their details come from the day's view, read per date.
+ * found and opened, as the alert of FR-152 opens it (FR-324). It names no stop: the stops and their
+ * details come from the day's view, read per date.
  *
  * <p>To Be Implemented.
  *

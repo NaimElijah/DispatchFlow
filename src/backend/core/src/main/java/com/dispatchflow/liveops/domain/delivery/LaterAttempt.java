@@ -7,8 +7,8 @@ import com.dispatchflow.shared.StopId;
 import java.util.Objects;
 
 /**
- * Whether the order was put back after this stop, and what its new stop has, as the use case reads
- * it before a correction (FR-258, FR-404, ADR-107). Only a failed stop is put back (FR-75).
+ * Whether the order was put back after this stop, and what its new stop has, as {@link
+ * Delivery#correct} takes it (FR-258, FR-404, ADR-107). Only a failed stop is put back (FR-75).
  */
 public sealed interface LaterAttempt {
 

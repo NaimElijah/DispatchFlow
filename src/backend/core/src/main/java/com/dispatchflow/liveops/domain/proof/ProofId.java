@@ -4,9 +4,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Names an uploaded proof of delivery. The phone uploads the proof first, under its outbox row's ID,
- * and then sends the report that names it (FR-30, ADR-087). A local ID: only Live Operations names
- * it.
+ * Names an uploaded proof of delivery. Once proof upload is built, the phone uploads the proof
+ * first, under its outbox row's ID, and then sends the report that names it (FR-30, ADR-087). A
+ * local ID: only Live Operations names it.
  *
  * @param value the UUID
  */

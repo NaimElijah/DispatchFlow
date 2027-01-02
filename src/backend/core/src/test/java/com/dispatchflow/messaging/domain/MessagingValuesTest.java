@@ -26,7 +26,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Messaging's values (DL §3.3): the company name, the dispatch phone, quarter hours, the cap and the phone. */
+/**
+ * Messaging's values (DL §3.3): the company name, the dispatch phone, quarter hours, the cap and
+ * the recipient's phone.
+ */
 class MessagingValuesTest {
 
     // --- the company name (FR-349, FR-382)

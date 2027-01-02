@@ -20,7 +20,7 @@ import java.util.Optional;
 
 /**
  * A driver's own routes of a date: the stops in order with their projected arrivals, windows,
- * customer details and notes (FR-27, FR-96, FR-154, FR-251, FR-324, placement P6). It holds the
+ * customer details and notes (FR-27, FR-96, FR-154, FR-251, FR-324, ADR-120). It holds the
  * recipients' details, so it prints redacted.
  *
  * <p>To Be Implemented.
@@ -92,7 +92,8 @@ public record DriverDayView(DeliveryDate date, AccountId driver, List<DriverRout
      * @param order its order
      * @param status its delivery's status
      * @param projectedArrival its projected arrival, or its planned one before the route moves
-     *     (FR-27, FR-96, FR-254); empty when it has an outcome or is not timed
+     *     (FR-27, FR-96, FR-254); empty when the driver has arrived at it, it has an outcome or it
+     *     is not timed
      * @param window its time window, whose end the screen counts down to (FR-154)
      * @param location the stop's stored coordinates, which Navigate sends to Waze or Google Maps,
      *     so a location placed by hand is honoured (FR-28, FR-325); empty when they are not known

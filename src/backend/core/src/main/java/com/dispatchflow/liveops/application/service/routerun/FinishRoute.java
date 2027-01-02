@@ -19,7 +19,7 @@ import com.dispatchflow.shared.application.StaleVersion;
  * A driver finishes their route, perhaps with stops pending after a warning, and the dispatcher is
  * alerted when stops are (FR-68, FR-329, ADR-107). The phone's outbox may send the finish offline
  * (FR-70), with a request key, as it sends a report, so a resend gets the stored answer and changes
- * nothing (BR-28, NFR-65, ADR-087), and a key reused with another body is refused (NFR-130).
+ * nothing (BR-28, NFR-65, ADR-087), and a key reused for another request is refused (NFR-130).
  *
  * <p>{@link FinishRouteChange#apply} holds the transaction, and reads first: the finish's {@code
  * CorrectedTime} (BR-114), Planning's {@link RouteMembership#findDriversAt} for the route's drivers
@@ -29,15 +29,17 @@ import com.dispatchflow.shared.application.StaleVersion;
  * with stops pending</em> alert when any are, the receipt {@link
  * com.dispatchflow.liveops.application.port.out.RecordedReport.Finished} and the audit record. A
  * late report after the finish is still accepted and changes no run (ADR-107). Like every changing
- * call it writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * call it writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). A
+ * stale version's refusal is the exception: the web layer's call wrapper records it instead
+ * (ADR-140).
  *
  * <p>The alert is stored with its plan's date from {@link PublishedRoutes}. After the commit, it
  * tells the open screens through {@link LiveUpdates}, and for each alert raised calls {@link
  * PushNotifier#alertStaff}, so a staff phone app in the background learns of it (FR-405, ADR-083).
  *
- * <p>To Be Implemented. It comes with the request key and the pending-stops alert through {@link
- * AlertRepository}, and the push through {@link PushNotifier}. Rows: FR-68, FR-70, FR-329, BR-28,
- * NFR-65, NFR-130, ADR-107.
+ * <p>To Be Implemented. The request key and the pending-stops alert through {@link AlertRepository}
+ * are built after the finish itself, and the push through {@link PushNotifier} after them. Rows:
+ * FR-68, FR-70, FR-329, BR-28, NFR-65, NFR-130, ADR-107.
  */
 public final class FinishRoute {
 
@@ -67,14 +69,14 @@ public final class FinishRoute {
      * @param route the route
      * @param time the device's time of the finish and its clock when it sent it
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
+     * @param digest the request's hash
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code
      *     DeviceTimeOutOfRange}; {@code NotYourRoute} when the driver is not both the route's
      *     driver at that time and now (BR-02, ADR-114); else {@code RouteAlreadyFinished}
      * @throws NotFound when no plan in force holds the route; the phone's outbox marks the row
      *     refused (ADR-121).
      * @throws RouteNotStarted when the route has no run (ADR-107)
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's: a {@code RecordedReport} case other than {@code Finished}
      *     (NFR-130)
      * @throws StaleVersion when another writer saved the run meanwhile, or a concurrent send

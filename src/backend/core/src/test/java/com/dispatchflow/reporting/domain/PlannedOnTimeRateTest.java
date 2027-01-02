@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * The planned on-time rate (FR-266): orders served inside their windows over every order of the day,
  * a dropped order counting as not on time, a leave-at-door order judged on its preferred window
- * (FR-370), and cancelled orders left out (BR-30).
+ * (FR-370), cancelled orders left out (BR-30), the days the clock changes, and the refused counts.
  */
 class PlannedOnTimeRateTest {
 

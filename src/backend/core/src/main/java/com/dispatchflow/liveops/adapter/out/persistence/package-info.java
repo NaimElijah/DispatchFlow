@@ -6,7 +6,8 @@
  * the record type itself can't be (ADR-127 decision 6).
  *
  * <p>It will also implement the ports ADR-130 decision 4 gives it, which no class implements yet:
- * {@code LiveOpsViews} and {@code ReportReceipts}.
+ * {@code LiveOpsViews}, {@code ReportReceipts} and the port, not declared yet, through which the
+ * proof store reaches its bindings and tombstones.
  *
  * <p>Hibernate reads the registration below when it scans this package, so a stored {@code
  * CorrectedTime} is rebuilt through {@code StoredStateInvalid.restoreOrThrow}: a device instant its

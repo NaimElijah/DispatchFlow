@@ -35,9 +35,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * A plan's baseline (DL §4.7): computed once when the plan is published (FR-39, FR-342), recomputed
- * only when a re-optimization withdraws a vehicle (FR-267 to FR-271), compared on kilometres and
- * on-time only after that (FR-269), not compared for a cancelled plan (FR-338), and leaving out the
- * orders cancelled since (BR-30).
+ * only when a revision withdraws a vehicle (FR-267 to FR-271) or adds orders (ADR-109), compared on
+ * every measure until a vehicle is withdrawn and then on kilometres and on-time alone (FR-269), not
+ * compared for a cancelled plan (FR-338), and leaving out the orders cancelled since (BR-30).
  */
 class BaselineTest {
 

@@ -23,10 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transactions of {@link SendDueMessages}, which hold none of its outside calls (ADR-129
  * decision 3): one lists the stops with a message to send; one per stop drops its stale messages
- * and claims its pending ones under the day's lock, and commits the claim before the send; and one
- * per message records the provider's answer, opening a {@code RatingRequest} in the transaction of
- * a <em>delivered</em> message's acceptance (DL §6.2). Each step that changes a stop writes its
- * audit record.
+ * and claims its pending ones, and its retryable ones of unknown outcome, under the day's lock, and
+ * commits the claim before the send; and one per message records the provider's answer, opening a
+ * {@code RatingRequest} in the transaction of a <em>delivered</em> message's acceptance (DL §6.2).
+ * Each step that changes a stop writes its audit record.
  *
  * <p>To Be Implemented. Rows: NFR-190, NFR-191, NFR-198.
  */
@@ -83,9 +83,9 @@ public class SendDueMessagesChange {
 
     /**
      * Drops the stop's stale messages ({@code StopMessages.dropStale}, NFR-190), and claims each
-     * pending one against the day's {@code DailySendCap}, read through {@code
-     * StopMessagesRepository.readDailyCapUnderLock} under the day's lock, and its own phone's
-     * {@code PhoneConsent} (NFR-196, FR-363, ADR-117).
+     * pending one, and each retryable one of unknown outcome, against the day's {@code
+     * DailySendCap}, read through {@code StopMessagesRepository.readDailyCapUnderLock} under the
+     * day's lock, and its own phone's {@code PhoneConsent} (NFR-196, FR-363, ADR-117).
      *
      * <p>To Be Implemented.
      *

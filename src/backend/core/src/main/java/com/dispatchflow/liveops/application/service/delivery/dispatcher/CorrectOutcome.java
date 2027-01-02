@@ -24,9 +24,11 @@ import java.util.Optional;
  * tells whether it has an outcome, which together make the domain's {@code LaterAttempt} (FR-258,
  * FR-404, ADR-107); and Customers &amp; Orders' {@link StopOrders} for the door flag. Then it calls
  * {@code Delivery.correct} with the audit record. Correcting a failed stop to delivered after a
- * put-back raises {@code PutBackSuperseded}, which takes the put-back's stop off its plan and
- * returns the order to its earlier attempt (FR-404, ADR-114, ADR-121). Like every changing call it
- * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). After the
+ * put-back whose stop has no outcome raises {@code PutBackSuperseded}, which takes the put-back's
+ * stop, or its drop (the order left off the routes), off its plan and returns the order to its
+ * earlier attempt (FR-404, ADR-114, ADR-121). Like every changing call it writes its audit record,
+ * a refused attempt's in its own transaction (NFR-23, ADR-110). A stale version's
+ * refusal is the exception: the web layer's call wrapper records it instead (ADR-140). After the
  * commit, it tells the open screens through {@link LiveUpdates}.
  *
  * <p>To Be Implemented. Rows: FR-333, FR-374, FR-404.

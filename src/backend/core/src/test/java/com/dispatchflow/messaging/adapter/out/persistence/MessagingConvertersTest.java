@@ -20,7 +20,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Messaging's converters: each value's column, its null, and the stored values its type refuses. */
+/**
+ * Messaging's converters: each value's column, its null, the stored values its type refuses, and
+ * that each is applied automatically.
+ */
 class MessagingConvertersTest {
 
     private static final Instant QUARTER = Instant.parse("2030-01-01T08:15:00Z");

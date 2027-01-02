@@ -14,8 +14,8 @@ import java.util.Objects;
  * <p>The stream is filtered by role, and the Driver role gets its own published routes and nothing
  * else (ADR-035). So a case a driver's screen hears names the driver it is for, and the adapter sends
  * it to that driver's streams and to the staff's, without asking Planning who drives what. The web
- * app learns of a route change only this way (FR-347), and alerts a driver who has it open on their
- * route (FR-391).
+ * app, which gets no push, learns of a route change from this stream and reads the route again when
+ * the stream reconnects (FR-347), and alerts a driver who has it open on their route (FR-391).
  *
  * <p>To Be Implemented.
  */

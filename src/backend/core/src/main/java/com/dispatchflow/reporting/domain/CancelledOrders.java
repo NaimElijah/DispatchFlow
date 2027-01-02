@@ -5,8 +5,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The orders of a date that are cancelled now, as Customers &amp; Orders' view gives them. Neither
- * on-time rate counts them, and neither does the baseline's (BR-30, ADR-109).
+ * The orders of a date that are cancelled now, as Customers &amp; Orders' view gives them. Both
+ * on-time rates, measured and planned, leave them out, the baseline's planned rate included (BR-30,
+ * ADR-109).
  *
  * @param orders the cancelled orders, in the order the view gave them
  */

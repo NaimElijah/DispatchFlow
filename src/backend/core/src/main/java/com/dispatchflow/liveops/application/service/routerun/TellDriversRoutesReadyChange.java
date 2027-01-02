@@ -28,7 +28,7 @@ public class TellDriversRoutesReadyChange {
     }
 
     /**
-     * The drivers with a route on the published plan.
+     * Lists the drivers with a route on the published plan.
      *
      * <p>To Be Implemented.
      *

@@ -18,7 +18,7 @@ public sealed interface StopWhereabouts {
      * The cancellation a report timed before it would override (BR-130, BR-132).
      *
      * @param time the report's corrected time
-     * @return the cancellation's kind, when the stop was cancelled after that time
+     * @return the cancellation's kind, when the stop was cancelled after that time; else empty
      */
     default Optional<CancellationKind> cancellationAfter(CorrectedTime time) {
         return Optional.empty();

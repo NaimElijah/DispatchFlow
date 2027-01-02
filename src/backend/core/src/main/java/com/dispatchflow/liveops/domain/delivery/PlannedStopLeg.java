@@ -12,7 +12,7 @@ import java.util.Objects;
  * window, and whether it is a door stop, whose window does not bind (BR-119, BR-122).
  *
  * @param stop the stop
- * @param legFromPrevious the buffered travel from the depot or the stop before it
+ * @param legFromPrevious the buffered travel from the route's start or the stop before it
  * @param service the service time at the stop
  * @param window the stop's window
  * @param isDoorStop whether it is a leave-at-door stop

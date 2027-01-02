@@ -41,7 +41,7 @@ public final class ProofQueries {
     }
 
     /**
-     * One proof's file.
+     * Returns one proof's file.
      *
      * <p>To Be Implemented.
      *
@@ -49,9 +49,9 @@ public final class ProofQueries {
      *     route
      * @param proof the proof's ID, as the stop's history names it
      * @return the stored image
-     * @throws NotFound when no file is stored under the ID, or retention deleted it (NFR-184), or the
-     *     actor views through the Driver role alone and the proof's stop is on no route in force
-     *     that they drive (BR-02)
+     * @throws NotFound when no file is stored under the ID, or retention deleted it (NFR-184).
+     *     Also, for an actor who views through the Driver role alone, when no delivery names the
+     *     proof or its stop is on no route in force that they drive (BR-02)
      */
     public ProofUpload getProof(Actor actor, ProofId proof) {
         throw new UnsupportedOperationException("To Be Implemented.");

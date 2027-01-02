@@ -18,7 +18,7 @@ import java.util.Optional;
 public sealed interface StopReport {
 
     /**
-     * The route the report was sent for.
+     * Returns the route the report was sent for.
      *
      * <p>To Be Implemented.
      *
@@ -27,7 +27,7 @@ public sealed interface StopReport {
     RouteId route();
 
     /**
-     * The reported stop.
+     * Returns the reported stop.
      *
      * <p>To Be Implemented.
      *

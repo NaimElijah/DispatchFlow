@@ -10,9 +10,9 @@ import java.util.Objects;
 
 /**
  * The company's name as every message starts with it (FR-349, FR-382). Access owns the name and
- * checks it (ADR-104); the application layer translates Access's answer into this value (DL
- * §2.3, rule 1), which checks again what a message relies on: a name under the kernel's text rule,
- * not blank, and at most 19 characters, so every message fits 70 (FR-382).
+ * checks it (ADR-104). Once messages are built, the application layer translates Access's answer
+ * into this value (DL §2.3, rule 1), which checks again what a message relies on: a name under the
+ * kernel's text rule, not blank, and at most 19 characters, so every message fits 70 (FR-382).
  *
  * <p>The length is counted in UTF-16 units, the units an SMS is counted in, as Access counts it.
  *

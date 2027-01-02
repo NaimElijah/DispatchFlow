@@ -19,16 +19,16 @@ import com.dispatchflow.planning.events.RouteHandedOver;
  *
  * <p>A route handed over has a new driver in the current revision. The driver it left is in no
  * route of that revision, so {@link #on(RouteHandedOver, CallContext)} tells them from Planning's
- * {@code RouteHandedOver}, which names both drivers (FR-71), with the same update and push. It reads
- * nothing, so it opens no transaction.
+ * {@code RouteHandedOver}, which names both drivers (FR-71), with the same update and push. That
+ * method reads nothing, so it opens no transaction.
  *
- * <p>Delivery is at least once (ADR-064), and a repeated notice carries no data (NFR-218), so it
- * records no {@code ProcessedEvents} pair.
+ * <p>Delivery is at least once (ADR-064). A repeated update or push only says again that something
+ * changed (NFR-218), so it records no {@code ProcessedEvents} pair.
  *
- * <p>To Be Implemented. It serves the stream: the first revision after publishing, which the
- * driver's web screens and the unconfirmed list hear, and the hand-over, which comes with
- * re-optimization. The push goes through {@link PushNotifier}. Rows: FR-71, FR-97, FR-249, FR-347,
- * FR-391.
+ * <p>To Be Implemented. The update on the open screens for a revision after publishing, which the
+ * driver's web screens and the unconfirmed list hear, is built first. The update for a hand-over
+ * comes with re-optimization, and the push through {@link PushNotifier} comes last. Rows: FR-71,
+ * FR-97, FR-249, FR-347, FR-391.
  */
 public final class TellDriversOfRevision {
 
@@ -53,7 +53,7 @@ public final class TellDriversOfRevision {
     /**
      * Tells the driver of each changed route.
      *
-     * <p>To Be Implemented. It serves the stream and the push.
+     * <p>To Be Implemented.
      *
      * @param event the revision
      * @param call the listener's server step
@@ -65,7 +65,7 @@ public final class TellDriversOfRevision {
     /**
      * Tells the driver a handed-over route left that it is no longer theirs (FR-71).
      *
-     * <p>To Be Implemented. It serves the stream and the push.
+     * <p>To Be Implemented.
      *
      * @param event the hand-over, naming the driver the route left
      * @param call the listener's server step

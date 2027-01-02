@@ -109,8 +109,9 @@ public final class DispatchPhone {
         try {
             return PHONE_NUMBERS.parse(phone.e164(), ISRAEL);
         } catch (NumberParseException unreadable) {
-            // A number from PhoneNumber is E.164, which libphonenumber always reads; the cause is
-            // dropped because its message may quote the number.
+            // libphonenumber reads every number that PhoneNumber.parse accepts. Only a damaged
+            // stored one, such as a country code alone, gets here. The cause is dropped because its
+            // message may quote the number.
             throw new AssertionError("an E.164 number must be readable");
         }
     }

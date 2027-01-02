@@ -4,8 +4,8 @@ import com.dispatchflow.shared.DomainError;
 
 /**
  * The refusals of the Recipient Messaging context (DL §4.6). Their fields become the response's
- * parameters (ADR-043), so none carries a phone, a message's text, a reply or a comment: an ID or
- * a limit says what was refused.
+ * parameters (ADR-043), so none carries a phone, a message's text, a reply or a comment: an ID, a
+ * limit or a rating's number says what was refused.
  *
  * <p>Most of Messaging's rules refuse nothing: a message that may not go is simply not created, and
  * a reply that counts for nothing is discarded (DL §4.6).
@@ -61,18 +61,20 @@ public sealed interface MessagingError extends DomainError {
     record MessageNotClaimable(OutgoingMessageId message) implements MessagingError {}
 
     /**
-     * The sender reported a provider's answer for a message it has not claimed, or that was dropped
-     * meanwhile (DL §9.5, NFR-190).
+     * The sender reported a provider's answer for a message that is not being sent: not claimed,
+     * already answered, already of unknown outcome, or dropped meanwhile (DL §9.5, NFR-190). One
+     * exception: an acceptance is still recorded for a message dropped as stale while it was being
+     * sent (ADR-108).
      *
      * @param message the message
      */
     record MessageNotSending(OutgoingMessageId message) implements MessagingError {}
 
     /**
-     * A rating request's personal data removed while some is left and none of it is due: its phone
-     * goes 90 days after its question was accepted, and each comment 90 days after its own reply
-     * was received (NFR-184, NFR-193, ADR-108). Other modules declare the same error with the same
-     * meaning.
+     * A removal of a rating request's personal data was asked for while some is left and none of it
+     * is due yet: its phone goes 90 days after its question was accepted, and each comment 90 days
+     * after its own reply was received (NFR-184, NFR-193, ADR-108). Other modules declare the same
+     * error with the same meaning.
      */
     record RetentionNotOver() implements MessagingError {}
 }

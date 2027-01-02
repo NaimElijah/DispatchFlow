@@ -5,9 +5,12 @@ package com.dispatchflow.liveops.domain.delivery;
  * first, then an open held report, then an arrival.
  */
 public enum DeliveryStatus {
-    /** No fact stands: nothing is recorded, or every held report was refused. */
+    /**
+     * No outcome, open held report or arrival: nothing is recorded, or only held reports that a
+     * dispatcher refused.
+     */
     PENDING,
-    /** The driver arrived, with no outcome yet. */
+    /** The driver arrived, and there is no outcome and no report waiting. */
     ARRIVED,
     /** A report waits for a dispatcher's decision, and no outcome stands (BR-132). */
     HELD,

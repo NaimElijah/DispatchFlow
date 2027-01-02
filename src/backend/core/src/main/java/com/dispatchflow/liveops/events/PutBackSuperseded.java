@@ -11,9 +11,10 @@ import java.util.Objects;
 
 /**
  * A failed stop was corrected to delivered after its order was put back, so the put-back's stop is
- * no longer needed (FR-404, ADR-107). Live Operations' own listener calls Planning's API, which
- * takes that stop off its route with the FR-404 cause; Planning never listens to Live Operations,
- * so the module graph keeps pointing one way (ADR-040, ADR-114).
+ * no longer needed (FR-404, ADR-107). Once built, Live Operations' own listener calls Planning's
+ * API, which takes the put-back's stop off its route, or its drop off the plan, with the FR-404
+ * cause. Planning never listens to Live Operations, so the module graph keeps pointing one way
+ * (ADR-040, ADR-114).
  *
  * @param eventId the event's ID
  * @param occurredAt when the correction was made

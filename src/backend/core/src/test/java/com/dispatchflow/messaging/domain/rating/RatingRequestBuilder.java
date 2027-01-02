@@ -17,11 +17,11 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * The test builder of {@link RatingRequest}: {@code aRatingRequest()} is a saved, open request whose
- * question went to {@code MOBILE} and was accepted at 10:00, with no reply yet. Each step is a reply
- * or a retention run, with messages on, so every state is one the commands reach (ADR-127 decision
- * 2). {@link #build} replays the steps on a new request each time and saves it, so the events the
- * steps raised are gone and one builder may build many.
+ * The test builder of {@link RatingRequest}: {@code aRatingRequest().build()} is a saved, open
+ * request whose question went to {@code MOBILE} and was accepted at 10:00, with no reply yet. Each
+ * step is a reply or a retention run, with messages on, so every state is one the commands reach
+ * (ADR-127 decision 1). {@link #build} replays the steps on a new request each time and saves it,
+ * so the events the steps raised are gone and one builder may build many.
  */
 final class RatingRequestBuilder {
 

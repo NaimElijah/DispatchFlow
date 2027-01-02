@@ -6,8 +6,8 @@ import com.dispatchflow.reporting.application.port.out.BaselineSeed;
 /**
  * The seed and the budget every baseline of every plan is solved with, so a recompute replays under
  * the same ones as the publication's baseline, and asking again with the same request gets the same
- * answer (FR-39, NFR-13). {@link ComputeBaseline} and {@link RecomputeBaseline} both build their
- * {@code BaselineRequest} with them.
+ * answer (FR-39, NFR-13). {@link ComputeBaseline} and {@link RecomputeBaseline}, once built, both
+ * build their {@code BaselineRequest} with them.
  */
 final class BaselineSolve {
 

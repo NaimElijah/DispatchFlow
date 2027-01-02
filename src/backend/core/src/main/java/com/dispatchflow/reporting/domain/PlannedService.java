@@ -3,7 +3,7 @@ package com.dispatchflow.reporting.domain;
 import com.dispatchflow.shared.DaySeconds;
 import java.util.Objects;
 
-/** Whether a plan serves an order, and when its service is planned to start (FR-266, BR-04). */
+/** Whether a plan serves an order, and when its service is planned to start (FR-266). */
 public sealed interface PlannedService {
 
     /**

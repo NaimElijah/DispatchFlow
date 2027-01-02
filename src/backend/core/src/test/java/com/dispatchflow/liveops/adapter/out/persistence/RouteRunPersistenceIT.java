@@ -46,7 +46,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * loads as, the version, the delivery date kept beside it and the runs of a date, and the stored
  * state the load check refuses.
  *
- * <p>The database is shared and never cleaned. So test {@code n} keys its own routes ({@code
+ * <p>This class never cleans the shared database. So test {@code n} keys its own routes ({@code
  * routeId(n)}, {@code routeId(100 + n)}, …) and stops, and keeps its runs on its own delivery date,
  * {@code dateOf(n)}. Each getter is read outside the transaction that loaded the run, which shows
  * the run was loaded whole.

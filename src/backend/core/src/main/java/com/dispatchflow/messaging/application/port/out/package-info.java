@@ -5,10 +5,11 @@
  * com.dispatchflow.messaging.application.port.out.SmsGateway}; the keyed phone hash behind {@link
  * com.dispatchflow.messaging.application.port.out.PhoneHasher} (NFR-202); and the read port {@link
  * com.dispatchflow.messaging.application.port.out.MessagingViews} with the view records the screens
- * show. The adapters implement them.
+ * show. The adapters implement them; the ones for {@code SmsGateway}, {@code PhoneHasher} and
+ * {@code MessagingViews} come once messaging is built.
  *
- * <p>A record here that holds a phone, a reply or a comment is personal data and prints redacted
- * (NFR-19, ADR-106).
+ * <p>A record here that holds a recipient's phone, a reply or a comment is personal data and prints
+ * redacted (NFR-19, ADR-106).
  */
 @NullMarked
 package com.dispatchflow.messaging.application.port.out;

@@ -60,7 +60,7 @@ public class ReconcileOutcomeChange {
      * @param call the listener's server step, which the audit record carries
      * @return the alert raised, or empty when the plan agrees with the outcome or the stop's alert
      *     key was taken by an earlier delivery of the event
-     * @throws NotFound when no plan holds the stop, so the delivery is retried
+     * @throws NotFound when no plan holds or held the stop, so the event is delivered again
      */
     public Optional<AlertId> apply(OutcomeRecorded event, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");

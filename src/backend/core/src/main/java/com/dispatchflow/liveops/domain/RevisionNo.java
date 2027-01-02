@@ -6,8 +6,8 @@ import com.dispatchflow.shared.RuleViolation;
 /**
  * A plan's revision number, as Live Operations holds it: the revision that entitled a report
  * (BR-110), and the last one a driver confirmed (FR-97). Live Operations keeps its own copy of
- * Planning's concept (DL §2.3, rule 1). A phone sends one when its driver taps *Seen*, so it is
- * checked as input.
+ * Planning's concept (DL §2.3, rule 1). Once <em>Seen</em> is built, a driver's app sends one with
+ * it, so it is checked as input.
  *
  * @param value the revision number, 1 or more
  */

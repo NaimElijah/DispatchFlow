@@ -48,8 +48,9 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
      *     with stops couldn't be timed
      * @param driverHours the planned driver-hours over every route
      * @param stops the plan's stops, by what happened at them
-     * @param onTimeRate the on-time percentage of the delivered stops, or unavailable when none was
-     *     delivered (FR-264, FR-265, FR-340, FR-370), shown beside the failed stops (FR-339)
+     * @param onTimeRate the on-time percentage of the delivered stops, or unavailable when no stop
+     *     of an uncancelled order was delivered (FR-264, FR-265, FR-340, FR-370, BR-30), shown
+     *     beside the failed stops (FR-339)
      * @param vehiclesUsed how many vehicles have a route with at least one stop
      * @param droppedOrders how many uncancelled orders of the date the plan drops (FR-18, BR-30)
      * @param routes one line per route, in the plan's order
@@ -90,7 +91,8 @@ public record DailySummaryView(DeliveryDate date, Optional<Summary> summary) {
      * @param drivingTime the route's planned driving time, or empty when the validator couldn't time
      *     the route (ADR-112)
      * @param stops the route's stops, by what happened at them
-     * @param onTimeRate the route's on-time percentage, or unavailable when none was delivered
+     * @param onTimeRate the route's on-time percentage, or unavailable when no stop of an
+     *     uncancelled order was delivered
      */
     public record RouteLine(
             RouteId route,

@@ -8,8 +8,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins Messaging's error codes, which both apps translate (NFR-144). That each error has a refusal
- * test is checked for every module by {@code ErrorRefusalTestsTest}.
+ * Pins Messaging's error codes; each needs Hebrew and English text (NFR-144). That each error has a
+ * refusal test is checked for every module by {@code ErrorRefusalTestsTest}.
  */
 class MessagingErrorTest {
 

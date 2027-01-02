@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * An Admin changes the messaging part of the company settings: messages on or off, the rating
- * question on or off, and the dispatch phone (FR-125, FR-199, FR-350, FR-375, FR-382, placement P7).
+ * question on or off, and the dispatch phone (FR-125, FR-199, FR-350, FR-375, FR-382).
  * A change applies to the messages triggered after it (FR-350). One transaction calls {@code
  * MessagingSettings.turnMessages}, {@code turnRatingQuestion} and {@code changeDispatchPhone},
  * or creates the settings on the first change, with the audit record (FR-186).
@@ -23,7 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>The change is Admin-only, so before anything else it asks Access's {@link StepUp} that the
  * acting session gave its password within the step-up window (NFR-214, ADR-068). Like every
  * changing call it writes its audit record, a refused attempt's in its own transaction (NFR-23,
- * ADR-110).
+ * ADR-110). A stale version's refusal is the exception: the web layer's call wrapper records it
+ * instead (ADR-140).
  *
  * <p>To Be Implemented. Rows: FR-199, FR-350, FR-375, FR-382, NFR-214.
  */

@@ -16,10 +16,11 @@ import java.util.Optional;
  * adapter behind this port imports those views, and no SQL behind it reads another module's
  * tables.
  *
- * <p>Each answer is a record of this package or one of Reporting's own domain values, built from
- * kernel and JDK types, because Reporting models each fact it reads as its own value (DL §2.3 rule
- * 1, ADR-109). A day has at most 200 orders (BR-101), so each answer is one pass over at most 200
- * rows.
+ * <p>Apart from a plan's ID, each answer holds records of this package or Reporting's own domain
+ * values, built from kernel and JDK types, because Reporting models each fact it reads as its own
+ * value (DL §2.3 rule 1, ADR-109). A date has at most 200 uncancelled orders (BR-101, BR-113), so
+ * an answer about one date's plan covers at most that many, plus the cancelled ones. {@link
+ * #listFailuresAndDrops} covers a range of dates, so that limit doesn't bound it.
  *
  * <p>To Be Implemented.
  */
@@ -64,16 +65,17 @@ public interface ReportingViews {
     /**
      * What happened at each stop of a plan's latest revision (FR-38, FR-264, FR-333, FR-340,
      * FR-370, ADR-041, ADR-109): the stops, from Planning's published view; each one's arrival and
-     * effective outcome with its time, as corrected for the device's clock (BR-114), from Live
-     * Operations' published view, a held report counting as no outcome (BR-132); and each order's
-     * window and door flag, from Customers &amp; Orders' published view. A stop of an order
-     * cancelled now is in it, and {@code OnTimeRate} leaves it out (BR-30).
+     * effective outcome with the time it counts from (ADR-107), a driver's times corrected for the
+     * device's clock (BR-114), from Live Operations' published view, a held report counting as no
+     * outcome (BR-132); and each order's window and door flag, from Customers &amp; Orders'
+     * published view. A stop of an order cancelled now is in it, and {@code OnTimeRate} leaves it
+     * out (BR-30).
      *
      * <p>To Be Implemented.
      *
      * @param plan the plan
-     * @return one result per stop, each once; empty for a plan with no stop or no published plan
-     *     with the ID
+     * @return one result per stop, each once; empty for a plan with no stop, or when no published
+     *     plan has the ID
      */
     List<StopResult> listStopResults(PlanId plan);
 

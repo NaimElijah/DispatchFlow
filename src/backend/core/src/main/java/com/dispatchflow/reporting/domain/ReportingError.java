@@ -6,7 +6,7 @@ import com.dispatchflow.shared.StopId;
 
 /**
  * Every refusal of the Reporting context (DL §3.8, §4.7). Each guards a value built from another
- * context's figures, so the fields hold IDs and counts, never text or personal data (ADR-109).
+ * context's figures, so the fields hold IDs and numbers, never text or personal data (ADR-109).
  */
 public sealed interface ReportingError extends DomainError {
 
@@ -18,7 +18,7 @@ public sealed interface ReportingError extends DomainError {
     record NegativeDistance(long metres) implements ReportingError {}
 
     /**
-     * A driving time below zero, which no route takes.
+     * Driver-hours below zero, which no route takes.
      *
      * @param seconds the time given, in whole seconds
      */

@@ -42,7 +42,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Live Operations' values and events check themselves (DL §3.3, §7.3). */
+/**
+ * Tests Live Operations' values and events: what each refuses when built and what each computes (DL
+ * §3.3, §7.3), the two alert deadlines and the retention cut-offs.
+ */
 class LiveOpsValuesTest {
 
     @Test

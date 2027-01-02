@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * asking for a rating; or <em>missed you</em>, with the dispatch phone and not the reason (FR-355,
  * FR-356, FR-374). The event's outcome becomes the domain's {@code ReportedOutcome}, the phone comes
  * from Customers &amp; Orders' {@link RecipientContacts} by the event's order, and one transaction
- * calls {@code StopMessages.onOutcome} with the audit record. A correction raises no event, so it
- * sends nothing (FR-374).
+ * calls {@code StopMessages.onOutcome} with the audit record. A correction raises no {@code
+ * OutcomeRecorded}, so it sends nothing (FR-374).
  *
  * <p>Delivery is at least once (ADR-064); a stop gets one of the two at most, so it records no
  * {@code ProcessedEvents} pair.
@@ -83,7 +83,7 @@ public class MessageOutcome {
      *
      * @param event the first outcome
      * @param call the listener's server step
-     * @throws NotFound when the order is gone, so the delivery is retried
+     * @throws NotFound when the order is gone, so the event is delivered again
      * @throws StaleVersion when another trigger or the sender saved the stop's messages meanwhile;
      *     the listener adapter retries the event at once, up to three times (DL §11)
      */

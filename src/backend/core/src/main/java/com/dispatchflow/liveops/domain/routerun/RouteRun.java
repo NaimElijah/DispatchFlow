@@ -46,14 +46,14 @@ import org.jspecify.annotations.Nullable;
  * keeps (FR-328), and the last revision the driver confirmed seeing (FR-97).
  *
  * <p>A late report after *finished* is accepted by {@link
- * com.dispatchflow.liveops.domain.delivery.Delivery} and changes no run (ADR-107). Every method
- * checks all its rules before it changes anything.
+ * com.dispatchflow.liveops.domain.delivery.Delivery} and changes no run (ADR-107). A command
+ * checks every rule that can refuse it before it changes anything.
  *
  * <p>It is mapped for JPA (ADR-126): its key is its route's UUID (ADR-127 decision 5), its {@link
  * RunStatus} a kind plus the finish's time and driver, with the pending stops an ordered element
- * collection, and its confirmed revision a nullable column. Every command changes those in place
- * and ends by checking the invariants at rest that the load check runs. The route's delivery date,
- * which the run does not hold, is kept beside it by the persistence adapter.
+ * collection, and its confirmed revision a nullable column. A command that changes them does so
+ * in place and then checks the invariants at rest that the load check runs. The route's delivery
+ * date, which the run does not hold, is kept beside it by the persistence adapter.
  */
 @Entity
 @Table(schema = "liveops", name = "route_run")
@@ -187,7 +187,7 @@ public class RouteRun extends AggregateRoot {
     }
 
     /**
-     * When the run started: its start report's corrected time.
+     * When the run started: the corrected time of the report that started it.
      *
      * @return the start
      */
@@ -230,7 +230,7 @@ public class RouteRun extends AggregateRoot {
     }
 
     /**
-     * A driver's start on a route that already has a run; a run starts once (FR-68).
+     * Refuses a driver's start on a route that already has a run: a run starts once (FR-68).
      *
      * @param report the driver's start
      * @param routeDriver the route's driver in the revision in force at the report's corrected time
@@ -251,15 +251,15 @@ public class RouteRun extends AggregateRoot {
     }
 
     /**
-     * Finishes the route, perhaps with stops pending, which the use case alerts on (FR-68, FR-329).
-     * Only the route's driver at the report's time who still drives it may finish it, so a driver
-     * the route was handed away from can't end the new driver's run with a finish timed before the
-     * hand-over (FR-328, ADR-114).
+     * Finishes the route, perhaps with stops pending, which the dispatcher must be alerted to
+     * (FR-68, FR-329). Only the route's driver at the report's time who still drives it may finish
+     * it, so a driver the route was handed away from can't end the new driver's run with a finish
+     * timed before the hand-over (FR-328, ADR-114).
      *
      * @param report the driver's finish, whose corrected time is the finish
      * @param routeDriver the route's driver in the revision in force at the report's corrected time
      * @param currentDriver the route's driver in the current revision
-     * @param pending the stops with no outcome, in the route's order
+     * @param pending the stops with no outcome, each once, in the route's order
      * @throws RuleViolation with {@link NotYourRoute} when the report's driver is not both {@code
      *     routeDriver} and {@code currentDriver} (BR-02, ADR-114), else {@link RouteAlreadyFinished}
      *     when the run has finished
@@ -315,7 +315,7 @@ public class RouteRun extends AggregateRoot {
      * @param changedAt when that revision took effect
      * @param now the time to judge at
      * @return {@code true} when the run is in progress, the revision took effect at or after its
-     *     start, the driver hasn't confirmed it, and its {@link ConfirmationDeadline} has passed
+     *     start, the driver hasn't confirmed it, and its {@link ConfirmationDeadline} has come
      */
     public boolean isConfirmationOverdue(RevisionNo changedIn, Instant changedAt, Instant now) {
         Objects.requireNonNull(changedIn, "changedIn");
@@ -352,7 +352,8 @@ public class RouteRun extends AggregateRoot {
      * positions (DL §3.2, §3.10).
      *
      * @param at the position's time
-     * @param sender whether the sender drives the route now, and is available
+     * @param sender whether the sender drives the route now and is available, and the shift end in
+     *     force for them
      * @return {@code true} when the position is kept
      */
     public boolean acceptsPositionAt(Instant at, PositionSender sender) {
@@ -375,10 +376,10 @@ public class RouteRun extends AggregateRoot {
     }
 
     /**
-     * Only the driver who drove the route at the report's time and still drives it may start or
-     * finish it, and only the current driver may confirm a change, so a driver the route was handed
-     * away from can't, even by backdating (BR-02, ADR-114). It comes first, so such a report learns
-     * nothing of the run's state.
+     * Refuses a report unless its driver drove the route at the report's time and still drives it
+     * (BR-02, ADR-114), so a driver the route was handed away from can't start or finish it, even
+     * by backdating. It runs before the other checks, so such a report learns nothing of the run's
+     * state.
      */
     private static void refuseUnlessDrivingThenAndNow(
             RouteId route, DriverReport report, AccountId routeDriver, AccountId currentDriver) {
@@ -399,9 +400,9 @@ public class RouteRun extends AggregateRoot {
     }
 
     /**
-     * Checks the state a command left against the invariants at rest (ADR-126 decision 11). Every
-     * rule a caller can break was checked before the command changed anything, so a broken one here
-     * is a bug in the command, not a refusal, and the error rolls its transaction back.
+     * Checks the state a command left against the invariants at rest (ADR-126 decision 11). A
+     * command refuses what it can before it changes anything, so a broken invariant here is a bug,
+     * not a refusal, and the error rolls its transaction back.
      */
     private void requireInvariants() {
         brokenRule().ifPresent(broken -> {
@@ -409,7 +410,10 @@ public class RouteRun extends AggregateRoot {
         });
     }
 
-    /** The one check of the invariants at rest, shared by the load check and every command. */
+    /**
+     * The one check of the invariants at rest, shared by the load check and the commands that
+     * change a run in place.
+     */
     private Optional<String> brokenRule() {
         if (StoredLists.anyHasGap(pendingStops)) {
             return Optional.of(StoredLists.GAP);
@@ -423,7 +427,10 @@ public class RouteRun extends AggregateRoot {
         return Optional.empty();
     }
 
-    /** Finishes the run in place: a run finishes once, so a started run's columns are empty. */
+    /**
+     * Finishes the run in place. The pending stops are added to the list, not replaced: a run
+     * finishes once, so the list is still empty.
+     */
     private void markFinished(RunStatus.Finished finished) {
         status = StatusKind.FINISHED;
         finishedAt = finished.at();

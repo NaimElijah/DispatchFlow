@@ -30,8 +30,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * An alert's lifecycle (FR-157, FR-260) and each kind's dedupe key, which makes it once (DL §5,
- * ADR-107, ADR-114).
+ * An alert's lifecycle (FR-157, FR-260) and each kind's dedupe key, under which it is raised only
+ * once (DL §5, ADR-107, ADR-114).
  */
 class AlertTest {
 

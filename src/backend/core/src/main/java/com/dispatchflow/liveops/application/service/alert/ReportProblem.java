@@ -20,19 +20,20 @@ import com.dispatchflow.shared.application.StaleVersion;
  * alerts (ADR-107), with the receipt {@link
  * com.dispatchflow.liveops.application.port.out.RecordedReport.ProblemReported} and the audit
  * record. Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). A stale version's refusal is the exception: the web layer's call
+ * wrapper records it instead (ADR-140).
  *
  * <p>The phone's outbox sends the report with a request key, as it sends a stop's report (ADR-087).
  * The alert's own key can't tell a resend from a second report, so the receipt does: a resend with
  * the same key gets the stored answer and raises no second alert (BR-28, NFR-65), and a key reused
- * with another body is refused (NFR-130).
+ * for another request is refused (NFR-130).
  *
  * <p>After the commit, it tells the open screens of the alert raised through {@link LiveUpdates},
  * and calls {@link PushNotifier#alertStaff}, so a staff phone app in the background learns of it
  * (FR-405, ADR-083).
  *
- * <p>To Be Implemented. It comes with the push through {@link PushNotifier}. Rows: FR-95, BR-28,
- * NFR-65, NFR-130.
+ * <p>To Be Implemented. The push through {@link PushNotifier} is built after the rest. Rows: FR-95,
+ * BR-28, NFR-65, NFR-130.
  */
 public final class ReportProblem {
 
@@ -63,12 +64,12 @@ public final class ReportProblem {
      * @param route the driver's route
      * @param problem what the problem is
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
+     * @param digest the request's hash
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code NotYourRoute} when
      *     the acting driver does not drive the route now (BR-02)
      * @throws NotFound when no plan in force holds the route; the phone's outbox marks the row
      *     refused (ADR-121).
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's: a {@code RecordedReport} case other than {@code
      *     ProblemReported} (NFR-130)
      * @throws StaleVersion when a concurrent send recorded the key first; the web adapter retries

@@ -89,15 +89,15 @@ public class FinishRouteChange {
      * @param route the route
      * @param time the device's time of the finish and its clock when it sent it
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
+     * @param digest the request's hash
      * @return the pending-stops alert raised, or empty when no stop is pending or the call is a
-     *     resend whose stored answer it returns
+     *     resend, which raises none
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code
      *     DeviceTimeOutOfRange}; {@code NotYourRoute} when the driver is not both the route's
      *     driver at that time and now (BR-02, ADR-114); else {@code RouteAlreadyFinished}
      * @throws NotFound when no plan in force holds the route
      * @throws RouteNotStarted when the route has no run (ADR-107)
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's (NFR-130)
      * @throws StaleVersion when another writer saved the run meanwhile, or a concurrent send
      *     recorded the key first

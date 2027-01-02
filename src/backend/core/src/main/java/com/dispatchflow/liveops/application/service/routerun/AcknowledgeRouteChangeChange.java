@@ -51,8 +51,8 @@ public class AcknowledgeRouteChangeChange {
      * @param route the route
      * @param seen the revision the phone showed
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code NotYourRoute} when
-     *     the driver no longer drives the route (ADR-114), else {@code UnknownRevision} when {@code
-     *     seen} is past the plan's current revision (ADR-107)
+     *     the driver isn't the route's current driver (ADR-114), else {@code UnknownRevision} when
+     *     {@code seen} is past the plan's current revision (ADR-107)
      * @throws NotFound when no plan in force holds the route
      * @throws StaleVersion when another writer saved the run meanwhile
      */

@@ -49,12 +49,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link RatingRequestRepository} against a real PostgreSQL (ADR-126, ADR-127): what a request
- * stores and loads as, the version, the request a reply answers, the requests whose personal data
- * is due, the stored states the load check refuses, and the half rating the database refuses.
+ * stores and loads as, the version, the event a save publishes, the request a reply answers, the
+ * requests whose personal data is due, the stored states the load check refuses, and the half
+ * rating the database refuses.
  *
- * <p>The database is shared and never cleaned, and the retention query reads every request. So test
- * {@code n} keys its own requests ({@code requestId(n)}, {@code requestId(100 + n)}, …) and phones,
- * and its questions are accepted on its own day, years after the one test that reads retention.
+ * <p>The database is shared, this class never cleans it, and the retention query reads every
+ * request. So test {@code n} keys its own requests ({@code requestId(n)},
+ * {@code requestId(100 + n)}, …) and phones. Each test but the retention one, which works in 2020,
+ * has its questions accepted on its own day, years later.
  */
 @IntegrationTest
 class RatingRequestPersistenceIT {
@@ -311,7 +313,7 @@ class RatingRequestPersistenceIT {
                 .containsExactlyInAnyOrder(requestId(phoneDue), requestId(commentDue), requestId(bothDue));
     }
 
-    // --- the load check (ADR-127 decision 1), mirroring the domain's damaged snapshots
+    // --- the load check (ADR-127 decision 1)
 
     static Stream<Arguments> damagedRows() {
         String phoneRule = "a rating request has its phone exactly until it is removed";

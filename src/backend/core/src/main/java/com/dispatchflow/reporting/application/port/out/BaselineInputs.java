@@ -18,9 +18,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What the optimizer's nearest-neighbour baseline of a plan is solved from: the plan's orders and
- * fleet as its daily solve was given them, so both sides cover the same orders and fleet (FR-39,
- * FR-271, FR-342, ADR-052, ADR-109). {@link ReportingViews#findBaselineInputs} reads it from
+ * What the optimizer's nearest-neighbour baseline of a plan is solved from: the orders of the
+ * plan's current revision and the fleet its daily solve was given, so both sides cover the same
+ * orders and fleet (FR-39, FR-271, FR-342, ADR-052, ADR-109). {@link
+ * ReportingViews#findBaselineInputs} reads it from
  * Planning's and Customers &amp; Orders' published views (ADR-041). The orders' and the depots'
  * locations are personal data, so it prints redacted.
  *

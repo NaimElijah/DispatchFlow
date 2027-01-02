@@ -19,9 +19,13 @@ import java.util.UUID;
 /**
  * The company's messaging settings, which Admins change (FR-350, FR-375, FR-125, DL §4.6): whether
  * messages to recipients go, whether the delivered message asks for a rating, and the dispatch
- * phone the messages give. There is one, with no ID. No change raises an event: each is audited by
- * its use case (FR-186), and a change applies to the messages triggered after it (FR-350), because
- * each trigger reads the settings when it runs.
+ * phone that the "your delivery changed" and "missed you" messages give. There is at most one, with
+ * no ID. None exists until an Admin's first change, and until then messages and the rating question
+ * are off (FR-350, FR-375).
+ *
+ * <p>No change raises an event. A change applies to the messages triggered after it (FR-350). Once
+ * the use cases are built, each change is audited (FR-186), and each message trigger (an event that
+ * may send a message) reads the settings when it runs.
  *
  * <p>It is mapped for JPA (ADR-126). Having no ID, it is stored under the constant {@link #KEY}
  * (ADR-127 decision 5).
@@ -58,9 +62,9 @@ public class MessagingSettings extends AggregateRoot {
     }
 
     /**
-     * Creates the settings when the system is deployed: messages and the rating question both off
-     * (FR-350, FR-375), with the dispatch phone the deployment is given, because two of the
-     * messages can't be written without it (FR-354, FR-355; ADR-108).
+     * Creates the settings that an Admin's first change starts from: messages and the rating
+     * question both off (FR-350, FR-375), with the dispatch phone the Admin gives, because two of
+     * the messages can't be written without it (FR-354, FR-355; ADR-108).
      *
      * @param dispatchPhone the company's dispatch phone
      * @return the new settings, never saved
@@ -70,8 +74,9 @@ public class MessagingSettings extends AggregateRoot {
     }
 
     /**
-     * The load check every root has (ADR-126 decision 8). It checks nothing: each value checked
-     * itself when its converter rebuilt it, and no rule ties them together.
+     * The load check every root has (ADR-126 decision 8). It checks nothing: no rule ties the
+     * values together, the table keeps each switch ON or OFF and no column empty, and the dispatch
+     * phone's converter checks the number.
      */
     @PostLoad
     void checkStored() {
@@ -106,7 +111,8 @@ public class MessagingSettings extends AggregateRoot {
     }
 
     /**
-     * The conditions a trigger or a reply is judged by now (DL §4.6).
+     * Gathers what a message trigger or a reply is judged by and written with (DL §4.6): these
+     * settings as they are now, the company's name and language, and the phone's opt-out status.
      *
      * @param company the company's name, from Access
      * @param language the company's default language, from Access
@@ -137,7 +143,8 @@ public class MessagingSettings extends AggregateRoot {
     }
 
     /**
-     * The dispatch phone the messages give (FR-125).
+     * The dispatch phone that the "your delivery changed" and "missed you" messages give (FR-125,
+     * FR-354, FR-355).
      *
      * @return the phone
      */

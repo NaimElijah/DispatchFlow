@@ -38,11 +38,12 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The nearest-neighbour plan a published plan is compared with (DL §4.7, §17 "Baseline"; FR-39),
- * keyed by the plan's ID. One exists per published plan, computed by Reporting's listener on {@code
- * PlanPublished} from a solve that obeys the business rules (FR-342); the key makes a second one
- * impossible. It is computed again when a revision withdraws a vehicle mid-route or adds orders, so
- * that both sides cover the same orders and fleet (FR-39, FR-267 to FR-271, ADR-109). Once a vehicle
- * is withdrawn, the comparison is on kilometres and on-time only (FR-269).
+ * keyed by the plan's ID. A published plan has at most one, and the key makes a second one
+ * impossible. Reporting's listener on {@code PlanPublished}, once built, computes it from a solve
+ * that obeys the business rules (FR-342). It is computed again when a revision withdraws a vehicle
+ * mid-route or adds orders, so that both sides cover the same orders and fleet (FR-39, FR-267 to
+ * FR-271, ADR-109). Once a vehicle is withdrawn, the comparison is on kilometres and on-time only
+ * (FR-269).
  *
  * <p>It holds no personal data, so Reporting has no retention period for it: it stays as long as its
  * plan, and its figures outlive any person's data (NFR-152, ADR-109). No method raises an event (DL
@@ -52,7 +53,8 @@ import org.jspecify.annotations.Nullable;
  * figures are two columns and an ordered collection of planned orders, each stored as a service kind
  * beside a start only a served order has (ADR-127 decision 3); and its cause is a kind beside two
  * ordered collections, the withdrawn vehicles and the added orders, both empty for a published one.
- * Every command changes these in place and ends by checking the invariants at rest.
+ * {@link #recompute} changes these in place, and after a change it ends by checking the invariants
+ * at rest.
  */
 @Entity
 @Table(schema = "reporting", name = "baseline")
@@ -167,7 +169,8 @@ public class Baseline extends AggregateRoot {
 
     /**
      * Computes a published plan's baseline (FR-39, FR-342). The listener on {@code PlanPublished}
-     * calls it once per plan; a repeated delivery finds the baseline already stored.
+     * calls it once the optimizer has solved the baseline, and not when the optimizer refused it. A
+     * repeated delivery finds the baseline already stored.
      *
      * @param plan the published plan, which keys the baseline
      * @param result the nearest-neighbour solve's figures, on the plan's orders and fleet
@@ -216,8 +219,8 @@ public class Baseline extends AggregateRoot {
      * @param added every order this revision brought into the plan that the plan didn't hold before,
      *     in the event's order; empty when it added none. An order that moved between the plan's
      *     routes, or came back from *dropped*, was already the plan's, so it is not added
-     * @param newResult the new solve's figures, on every order the plan now holds, the added ones
-     *     included
+     * @param newResult the new solve's figures, on the plan's orders as they are now, the added
+     *     ones included and the cancelled ones left out (BR-30)
      * @param now when it was computed
      */
     public void recompute(List<Withdrawal> withdrawn, List<OrderId> added, PlannedFigures newResult, Instant now) {
@@ -280,10 +283,10 @@ public class Baseline extends AggregateRoot {
     }
 
     /**
-     * The withdrawn vehicles the solve for the next {@link #recompute} treats, split as FR-271 says:
-     * every vehicle withdrawn so far and the ones a revision withdraws now, because each withdrawn
-     * route stays withdrawn (FR-268). The listener asks for that solve before it recomputes. Nothing
-     * changes.
+     * Returns how the solve for the next {@link #recompute} treats the withdrawn vehicles (FR-271).
+     * It covers every vehicle withdrawn so far and the ones a revision withdraws now, because each
+     * withdrawn route stays withdrawn (FR-268). The listener asks for that solve before it
+     * recomputes. Nothing changes.
      *
      * @param withdrawn the vehicles the revision withdrew, with their causes; empty when it withdrew
      *     none
@@ -386,7 +389,7 @@ public class Baseline extends AggregateRoot {
         });
     }
 
-    /** The one check of the stored kind and collections, shared by the load check and every command. */
+    /** The one check of the stored kind and collections, shared by the load check and recompute. */
     private Optional<String> brokenRule() {
         if (StoredLists.anyHasGap(plannedOrders, withdrawn, added)) {
             return Optional.of(StoredLists.GAP);

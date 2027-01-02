@@ -74,7 +74,7 @@ public class RecordOutcomeOnBehalfChange {
      * @param stop the stop
      * @param route the route whose driver it is recorded for
      * @param outcome what the dispatcher records; a failure carries its reason (FR-73)
-     * @return the alerts raised, one per overtaken held report; none when no report was held
+     * @return the alerts raised, one per overtaken held report; none when no held report was open
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code
      *     NotALeaveAtDoorOrder}, then {@code SameOutcomeAlreadyRecorded} or {@code
      *     OutcomeAlreadyRecorded} (BR-18)

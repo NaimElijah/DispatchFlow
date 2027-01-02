@@ -19,8 +19,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@link ReplyLog} against a real PostgreSQL (ADR-127 decision 6): a reply is kept once by its
  * provider identifier (NFR-199), and the ones received before a cutoff are deleted (NFR-184).
  *
- * <p>The database is shared and never cleaned, so each test uses its own provider identifiers, and
- * only the deletion test receives replies before 2030.
+ * <p>The database is shared, so each test uses provider identifiers of its own. Only the deletion
+ * test uses replies received before 2030, so its cutoff, in 2020, reaches no other test's replies.
  */
 @IntegrationTest
 class ReplyLogPersistenceIT {

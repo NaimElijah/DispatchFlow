@@ -5,9 +5,9 @@ import java.util.Objects;
 
 /**
  * What a phone request did, as {@link ReportReceipts} stores it and a retry with the same key gets
- * back (BR-28, ADR-087). A refused request changes nothing and stores nothing, so its retry is
- * judged again. Each call answers its own cases, so a stored case another call answers is refused
- * as {@code IdempotencyKeyReused}, whatever the body's hash.
+ * back (BR-28, ADR-087). None is stored for a refused request, so its retry is judged again. Each
+ * call answers its own cases, so a stored case another call answers is refused as {@code
+ * IdempotencyKeyReused}, whatever the request's hash.
  *
  * <p>To Be Implemented.
  */
@@ -44,14 +44,14 @@ public sealed interface RecordedReport {
     record PositionsTaken() implements RecordedReport {}
 
     /**
-     * The route was started, as the phone's outbox may send offline (FR-70, ADR-087).
+     * The route was started, which the phone's outbox may have queued offline (FR-70, ADR-087).
      *
      * <p>To Be Implemented.
      */
     record Started() implements RecordedReport {}
 
     /**
-     * The route was finished, as the phone's outbox may send offline (FR-70, ADR-087).
+     * The route was finished, which the phone's outbox may have queued offline (FR-70, ADR-087).
      *
      * <p>To Be Implemented.
      */

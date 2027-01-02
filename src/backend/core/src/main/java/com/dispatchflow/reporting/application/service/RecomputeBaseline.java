@@ -23,7 +23,8 @@ import com.dispatchflow.shared.application.StaleVersion;
  * Planning and Customers &amp; Orders publish (ADR-041, ADR-109), builds the {@code
  * BaselineRequest} from both with {@code BaselineSolve}'s seed and budget, the publication's own
  * (NFR-13), and asks the {@link BaselinePlanner} for the solve (DL §6.3); then {@code
- * Baseline.recompute} stores it. It reads no other module's Java API.
+ * Baseline.recompute} takes the new solve, and the use case stores the baseline. It reads no other
+ * module's Java API.
  *
  * <p>Delivery is at least once (ADR-064), and a recompute is not idempotent by nature, because it
  * stores a new solve: the use case records the {@code (listener, event ID)} pair in {@link
@@ -32,11 +33,12 @@ import com.dispatchflow.shared.application.StaleVersion;
  * <p>For a plan whose publication baseline was refused, which {@link
  * BaselineRepository#findRefusal} answers, there is nothing to recompute, and the use case
  * completes. With neither a baseline nor a refusal recorded, the publication's listener hasn't run
- * yet, so the use case throws {@link NotFound} and the delivery is resubmitted until it has.
+ * yet, so the use case throws {@link NotFound}: the delivery fails and is sent again later
+ * (ADR-064).
  *
  * <p>When the planner answers {@link BaselineAnswer.Refused}, the use case stores no new baseline
- * and completes, so the delivery isn't resubmitted 5 times and then alerted (ADR-064) for a refusal
- * that asking again may repeat. What the plan's summary shows then is decided when the baseline
+ * and completes, so the delivery doesn't fail and get resubmitted (ADR-064) for a refusal that
+ * asking again may repeat. What the plan's summary shows then is decided when the baseline
  * comparison is built.
  *
  * <p>The {@link BaselinePlanner} is an outside call, so this class opens no transaction: {@link
@@ -70,10 +72,11 @@ public final class RecomputeBaseline {
      * @param event the revision
      * @param call the listener's server step, which the audit record is written with
      * @throws NotFound when Planning's view has no published plan with the event's ID, or the plan
-     *     has neither a baseline nor a recorded refusal yet, so the delivery fails and is
-     *     resubmitted until the publication's listener has run
-     * @throws BaselineOptimizerUnavailable when the optimizer can't be reached, so the delivery
-     *     fails and is resubmitted (ADR-064)
+     *     has neither a baseline nor a recorded refusal yet, so the delivery fails and is sent
+     *     again later (ADR-064)
+     * @throws BaselineOptimizerUnavailable when the optimizer can't be reached, doesn't answer in
+     *     time, or answers what the adapter doesn't know, so the delivery fails and is resubmitted
+     *     (ADR-064)
      * @throws RuleViolation with Reporting's {@code NegativeDistance}, {@code NegativeDriverHours}
      *     or {@code OrderCountedTwice} when the optimizer's answer translates into no valid figures
      * @throws StaleVersion when another recompute of the plan was saved since the baseline was

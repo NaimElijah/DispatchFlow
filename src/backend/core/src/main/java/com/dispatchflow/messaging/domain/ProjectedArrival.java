@@ -5,8 +5,8 @@ import java.util.Objects;
 
 /**
  * When a stop is now expected to be reached (FR-254, DL §10.4), as Live Operations'
- * {@code ArrivalProjections} answers it; the application layer translates that answer into this
- * value (DL §2.3, rule 1).
+ * {@code ArrivalProjections} answers it. Once messages are built, the application layer translates
+ * that answer into this value (DL §2.3, rule 1).
  *
  * @param at the projected arrival, never before the time it was projected at (FR-254)
  * @param basis whether the arrival was carried forward from what happened on the route, or is a
@@ -16,7 +16,10 @@ public record ProjectedArrival(Instant at, Basis basis) {
 
     /** What a projected arrival rests on (ADR-114). */
     public enum Basis {
-        /** Carried forward along the stored legs from the route's start or its latest event. */
+        /**
+         * Carried forward along the stored legs from the route's latest event, its start included,
+         * or from the planned departure when nothing has happened yet.
+         */
         CARRIED_FORWARD,
         /**
          * A stop skipped before the route's latest event: its planned arrival, never earlier than

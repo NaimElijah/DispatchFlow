@@ -10,7 +10,7 @@ import com.dispatchflow.reporting.domain.baseline.PlannedFigures;
  * {@link BaselineAnswer}: Reporting's {@link PlannedFigures},
  * or the optimizer's refusal with its kind mapped into a {@link RefusalCause}.
  *
- * <p>A listener calls it before its transaction opens (DL §6.3). An optimizer that can't be
+ * <p>A listener calls it with no transaction open (DL §6.3). An optimizer that can't be
  * reached fails the call with {@link BaselineOptimizerUnavailable}, which fails the listener's
  * delivery, so Spring Modulith resubmits it (ADR-064, DL §12). An answer the adapter doesn't know,
  * such as a failure kind with no {@link RefusalCause}, is treated the same way.
@@ -30,6 +30,9 @@ public interface BaselinePlanner {
      *     the optimizer's refusal when it found no baseline
      * @throws BaselineOptimizerUnavailable when the optimizer can't be reached, doesn't answer in
      *     time, or answers what the adapter doesn't know
+     * @throws com.dispatchflow.shared.RuleViolation with Reporting's {@code NegativeDistance},
+     *     {@code NegativeDriverHours} or {@code OrderCountedTwice} when the optimizer's answer
+     *     translates into no valid figures
      */
     BaselineAnswer solve(BaselineRequest request);
 }

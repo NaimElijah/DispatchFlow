@@ -10,9 +10,10 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * A dispatcher acknowledges an alert, which records who did it and when; its key stays used, so the
  * same alert is never raised again (FR-260, ADR-107). {@link AcknowledgeAlertChange} holds the one
- * transaction, which calls {@code Alert.acknowledge} with the audit record. Like every changing call
- * it writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). After the
- * commit, it tells the open screens through {@link LiveUpdates}.
+ * transaction, which calls {@code Alert.acknowledge} with the audit record. Like every changing
+ * call it writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). A
+ * stale version's refusal is the exception: the web layer's call wrapper records it instead
+ * (ADR-140). After the commit, it tells the open screens through {@link LiveUpdates}.
  *
  * <p>To Be Implemented. Rows: FR-260.
  */

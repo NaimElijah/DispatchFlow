@@ -16,12 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Live Operations' implementation of {@link ArrivalProjections} (DL §10.4, ADR-067, ADR-114). It
- * builds each route's {@code PlannedLegs} from Planning's {@link PublishedRoutes} alone: each stop
- * carries its planned leg and the window, service time and door flag its revision took it with, so
- * a stop whose order was since put back, cancelled after it was served, or rescheduled still gets
- * its leg. It takes each stop's {@code StopFact} from its delivery and the run's start, and asks the
- * domain's {@code ArrivalProjection}, then translates its answer into {@link StopArrivalFact}s (DL
- * §2.3 rule 1).
+ * builds each route's {@code PlannedLegs} from Planning's {@link PublishedRoutes} alone. There each
+ * stop carries the window, service time and door flag its revision took it with, and its planned
+ * times when it has them (a stop that joined through a late fact, or that couldn't be timed, has
+ * none). So a stop whose order was since put back, cancelled after it was served, or rescheduled is
+ * still there. It takes each stop's {@code StopFact} from its delivery and the route's start from
+ * its run, asks the domain's {@code ArrivalProjection}, and translates the answer into {@link
+ * StopArrivalFact}s (DL §2.3 rule 1).
  *
  * <p>{@link #findStopArrival(StopId, Instant)} finds the stop's route through {@code
  * PublishedRoutes.findRouteOfStop}, and answers empty when it finds none. {@link #getProgress}

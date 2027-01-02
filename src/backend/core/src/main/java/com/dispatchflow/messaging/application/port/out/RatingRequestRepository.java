@@ -34,7 +34,7 @@ public interface RatingRequestRepository {
      * Stores a changed request, checking the version it was loaded at (BR-76).
      *
      * @param request the request
-     * @throws StaleVersion when another reply saved it since it was loaded
+     * @throws StaleVersion when a reply or the retention job saved it since it was loaded
      */
     void save(RatingRequest request);
 

@@ -17,14 +17,15 @@ import com.dispatchflow.shared.application.StaleVersion;
  * through {@link ReportingViews#findBaselineInputs}, from the views Planning and Customers &amp;
  * Orders publish (ADR-041, ADR-109), builds the {@code BaselineRequest} from them with no vehicle
  * withdrawn and with {@code BaselineSolve}'s seed and budget, and asks the {@link BaselinePlanner}
- * for the nearest-neighbour solve (DL §6.3); then {@code Baseline.compute} stores it. It reads no
- * other module's Java API. Delivery is at least once (ADR-064): the plan keys the baseline and the
- * refusal, so a repeated delivery finds one stored and changes nothing.
+ * for the nearest-neighbour solve (DL §6.3); then it stores the baseline that {@code
+ * Baseline.compute} makes from the answer. It reads no other module's Java API. Delivery is at
+ * least once (ADR-064): the plan keys the baseline and the refusal, so a repeated delivery finds
+ * one stored and changes nothing.
  *
  * <p>When the planner answers {@link BaselineAnswer.Refused}, the use case stores no baseline: it
  * records the refusal's cause through {@link BaselineRepository#recordRefusal} and completes, so
- * the delivery isn't resubmitted 5 times and then alerted (ADR-064) for a refusal that asking again
- * may repeat, and a later recompute finds the plan settled. What the plan's summary shows then is
+ * the delivery doesn't fail and get resubmitted (ADR-064) for a refusal that asking again may
+ * repeat, and a later recompute finds the plan settled. What the plan's summary shows then is
  * decided when the baseline comparison is built.
  *
  * <p>The {@link BaselinePlanner} is an outside call, so this class opens no transaction: {@link
@@ -58,8 +59,9 @@ public final class ComputeBaseline {
      * @param call the listener's server step, which the audit record is written with
      * @throws NotFound when Planning's view has no published plan with the event's ID, which only a
      *     bug causes
-     * @throws BaselineOptimizerUnavailable when the optimizer can't be reached, so the delivery
-     *     fails and is resubmitted (ADR-064)
+     * @throws BaselineOptimizerUnavailable when the optimizer can't be reached, doesn't answer in
+     *     time, or answers what the adapter doesn't know, so the delivery fails and is resubmitted
+     *     (ADR-064)
      * @throws RuleViolation with Reporting's {@code NegativeDistance}, {@code NegativeDriverHours}
      *     or {@code OrderCountedTwice} when the optimizer's answer translates into no valid figures
      * @throws StaleVersion when a concurrent delivery stored the plan's baseline or refusal first;

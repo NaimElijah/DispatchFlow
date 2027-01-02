@@ -16,9 +16,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>{@link #addUnlessKeyTaken} takes the key's advisory lock, then looks for the key, and stores
  * the alert only when no alert holds it. A taken key is found by a query, not by a failed insert,
- * so the caller's transaction stays usable, and the alert's save, which publishes its events, never
- * runs. The lock makes two raises of one key run one after the other, so the second finds the
- * first; the unique constraint on the key is the backstop, should a write ever skip the lock.
+ * so the caller's transaction stays usable, and the alert is never saved. The lock makes two
+ * raises of one key run one after the other, so the second finds the first; the unique constraint
+ * on the key is the backstop, should a write ever skip the lock.
  *
  * <p>The plan's delivery date is a column of the alert's row that the alert does not map: the add
  * writes it with one native {@code UPDATE} once the alert is inserted, in the same transaction. The
@@ -77,7 +77,7 @@ class JpaAlertRepository implements AlertRepository {
      * {@inheritDoc}
      *
      * @throws AssertionError when the alert was never stored: only {@link #addUnlessKeyTaken}
-     *     takes its key's lock and keeps the date that {@code listOpenAlertsAsOf} reads
+     *     takes its key's lock and keeps the date that the alert list reads, once it is built
      */
     @Override
     public void save(Alert alert) {

@@ -89,8 +89,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * and loads as, the version, the lookups by stops and by attempt, the stops whose personal data is
  * due for erasure, and the stored states the load check refuses.
  *
- * <p>The database is shared and never cleaned, and the retention lookup reads every delivery. So
- * test {@code n} keys its own stops ({@code stopId(n)}, {@code stopId(100 + n)}, …), orders and
+ * <p>This class never cleans the shared database, and the retention lookup reads every delivery.
+ * So test {@code n} keys its own stops ({@code stopId(n)}, {@code stopId(100 + n)}, …), orders and
  * held reports, and the retention test checks only its own stops. Held report {@code k} of stop
  * {@code s} is {@code heldReportId(s, k)}. Each getter is read outside the transaction that loaded
  * the delivery, which shows the delivery was loaded whole.

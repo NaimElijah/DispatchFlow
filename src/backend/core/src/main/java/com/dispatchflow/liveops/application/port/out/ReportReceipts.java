@@ -7,8 +7,8 @@ import java.util.Optional;
 
 /**
  * The phone's idempotency record, keyed by the user and the request key: each idempotent phone
- * write is Live Operations' own, so Live Operations owns it (ADR-087, NFR-65, NFR-130, NFR-285,
- * placement P2). The listeners' {@code (listener, event ID)} pairs are the shared {@code
+ * write is Live Operations' own, so Live Operations owns it (ADR-087, ADR-120 decision 8, NFR-65,
+ * NFR-130, NFR-285). The listeners' {@code (listener, event ID)} pairs are the shared {@code
  * ProcessedEvents}, not this.
  *
  * <p>To Be Implemented.
@@ -22,7 +22,7 @@ public interface ReportReceipts {
      *
      * @param user the signed-in user who sent it
      * @param key the request key
-     * @return the stored body hash and answer, or empty when the key is new for the user
+     * @return the stored request hash and answer, or empty when the key is new for the user
      */
     Optional<Receipt> find(AccountId user, IdempotencyKey key);
 
@@ -34,7 +34,7 @@ public interface ReportReceipts {
      *
      * @param user the signed-in user who sent it
      * @param key the request key
-     * @param digest the request body's hash
+     * @param digest the request's hash
      * @param answer what the request did
      * @throws StaleVersion when a concurrent send recorded the key first; the retry then gets the
      *     stored answer
@@ -42,11 +42,11 @@ public interface ReportReceipts {
     void record(AccountId user, IdempotencyKey key, RequestDigest digest, RecordedReport answer);
 
     /**
-     * A stored request: its body's hash and its answer.
+     * A stored request: its hash and its answer.
      *
      * <p>To Be Implemented.
      *
-     * @param digest the body's hash, which a retry must match (NFR-130)
+     * @param digest the request's hash, which a retry must match (NFR-130)
      * @param answer what the request did
      */
     record Receipt(RequestDigest digest, RecordedReport answer) {

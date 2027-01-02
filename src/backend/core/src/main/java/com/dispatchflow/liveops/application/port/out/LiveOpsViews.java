@@ -29,7 +29,7 @@ public interface LiveOpsViews {
      * <p>To Be Implemented.
      *
      * @param stops the stops, each once
-     * @return one row per stop that has a delivery; a pending stop is left out
+     * @return one row per stop that has a delivery; a stop with none is left out
      */
     List<StopRow> listStopStatuses(List<StopId> stops);
 
@@ -91,8 +91,8 @@ public interface LiveOpsViews {
 
     /**
      * The stop whose delivery names a proof, so a query can check whose route the proof is on
-     * (BR-02, NFR-38). The delivery keeps the proof's ID after retention deletes the file
-     * (ADR-107).
+     * (BR-02, NFR-38). Retention erases the ID from the delivery and keeps the proof's kind, so no
+     * delivery names an erased proof (ADR-107).
      *
      * <p>To Be Implemented.
      *

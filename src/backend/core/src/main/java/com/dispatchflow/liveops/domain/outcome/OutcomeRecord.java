@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * One outcome on record: the original or a correction, which never replaces it (FR-333).
+ * One outcome on record: the original or a correction, which never replaces the original (FR-333).
  *
  * @param outcome what it says
  * @param by the driver who reported it, or the dispatcher who recorded or corrected it

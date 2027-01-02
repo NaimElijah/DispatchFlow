@@ -115,15 +115,16 @@ interface AllStopMessages extends Repository<StopMessages, UUID> {
     int storeAnswerTowardDailyCap(UUID answer, LocalDate day);
 
     /**
-     * Deletes every stop whose messages' retention has ended, its messages with it ({@code ON DELETE
-     * CASCADE}). The end is the last state's time in Israel's calendar plus the retention period,
-     * which PostgreSQL resolves as {@code MessagingRetention.endOf} does, except that a local time
-     * the autumn clock change repeats is taken in standard time: an hour later, never earlier.
+     * Deletes the stored row of each stop whose messages' retention has ended, its messages with it
+     * ({@code ON DELETE CASCADE}). The end is the last state's time in Israel's calendar plus the
+     * retention period, which PostgreSQL resolves as {@code MessagingRetention.endOf} does, except
+     * that a local time the autumn clock change repeats is taken in standard time: an hour later,
+     * never earlier.
      *
      * @param now when the retention job runs
      * @param zone Israel's zone ID
      * @param retention the retention period, in ISO 8601 form
-     * @return how many stops were deleted
+     * @return how many stops' rows were deleted
      */
     @Modifying
     @Query(value = """

@@ -71,12 +71,12 @@ public class ReportProblemChange {
      * @param route the driver's route
      * @param problem what the problem is
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
-     * @return the alert raised, or empty when the call is a resend whose stored answer it returns
+     * @param digest the request's hash
+     * @return the alert raised, or empty when the call is a resend, which raises none
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code NotYourRoute} when
      *     the acting driver does not drive the route now (BR-02)
      * @throws NotFound when no plan in force holds the route
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's (NFR-130)
      * @throws StaleVersion when a concurrent send recorded the key first
      */

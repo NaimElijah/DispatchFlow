@@ -14,7 +14,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Reporting's converters: each figure's column, its null, and the stored values its type refuses. */
+/**
+ * Reporting's converters: each figure's column, its null, the stored values its type refuses, and
+ * that each converter is auto-applied.
+ */
 class ReportingConvertersTest {
 
     /** Each converter with a value and the column value it stores. */

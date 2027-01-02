@@ -6,8 +6,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What a stop's {@link Delivery} shows for a projection (DL §10.4): when the driver arrived, and when
- * its outcome happened, each by the corrected time.
+ * What a stop's {@link Delivery} shows for a projection (DL §10.4): when the driver arrived, by the
+ * corrected time, and when its effective outcome happened, as {@link Delivery#outcomeTime} says.
  *
  * @param stop the stop
  * @param arrivedAt the arrival's time, if any
@@ -33,7 +33,7 @@ public record StopFact(StopId stop, Optional<Instant> arrivedAt, Optional<Instan
     }
 
     /**
-     * Whether anything is recorded for the stop.
+     * Whether the stop has an arrival or an outcome.
      *
      * @return {@code true} with an arrival or an outcome
      */

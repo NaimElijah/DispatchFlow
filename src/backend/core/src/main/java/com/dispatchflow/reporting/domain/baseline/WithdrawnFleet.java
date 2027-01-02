@@ -8,8 +8,8 @@ import java.util.Objects;
 /**
  * How the baseline's nearest-neighbour solve treats the vehicles withdrawn mid-route, as FR-271
  * says: it leaves out a vehicle marked unavailable or left without a driver, and gives a vehicle
- * whose shift ran out its whole shift. The listener asks for that solve, and {@link Baseline}
- * names the withdrawals it covered (ADR-063, ADR-109).
+ * whose shift ran out its whole shift. The listener, once built, asks for that solve, and {@link
+ * Baseline} names the withdrawals it covered (ADR-063, ADR-109).
  *
  * @param leftOut the vehicles the solve leaves out, in the order first withdrawn
  * @param vehiclesGivenWholeShift the vehicles the solve gives their whole shift, in the order first

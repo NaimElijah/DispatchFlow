@@ -11,26 +11,26 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * When each stop of a route is now expected to be reached (DL §10.4, ADR-067, FR-254, FR-383),
- * computed when asked and never stored. It propagates what has happened along the stored legs and
- * never re-applies a factor:
+ * When each stop of a route that has no arrival or outcome yet is now expected to be reached (DL
+ * §10.4, ADR-067, FR-254, FR-383), computed when asked and never stored. It propagates what has
+ * happened along the stored legs and never re-applies a factor:
  *
  * <ol>
  *   <li>The route's latest event in time sets where the vehicle leaves from: the start (it leaves
  *       at the start time), a stop with an outcome (it leaves at the outcome's time), or a stop
  *       only arrived at (it leaves at the later of arrival plus service and now). With no event,
  *       it leaves at the planned departure.
- *   <li>Each later stop in planned order is reached at the later of the travel and now, so no
- *       arrival is projected before now (FR-254). A hard window absorbs delay by waiting; a door
- *       stop never waits (BR-122).
+ *   <li>Each later stop in planned order is reached at the later of when the travel gets the
+ *       vehicle there and now, so no arrival is projected before now (FR-254). A hard window
+ *       absorbs delay by waiting; a door stop never waits (BR-122).
  *   <li>A later stop that already has a fact is passed on its leg with no service, and gets no
  *       projection.
  *   <li>A stop before the latest event in planned order with no fact, skipped (BR-29), has no leg
  *       from where the vehicle is. It gets its planned arrival, timed from the planned departure
- *       along the legs as if nothing had happened, and never earlier than now (FR-254), so its
- *       recipient still hears when to expect it in "out for delivery" (FR-351, ADR-114). It is not
- *       carried forward ({@link #isCarriedForward}), so it never sends "arriving soon" or "time
- *       changed".
+ *       along the legs as if nothing had happened, and never earlier than now (FR-254), so the
+ *       "out for delivery" message can still say when to expect it (FR-351, ADR-114). It is not
+ *       carried forward ({@link #isCarriedForward}), so no "arriving soon" or "time changed"
+ *       message comes from it.
  * </ol>
  *
  * <p>A stop is at risk when its projected arrival is later than its window's end less 15 minutes,
@@ -122,10 +122,11 @@ public final class ArrivalProjection {
     }
 
     /**
-     * Whether a stop's arrival is carried forward along the legs from the route's start or its
-     * latest event, rather than a skipped stop's planned arrival (ADR-114). Messaging sends
-     * "arriving soon" and "time changed" only on a carried-forward arrival, because a planned one
-     * held at now moves with the clock alone (FR-352, FR-353).
+     * Whether a stop's arrival is carried forward along the legs from the route's latest event, or
+     * from its planned departure when there is none, rather than being a skipped stop's planned
+     * arrival (ADR-114). Messaging makes "arriving soon" and "time changed" only from a
+     * carried-forward arrival, because a planned one held at now moves with the clock alone
+     * (FR-352, FR-353).
      *
      * @param stop the stop
      * @return {@code true} for a projection carried forward; {@code false} for a skipped stop's
@@ -139,8 +140,9 @@ public final class ArrivalProjection {
      * Whether a stop is at risk of missing its window (FR-253, FR-369).
      *
      * @param stop the stop
-     * @return {@code true} when its projection, carried from the latest event, is later than its
-     *     window's end less 15 minutes and it is not a door stop; a skipped stop never is
+     * @return {@code true} when its arrival is carried forward ({@link #isCarriedForward}), is
+     *     later than its window's end less 15 minutes, and it is not a door stop; so never for a
+     *     skipped stop, a stop with a fact or one not on the route
      */
     public boolean isAtRisk(StopId stop) {
         PlannedStopLeg leg = propagated.get(Objects.requireNonNull(stop, "stop"));
@@ -163,7 +165,10 @@ public final class ArrivalProjection {
         return arrivals;
     }
 
-    /** When service ends at a stop reached at {@code arrival}: a hard window waits, a door stop doesn't. */
+    /**
+     * When service ends at a stop reached at {@code arrival}: the vehicle waits for the window to
+     * open, except at a door stop.
+     */
     private static Instant calculateServiceEnd(PlannedStopLeg leg, Instant arrival) {
         Instant start =
                 leg.isDoorStop() ? arrival : later(arrival, leg.window().start().toInstant());

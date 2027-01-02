@@ -85,15 +85,15 @@ public class MessageRouteStartedChange {
     /**
      * Reads the started route's stops and orders from {@link PublishedRoutes}, each stop's arrival
      * and progress from {@link ArrivalProjections#findStopArrival}, and the phones from {@link
-     * RecipientContacts} in one call for the route's orders. A stop the plan took off meanwhile has
-     * no projection, and is left out.
+     * RecipientContacts} in one call for the route's orders. A stop the plan took off meanwhile, so
+     * that {@code findStopArrival} answers empty for it, is left out.
      *
      * <p>To Be Implemented.
      *
      * @param event the started route
      * @param now the time the arrivals are projected for
      * @return the route's stops to trigger, each with its arrival and its order's phones
-     * @throws NotFound when a stop's order is gone, so the delivery is retried
+     * @throws NotFound when a stop's order is gone, so the event is delivered again
      */
     @Transactional(readOnly = true)
     public List<Stop> listRouteStops(RouteStarted event, Instant now) {

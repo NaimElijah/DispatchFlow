@@ -16,7 +16,7 @@ public final class CorrectedTimeInstantiator extends StoredEmbeddableInstantiato
     private static final int DEVICE_TIME = 1;
     private static final int RECEIVED_AT = 2;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public CorrectedTimeInstantiator() {
         super(CorrectedTime.class);
     }

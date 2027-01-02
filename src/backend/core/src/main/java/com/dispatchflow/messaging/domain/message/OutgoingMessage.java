@@ -27,9 +27,10 @@ import org.jspecify.annotations.Nullable;
  * <p>It keeps the phone it goes to, chosen by FR-348 when it was triggered, so a later trigger that
  * names another phone changes neither where it is sent nor where it was sent (ADR-117).
  *
- * <p>It is mapped for JPA (ADR-126): its {@link MessageState} is stored as a kind, the time that
- * state was reached, and the one field each of two states has. Its phone and its text are personal
- * data (NFR-193), so {@link #toString()} leaves both out.
+ * <p>It is mapped for JPA (ADR-126): its {@link MessageState} is stored as a kind and the time that
+ * state was reached, plus the provider's reference for an accepted message and the cause for a
+ * dropped one. Its phone and its text are personal data (NFR-193), so {@link #toString()} leaves
+ * both out.
  */
 @Entity
 @Table(schema = "messaging", name = "outgoing_message")

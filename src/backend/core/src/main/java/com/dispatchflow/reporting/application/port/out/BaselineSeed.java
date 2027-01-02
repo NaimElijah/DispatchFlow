@@ -7,6 +7,6 @@ package com.dispatchflow.reporting.application.port.out;
  *
  * <p>To Be Implemented.
  *
- * @param value the seed
+ * @param value the seed; the optimizer takes only 0 to 2,147,483,647
  */
 public record BaselineSeed(long value) {}

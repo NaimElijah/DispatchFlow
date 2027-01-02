@@ -48,10 +48,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Every state of a delivery against every command (DL §9.3, BR-87): an accepted cell checks the
- * resulting state, the events raised, the command's answer, the arrival and the held reports'
- * states; a refused cell checks the named error with the state and the events unchanged. Each cell
- * runs its command alone on a reloaded state.
+ * Every state of a delivery against every command but the retention erasure (DL §9.3, BR-87): an
+ * accepted cell checks the resulting state, the events raised, the command's answer, the arrival
+ * and the held reports' states; a refused cell checks the named error with the state and the events
+ * unchanged. Each cell runs its command alone, on a delivery as saved, except in the new state.
  */
 class DeliveryLifecycleTest {
 

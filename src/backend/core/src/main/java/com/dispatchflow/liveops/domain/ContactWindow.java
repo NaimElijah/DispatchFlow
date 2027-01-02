@@ -5,9 +5,11 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * The span in which a contact from the reporting account holds a late report (BR-132, BR-133). The
- * use case asks Access's {@code SessionContacts} about it; both ends are included (ADR-107).
- * {@link CorrectedTime#contactWindow()} builds it.
+ * The time span that decides whether a late report is held for the dispatcher: a report that would
+ * move a stop off another route, or override a cancellation, is held when the reporting account
+ * made contact inside the span (BR-132, BR-133). Both ends are included (ADR-107). {@link
+ * CorrectedTime#contactWindow()} builds it. Once drivers' reports are built, {@code ReportStop}
+ * asks Access's {@code SessionContacts} for the account's contacts in it.
  *
  * @param from the first instant of the window
  * @param to the last instant of the window, not before {@code from}
@@ -17,8 +19,8 @@ public record ContactWindow(Instant from, Instant to) {
     /**
      * Checks the ends.
      *
-     * @throws StoredStateInvalid when {@code to} is before {@code from}, which only damaged state can
-     *     give, because {@link CorrectedTime#contactWindow()} returns no window then
+     * @throws StoredStateInvalid when {@code to} is before {@code from}; {@link
+     *     CorrectedTime#contactWindow()} never builds such a window
      */
     public ContactWindow {
         Objects.requireNonNull(from, "from");

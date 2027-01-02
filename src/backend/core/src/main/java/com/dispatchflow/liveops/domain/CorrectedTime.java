@@ -20,8 +20,9 @@ import java.util.Optional;
  * StoredStateInvalid.restoreOrThrow}.
  *
  * <p>It keeps each instant to the microsecond, as PostgreSQL does. A device may send nanoseconds,
- * and the driver would round each stored part on its own, so the corrected time an outcome keeps
- * would no longer be the one its stored parts give back, and the outcome would not load.
+ * and the database driver (JDBC) would round each stored part on its own, so the corrected time an
+ * outcome keeps would no longer be the one its stored parts give back, and the outcome would not
+ * load.
  *
  * @param deviceTime when the device says the report was made
  * @param deviceClockAtSend the device's clock when it sent the report ({@code X-Device-Time})
@@ -77,7 +78,8 @@ public record CorrectedTime(Instant deviceTime, Instant deviceClockAtSend, Insta
     }
 
     /**
-     * The report's time on the server's clock, never later than its receipt (BR-110, BR-114).
+     * Returns the report's time on the server's clock, never later than its receipt (BR-110,
+     * BR-114).
      *
      * @return the corrected time
      */
@@ -87,12 +89,14 @@ public record CorrectedTime(Instant deviceTime, Instant deviceClockAtSend, Insta
     }
 
     /**
-     * The span in which a contact from the reporting account shows that the phone was online after
-     * the time it claims (BR-133): from 2 minutes after the corrected time to 2 minutes before the
-     * receipt, both ends included (ADR-107).
+     * Returns the span in which a contact from the reporting account shows that the phone was
+     * online after the time it claims (BR-133): from 2 minutes after the corrected time to 2
+     * minutes before the receipt, both ends included (ADR-107).
      *
-     * @return the window, or empty when the report arrived within 4 minutes of its corrected time,
-     *     so a report sent online is never held
+     * @return the window, or empty when the report arrived less than 4 minutes after its corrected
+     *     time. No contact can hold such a report. It can still be held after a hand-over (BR-143),
+     *     or while another report on the stop is held and the stop has left this report's route
+     *     (BR-136)
      */
     public Optional<ContactWindow> contactWindow() {
         Instant from = corrected().plus(CONTACT_MARGIN);

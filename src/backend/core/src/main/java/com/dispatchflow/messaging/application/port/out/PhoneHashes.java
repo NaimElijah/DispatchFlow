@@ -14,8 +14,6 @@ import java.util.Objects;
  * <p>{@code PhoneHash} records no key version yet, so the hashes can't say which key made each:
  * adding the version to {@code PhoneHash} is not built yet (a domain gap).
  *
- * <p>To Be Implemented.
- *
  * @param current the hash under the current key, which a new entry is appended under
  * @param older the hashes under the older key versions still in use, the newest first; empty when
  *     no rotation left an opt-out under an older key

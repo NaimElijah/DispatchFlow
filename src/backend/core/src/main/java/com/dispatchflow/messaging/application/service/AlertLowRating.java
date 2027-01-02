@@ -10,10 +10,10 @@ import com.dispatchflow.shared.application.NotFound;
  * at-risk stop does, through Live Operations' {@link RaiseAlert} (FR-361, DL §7.2). A higher
  * rating does nothing.
  *
- * <p>Whether a rating is low is FR-361's domain rule, so it asks {@code Rating.isLow()} of the
- * event's rating, never a threshold of its own. The Messaging domain has no such method yet, which
- * is a domain gap. It changes no Messaging aggregate, so it writes no audit record of its own; Live
- * Operations audits the alert.
+ * <p>Which rating is low is FR-361's rule: 1 to 4. It belongs in the domain, as a {@code
+ * Rating.isLow()}, not in a threshold here; that method is not declared yet (a domain gap). This
+ * listener changes no Messaging aggregate, so it writes no audit record of its own; Live Operations
+ * audits the alert.
  *
  * <p>Delivery is at least once (ADR-064); the alert is raised once per rating request (ADR-107
  * point 4), so it records no {@code ProcessedEvents} pair.
@@ -37,13 +37,14 @@ public final class AlertLowRating {
     }
 
     /**
-     * Raises the low-rating alert when {@code Rating.isLow()} says the rating is low.
+     * Raises the low-rating alert when the event's rating is low, 1 to 4 (FR-361).
      *
      * <p>To Be Implemented.
      *
      * @param event the rating
      * @param call the listener's server step, which Live Operations' call carries
-     * @throws NotFound when no plan holds the rated stop, so the delivery is retried
+     * @throws NotFound when no plan in force holds the route that served the stop ({@link
+     *     RaiseAlert#raiseLowRatingAlert}), so the event is delivered again
      */
     public void on(RatingReceived event, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");

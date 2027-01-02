@@ -65,6 +65,8 @@ public class RaiseAlertServiceChange {
      * @param request the rating request, the alert's key
      * @param call the listener's server step
      * @return the alert raised, or empty when a retried listener finds its key taken
+     * @throws com.dispatchflow.shared.application.NotFound when no plan in force holds the route
+     *     that served the stop
      */
     public Optional<AlertId> apply(StopId stop, RatingRequestId request, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");

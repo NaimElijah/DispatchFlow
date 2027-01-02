@@ -8,8 +8,8 @@ import java.util.Objects;
 
 /**
  * A comment on a delivery, with when its reply was received (FR-360). Admins and Dispatchers read
- * it; it is deleted with the rating request's other personal data (NFR-184, NFR-193). It is stored
- * in its request's comment table.
+ * it; it is deleted 90 days after that reply was received (NFR-184, NFR-193). It is stored in its
+ * request's comment table.
  *
  * @param comment the reply, cut to 500 characters (NFR-203)
  * @param receivedAt when the reply was received

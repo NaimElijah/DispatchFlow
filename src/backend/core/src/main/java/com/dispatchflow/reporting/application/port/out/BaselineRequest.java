@@ -8,18 +8,18 @@ import java.util.Objects;
  * What the optimizer's nearest-neighbour baseline is solved from: the same day's orders and fleet
  * as the plan (FR-39, FR-271, FR-342, ADR-052). The listener builds it from Reporting's own {@link
  * BaselineInputs}, which {@link ReportingViews#findBaselineInputs} reads from the views Planning
- * and Customers &amp; Orders publish (ADR-041, ADR-109), and from {@code
+ * and Customers &amp; Orders publish (ADR-041, ADR-109), and, after a revision, from {@code
  * Baseline.withdrawnFleetAfter}, with the seed and the budget that Reporting's application fixes
  * for every baseline, so a recompute replays under the same ones (NFR-13).
  *
- * <p>Still open until the baseline comparison is built: it has no field yet for the matrix and the
- * travel values the plan was solved with (ADR-052), the door-window rate, the break flag, the fixed
- * vehicle cost or the departure allowance. Reporting can't read Planning's {@code
- * SolveConfiguration} or settings (ADR-120 P5). It will read the scoring values, the door-window
- * rate and the break flag, through a port of its own, bound to the same configuration as Planning's
- * (ADR-121); that port is not declared yet. How the baseline gets the plan's travel model, fixed
- * vehicle cost and departure allowance is decided when the baseline's travel inputs are built. The
- * orders' and the depots' locations are personal data, so it prints redacted.
+ * <p>It has no field yet for the matrix and the travel values the plan was solved with (ADR-052),
+ * the door-window rate, the break flag, the fixed vehicle cost or the departure allowance.
+ * Reporting can't read Planning's {@code SolveConfiguration} or settings. The scoring values, among
+ * them the door-window rate and the break flag, will come through a port of Reporting's own, not
+ * declared yet, bound to the same configuration as Planning's (ADR-121). How the baseline gets the
+ * plan's travel model, fixed vehicle cost and departure allowance is decided when the baseline's
+ * travel inputs are built. The orders' and the depots' locations are personal data, so it prints
+ * redacted.
  *
  * <p>To Be Implemented.
  *

@@ -41,8 +41,9 @@ public sealed interface HeldState {
     }
 
     /**
-     * Another outcome became the stop's first, so this one was refused as BR-90 says: one on the
-     * stop's current route, or another held report confirmed (BR-134, BR-18).
+     * Another outcome became the stop's first, so this one was refused as BR-90 says: one reported
+     * on the stop's current route, one a dispatcher recorded on a driver's behalf, or another held
+     * report confirmed (BR-134, BR-18).
      *
      * @param at when
      */

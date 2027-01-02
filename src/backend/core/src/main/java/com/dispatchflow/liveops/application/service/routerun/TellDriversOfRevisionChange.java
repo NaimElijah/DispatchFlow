@@ -28,7 +28,7 @@ public class TellDriversOfRevisionChange {
     }
 
     /**
-     * The driver of each route the revision changed.
+     * Returns the driver of each route the revision changed.
      *
      * <p>To Be Implemented.
      *

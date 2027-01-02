@@ -10,9 +10,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One failed stop or dropped order of a published plan, with what FR-161 groups it by: its reason,
- * its customer and, when it was on a route, its driver. The customer's name is personal data, so
- * it prints redacted; which of these fields the screen may show waits on legal advice (Q-42).
+ * One failed stop or dropped order of a published or completed plan, with what FR-161 groups it by:
+ * its reason, its customer and, when it was on a route, its driver. The customer's name is personal
+ * data, so it prints redacted; which of these fields the screen may show waits on legal advice
+ * (Q-42).
  *
  * <p>To Be Implemented. FR-161 is a Should.
  *

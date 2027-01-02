@@ -15,11 +15,11 @@ import com.dispatchflow.planning.events.PlanPublished;
  * routes hears (FR-391), and one {@code DriverNotice.RoutesReady} through {@link PushNotifier}, which
  * reaches the phone app in the background (ADR-026, ADR-083).
  *
- * <p>Delivery is at least once (ADR-064), and a repeated update or push only repeats a notice that
- * carries no data (NFR-218), so it records no {@code ProcessedEvents} pair.
+ * <p>Delivery is at least once (ADR-064). A repeated update or push only says again that something
+ * changed (NFR-218), so it records no {@code ProcessedEvents} pair.
  *
- * <p>To Be Implemented. It serves the stream, which the driver's web screens hear, and the push
- * through {@link PushNotifier}. Rows: FR-152, FR-324, FR-391.
+ * <p>To Be Implemented. The update on the open screens, which the driver's web screens hear, is
+ * built first; the push through {@link PushNotifier} comes later. Rows: FR-152, FR-324, FR-391.
  */
 public final class TellDriversRoutesReady {
 
@@ -44,7 +44,7 @@ public final class TellDriversRoutesReady {
     /**
      * Tells each of the plan's drivers once, however many routes they drive.
      *
-     * <p>To Be Implemented. It serves the stream and the push.
+     * <p>To Be Implemented.
      *
      * @param event the published plan
      * @param call the listener's server step

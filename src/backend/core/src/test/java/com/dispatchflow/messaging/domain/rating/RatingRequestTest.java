@@ -34,8 +34,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * A rating request (DL §4.6): ratings, comments, the one thank-you and reminder, the 48 hours, and
- * the removal of its personal data (FR-357 to FR-361, FR-371, FR-376, FR-379, NFR-184, NFR-193).
+ * A rating request (DL §4.6): ratings, comments and their cap, the one thank-you and reminder, the
+ * 48 hours, and the removal of its personal data (FR-357 to FR-361, FR-376, FR-379, FR-423,
+ * NFR-184, NFR-193).
  */
 class RatingRequestTest {
 

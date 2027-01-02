@@ -22,9 +22,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * {@link PositionLog} against a real PostgreSQL (ADR-126, ADR-127 decision 6): the positions kept,
  * a route's last two, and their deletion after 7 days.
  *
- * <p>The database is shared and never cleaned, and a deletion reads every position. So test {@code
- * n} keeps positions for its own routes ({@code routeId(n)}, {@code routeId(100 + n)}, …), and the
- * deletion test works in 2020, years before every other position this class keeps.
+ * <p>This class never cleans the shared database, and a deletion reads every position. So test
+ * {@code n} keeps positions for its own routes ({@code routeId(n)}, {@code routeId(100 + n)}, …),
+ * and the deletion test works in 2020, years before every other position this class keeps.
  */
 @IntegrationTest
 class PositionLogPersistenceIT {
