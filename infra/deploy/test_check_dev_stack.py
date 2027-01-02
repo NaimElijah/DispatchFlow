@@ -1592,6 +1592,30 @@ def test_given_a_bind_mount_from_outside_the_repository_when_checked_then_it_is_
     ]
 
 
+def link_folder(link: Path, target: Path) -> None:
+    """Makes ``link`` a link to the folder ``target``.
+
+    A symbolic link needs a privilege on Windows, a junction doesn't; both point elsewhere.
+    """
+    if sys.platform == "win32":
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+@pytest.mark.parametrize("source", ["data/tiles", "data\\tiles"])
+def test_given_a_bind_mount_whose_source_is_not_absolute_when_checked_then_it_is_named(
+    source: str,
+) -> None:
+    """Compose writes each local source as an absolute path. On CI's Linux one that isn't may be a
+    folder on a Windows drive."""
+    service = {"volumes": [{"type": "bind", "source": source, "target": "/mnt", "read_only": True}]}
+
+    assert check.bind_mount_problems(services(web=service)) == [
+        f"web mounts {source}, outside the repository"
+    ]
+
+
 def test_given_a_link_in_the_repository_to_a_folder_outside_when_checked_then_it_is_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1601,11 +1625,7 @@ def test_given_a_link_in_the_repository_to_a_folder_outside_when_checked_then_it
     repository.mkdir()
     outside.mkdir()
     link = repository / "data"
-    if sys.platform == "win32":
-        # A symbolic link needs a privilege on Windows, a junction doesn't; both point elsewhere.
-        _winapi.CreateJunction(str(outside), str(link))
-    else:
-        link.symlink_to(outside, target_is_directory=True)
+    link_folder(link, outside)
     monkeypatch.setattr(check, "REPOSITORY", repository)
     service = {
         "volumes": [
@@ -1656,16 +1676,40 @@ def test_given_a_build_context_outside_the_repository_when_checked_then_it_is_na
     [
         "../elsewhere/Dockerfile",
         str(check.REPOSITORY.parent / "elsewhere" / "Dockerfile"),
+        "C:\\Users\\someone\\Dockerfile",
+        "..\\..\\elsewhere\\Dockerfile",
+        "src/backend/core/NoSuchDockerfile",
     ],
 )
-def test_given_a_dockerfile_outside_the_repository_when_checked_then_it_is_named(
+def test_given_a_dockerfile_that_is_no_file_of_the_repository_when_checked_then_it_is_named(
     dockerfile: str,
 ) -> None:
-    """Compose takes a Dockerfile from outside the build's context, by a relative or a full path."""
+    """Compose takes a Dockerfile from outside the build's context, by a relative or a full path.
+
+    A Windows path reads on CI's Linux as a name inside the context, where no such file is.
+    """
     build = {"context": str(check.REPOSITORY), "dockerfile": dockerfile}
 
     assert check.build_outside_repository_problems(services(core={"build": build})) == [
-        f"core builds with {dockerfile}, outside the repository"
+        f"core builds with {dockerfile}, which is no file of the repository"
+    ]
+
+
+def test_given_a_dockerfile_behind_a_link_out_of_the_repository_when_checked_then_it_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file is there and its path reads as inside, so only following the link finds it."""
+    repository = tmp_path / "repository"
+    outside = tmp_path / "outside"
+    repository.mkdir()
+    outside.mkdir()
+    (outside / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+    link_folder(repository / "images", outside)
+    monkeypatch.setattr(check, "REPOSITORY", repository)
+    build = {"context": str(repository), "dockerfile": "images/Dockerfile"}
+
+    assert check.build_outside_repository_problems(services(core={"build": build})) == [
+        "core builds with images/Dockerfile, which is no file of the repository"
     ]
 
 
@@ -1676,6 +1720,8 @@ def test_given_builds_in_the_repository_when_checked_then_none_is_named() -> Non
         core={"build": core},
         web={"build": {"context": frontend, "dockerfile": "web/Dockerfile.dev"}},
         optimizer={"build": {"context": str(check.REPOSITORY / "src/backend/optimizer")}},
+        # Outside its context, but still in the repository.
+        migrate={"build": {"context": frontend, "dockerfile": "../backend/core/Dockerfile"}},
         postgres={"image": "postgres:18.7"},
     )
 
