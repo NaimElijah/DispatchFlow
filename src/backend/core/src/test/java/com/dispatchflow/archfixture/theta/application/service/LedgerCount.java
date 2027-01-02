@@ -1,7 +1,7 @@
 package com.dispatchflow.archfixture.theta.application.service;
 
 /**
- * Clean: a value the services return, which is no service.
+ * Clean: a record in a services package, which no rule counts as a service.
  *
  * @param count how many ledgers there are
  */

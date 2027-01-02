@@ -3,8 +3,8 @@ package com.dispatchflow.archfixture.alpha.domain.mapping;
 import jakarta.persistence.Embeddable;
 
 /**
- * Rule: a stored form has no public method that writes one of its fields, even one that takes no
- * value, so no class changes one (ADR-178).
+ * Rule: a stored form has no public method that itself writes one of its fields, even one that
+ * takes no value, since a class outside its package could then change one (ADR-178).
  */
 @Embeddable
 public class StoredFormWithAPublicReset {

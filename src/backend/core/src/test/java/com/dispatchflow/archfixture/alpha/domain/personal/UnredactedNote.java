@@ -7,10 +7,20 @@ public final class UnredactedNote implements PersonalData {
 
     private final String text;
 
+    /**
+     * Creates the note.
+     *
+     * @param text the note's words
+     */
     public UnredactedNote(String text) {
         this.text = text;
     }
 
+    /**
+     * Returns the note's words.
+     *
+     * @return the text
+     */
     public String text() {
         return text;
     }

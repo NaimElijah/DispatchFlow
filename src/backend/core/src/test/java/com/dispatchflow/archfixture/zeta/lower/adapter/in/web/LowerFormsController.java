@@ -4,7 +4,8 @@ import com.dispatchflow.archfixture.zeta.shared.clientapi.api.LowerFormsApi;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Rule 22: lower's controller is the one implementation of its own module's interface.
+ * Rule 22: lower's controller is the one implementation of {@code LowerFormsApi}, an interface of
+ * its own module.
  * Its interface maps no path, so the contexts that scan the test tree serve nothing from it.
  */
 @RestController

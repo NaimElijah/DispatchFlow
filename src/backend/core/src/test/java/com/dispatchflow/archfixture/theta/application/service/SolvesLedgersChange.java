@@ -13,7 +13,7 @@ public class SolvesLedgersChange {
 
     /**
      * @param ledgers the ledgers
-     * @param auditLog the auditLog
+     * @param auditLog the audit trail
      */
     public SolvesLedgersChange(Ledgers ledgers, AuditLog auditLog) {
         this.ledgers = ledgers;

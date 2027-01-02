@@ -18,10 +18,10 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every exception with a code that the application layer raises is an {@link ApplicationRefusal},
- * which Audit's {@code Refusals} records, or is named here as no attempt's refusal, with why
- * (ADR-150 decision 1). So a new refusal that a module declares beside its use cases can't pass
- * the helper unrecorded.
+ * Checks that each unchecked exception with a code that an application package declares is an
+ * {@link ApplicationRefusal}, which Audit's {@code Refusals} records, or is named here as no
+ * attempt's refusal, with why (ADR-150 decision 1). So a new refusal declared there can't be left
+ * unmarked by accident, which would let it leave an attempt unrecorded.
  */
 class ApplicationRefusalsTest {
 
@@ -37,9 +37,9 @@ class ApplicationRefusalsTest {
             "an outage of the road network, which refuses nothing a user asked");
 
     /**
-     * The exceptions in an {@code application} package, at any depth, that carry a code, through a
-     * {@code code()} method or a {@code CODE} constant, and don't implement {@link
-     * ApplicationRefusal}.
+     * Returns the names of the unchecked exceptions in an {@code application} package, at any
+     * depth, that carry a code, through a {@code code()} method or a {@code CODE} constant of their
+     * own, and don't implement {@link ApplicationRefusal}.
      */
     static List<String> unmarkedCodedExceptionsOfTheApplicationLayer(JavaClasses classes) {
         return classes.stream()

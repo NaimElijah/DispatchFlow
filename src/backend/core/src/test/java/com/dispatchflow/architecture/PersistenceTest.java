@@ -10,11 +10,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The JPA mapping rules of ADR-126, and ADR-178's two rules that keep each stored form inside its
- * module and closed to every builder and writer but its aggregate, checked against the production
- * classes. Two guards keep the rules from passing on nothing. One fails if the kernel's {@code
- * AggregateRoot} and embeddable values, or a module's entity root, stop being picked as mapped
- * types. The other fails if a module's stored forms stop being picked as stored forms, or a record
- * or an adapter's own embeddable starts to be.
+ * module and closed to every builder and writer outside its package, checked against the
+ * production classes. Two guards keep the rules from passing on nothing. One fails if the kernel's
+ * {@code AggregateRoot} and embeddable values, or a module's entity root, stop being picked as
+ * mapped types. The other fails if a module's stored forms stop being picked as stored forms, or a
+ * record or an adapter's own embeddable starts to be.
  */
 class PersistenceTest {
 

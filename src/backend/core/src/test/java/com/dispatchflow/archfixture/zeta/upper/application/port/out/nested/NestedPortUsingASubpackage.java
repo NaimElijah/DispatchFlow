@@ -4,8 +4,8 @@ import com.dispatchflow.archfixture.zeta.upper.application.port.out.nested.below
 
 /**
  * Rule 7: a port of an aggregate's port package, below the {@code port.out} root, that uses the
- * concept package beneath it. The dependency points one way, so the cycle rule allows it; the rule
- * for every application package (ADR-125) must not.
+ * concept package beneath it. The dependency points one way, so the cycle rule allows it. Rule 7's
+ * check of each package (ADR-125) must not.
  */
 public interface NestedPortUsingASubpackage {
 

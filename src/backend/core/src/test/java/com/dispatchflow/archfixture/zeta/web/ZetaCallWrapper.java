@@ -5,7 +5,7 @@ import com.dispatchflow.archfixture.zeta.upper.application.api.UpperCurrentCalle
 
 /**
  * Rule 18: the call wrapper, the one class that binds the call's caller, here from a nested class,
- * as production's binds it from its handler method.
+ * as production's {@code CallWrapper} binds it from its nested {@code RetryingHandlerMethod}.
  */
 public final class ZetaCallWrapper {
 

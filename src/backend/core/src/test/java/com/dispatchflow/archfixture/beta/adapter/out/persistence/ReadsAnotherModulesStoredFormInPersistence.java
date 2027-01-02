@@ -4,7 +4,7 @@ import com.dispatchflow.archfixture.alpha.domain.mapping.StoredAlphaLine;
 
 /**
  * Rule: a persistence adapter reads only its own module's stored forms; another module's data comes
- * through that module's api (ADR-178, ADR-041).
+ * through that module's api or spi (ADR-178, ADR-041).
  */
 public final class ReadsAnotherModulesStoredFormInPersistence {
 

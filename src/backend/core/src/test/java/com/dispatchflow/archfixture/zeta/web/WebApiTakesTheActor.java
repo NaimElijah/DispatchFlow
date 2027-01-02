@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
  */
 public interface WebApiTakesTheActor {
 
+    /** Takes the actor as a handler parameter, which rule 21 forbids. */
     @GetMapping("/zeta/act")
     String act(GateActor actor);
 }

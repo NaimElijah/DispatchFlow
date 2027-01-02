@@ -22,11 +22,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Every personal column is marked {@link PersonalColumn} and listed in the data inventory, and
- * nothing else is (NFR-72, NFR-261, ADR-075, ADR-181). The command that answers a person's request
- * finds a person's columns through that list, so a column missing from it would never be exported,
- * corrected or anonymized on request. Retention clears columns through each aggregate's own method,
- * which no test here reads.
+ * The columns marked {@link PersonalColumn} are the ones the data inventory lists, and each column
+ * that holds a {@code PersonalData} value is marked, bar the company's own (NFR-72, NFR-261,
+ * ADR-075, ADR-181). Whether another column, such as one of free text, holds personal data is left
+ * to review. Once the command that answers a person's request is built, it finds a person's columns
+ * through that list, so a column missing from it would never be exported, corrected or anonymized
+ * on request. Whether each aggregate's anonymizing or erasing method clears every such column is
+ * left to review too.
  *
  * <p>It reads the columns from Hibernate's mapping ({@link MappedColumns}), the inventory from its
  * file ({@link DataInventory}), and the module schemas' columns from {@code pg_attribute} as {@code
@@ -70,7 +72,7 @@ class PersonalColumnsIT {
               AND a.attnum > 0 AND NOT a.attisdropped
             """;
 
-    /** What a new personal column needs, named in each failure. */
+    /** What a new personal column needs, named when a mark or a row is missing or left over. */
     private static final String HOW_TO_FIX = "a personal column's attribute carries @PersonalColumn, and the"
             + " column has a row in data-inventory.md under its module, naming the same field path (ADR-181)";
 

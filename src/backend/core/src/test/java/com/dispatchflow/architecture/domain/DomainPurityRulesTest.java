@@ -138,17 +138,17 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Proves each purity rule fires: every fixture is imported alone and evaluated against the rule
- * it breaks, so a rule that silently matches nothing fails here. The clean fixtures prove the
- * rules allow what DL §3.9 allows; one that lies outside its rule's subject is evaluated beside
- * {@link AlphaUseCase}, a clean class inside it, because the empty-rule check refuses a rule that
+ * Proves each purity rule fires: each fixture that breaks a rule is evaluated against it alone, so
+ * a rule that silently matches nothing fails here. The clean fixtures prove the rules allow what DL
+ * §3.9 allows. One that lies outside its rule's subject is evaluated beside a clean class inside
+ * it, {@link KernelValue} or {@link AlphaUseCase}, because the empty-rule check refuses a rule that
  * checks nothing.
  */
 class DomainPurityRulesTest {
 
     private static final String FIXTURE_ROOT = FixtureClasses.ROOT;
-    // A root of its own, so its kernel application package-info can carry another module annotation
-    // beside the one archfixture.shared.application carries.
+    // A second fixture root. A package has one package-info, and archfixture.shared.application's
+    // already carries @NamedInterface, so the one with another module annotation needs its own.
     private static final String ETA = "eta";
 
     private static boolean reportsViolation(ArchRule rule, Class<?>... fixtures) {

@@ -96,8 +96,8 @@ class KnownCheckTest {
     }
 
     /**
-     * Each of these allows something a plain list doesn't, or isn't a list at all, so reading only
-     * its list would compare the wrong thing.
+     * Each of these either isn't a plain list of text values for each column or lets rows past its
+     * list, as {@code NOT ENFORCED} does, so reading only its list would compare the wrong thing.
      */
     @ParameterizedTest
     @ValueSource(

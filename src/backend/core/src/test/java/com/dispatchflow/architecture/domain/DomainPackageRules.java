@@ -77,7 +77,7 @@ final class DomainPackageRules {
     /**
      * ADR-118 rule 2: no class directly in {@code <root>.<module>.domain} uses a class in a package
      * under it. The cycle rule can't see this when the subpackage never names the root, and {@link
-     * DomainPurityRules#onlyAllowedDependencies} lets any class reach its own module's domain
+     * DomainPurityRules#onlyAllowedDependencies} lets a domain class reach its own module's domain
      * subpackages.
      */
     static ArchRule domainRootsUseNoSubpackage(String root) {

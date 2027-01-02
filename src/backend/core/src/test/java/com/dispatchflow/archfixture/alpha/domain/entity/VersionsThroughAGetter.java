@@ -7,6 +7,11 @@ public class VersionsThroughAGetter {
 
     private long version;
 
+    /**
+     * Returns the version. The rule refuses the {@code @Version} it carries.
+     *
+     * @return the version
+     */
     @Version
     public long getVersion() {
         return version;

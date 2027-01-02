@@ -7,6 +7,11 @@ public final class ReferencesAnAggregatesConstructor {
 
     private ReferencesAnAggregatesConstructor() {}
 
+    /**
+     * Hands out a reference to the aggregate's constructor, which the rule refuses.
+     *
+     * @return a supplier that builds a new aggregate
+     */
     public static Supplier<AggregateWithHibernatesConstructor> builder() {
         return AggregateWithHibernatesConstructor::new;
     }

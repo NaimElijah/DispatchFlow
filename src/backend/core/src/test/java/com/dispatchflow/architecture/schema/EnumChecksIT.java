@@ -26,20 +26,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Each column that stores an enum has a {@code *_known} CHECK listing exactly the enum's constants,
- * and each such CHECK guards a column that stores one (#246, ADR-180). The two lists live apart, the
- * enum in Java and the CHECK in a migration, and nothing else compares them: a constant added to the
- * enum alone passes every other test and starts the app, and its first write is refused with 23514.
+ * Each column an entity maps to an enum has a {@code *_known} CHECK listing exactly the enum's
+ * constants, and each such CHECK guards a column mapped to one (ADR-180). The two lists live apart,
+ * the enum in Java and the CHECK in a migration, and nothing else compares them: a constant added
+ * to the enum alone passes a test that never writes it and still starts the app, and its first
+ * write is refused with 23514.
  *
- * <p>Every other place the schema names an enum column's value names only the enum's constants
- * (ADR-183): another CHECK, a partial index's condition, or a default. A renamed constant left there
- * either refuses rows of the new name, or silently stops a CHECK or a unique index from guarding
- * them. A column a foreign key ties to an enum column holds that enum too, though no entity maps it.
+ * <p>Each other CHECK, partial index condition and column default that names an enum column's value
+ * names only the enum's constants (ADR-183). A renamed constant left there either refuses rows of
+ * the new name, or silently stops a CHECK or a unique index from guarding them. A column a foreign
+ * key ties to an enum column holds that enum too, though no entity maps it.
  *
  * <p>It reads the columns from Hibernate's mapping ({@link MappedColumns}) and the rest from the
  * catalog as {@code app}, which may read the catalog whoever owns the table. An enum that several
- * tables store, such as a drop reason, is checked in each, so a failure names every place a new
- * constant must reach.
+ * tables store, such as a drop reason, is checked in each, so a failure names every {@code *_known}
+ * CHECK a new constant must reach.
  */
 @IntegrationTest
 class EnumChecksIT {
@@ -58,9 +59,9 @@ class EnumChecksIT {
             """;
 
     /**
-     * Every other place the schema names a column's value, as PostgreSQL prints it: each other CHECK,
-     * each partial index's condition, and each column's default, which reads as the column compared
-     * with it.
+     * The other places the schema names a column's value, as PostgreSQL prints them: each CHECK not
+     * named {@code *_known}, each partial index's condition, and each column's default, which reads
+     * as the column compared with it.
      */
     private static final String OTHER_PLACES = """
             SELECT 'CHECK ' || c.conname AS place, n.nspname || '.' || t.relname AS table_name,
@@ -114,7 +115,10 @@ class EnumChecksIT {
     /** The fixture's unmapped copy of a ledger's status, which a foreign key ties to it, from {@code V0_3}. */
     private static final String FIXTURE_COPIED_COLUMN = "persistence_fixture.ledger_status_copy.status";
 
-    /** How to bring a CHECK, an index or a default in line with its enum, named in each failure. */
+    /**
+     * How to bring a CHECK, an index or a default in line with its enum, named in the failures that
+     * compare values with constants.
+     */
     private static final String HOW_TO_FIX = "a new migration replaces each CHECK, index or default named with one"
             + " that names the enum's constants, as ADR-180 decision 6 and ADR-183 decision 9 say; an applied"
             + " migration is never edited (ADR-041)";
@@ -251,7 +255,7 @@ class EnumChecksIT {
      */
     private record NamedValue(String place, String tableAndColumn, String value) {}
 
-    /** The rows {@link #OTHER_PLACES} reads, before their values are read. */
+    /** One row of {@link #OTHER_PLACES}, before its values are read. */
     private record OtherPlace(String place, String table, String expression) {}
 
     /**

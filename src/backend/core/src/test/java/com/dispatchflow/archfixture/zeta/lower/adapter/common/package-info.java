@@ -1,4 +1,6 @@
-/** Another module's package under adapter, outside in and out (rule 10). */
+/**
+ * A package under {@code lower}'s {@code adapter}, outside {@code in} and {@code out} (rule 10).
+ */
 @NullMarked
 package com.dispatchflow.archfixture.zeta.lower.adapter.common;
 

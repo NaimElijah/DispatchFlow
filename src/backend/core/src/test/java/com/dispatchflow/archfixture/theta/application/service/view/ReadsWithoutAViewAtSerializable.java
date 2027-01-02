@@ -6,8 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Rule 12: a read-only service that holds no query port asks for SERIALIZABLE, which buys nothing
- * while the writes run at READ COMMITTED and would fail it once one doesn't. It may ask for
- * REPEATABLE READ or for nothing (ADR-179).
+ * while every write runs at READ COMMITTED, and would start failing with serialization errors the
+ * day a write runs at SERIALIZABLE. It may ask for REPEATABLE READ or for nothing (ADR-179).
  */
 @Transactional(readOnly = true, isolation = Isolation.SERIALIZABLE)
 public class ReadsWithoutAViewAtSerializable {

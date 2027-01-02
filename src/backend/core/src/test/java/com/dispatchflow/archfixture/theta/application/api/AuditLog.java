@@ -1,6 +1,9 @@
 package com.dispatchflow.archfixture.theta.application.api;
 
-/** The audit port, named like production's, which only a changing service holds. */
+/**
+ * The audit port, named like production's, through which the fixtures record a success or a
+ * refusal.
+ */
 public interface AuditLog {
 
     /** Records that a call succeeded. */

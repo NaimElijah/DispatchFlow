@@ -4,9 +4,9 @@
 # they do in a checkout: Dockerfile.dockerignore lets in only this folder and those contracts.
 FROM eclipse-temurin:25-jdk-noble AS build
 WORKDIR /build/src/backend/core
-# Without unzip, the Maven wrapper fetches the .tar.gz, not the zip whose SHA-256 it pins, which
-# Windows, macOS, CI and a Linux machine with unzip fetch (ADR-152). apt checks the package's
-# signature.
+# Without unzip, the Maven wrapper fetches the .tar.gz and refuses it: the SHA-256 it pins is the
+# zip's, which Windows, macOS, CI and a Linux machine with unzip fetch (ADR-152). apt checks the
+# package's signature.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends unzip \
     && rm -rf /var/lib/apt/lists/*
@@ -16,8 +16,8 @@ RUN apt-get update \
 # stage reads the two settings; the image below carries neither. The mirror stands in for every
 # repository, those a dependency's pom names included, so the build reaches no third-party feed, and
 # the wrapper checks Maven's download against its pinned SHA-256 (ADR-152). The ARG names the
-# mirror once for both settings below. ADR-047's pilot image copies CI's jar instead, and drops
-# this build with them.
+# mirror once for both settings below. The pilot image, once built, copies CI's jar instead, so it
+# needs neither this build nor these settings (ADR-047).
 ARG MAVEN_MIRROR=https://maven-central.storage-download.googleapis.com/maven2
 ENV MVNW_REPOURL=${MAVEN_MIRROR}
 COPY <<EOF /root/.m2/settings.xml

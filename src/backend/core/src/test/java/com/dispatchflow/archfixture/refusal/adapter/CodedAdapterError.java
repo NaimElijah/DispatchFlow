@@ -1,6 +1,9 @@
 package com.dispatchflow.archfixture.refusal.adapter;
 
-/** Clean: a coded exception outside the application layer, which an adapter records itself. */
+/**
+ * Clean: a coded exception outside the application layer, which {@code ApplicationRefusalsTest}
+ * leaves alone.
+ */
 public final class CodedAdapterError extends RuntimeException {
 
     /** The error's code. */

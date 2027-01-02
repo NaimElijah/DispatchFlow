@@ -103,7 +103,7 @@ final class MappedColumns {
         }
 
         /**
-         * Whether the column stores an enum, by its constant's name.
+         * Whether the column holds an enum.
          *
          * @return true when the column's Java type is an enum
          */
@@ -121,8 +121,9 @@ final class MappedColumns {
         }
 
         /**
-         * Whether a field along its path carries {@link PersonalColumn}. A mark on a collection covers
-         * its elements' columns only, so a collection's own key and order columns are never marked.
+         * Whether the column holds a value and a field along its path carries {@link
+         * PersonalColumn}. A mark on a collection covers its elements' columns only, so a
+         * collection's own key and order columns are never marked.
          *
          * @return true when the column holds a value and an attribute on its path is marked
          */
@@ -133,13 +134,13 @@ final class MappedColumns {
     }
 
     /**
-     * Lists every column of every entity the persistence unit maps, each once per attribute that
-     * maps it.
+     * Lists every column of every entity the persistence unit maps, once for each attribute that
+     * maps it; a column of an {@code @IdClass} key is listed twice.
      *
      * @param factory the persistence unit's factory, which Hibernate implements
      * @return the columns, in the order the model lists its entities and their attributes
-     * @throws IllegalStateException when the mapping holds a part this walker doesn't know, or a
-     *     column no attribute maps
+     * @throws IllegalStateException when the mapping holds a part this walker doesn't know, a
+     *     column no attribute maps, or a map keyed by a personal value
      */
     static List<MappedColumn> of(EntityManagerFactory factory) {
         List<MappedColumn> columns = new ArrayList<>();
@@ -233,7 +234,8 @@ final class MappedColumns {
 
     /**
      * Adds a collection's owner column and its order or map-key column, then its elements' columns.
-     * An entity's elements, those of a one-to-many, are skipped: the entity is listed on its own.
+     * Elements that are entities, such as a one-to-many's, are skipped: each entity is listed on
+     * its own.
      */
     private static void addColumnsOfCollection(
             PluralAttributeMapping collection, Place place, List<MappedColumn> columns) {

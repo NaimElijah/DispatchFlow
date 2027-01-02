@@ -19,10 +19,12 @@ import org.springframework.modulith.core.ApplicationModules;
 
 /**
  * Spring Modulith's view of the core (ADR-040, ADR-166). {@code verify()} refuses a cycle between
- * modules and any use of another module's internals, from an adapter as much as from the
- * application layer, which ArchUnit's rules alone let through. The other tests keep each module's
- * declared {@code allowedDependencies} and each published package's {@code @NamedInterface} in
- * step with {@link ApplicationRules}' graph, the one place the graph is written.
+ * modules and any use of another module's internals. That covers the adapters too, where {@link
+ * ApplicationRules} alone would let one use another module's services along an arrow of the graph.
+ *
+ * <p>The other tests keep the {@code allowedDependencies} of each module and of {@code web} in step
+ * with {@link ApplicationRules}' graph and dashed arrows, keep the kernel's empty, and keep each
+ * published package's {@code @NamedInterface} in step with the lists here.
  *
  * <p>It sits beside {@link ApplicationRules}, whose package-private graph it reads.
  */
@@ -41,13 +43,13 @@ class ModularityTest {
     private static final String SPI = "spi";
     private static final String EVENTS = "events";
 
-    /** A module's contract packages and the name each one's interface takes (ADR-040). */
+    /** A module's contract packages, and the name each is published under (ADR-040). */
     private static final Map<String, String> CONTRACT =
             Map.of(API_PACKAGE, API, SPI_PACKAGE, SPI, EVENTS_PACKAGE, EVENTS);
 
     /**
-     * The kernel's packages a module or {@code web} touches, each its own named interface named
-     * after its path below the kernel (ADR-140 decision 1, ADR-166 decision 5).
+     * The kernel's packages that it publishes to the modules and {@code web}, each its own named
+     * interface named after its path below the kernel (ADR-140 decision 1, ADR-166 decision 5).
      */
     private static final Set<String> KERNEL_INTERFACES = Set.of(
             "application",
@@ -93,10 +95,10 @@ class ModularityTest {
     }
 
     /**
-     * What a module may use of one module its arrows give it: that module's {@code api} and {@code
-     * events}, and its {@code spi} along a dashed arrow. Reporting hears its sources only through
-     * their {@code events}, and uses the others only by their {@code api} ({@code ApplicationRules}
-     * rule 8).
+     * What a module may use of a module that one of its arrows points at: that module's {@code api}
+     * and {@code events}, and its {@code spi} along a dashed arrow. Reporting gets only the {@code
+     * events} of the modules it reports on ({@code ApplicationRules} rule 8), and only the {@code
+     * api} of the others.
      */
     private static Stream<String> interfacesAllowedFrom(String module, String target) {
         if (module.equals(ApplicationRules.REPORTING)) {
@@ -158,8 +160,8 @@ class ModularityTest {
     }
 
     /**
-     * Each named interface a module should publish, and the one package it covers: its contract
-     * packages, the kernel's published packages, and none for {@code web}.
+     * Each named interface a module should publish, and the one package it covers: a module's
+     * contract packages, the kernel's published packages, and none for {@code web}.
      */
     private static Map<String, String> expectedInterfacesOf(String module) {
         Map<String, String> interfaces = new TreeMap<>();

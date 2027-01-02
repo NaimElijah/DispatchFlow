@@ -10,6 +10,11 @@ public class AggregateWithHibernatesConstructor extends AggregateRoot {
 
     protected AggregateWithHibernatesConstructor() {}
 
+    /**
+     * Creates the aggregate through Hibernate's constructor, as the root's own factory may.
+     *
+     * @return a new aggregate
+     */
     public static AggregateWithHibernatesConstructor open() {
         return new AggregateWithHibernatesConstructor();
     }

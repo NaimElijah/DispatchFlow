@@ -37,20 +37,21 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * The rules on where a transaction starts (ADR-129), on how a listener names itself to the event
- * registry (ADR-166), and on the level a transaction reads at (ADR-178, ADR-179), built for a root
- * package. {@code com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture}
- * checks the fixtures under {@code archfixture.theta} that prove each rule fires. A module's services
- * are the classes of its {@code application.service} packages, so a module added later is covered
- * without editing a rule.
+ * The rules on where a transaction starts (ADR-129), where a success and a refusal are recorded for
+ * audit (ADR-149, ADR-150), how a listener names itself to the event registry (ADR-166), and the
+ * level a transaction reads at (ADR-178, ADR-179), built for a root package. {@code
+ * com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks the
+ * fixtures under {@code archfixture.theta} that prove each rule fires. A rule finds a module's
+ * services by their package, {@code application.service} ({@link #isService}), so a module added
+ * later is covered without editing a rule.
  */
 final class TransactionRules {
 
     /**
      * The ports whose calls leave the process, by simple name: HTTP to the optimizer, OSRM, the
      * geocoder, SMS, email and push, the live-update streams, and the proof files on disk. No
-     * transaction waits on one (ADR-063, ADR-129 decision 3), so a port added to that list must be
-     * added here.
+     * transaction waits on one (ADR-063, ADR-129 decision 3), so a port added to decision 3's list
+     * of them must be added here too.
      */
     static final Set<String> OUTSIDE_CALL_PORTS = Set.of(
             "RouteOptimizer",
@@ -68,7 +69,7 @@ final class TransactionRules {
 
     /**
      * The ports that store nothing, by simple name: the clock, new IDs, the revocation cache that
-     * only evicts, and the key a token is signed with. A service that opens no transaction of its own
+     * only evicts, and the signer of access tokens. A service that opens no transaction of its own
      * may hold them (rule 7).
      */
     static final Set<String> STORELESS_PORTS = Set.of("Clock", "IdGenerator", "RevocationCache", "TokenSigner");
@@ -120,12 +121,14 @@ final class TransactionRules {
 
     /**
      * Rule 2: every service is transactional, at class level, except one that opens no transaction
-     * of its own. That is a use case split around its outside calls, or into one transaction per item,
-     * which holds its {@code <UseCase>Change}. It is also a service that calls such a service,
-     * directly or through an {@code api} or {@code spi} it implements, as a later call. A transaction
-     * around that call would hold the callee's pushes, live updates and cache evictions until its own
-     * commit, and change two aggregates in one transaction (ADR-063). Such a service carries no
-     * {@code @Transactional}. A call to its own method would also go around Spring's proxy.
+     * of its own. That is a use case split around its outside calls, into one transaction per item,
+     * or so that its refusal is recorded after the rollback: it holds its {@code <UseCase>Change}.
+     * It is also a service that calls such a service, which it holds directly or through an {@code
+     * api} or {@code spi} that the called one implements. A transaction around that call would hold
+     * the callee's pushes, live updates and cache evictions until its own commit, and change two
+     * aggregates in one transaction (ADR-063). Such a service carries no {@code @Transactional}, on
+     * the class or on a method: its call to a method of its own would go around Spring's proxy and
+     * open no transaction.
      */
     static ArchRule everyServiceIsTransactional(String root) {
         return classes()
@@ -165,12 +168,13 @@ final class TransactionRules {
      *   <li>its {@code Change};
      *   <li>an outside-call port;
      *   <li>a port that stores nothing, {@link #STORELESS_PORTS};
-     *   <li>another service;
+     *   <li>another service, or any other class of a service package;
      *   <li>an {@code api} or {@code spi}, {@code AuditLog} included.
      * </ul>
      * Each of those opens its own transaction, or needs none. A repository or a query port here
      * would read or write with no transaction. The audit log may be held to record a refusal once
-     * the {@code Change} has rolled back, and rule 9 keeps a success off it (ADR-149 decision 3).
+     * the {@code Change} has rolled back, but rule 9 refuses a success recorded there (ADR-149
+     * decision 3).
      */
     static ArchRule aServiceWithoutATransactionTouchesNoData(String root) {
         return classes()
@@ -293,9 +297,9 @@ final class TransactionRules {
     /**
      * Rule 9: only a transactional service records a success, so the record commits with its change
      * or not at all (NFR-23, ADR-149 decision 3). A call to {@code AuditLog.recordSuccess}, or a
-     * reference to it, sits in a class of a module's {@code application.service} packages that
-     * carries {@code @Transactional} itself, at the default propagation, and in no method of it that
-     * is read-only or names another propagation: a read-only transaction never flushes, so its record
+     * reference to it, sits in a service ({@link #isService}) that carries {@code @Transactional}
+     * itself, not read-only and at the default propagation, and in no method of it that is
+     * read-only or names another propagation: a read-only transaction never flushes, so its record
      * would be lost. A class nested in a service, a lambda included, counts as the service, so a
      * success handed to work that runs later is for review. The rule reads the method that makes the
      * call, so a read-only method that reaches the call through a helper of its own passes it; at
@@ -368,10 +372,11 @@ final class TransactionRules {
 
     /**
      * The {@code Change}s whose transaction commits a refused attempt's record on purpose, because
-     * no refusal leaves them, and each alone knows the account or session its record names (ADR-149
-     * decision 2, ADR-150 decision 5): the recovery request that answers every address alike and
-     * stores nothing beside its record, and the refresh whose refusal revokes the session, which
-     * commits with its record or not at all.
+     * no refusal leaves them once they have recorded one, and each alone knows the account or
+     * session its record names (ADR-149 decision 2, ADR-150 decision 5): the recovery request,
+     * which answers every address alike and stores nothing beside the record of a refusal, and the
+     * refresh, which stores the session as a refused exchange left it, so that a revocation commits
+     * with its record or not at all.
      */
     static final Set<String> REFUSALS_COMMITTED_IN_THEIR_CHANGE =
             Set.of("RequestPasswordRecoveryChange", "RefreshSessionChange");
@@ -548,8 +553,10 @@ final class TransactionRules {
 
     /**
      * Rule 5: a service that writes an audit record changes something, so it is never read-only.
-     * The other way round, that a service which changes nothing is read-only, is for review: a
-     * wrongly read-only one fails at its first write.
+     * The rule flags a class that holds {@code AuditLog} and is read-only at class level. The other
+     * way round, that a service which changes nothing is read-only, is for review: in a wrongly
+     * read-only one a statement that writes fails, but a change left for Hibernate to flush is lost
+     * with no error.
      */
     static ArchRule anAuditingServiceIsNeverReadOnly(String root) {
         return classes()
