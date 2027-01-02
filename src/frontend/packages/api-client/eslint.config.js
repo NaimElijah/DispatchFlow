@@ -7,7 +7,7 @@ const TYPES_ONLY =
 export default defineConfig([
   globalIgnores(['src/generated']),
   typescript,
-  typeChecked(import.meta.dirname, ['generate.ts']),
+  typeChecked(import.meta.dirname),
   {
     files: ['src/**/*.ts'],
     rules: {
