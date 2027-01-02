@@ -1651,10 +1651,31 @@ def test_given_a_build_context_outside_the_repository_when_checked_then_it_is_na
     ) == [f"core builds from {context}, outside the repository"]
 
 
-def test_given_build_contexts_in_the_repository_when_checked_then_none_is_named() -> None:
+@pytest.mark.parametrize(
+    "dockerfile",
+    [
+        "../elsewhere/Dockerfile",
+        str(check.REPOSITORY.parent / "elsewhere" / "Dockerfile"),
+    ],
+)
+def test_given_a_dockerfile_outside_the_repository_when_checked_then_it_is_named(
+    dockerfile: str,
+) -> None:
+    """Compose takes a Dockerfile from outside the build's context, by a relative or a full path."""
+    build = {"context": str(check.REPOSITORY), "dockerfile": dockerfile}
+
+    assert check.build_outside_repository_problems(services(core={"build": build})) == [
+        f"core builds with {dockerfile}, outside the repository"
+    ]
+
+
+def test_given_builds_in_the_repository_when_checked_then_none_is_named() -> None:
+    core = {"context": str(check.REPOSITORY), "dockerfile": "src/backend/core/Dockerfile"}
+    frontend = str(check.REPOSITORY / "src" / "frontend")
     configuration = services(
-        core={"build": {"context": str(check.REPOSITORY)}},
-        web={"build": {"context": str(check.REPOSITORY / "src" / "frontend")}},
+        core={"build": core},
+        web={"build": {"context": frontend, "dockerfile": "web/Dockerfile.dev"}},
+        optimizer={"build": {"context": str(check.REPOSITORY / "src/backend/optimizer")}},
         postgres={"image": "postgres:18.7"},
     )
 
