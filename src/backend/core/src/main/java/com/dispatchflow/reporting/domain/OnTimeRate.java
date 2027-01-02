@@ -16,14 +16,14 @@ import java.util.Set;
  * (ADR-109). With no delivered stop it is {@link Unavailable}, never 0 (FR-265).
  *
  * <p>A stop is reached at its reported arrival, or at its delivery when no arrival was reported
- * (FR-340), both as corrected for the device's clock (BR-114). A stop with a hard window is on time
- * when it is reached at or before the window's end, since a vehicle that arrives early waits
- * (FR-264, BR-03). A leave-at-door stop is served on arrival, so it is on time only when it is
- * reached inside its window, both ends included (FR-370, BR-122). A stop of a cancelled order is
- * left out, delivered or not (BR-30), and a failed or unreported stop counts in neither part
- * (FR-264), while the summary shows failed stops beside the rate (FR-339). The rate is computed
- * from the effective outcomes each time it is asked, so a correction made later changes it
- * (FR-333).
+ * (FR-340). A driver's times are corrected for the device's clock (BR-114). A stop with a hard
+ * window is on time when it is reached at or before the window's end, since a vehicle that arrives
+ * early waits (FR-264, BR-03). A leave-at-door stop is served on arrival, so it is on time only
+ * when it is reached inside its window, both ends included (FR-370, BR-122). A stop of a cancelled
+ * order is left out, delivered or not (BR-30), and a failed or unreported stop counts in neither
+ * part (FR-264), while the summary shows failed stops beside the rate (FR-339). The rate is
+ * computed from the effective outcomes each time it is asked, so a correction made later changes
+ * it (FR-333).
  */
 public sealed interface OnTimeRate {
 
@@ -46,7 +46,10 @@ public sealed interface OnTimeRate {
         }
     }
 
-    /** Nothing was delivered, so there is no share to show (FR-265). */
+    /**
+     * No delivered stop counts, so there is no share to show (FR-265): nothing was delivered, or
+     * every delivered stop's order is cancelled now (BR-30).
+     */
     record Unavailable() implements OnTimeRate {}
 
     /**

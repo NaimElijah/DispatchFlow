@@ -18,8 +18,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>A plan is settled before its baseline is stored, by a statement that inserts nothing when the
  * plan is settled already, by a baseline or by a refusal. A concurrent settlement of the same plan
- * waits on the first one's row until that commits, and then finds it; either way the later call
- * ends in {@code StaleVersion}, and its retry finds the plan settled.
+ * waits on the first one's row until that transaction ends. A call that finds the plan settled ends
+ * in {@code StaleVersion}, and its retry finds the plan settled. If the first transaction rolls
+ * back instead, the later call settles the plan.
  */
 @Component
 class JpaBaselineRepository implements BaselineRepository {

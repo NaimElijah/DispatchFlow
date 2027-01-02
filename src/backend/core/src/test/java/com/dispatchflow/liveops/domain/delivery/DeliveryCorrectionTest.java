@@ -43,8 +43,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Corrections (FR-333): the original stays beside each correction, figures use the latest, the time
  * a corrected outcome counts from (ADR-107), what a correction may change alone (ADR-114), and
- * FR-404's correction after a put-back. A correction
- * raises no event of its own, because nothing reacts to one (FR-374, ADR-064).
+ * FR-404's correction after a put-back, which raises {@code PutBackSuperseded}. No other correction
+ * raises an event, because nothing reacts to one (FR-374, ADR-064).
  */
 class DeliveryCorrectionTest {
 

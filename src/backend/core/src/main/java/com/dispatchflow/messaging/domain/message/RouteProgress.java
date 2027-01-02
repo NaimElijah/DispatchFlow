@@ -1,8 +1,8 @@
 package com.dispatchflow.messaging.domain.message;
 
 /**
- * How far a stop's route has come, as Live Operations reports it when a trigger runs (FR-352 to
- * FR-354). Messaging keeps its own copy of the concept (DL §2.3, rule 1).
+ * How far a stop's route has come (FR-352 to FR-354). Once messages are built, Live Operations
+ * reports it when a trigger runs. Messaging keeps its own copy of the concept (DL §2.3, rule 1).
  */
 public enum RouteProgress {
     /** The driver has not started the route. */

@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transactions of {@link EraseExpiredExecutionData} (NFR-31, NFR-184, NFR-260, ADR-075): each
  * call is one transaction of its own, so one stale delivery doesn't hold back the rest. Each step
- * that changes something writes its audit record, with the count and no personal data (ADR-110).
+ * that changes something writes its audit record, which holds no personal data (NFR-94, ADR-110).
  *
  * <p>To Be Implemented.
  */
@@ -54,8 +54,8 @@ public class EraseExpiredExecutionDataChange {
     }
 
     /**
-     * The stops whose delivery holds personal data past its retention, for the job to erase one at
-     * a time (NFR-31, ADR-107).
+     * Lists the stops whose delivery holds personal data past its retention, for the job to erase
+     * one at a time (NFR-31, ADR-107).
      *
      * <p>To Be Implemented.
      *

@@ -23,9 +23,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link OptOutList} against a real PostgreSQL (ADR-127 decision 6): a phone's history comes back in
- * the order it was appended, under every key version, rebuilt through {@code OptOutRecord.ofStored}.
+ * the order it was appended, under every key version, rebuilt through {@code
+ * OptOutRecord.ofStored}; and the database refuses to remove an opt-in's dispatcher.
  *
- * <p>The database is shared and never cleaned, so each test hashes its own phones.
+ * <p>The database is shared and this class never cleans it, so each test uses phone hashes of its
+ * own.
  */
 @IntegrationTest
 class OptOutListPersistenceIT {

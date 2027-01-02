@@ -36,7 +36,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * The daily summary's on-time rate (FR-264, FR-265): reached by the window's end, or inside the
  * window for a leave-at-door stop (FR-370); the delivery time standing in for a missing arrival
- * (FR-340); cancelled orders left out (BR-30); and the effective outcome counted (FR-333).
+ * (FR-340); cancelled orders left out (BR-30); the effective outcome counted (FR-333); each stop of
+ * a put-back order counted; a window ending in the repeated hour (BR-111); and the refusals.
  */
 class OnTimeRateTest {
 

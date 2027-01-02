@@ -6,13 +6,14 @@ import com.dispatchflow.shared.application.Clock;
 
 /**
  * The nightly retention job's Live Operations step (NFR-31, NFR-184, NFR-260, ADR-075, ADR-107): it
- * deletes positions 7 days after receipt and proof files 90 days after they were stored, and erases
- * the personal data each due delivery holds through {@code Delivery.eraseExpiredData}, one delivery
- * per transaction, keeping every record and kind. The cutoffs come from {@code RetentionPeriods}.
+ * deletes positions 7 days after receipt and proof files 90 days after they were stored. Through
+ * {@code Delivery.eraseExpiredData} it also erases each due delivery's expired proof file IDs,
+ * proof notes and reason texts, one delivery per transaction, keeping every record and kind. The
+ * cutoffs come from {@code RetentionPeriods}.
  * The scheduler calls it at 03:00 {@code Asia/Jerusalem} (DL §10.3).
  *
- * <p>{@link EraseExpiredExecutionDataChange} holds each transaction: one deletes the positions, and
- * one per due delivery erases it, as the job loops over the due stops. The proof files are deleted
+ * <p>{@link EraseExpiredExecutionDataChange} holds each transaction: one deletes the positions, one
+ * lists the due stops, and one per due delivery erases it. The proof files are deleted
  * through {@link ProofStore#deleteOlderThan}, on disk, outside any transaction.
  *
  * <p>To Be Implemented. It comes with the whole nightly retention run (ADR-121). Rows: NFR-184,

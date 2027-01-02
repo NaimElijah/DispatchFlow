@@ -4,7 +4,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Where one message is in its lifecycle (DL §9.5). A message ends accepted or dropped.
+ * Where one message is in its lifecycle (DL §9.5). A message ends accepted or dropped, except that
+ * one dropped as stale while it was sending still becomes accepted if the provider says so
+ * (ADR-108).
  */
 public sealed interface MessageState {
 
@@ -20,9 +22,9 @@ public sealed interface MessageState {
         /** The provider refused it. */
         REFUSED,
         /**
-         * Its send's outcome is unknown, and the provider doesn't drop repeats (NFR-198), 15 minutes
-         * have passed since its trigger (NFR-190), or its phone opted out before it was claimed
-         * again (FR-363).
+         * Its send's outcome is unknown and it won't be sent again, because one of these holds: the
+         * provider doesn't drop repeats (NFR-198), 15 minutes have passed since its trigger
+         * (NFR-190), or its phone opted out before it was claimed again (FR-363).
          */
         OUTCOME_UNKNOWN,
         /** The phone opted out after the message was triggered and before it was claimed (FR-363). */
@@ -38,8 +40,8 @@ public sealed interface MessageState {
 
     /**
      * Whether the message counts toward the day's cap (NFR-196): it was claimed, so it may have
-     * left. That is a sending, unknown or accepted message, and one dropped while its outcome was
-     * unknown (ADR-108).
+     * left. That is a sending, unknown or accepted message, and one dropped as {@link
+     * DropCause#OUTCOME_UNKNOWN} or {@link DropCause#STALE_WHILE_SENDING} (ADR-108).
      *
      * @return {@code true} for those
      */

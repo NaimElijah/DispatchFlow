@@ -66,13 +66,14 @@ public class ComputeBaselineChange {
      * BaselineAnswer.Refused} through {@link BaselineRepository#recordRefusal}, with the audit
      * record. A plan that already holds either changes nothing.
      *
+     * <p>Figures that break a rule fail with a {@link RuleViolation} in {@code
+     * BaselinePlanner.solve}, before this call.
+     *
      * <p>To Be Implemented.
      *
      * @param event the publication
      * @param answer what the planner answered
      * @param call the listener's server step, which the audit record is written with
-     * @throws RuleViolation with Reporting's {@code NegativeDistance}, {@code NegativeDriverHours}
-     *     or {@code OrderCountedTwice} when the optimizer's answer translates into no valid figures
      * @throws StaleVersion when a concurrent delivery stored the plan's baseline or refusal first;
      *     the listener adapter retries the event, and the retry finds the plan settled
      */

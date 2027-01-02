@@ -6,9 +6,10 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * The key that makes an alert once: its kind plus the IDs its kind names, in a fixed text form
- * (FR-157, DL §5, ADR-107). An alert is raised once per key, and acknowledging it silences the key
- * for good; where a new fact should alert again, the key includes that fact.
+ * The text that stops one alert from being raised twice: its kind, then the IDs, revision number or
+ * refused fact that tell alerts of that kind apart, in a fixed form (FR-157, DL §5, ADR-107). An
+ * alert is raised once per key, and acknowledging it silences the key for good; where a new fact
+ * should alert again, the key includes that fact.
  *
  * @param value the key's text, {@code KIND:part:part…}
  */

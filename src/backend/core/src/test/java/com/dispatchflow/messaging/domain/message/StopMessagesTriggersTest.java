@@ -90,7 +90,10 @@ class StopMessagesTriggersTest {
         return facts(RouteProgress.IN_PROGRESS, PreviousStop.HAS_OUTCOME, StopProgress.NOT_REACHED, arrival);
     }
 
-    /** The first stop of a route in progress, skipped: its planned arrival, which only follows now. */
+    /**
+     * The first stop of a route in progress, skipped: its planned arrival, which only follows the
+     * clock.
+     */
     private static ArrivalFacts factsOfSkippedStop(Instant arrival) {
         return new ArrivalFacts(
                 RouteProgress.IN_PROGRESS, PreviousStop.NONE, StopProgress.NOT_REACHED, planned(arrival));
@@ -237,7 +240,8 @@ class StopMessagesTriggersTest {
 
     /**
      * The guards both projection messages share (FR-350, FR-363, FR-378), each with an arrival sent
-     * for 11:00 and a projection 15 minutes away at 10:15, which would otherwise add both messages.
+     * for 11:00 and a projection for 10:15, 15 minutes away at 10:00, which would otherwise add
+     * both messages.
      */
     static Stream<Arguments> guards() {
         StopMessagesBuilder arrivalSent = aStopMessages().withOutForDelivery(1, ACCEPTED);
@@ -737,7 +741,7 @@ class StopMessagesTriggersTest {
                         TEN));
     }
 
-    // --- the phone each message goes to (FR-348, ADR-117), and the IDs
+    // --- the phone each message goes to (FR-348, ADR-117), the IDs, and a switch turned off later
 
     @Test
     void GivenAPendingMessageToOnePhone_WhenALaterTriggerGivesAnother_ThenThePendingMessageStillGoesToItsOwnPhone() {

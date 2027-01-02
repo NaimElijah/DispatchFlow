@@ -58,12 +58,14 @@ import org.springframework.transaction.IllegalTransactionStateException;
 /**
  * {@link StopMessagesRepository} against a real PostgreSQL (ADR-126, ADR-127): what a stop's
  * messages store and load as, the version, the claimable stops, the daily cap and its lock, the
- * last acceptance to a phone, retention, and the stored states the load check refuses.
+ * last acceptance to a phone, retention, the stored states the load check refuses, and the damage
+ * the database refuses.
  *
- * <p>The database is shared and never cleaned, and the cap, the claimable stops and retention read
- * every stop. So test {@code n} keys its own stops ({@code stopId(n)}, {@code stopId(100 + n)}, …)
- * and phones, and works on its own Israel day, {@code dayOf(n)}, whose neighbours no test uses.
- * Message {@code m} of stop {@code s} is {@code messageId(s, m)}.
+ * <p>The database is shared, and the cap, the claimable stops and retention read every stop. So
+ * test {@code n} keys its own stops ({@code stopId(n)}, {@code stopId(100 + n)}, …) and phones.
+ * Each test but the retention one, which works in 2020, keeps to its own Israel day, {@code
+ * dayOf(n)}, whose neighbouring days no other test uses. Message {@code m} of stop {@code s} is
+ * {@code messageId(s, m)}.
  */
 @IntegrationTest
 class StopMessagesPersistenceIT {
@@ -225,8 +227,8 @@ class StopMessagesPersistenceIT {
     }
 
     /**
-     * The trigger adds a message to the root's own list, so the flush that the day's cap runs moves
-     * the root's version before the save, which then has no step of its own to take.
+     * The trigger adds a message to the root's own list, so the flush that reading the day's cap
+     * runs moves the root's version before the save, which then has no step of its own to take.
      */
     @Test
     void GivenATriggerOnStoredMessages_WhenTheDaysCapIsReadBeforeTheSave_ThenAssertionErrorAndNothingIsStored() {
@@ -477,7 +479,7 @@ class StopMessagesPersistenceIT {
                 .isPresent();
     }
 
-    // --- the load check (ADR-127 decision 1), mirroring the domain's damaged snapshots
+    // --- the load check (ADR-127 decision 1)
 
     static Stream<Arguments> damagedRows() {
         String numbering = "each type is numbered from 1, up to its most per stop (NFR-191, FR-384)";
@@ -735,7 +737,7 @@ class StopMessagesPersistenceIT {
         return messages;
     }
 
-    /** "Out for delivery" for an hour later, triggered at {@code ten} and pending. */
+    /** "Out for delivery", triggered at {@code ten} and pending, with an arrival an hour later. */
     private static StopMessages pendingOutForDelivery(int s, Instant ten, PhoneNumber phone) {
         StopMessages messages = StopMessages.open(stopId(s));
         messages.onRouteStarted(
@@ -821,8 +823,8 @@ class StopMessagesPersistenceIT {
     }
 
     /**
-     * Deletes the expired stops in a session whose zone is UTC, not the JVM's, so the count shows
-     * the SQL keeps Israel's calendar whatever the session's zone.
+     * Deletes the expired stops' messages in a session whose zone is UTC, not the JVM's, so the
+     * count shows the SQL keeps Israel's calendar whatever the session's zone.
      */
     private int deleteExpiredInAUtcSession(Instant now) {
         jdbc.sql("SET LOCAL TimeZone = 'UTC'").update();

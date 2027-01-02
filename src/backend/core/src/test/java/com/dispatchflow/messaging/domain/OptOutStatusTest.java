@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A phone's opt-out history (FR-363, FR-380, NFR-202; ADR-108): the latest entry wins, a reply
- * opts out at once and is confirmed once, and a dispatcher records or removes an opt-out.
+ * opts out at once and is confirmed at most once, and a dispatcher records or removes an opt-out.
  */
 class OptOutStatusTest {
 

@@ -7,7 +7,8 @@ import com.dispatchflow.shared.PhoneNumber;
 
 /**
  * The SMS provider: the Israeli provider's adapter in production, and a fake in every other
- * environment (Q-96, NFR-206, TS §6.4). Its inbound callbacks are verified by the adapter (NFR-192).
+ * environment (Q-96, NFR-206, TS §6.4). The calls the provider makes to DispatchFlow come in
+ * through the callback adapter, which verifies them (NFR-192).
  *
  * <p>To Be Implemented.
  */

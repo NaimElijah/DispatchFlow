@@ -21,7 +21,7 @@ public interface StopMessagesRepository {
      * One stop's messages.
      *
      * @param stop the stop
-     * @return the messages, or empty when the stop has had no trigger
+     * @return the messages, or empty when none are stored for the stop, as before its first trigger
      */
     Optional<StopMessages> find(StopId stop);
 
@@ -52,15 +52,16 @@ public interface StopMessagesRepository {
     List<StopId> listStopsWithMessagesToSend();
 
     /**
-     * The messages that count toward an Israel day's cap of 1,000 (NFR-196, ADR-088, ADR-108): the
-     * stops' messages claimed that day that count ({@code MessageState.countsTowardTheDailyCap}),
-     * and the reply answers counted that day through {@link #addAnswerIfCapHasRoom}, each of which
-     * may have left.
+     * Reads what counts toward an Israel day's cap of 1,000 (NFR-196, ADR-088, ADR-108), under the
+     * day's lock: the stops' messages that reached a counting state that day ({@code
+     * MessageState.countsTowardTheDailyCap}), and the reply answers counted that day through {@link
+     * #addAnswerIfCapHasRoom}, each of which may have left.
      *
      * <p>It takes the day's lock in the caller's transaction, held until that transaction ends, so
      * the sender's claim and {@link #addAnswerIfCapHasRoom} on the same day run one at a time, and
-     * never both take the cap's last place. It is refused when no transaction is open, because a
-     * lock taken and released within the call would guard nothing. It writes what the transaction
+     * never both take the cap's last place. It is refused, with {@code
+     * IllegalTransactionStateException}, when no read-write transaction is open, because a lock
+     * taken and released within the call would guard nothing. It writes what the transaction
      * holds unwritten before it locks, so called between a change and its save it would write the
      * change there: the save may then fail, or what this reads may include the unsaved change
      * (ADR-128).
@@ -76,11 +77,12 @@ public interface StopMessagesRepository {
      * while the cap has room: below {@code DailySendCap.LIMIT}. It takes the same day's lock as
      * {@link #readDailyCapUnderLock}, which the sender's claim reads under, so the check and the
      * count are one atomic step. An answer keeps no state of its own and belongs to no stop, so
-     * this records only that it was sent that day, for {@link #readDailyCapUnderLock} to count;
-     * counting the same answer twice changes nothing, and answers as the first count did. It writes
-     * what the transaction holds unwritten before it locks, so called between a change and its save
-     * it would write the change there: the save may then fail, or what this reads may include the
-     * unsaved change (ADR-128).
+     * this records only the day it counts toward, for {@link #readDailyCapUnderLock} to count; an
+     * answer already counted is not counted again, and the call returns {@code true}. It is
+     * refused, with {@code IllegalTransactionStateException}, when no read-write transaction is
+     * open. It writes what the transaction holds unwritten before it locks, so called between a
+     * change and its save it would write the change there: the save may then fail, or what this
+     * reads may include the unsaved change (ADR-128).
      *
      * @param answer the answer's own ID, the reference the provider is given
      * @param day the day it is sent, in {@code Asia/Jerusalem}
@@ -94,7 +96,7 @@ public interface StopMessagesRepository {
      * is confirmed (FR-363, ADR-108). Phones are compared in their stored E.164 form (FR-377).
      *
      * @param phone the phone
-     * @return the latest acceptance, or empty when no message to it was ever accepted
+     * @return the latest acceptance, or empty when no stored message to it was accepted
      */
     Optional<Instant> findLastAcceptedTime(PhoneNumber phone);
 

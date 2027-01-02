@@ -20,7 +20,10 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Reporting's small values: distances, driver-hours, the cancelled orders and a day's orders. */
+/**
+ * Reporting's small values: distances, driver-hours, the cancelled orders, a day's orders and a
+ * recompute's cause.
+ */
 class ReportingValuesTest {
 
     @Test

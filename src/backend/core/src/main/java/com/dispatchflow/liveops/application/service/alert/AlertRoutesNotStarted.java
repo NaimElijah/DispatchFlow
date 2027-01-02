@@ -20,7 +20,8 @@ import com.dispatchflow.planning.application.api.PlanningSettingsFacts;
  * and calls {@link PushNotifier#alertStaff} for each, so a staff phone app in the background learns
  * of it (FR-405, ADR-083).
  *
- * <p>To Be Implemented. It comes with the push through {@link PushNotifier}. Rows: FR-101.
+ * <p>To Be Implemented. The push through {@link PushNotifier} is built after the rest. Rows:
+ * FR-101.
  */
 public final class AlertRoutesNotStarted {
 

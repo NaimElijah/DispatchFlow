@@ -7,9 +7,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 /**
- * The Spring Data interface behind the settlements {@link JpaBaselineRepository} keeps. Each
- * statement settles a plan unless it is settled already, and answers which, so a second settlement
- * is a conflict the caller sees without a failed statement aborting its transaction.
+ * The Spring Data interface behind the settlements {@link JpaBaselineRepository} keeps. Each of
+ * its two inserts settles a plan unless it is settled already, and answers which, so a second
+ * settlement is a conflict the caller sees without a failed statement aborting its transaction.
  */
 interface BaselineOutcomes extends Repository<StoredBaselineOutcome, UUID> {
 

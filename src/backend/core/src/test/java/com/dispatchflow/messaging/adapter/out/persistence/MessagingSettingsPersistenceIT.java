@@ -23,8 +23,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link MessagingSettingsRepository} against a real PostgreSQL (ADR-126, ADR-127): the one row of
- * the company's settings, its version, the first save another Admin wins, and the check that keeps
- * it to one row.
+ * the company's settings, its version, a first add or a later save that loses to another Admin's,
+ * and the check that keeps the table to one row.
  *
  * <p>There is one row for the whole database, and only this class writes it, so each test starts
  * with none.

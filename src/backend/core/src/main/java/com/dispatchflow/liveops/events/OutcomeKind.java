@@ -1,6 +1,9 @@
 package com.dispatchflow.liveops.events;
 
-/** What a stop's outcome is, the first one winning (DL §17, BR-18, BR-87). */
+/**
+ * What a stop's outcome is (DL §17, BR-87). A driver can't change it once recorded; a dispatcher
+ * can correct it (BR-18).
+ */
 public enum OutcomeKind {
     /** The goods reached the recipient, or were left at the door (FR-29, FR-366). */
     DELIVERED,

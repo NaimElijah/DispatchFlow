@@ -13,25 +13,26 @@ import com.dispatchflow.shared.application.StaleVersion;
 
 /**
  * A dispatcher confirms a report held for their decision: it becomes the stop's outcome, and every
- * other held report on the stop is refused as BR-90 says (BR-132, BR-135, BR-18, DL §8).
+ * other open held report on the stop is refused as BR-90 says (BR-132, BR-135, BR-18, DL §8).
  *
  * <p>{@link ConfirmHeldReportChange#apply} holds the transaction, and reads first: Planning's
  * {@link RouteMembership#findDriversAt} for the reporting route's driver at the report's corrected
  * time and now, and {@link PublishedRoutes} for its date and plan. Then it calls {@code
  * Delivery.confirmHeldReport}, with a <em>report refused</em> alert for each other held report its
- * answer names as refused, so each is shown to the dispatcher as BR-90 shows a refused report
+ * answer names as overtaken, so each is shown to the dispatcher as BR-90 shows a refused report
  * (BR-135), and the audit record. As {@code RecordOutcomeOnBehalf} does, each alert is stored with
  * its plan's date. The same transaction creates the route's {@code RouteRun} when this was the
  * route's first report and its sender still drives it (ADR-114). Its {@code OutcomeRecorded}
  * reconciles the plan. Like every changing call it writes its audit record, a refused attempt's in
- * its own transaction (NFR-23, ADR-110).
+ * its own transaction (NFR-23, ADR-110). A stale version's
+ * refusal is the exception: the web layer's call wrapper records it instead (ADR-140).
  *
  * <p>After the commit, it tells the open screens through {@link LiveUpdates}, and for each alert
  * raised calls {@link PushNotifier#alertStaff}, so a staff phone app in the background learns of it
  * (FR-405, ADR-083).
  *
- * <p>To Be Implemented. It comes with the push through {@link PushNotifier}. Rows: BR-90, BR-132,
- * BR-135.
+ * <p>To Be Implemented. The push through {@link PushNotifier} is built after the rest. Rows: BR-90,
+ * BR-132, BR-135.
  */
 public final class ConfirmHeldReport {
 

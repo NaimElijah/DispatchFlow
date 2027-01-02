@@ -36,8 +36,8 @@ public record UnconfirmedView(DeliveryDate date, List<UnconfirmedRoute> routes) 
      * @param changedInRevision the revision that last changed it
      * @param changedAt when that revision took effect
      * @param confirmedRevision the last revision the driver confirmed, or empty when none
-     * @param isOverdue whether the confirmation is 10 minutes or more late, so the dispatcher was
-     *     alerted (FR-157, ADR-107)
+     * @param isOverdue whether 10 minutes or more have passed since that revision took effect,
+     *     which alerts the dispatcher (FR-157, ADR-107)
      */
     public record UnconfirmedRoute(
             RouteId route,

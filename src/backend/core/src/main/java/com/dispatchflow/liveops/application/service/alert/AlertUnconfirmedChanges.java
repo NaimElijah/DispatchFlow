@@ -10,15 +10,15 @@ import com.dispatchflow.planning.application.api.PublishedRoutes;
  * change 10 minutes after its revision took effect (FR-97, FR-157, FR-250, ADR-107, DL §12). For
  * today's runs it asks {@code RouteRun.isConfirmationOverdue} with the revision and time Planning's
  * {@link PublishedRoutes} gives each route, and raises a <em>route change unconfirmed</em> alert,
- * keyed on the revision, so each overdue revision alerts once. {@link AlertUnconfirmedChangesChange}
- * holds that transaction.
+ * keyed on the route and the revision, so a route alerts once for each overdue revision. {@link
+ * AlertUnconfirmedChangesChange} holds that transaction.
  *
  * <p>After the commit, it tells the open screens of each alert raised through {@link LiveUpdates},
  * and calls {@link PushNotifier#alertStaff} for each, so a staff phone app in the background learns
  * of it (FR-405, ADR-083).
  *
- * <p>To Be Implemented. It comes with the push through {@link PushNotifier}. Rows: FR-157, FR-250,
- * ADR-107.
+ * <p>To Be Implemented. The push through {@link PushNotifier} is built after the rest. Rows:
+ * FR-157, FR-250, ADR-107.
  */
 public final class AlertUnconfirmedChanges {
 

@@ -6,15 +6,18 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * When a route not started alerts the dispatcher: the shift's start plus the departure allowance
- * plus 15 minutes (FR-101, FR-67). Planning's settings own the allowance, and a negative one never
- * reaches here (its {@code NegativeDepartureAllowance}).
+ * The time from which a route that has not started alerts the dispatcher: the shift's start plus
+ * the departure allowance plus 15 minutes (FR-101, FR-67). Planning's settings own the allowance
+ * and refuse a negative one ({@code NegativeDepartureAllowance}), so it isn't checked here.
  *
  * @param at the deadline
  */
 public record StartDeadline(Instant at) {
 
-    /** How late a route may start past its planned departure before the dispatcher is alerted. */
+    /**
+     * How long after the shift's start plus the departure allowance a route may stay unstarted
+     * before the dispatcher is alerted (FR-101).
+     */
     public static final Duration MARGIN = Duration.ofMinutes(15);
 
     /** Checks the deadline is present. */

@@ -40,8 +40,8 @@ import java.util.UUID;
 /**
  * Every message to one stop's recipient, and the rules on which go and how often (DL §4.6, §16),
  * keyed by the stop's ID. Its triggers add a message only when the rules allow one, and otherwise
- * do nothing, because a message that may not go is not an error. The sender then moves each
- * message through its lifecycle (DL §9.5).
+ * do nothing, because a message that may not go is not an error. Once messages are built, the
+ * sender then moves each message through its lifecycle (DL §9.5).
  *
  * <p>A message is added only while messages were on when it was triggered (FR-350), to an Israeli
  * mobile (FR-378) that has not opted out (FR-363), and at most once per type, except "time
@@ -62,7 +62,9 @@ import java.util.UUID;
 @Table(schema = "messaging", name = "stop_messages")
 public class StopMessages extends AggregateRoot implements PersonalData {
 
-    /** How long after its trigger a message may still be accepted (NFR-190). */
+    /**
+     * How long after its trigger a message may wait or be sending before it is dropped (NFR-190).
+     */
     public static final Duration STALE_AFTER = Duration.ofMinutes(15);
 
     /** How near a projected arrival makes the stop "arriving soon" (FR-352). */
@@ -118,9 +120,9 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     /**
      * Checks the stop's messages as Hibernate loaded them against the invariants that hold at rest
      * (ADR-126 decision 8): each message has its own ID; each type is numbered from 1 up to its most
-     * per stop; only "out for delivery" and "time changed" give an arrival, and a "time changed"
-     * follows one that did; only "delivered" asks for a rating; one outcome message at most; and a
-     * pending message is pending since its trigger.
+     * per stop; "out for delivery" and "time changed" give an arrival and no other type does, and a
+     * "time changed" follows a message that gave one; only "delivered" asks for a rating; one
+     * outcome message at most; and a pending message is pending since its trigger.
      *
      * @throws StoredStateInvalid when a stored list has a gap in its positions, or the stored state
      *     breaks one of them
@@ -135,9 +137,9 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     // --- triggers
 
     /**
-     * The stop's route started: "out for delivery", with the projected arrival rounded to the
-     * nearest quarter hour, ±30 minutes, unless the stop is arrived at or has an outcome (FR-351,
-     * FR-373).
+     * Adds "out for delivery" when the stop's route starts, with the projected arrival rounded to
+     * the nearest quarter hour, ±30 minutes. It adds nothing when the stop is arrived at or has an
+     * outcome (FR-351, FR-373).
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
@@ -158,9 +160,9 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The stop joined a route in progress, such as a new order or a put-back: "out for delivery",
-     * as {@link #onRouteStarted} gives it (FR-372, FR-373). A stop that already had it on another
-     * route gets no second one (NFR-191).
+     * Adds "out for delivery" when the stop joins a route in progress, as a new order or a put-back
+     * does: the same message as {@link #onRouteStarted} adds (FR-372, FR-373). A stop that already
+     * had it on another route gets no second one (NFR-191).
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
@@ -180,8 +182,8 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Messaging's minute job projected the stop's arrival (DL §10.3). It may add two messages, each
-     * judged on its own:
+     * Adds the messages a newly projected arrival of the stop calls for (DL §10.3). It may add two,
+     * each judged on its own:
      *
      * <ul>
      *   <li>"arriving soon", when the projection is 15 minutes away or less, the route is in
@@ -250,9 +252,9 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The stop's order was dropped, moved to another date or cancelled: "your delivery changed",
-     * with the dispatch phone, once the route has started, unless the stop is arrived at or has an
-     * outcome (FR-354, FR-373).
+     * Adds "your delivery changed", with the dispatch phone, when the stop's order is dropped,
+     * moved to another date or cancelled. It adds nothing before the route has started, or once the
+     * stop is arrived at or has an outcome (FR-354, FR-373).
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
@@ -286,10 +288,11 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The stop's first outcome was recorded, by its driver or by a dispatcher: "delivered", saying
-     * whether it was left at the door and, while the rating question is on, asking for a rating; or
-     * "missed you", with the dispatch phone and not the reason (FR-355, FR-356, FR-374). A stop
-     * gets one of the two at most; a repeated delivery of the outcome adds nothing.
+     * Adds the message for the stop's first outcome, recorded by its driver or by a dispatcher:
+     * "delivered", saying whether it was left at the door and, while the rating question is on,
+     * asking for a rating; or "missed you", with the dispatch phone and not the reason (FR-355,
+     * FR-356, FR-374). A stop gets one of the two at most: once one is added, a later call adds
+     * nothing.
      *
      * @param id the new message's ID, used only if a message is added
      * @param to the stop's phone, chosen by FR-348
@@ -337,14 +340,15 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     // --- the sender
 
     /**
-     * The sender claims a message to send it (DL §9.5). A message more than 15 minutes past its
-     * trigger is dropped instead (NFR-190), and so is one whose phone opted out since its trigger
-     * (FR-363). A message of unknown outcome dropped either way is dropped with its outcome unknown,
-     * because it was claimed before and may have left, so it still counts toward the daily cap
-     * (NFR-196, ADR-108). While the day's cap is reached the message waits, unchanged (NFR-196).
+     * Claims a message for the sender, which marks it as sending (DL §9.5). A message more than 15
+     * minutes past its trigger is dropped instead (NFR-190), and so is one whose phone opted out
+     * since its trigger (FR-363). A message of unknown outcome dropped either way is dropped with
+     * its outcome unknown, because it was claimed before and may have left, so it still counts
+     * toward the daily cap (NFR-196, ADR-108). While the day's cap is reached the message waits,
+     * unchanged (NFR-196).
      *
      * @param id the message
-     * @param cap the day's claimed messages that count toward the cap
+     * @param cap how much of today's cap is used
      * @param consent the opt-out status now of the message's own phone, the one it was triggered
      *     for (ADR-117)
      * @param now when the sender claims it
@@ -376,10 +380,10 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The provider accepted a message the sender is sending, or one dropped as stale while it was
-     * sending: that one really left, and the fact stands (ADR-065, ADR-108). A "delivered" message
-     * that asks for a rating then opens a rating request, which the use case creates in the same
-     * transaction (DL §6.2), for the phone that message went to (ADR-117).
+     * Records that the provider accepted a message the sender is sending, or one dropped as stale
+     * while it was sending: that one really left, and the fact stands (ADR-065, ADR-108). A
+     * "delivered" message that asks for a rating then opens a rating request, which the use case
+     * creates in the same transaction (DL §6.2), for the phone that message went to (ADR-117).
      *
      * @param id the message
      * @param reference the provider's identifier for it
@@ -405,7 +409,7 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The provider refused a message: it is dropped (DL §9.5).
+     * Drops a message that the provider refused (DL §9.5).
      *
      * @param id the message
      * @param now when the provider answered
@@ -418,8 +422,9 @@ public class StopMessages extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * A send timed out, or the sender stopped mid-call. It may be sent again only if the provider
-     * drops repeats by DispatchFlow's reference; otherwise it counts as dropped (NFR-198).
+     * Records that a message's send has an unknown outcome, because it timed out or the sender
+     * stopped mid-call. The message may be sent again only if the provider drops repeats by
+     * DispatchFlow's reference; otherwise it is dropped (NFR-198).
      *
      * @param id the message
      * @param repeats whether the provider drops repeats
@@ -473,7 +478,8 @@ public class StopMessages extends AggregateRoot implements PersonalData {
 
     /**
      * When the retention of the stop's messages ends: 90 days after the last of them reached its
-     * state (NFR-184, ADR-108). The retention job deletes the stop's messages then.
+     * current state (NFR-184, ADR-108). Once the retention job is built, it deletes the stop's
+     * messages then.
      *
      * @return the end; empty for a stop with no message
      */

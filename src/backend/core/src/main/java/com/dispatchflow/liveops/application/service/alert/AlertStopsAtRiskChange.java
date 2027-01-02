@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link AlertStopsAtRisk} (FR-34, FR-253, ADR-067): for today's routes in force
  * it asks {@code ArrivalProjection.isAtRisk} of each stop and raises a <em>stop at risk</em> alert
- * keyed on the revision, with the audit record (ADR-107, NFR-23).
+ * keyed on the stop and the revision, with the audit record (ADR-107, NFR-23).
  *
  * <p>To Be Implemented.
  */

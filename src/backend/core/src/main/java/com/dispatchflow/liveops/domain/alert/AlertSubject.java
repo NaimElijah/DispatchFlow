@@ -15,7 +15,8 @@ import java.util.Optional;
 /**
  * What an alert is about: one record per {@link AlertKind}, naming the IDs it refers to (DL §4.5).
  * Each kind defines its own {@link DedupeKey} (ADR-107). Every subject names its plan, so an
- * unacknowledged alert stays visible until that plan completes (FR-261).
+ * unacknowledged alert stays visible until that plan completes, and one raised after that stays
+ * until it is acknowledged (FR-261).
  */
 public sealed interface AlertSubject {
 
@@ -34,7 +35,7 @@ public sealed interface AlertSubject {
     PlanId plan();
 
     /**
-     * The key that makes this alert once.
+     * The key under which this alert is raised only once.
      *
      * @param alert the alert's own ID, which a kind that alerts on every report keys on
      * @return the key
@@ -42,8 +43,8 @@ public sealed interface AlertSubject {
     DedupeKey dedupeKey(AlertId alert);
 
     /**
-     * A stop projected to miss its window, under one revision (FR-34, FR-253). A new revision that
-     * puts it at risk again alerts again.
+     * A stop at risk of missing its window, as projected under one revision of its plan (FR-34,
+     * FR-253). A new revision that puts it at risk again alerts again.
      *
      * @param plan the plan
      * @param route the stop's route
@@ -130,7 +131,7 @@ public sealed interface AlertSubject {
      * A stop a driver marked failed (FR-102).
      *
      * @param plan the plan
-     * @param route the route that reported it
+     * @param route the route it was reported from
      * @param stop the stop
      */
     record StopFailed(PlanId plan, RouteId route, StopId stop) implements AlertSubject {
@@ -155,8 +156,8 @@ public sealed interface AlertSubject {
 
     /**
      * A route change the driver hasn't confirmed by its {@link
-     * com.dispatchflow.liveops.domain.routerun.ConfirmationDeadline} (FR-97, ADR-107). Each revision
-     * alerts once.
+     * com.dispatchflow.liveops.domain.routerun.ConfirmationDeadline} (FR-97, ADR-107). A route
+     * alerts once for each revision.
      *
      * @param plan the plan
      * @param route the route
@@ -304,7 +305,8 @@ public sealed interface AlertSubject {
     }
 
     /**
-     * A rating from 1 to 4, which Messaging raises through {@code RaiseAlert} (FR-361).
+     * A rating from 1 to 4 (FR-361), which Messaging raises through {@code RaiseAlert} once
+     * low-rating alerts are built.
      *
      * @param plan the plan
      * @param stop the rated stop

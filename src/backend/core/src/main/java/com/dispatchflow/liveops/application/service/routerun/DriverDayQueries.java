@@ -14,15 +14,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The driver's day: their own routes of a date, the stops in order with projected arrivals,
- * windows, coordinates, customer details and notes (FR-27, FR-28, FR-96, FR-154, FR-324, FR-325,
- * placement P6). It picks the driver's routes from Planning's {@link PublishedRoutes}, whose stops
+ * windows, coordinates, customer details and notes (FR-27, FR-28, FR-96, FR-154, FR-324, FR-325).
+ * It picks the driver's routes from Planning's {@link PublishedRoutes}, whose stops
  * carry the windows and door flags their revision took them with, reads every stop's details from
  * Customers &amp; Orders' {@link StopOrders} in one call for all the day's orders, takes each
  * stop's stored coordinates from the order's {@code OrderFact.location} in {@link
  * OrdersForDate#listUncancelledOn}, so Navigate honours a location placed by hand (FR-325), and
  * projects the arrivals itself; the route-change diff (FR-249) stays Planning's. A stop whose order
- * was cancelled after it was served is not among the uncancelled orders, so it has no coordinates;
- * it has an outcome, so it needs no Navigate.
+ * was cancelled after it was served, or put back onto another date, is not among the date's
+ * uncancelled orders, so it has no coordinates; it has an outcome, so it needs no Navigate.
  *
  * <p>It also lists the driver's routes from today on, each with its date (FR-324), through
  * Planning's {@code PublishedRoutes.listInForceFrom}.
@@ -66,7 +66,7 @@ public class DriverDayQueries {
     }
 
     /**
-     * The acting driver's routes of a date.
+     * Returns the acting driver's routes of a date.
      *
      * <p>To Be Implemented.
      *
@@ -79,8 +79,8 @@ public class DriverDayQueries {
     }
 
     /**
-     * The acting driver's routes from today on, each with its date, which the driver opens one date
-     * at a time through {@link #getMyDay} (FR-324).
+     * Returns the acting driver's routes from today on, each with its date, which the driver opens
+     * one date at a time through {@link #getMyDay} (FR-324).
      *
      * <p>To Be Implemented.
      *

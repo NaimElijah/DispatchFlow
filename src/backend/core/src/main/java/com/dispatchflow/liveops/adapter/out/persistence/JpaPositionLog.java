@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** Keeps the positions routes kept in {@code liveops.kept_position}, one row each. */
+/** Stores each position a route kept as one row of {@code liveops.kept_position}. */
 @Component
 class JpaPositionLog implements PositionLog {
 

@@ -8,7 +8,9 @@
  * read-only views other modules publish for Reporting (DL §2.3 rule 3, ADR-041, ADR-109), with the
  * records it answers with and the view records the summary queries answer with.
  *
- * <p>Adapters implement every port here. Reporting keeps no personal data (ADR-109); a view that
+ * <p>The persistence adapter implements the repository; the planner's and the views' adapters are
+ * not built yet.
+ * Reporting keeps no personal data (ADR-109); a view that
  * shows a customer's name is personal data and prints redacted (NFR-19, ADR-106).
  */
 @NullMarked

@@ -19,8 +19,8 @@ import org.springframework.stereotype.Component;
  * liveops.delivery_outcome} and its held reports in {@code liveops.held_report}.
  *
  * <p>{@link #listStopsWithExpiredData} binds the cutoffs {@link RetentionPeriods} computes, the
- * ones {@code Delivery.eraseExpiredData} compares with, so the job loads exactly the deliveries
- * that erasure changes.
+ * ones {@code Delivery.eraseExpiredData} compares with, so it lists exactly the deliveries that
+ * erasure changes.
  */
 @Component
 class JpaDeliveryRepository implements DeliveryRepository {

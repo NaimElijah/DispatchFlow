@@ -1,5 +1,6 @@
 /**
- * Recipient Messaging's use cases (DL §4.6, §6.2, §13, TS §6.2), one class each: the Admin's
+ * Recipient Messaging's use cases (DL §4.6, §6.2, §13, TS §6.2), one class each, with a {@code
+ * Change} class beside it where its transactions are split off: the Admin's
  * settings, a dispatcher's opt-out record or removal, the provider's reply callback, the listeners
  * that trigger messages and raise the low-rating alert, the minute and five-second jobs that project
  * arrivals and send, the retention job, the restore step that turns messages off, the key

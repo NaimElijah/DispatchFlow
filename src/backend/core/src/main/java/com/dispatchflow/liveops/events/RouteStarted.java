@@ -8,8 +8,10 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A driver started a route, by starting it or by its first stop report (DL §7.2, FR-68, FR-327).
- * Messaging sends *out for delivery* for each stop not yet arrived (FR-351, FR-373).
+ * A route's run started: by the driver's start, by their first stop report, or when a dispatcher
+ * confirmed a held report that was the route's first (DL §6.2, FR-68, FR-327). Once messaging is
+ * built, it sends *out for delivery* for each stop not yet arrived at and with no outcome (FR-351,
+ * FR-373).
  *
  * @param eventId the event's ID
  * @param occurredAt when the server recorded the start

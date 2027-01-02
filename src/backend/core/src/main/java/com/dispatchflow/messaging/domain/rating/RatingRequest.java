@@ -44,17 +44,25 @@ import org.jspecify.annotations.Nullable;
 /**
  * A delivered stop's question "how was it?", and the replies that answer it (DL §4.6). It opens when
  * the provider accepts the "delivered" message that asks it, and answers replies for 48 hours
- * (FR-357): the first rating counts, every reply other than a bare rating or an opt-out is kept as
- * a comment, even after the rating (FR-360), a rating gets one thank-you (FR-358), and the first
- * reply that is not a rating, before the rating, gets one format reminder (FR-359). A reply outside
- * the 48 hours is discarded (FR-379). Once it keeps 20 comments, it ignores every later reply
- * (ADR-108).
+ * (FR-357):
  *
- * <p>It is <em>closed</em> from 48 hours after the question was accepted, which is a matter of time
- * and is not stored ({@link #statusAt}). Its phone is removed 90 days after the question was
- * accepted, and each comment 90 days after its own reply was received; its rating stays (NFR-184,
- * NFR-193). Every method checks all its rules before it changes anything, and every change ends by
- * checking the invariants at rest.
+ * <ul>
+ *   <li>the first rating counts, and gets one thank-you (FR-358);
+ *   <li>every reply other than a bare rating, an opt-out word or a blank one is kept as a comment,
+ *       even after the rating (FR-360);
+ *   <li>the first reply before the rating that is neither a rating nor an opt-out word gets one
+ *       format reminder (FR-359).
+ * </ul>
+ *
+ * A thank-you or a reminder goes only while messages may go to the phone. A reply outside the 48
+ * hours is discarded (FR-379). Once the request keeps 20 comments, it ignores every later reply
+ * (FR-423).
+ *
+ * <p>It is <em>closed</em> once more than 48 hours have passed since the question was accepted,
+ * which is a matter of time and is not stored ({@link #statusAt}). Its phone is removed 90 days
+ * after the question was accepted, and each comment 90 days after its own reply was received; its
+ * rating stays (NFR-184, NFR-193). Every method checks all its rules before it changes anything,
+ * and every change ends by checking the invariants at rest.
  *
  * <p>It is mapped for JPA (ADR-126): its key is its ID's UUID, its rating two nullable columns, and
  * its comments an ordered element collection.
@@ -67,8 +75,8 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
     public static final Duration ANSWER_WINDOW = Duration.ofHours(48);
 
     /**
-     * The most comments a request keeps; a decided starting value, not a requirement, so a
-     * phone can't fill a request without end (ADR-108).
+     * The most comments a request keeps (FR-423), so a phone can't fill a request without end
+     * (ADR-108).
      */
     public static final int MOST_COMMENTS = 20;
 
@@ -76,7 +84,10 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
     public enum OneTimeReply {
         /** Not due yet. */
         NOT_YET,
-        /** Due, and sent. */
+        /**
+         * Due while messages could go to the phone, so returned in the {@link Answer} to be sent.
+         * It stays so even if the send then fails, or the day's cap keeps the message back.
+         */
         SENT,
         /** Due while messages could not go to the phone, so never sent (FR-350, FR-363). */
         SKIPPED
@@ -182,22 +193,24 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * A reply from the request's phone, the latest request sent to it (FR-371), answers it. Within
-     * the 48 hours after the question was accepted, ends included:
+     * Takes a reply that answers this request: one from its phone, while this is the latest request
+     * sent to that phone (FR-371). Within the 48 hours after the question was accepted, ends
+     * included:
      *
      * <ul>
      *   <li>the first rating rates the delivery, raises {@link RatingReceived}, and gets the one
      *       thank-you (FR-357, FR-358, FR-361); a later rating is not counted, and gets no answer;
-     *   <li>every reply other than a bare rating or an opt-out word is kept as a comment, after the
-     *       rating too (FR-360), and "8 thanks" is both;
+     *   <li>every reply other than a bare rating, an opt-out word or a blank one is kept as a
+     *       comment, after the rating too (FR-360), and "8 thanks" is both a rating and a comment;
      *   <li>before the rating, the first reply that is neither a rating nor an opt-out word gets the
      *       one format reminder (FR-359).
      * </ul>
      *
      * An answer goes only while messages may go to the phone (FR-350, FR-363); when they can't,
-     * it is skipped, not kept for later. A reply outside the 48 hours is discarded (FR-379). An
-     * opt-out word changes nothing here; the opt-out history takes it ({@link OptOutStatus}). Once
-     * the request keeps 20 comments, every later reply is ignored and gets no answer (ADR-108).
+     * it is skipped, not kept for later. A reply outside the 48 hours is discarded (FR-379), and so
+     * is any reply once the phone has been removed. An opt-out word changes nothing here; the
+     * opt-out history takes it ({@link OptOutStatus}). Once the request keeps 20 comments, every
+     * later reply is ignored and gets no answer (FR-423).
      *
      * @param reply the reply, read by {@link Reply#parse}
      * @param conditions the settings and the phone's opt-out status now
@@ -228,7 +241,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
      * Removes the request's personal data as each piece's retention ends (NFR-184, NFR-193): the
      * phone 90 days after the question was accepted, and each comment 90 days after its own reply
      * was received. The rating stays, for the day's figures (FR-362). With nothing left to remove it
-     * changes nothing, so the nightly retention job may call it again.
+     * changes nothing, so the nightly retention job, once built, may call it again.
      *
      * @param now when the retention job runs
      * @throws RuleViolation with {@link RetentionNotOver} when personal data is left and none of it
@@ -286,7 +299,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The phone the question went to, until its retention ends (NFR-184).
+     * The phone the question went to, until it is removed after its retention ends (NFR-184).
      *
      * @return the phone; empty once removed
      */
@@ -315,7 +328,7 @@ public class RatingRequest extends AggregateRoot implements PersonalData {
     /**
      * The replies kept as comments (FR-360).
      *
-     * @return an unmodifiable copy, at most 20, in the order received
+     * @return an unmodifiable copy, at most 20, in the order the request took them
      */
     public List<ReceivedComment> comments() {
         return List.copyOf(comments);

@@ -78,8 +78,8 @@ public class EraseExpiredMessagesChange {
     }
 
     /**
-     * Removes one request's phone and comments through {@code RatingRequest.eraseExpiredData},
-     * keeping its rating, and writes its audit record.
+     * Removes what is due of one request's phone and comments through {@code
+     * RatingRequest.eraseExpiredData}, keeping its rating, and writes its audit record.
      *
      * <p>To Be Implemented.
      *

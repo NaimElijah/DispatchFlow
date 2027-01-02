@@ -8,7 +8,7 @@ import com.dispatchflow.shared.RouteId;
 import com.dispatchflow.shared.StopId;
 
 /**
- * Every refusal of the Live Operations context (DL §3.8, §4.5). The fields become the response's
+ * Every refusal of the Live Operations domain (DL §3.8, §4.5). The fields become the response's
  * parameters, so they hold IDs, numbers and this context's own enums, never a reason's text, a
  * proof or a note. The rules no document settled, and the names they needed, are ADR-107's.
  */
@@ -17,7 +17,8 @@ public sealed interface LiveOpsError extends DomainError {
     /**
      * The stop was not on the reporting driver's route in the revision in force at the report's
      * corrected time: it was on no such route, or that route had another driver then, as after a
-     * hand-over (BR-02, BR-110, BR-114, ADR-114).
+     * hand-over. An arrival is also refused with it when the route was handed to another driver
+     * since the arrival's time (BR-02, BR-110, BR-114, BR-143, ADR-114).
      *
      * @param stop the stop
      * @param route the route the report came from
@@ -25,8 +26,10 @@ public sealed interface LiveOpsError extends DomainError {
     record StopNotOnYourRoute(StopId stop, RouteId route) implements LiveOpsError {}
 
     /**
-     * A driver started or finished a route that another driver drove in the revision in force at
-     * the report's corrected time, as after a hand-over (BR-02, FR-68, ADR-114).
+     * The sender may not act on the route as its driver, as after a hand-over (BR-02, FR-68,
+     * ADR-114). A start or a finish needs the sender to have driven it in the revision in force at
+     * the report's corrected time and to drive it now. A <em>Seen</em> needs the sender to drive it
+     * now.
      *
      * @param route the route
      */
@@ -48,8 +51,9 @@ public sealed interface LiveOpsError extends DomainError {
     record ReportAfterCancellation(StopId stop, CancellationKind kind) implements LiveOpsError {}
 
     /**
-     * The stop already has an outcome, or the same driver's open held report states it, and the
-     * report contradicts it; it is shown to the dispatcher (BR-18, BR-88, BR-90, BR-136).
+     * The stop already has an outcome, or the same driver has an open held report from the same
+     * route on it, and the new one contradicts that; a driver's report refused for this is shown to
+     * the dispatcher (BR-18, BR-88, BR-90, BR-136).
      *
      * @param stop the stop
      * @param recorded the outcome the stop has, or the held report's kind
@@ -57,8 +61,9 @@ public sealed interface LiveOpsError extends DomainError {
     record OutcomeAlreadyRecorded(StopId stop, OutcomeKind recorded) implements LiveOpsError {}
 
     /**
-     * The stop already has this same outcome, or the same driver's open held report states it; the
-     * repeat is refused without telling the dispatcher (BR-88, BR-136, ADR-107).
+     * The stop already has this same outcome, or the same driver's open held report from the same
+     * route states it. Same means the same kind and, for a failure, the same reason. The repeat
+     * raises no alert for the dispatcher (BR-88, BR-136, ADR-107).
      *
      * @param stop the stop
      * @param recorded the outcome the stop has, or the held report's kind
@@ -87,7 +92,9 @@ public sealed interface LiveOpsError extends DomainError {
     record ProofRequired(StopId stop) implements LiveOpsError {}
 
     /**
-     * A driver's proof names no uploaded file (FR-30, FR-367, ADR-107).
+     * A driver's proof names no uploaded file (FR-30, FR-367, ADR-107). Once built, {@code
+     * ReportStop} raises it too for a file another driver uploaded, or of another kind than the
+     * report states.
      *
      * @param stop the stop
      */

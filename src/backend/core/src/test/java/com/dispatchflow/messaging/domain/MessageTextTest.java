@@ -14,8 +14,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Every message's fixed text (FR-349, FR-382): ADR-031's Hebrew as written, ADR-108's English
- * draft, and the 70-character limit at the longest company name and dispatch phone.
+ * Every message's fixed text (FR-349, FR-382): ADR-031's Hebrew as written, ADR-108's English, and
+ * the 70-character limit at the longest company name and dispatch phone.
  */
 class MessageTextTest {
 
@@ -24,7 +24,7 @@ class MessageTextTest {
     /** 19 characters, the most FR-382 allows. */
     private static final CompanyName LONGEST_NAME = CompanyName.of("Northern Deliveries");
 
-    /** A national form of 10 characters, the longest an Israeli number has. */
+    /** A mobile, whose national form is 10 characters. */
     private static final DispatchPhone LONGEST_PHONE = DispatchPhone.of(PhoneNumber.parse("052-345-6789"));
 
     static Stream<Arguments> wordings() {

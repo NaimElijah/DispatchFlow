@@ -9,9 +9,9 @@ import java.util.Objects;
 /**
  * A vehicle a revision withdrew mid-route, and why (FR-267, FR-271).
  *
- * <p>A {@link Baseline} stores each one in a row of its own, through this canonical constructor:
- * it only checks that both parts are present, which the table's {@code NOT NULL} columns keep, so
- * it needs no instantiator of its own (ADR-126).
+ * <p>A {@link Baseline} keeps each one in a row of its own, and Hibernate rebuilds it through this
+ * canonical constructor. The constructor only checks that both parts are present, which the
+ * table's {@code NOT NULL} columns keep, so it needs no instantiator of its own (ADR-126).
  *
  * @param vehicle the withdrawn vehicle
  * @param cause why it was withdrawn, which decides how the baseline's solve treats it

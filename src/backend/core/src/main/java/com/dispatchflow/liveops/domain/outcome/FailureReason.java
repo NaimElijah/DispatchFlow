@@ -113,7 +113,7 @@ public final class FailureReason implements PersonalData {
     /**
      * The text of *other*.
      *
-     * @return the text, or empty for the five fixed reasons
+     * @return the text, or empty for the five fixed reasons and for an erased *other*
      */
     public Optional<String> text() {
         return Optional.ofNullable(text);

@@ -11,7 +11,8 @@ import java.util.Objects;
 
 /**
  * A date's stops at risk of missing their window, which the dispatcher's list and the driver's list
- * mark (FR-34, FR-251, FR-253). A leave-at-door stop is never at risk (FR-369).
+ * mark (FR-34, FR-251, FR-253). A leave-at-door stop is never at risk (FR-369), nor is a skipped
+ * stop on its planned arrival alone (ADR-114).
  *
  * <p>To Be Implemented.
  *
@@ -37,7 +38,7 @@ public record AtRiskView(DeliveryDate date, Instant projectionsMadeAt, List<Stop
      * @param route its route
      * @param order its order
      * @param projectedArrival when it is now expected to be reached (FR-254)
-     * @param windowEnd when its window ends, which the projection is later than less 15 minutes
+     * @param windowEnd when its window ends; the projection is later than 15 minutes before this
      *     (FR-253)
      */
     public record StopAtRisk(

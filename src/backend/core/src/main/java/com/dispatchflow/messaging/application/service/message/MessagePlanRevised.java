@@ -21,8 +21,8 @@ import com.dispatchflow.shared.application.StaleVersion;
  * <p>A joined stop's arrival and progress come from Live Operations' {@link
  * ArrivalProjections#findStopArrival}; an empty answer means a later revision already took the stop
  * off, and it gets no message. A dropped stop is no longer on any route in force, so its progress
- * comes from {@link ArrivalProjections#getProgress}, with the route that held it, which reads Live
- * Operations' own run and delivery.
+ * comes from {@link ArrivalProjections#getProgress}, given the route that held it; {@code
+ * getProgress} reads Live Operations' own run and delivery.
  *
  * <p>The stops the revision added, moved or took off come from {@code PublishedRoutes.changesIn}.
  *
@@ -60,7 +60,8 @@ public final class MessagePlanRevised {
      *
      * @param event the revision
      * @param call the listener's server step
-     * @throws NotFound when a stop's order is gone, so the delivery is retried
+     * @throws NotFound when a stop's order is gone or the plan has no such revision, so the event
+     *     is delivered again
      * @throws StaleVersion when another trigger or the sender saved the stop's messages meanwhile;
      *     the listener adapter retries the event at once, up to three times (DL §11)
      */

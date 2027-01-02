@@ -16,8 +16,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * raises the dispatcher's <em>late report</em> alert first, from the {@code WhereaboutsFact}, in a
  * transaction of its own, {@link ReconcileOutcomeChange#apply}, stored with the plan and its date
  * that the same {@code MembershipFact} gives from the stored revisions, so an alert on a plan
- * cancelled since has both: an {@code OnAnotherRoute} names the route the stop leaves, and a dropped
- * or cancelled stop names none. Then, after that commit, it calls Planning's {@link
+ * cancelled since has both. The alert names the route the stop left when it is now on another
+ * ({@code OnAnotherRoute}), and none when it was dropped or cancelled. Then, after that commit, it
+ * calls Planning's {@link
  * ReconcileLateOutcome}, a use case that opens its own transaction and tells Planning's screens
  * after its own commit (ADR-121, ADR-129).
  *
@@ -36,8 +37,8 @@ import com.dispatchflow.shared.application.StaleVersion;
  * app in the background learns of it (FR-405, ADR-083). Pushing before Planning's call means that
  * a failure there, whose retry finds the alert's key taken and raises nothing, loses no push.
  *
- * <p>To Be Implemented. It comes with the push through {@link PushNotifier}. Rows: DL §8, FR-157,
- * BR-89, BR-130.
+ * <p>To Be Implemented. The push through {@link PushNotifier} is built after the rest. Rows: DL §8,
+ * FR-157, BR-89, BR-130.
  */
 public final class ReconcileOutcome {
 
@@ -74,10 +75,10 @@ public final class ReconcileOutcome {
      *
      * @param event the recorded outcome
      * @param call the listener's server step, which Planning's call and the audit record carry
-     * @throws NotFound when no plan holds the stop, so the delivery is retried
+     * @throws NotFound when no plan holds or held the stop, so the event is delivered again
      * @throws com.dispatchflow.shared.RuleViolation with Planning's {@code PlanNotPublished} or
-     *     {@code RouteNotInPlan}, which only a bug gives, so the delivery is retried and then
-     *     alerts the team (DL §12)
+     *     {@code RouteNotInPlan}, which only a bug gives, so the event is delivered again; once
+     *     alerting is built, it then alerts the team (DL §12)
      * @throws StaleVersion when Planning's plan changed meanwhile; the listener adapter retries the
      *     event at once, up to three times (DL §11)
      */

@@ -14,7 +14,7 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * A dispatcher records a stop's outcome on its driver's behalf, as when the driver's phone can't
  * (FR-73, FR-257, FR-368). It needs no proof (FR-367) and no entitlement, starts no route run, and
- * overtakes every held report, each shown to the dispatcher (BR-134, ADR-107).
+ * overtakes every open held report, each shown to the dispatcher (BR-134, ADR-107).
  *
  * <p>{@link RecordOutcomeOnBehalfChange#apply} holds the transaction, and reads first: Planning's {@link
  * PublishedRoutes} for the route's stop, order and attempt and its plan with its date, which each
@@ -22,14 +22,15 @@ import com.dispatchflow.shared.application.StaleVersion;
  * calls {@code Delivery.recordOnBehalf}, creating the delivery on its first fact, with an alert per
  * overtaken held report and the audit record. Its {@code OutcomeRecorded} reconciles the plan (DL
  * §8). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). A stale version's
+ * refusal is the exception: the web layer's call wrapper records it instead (ADR-140).
  *
  * <p>After the commit, it tells the open screens through {@link LiveUpdates}, and for each alert
  * raised calls {@link PushNotifier#alertStaff}, so a staff phone app in the background learns of it
  * (FR-405, ADR-083).
  *
- * <p>To Be Implemented. It comes with the push through {@link PushNotifier}. Rows: FR-73, FR-257,
- * FR-368, BR-134.
+ * <p>To Be Implemented. The push through {@link PushNotifier} is built after the rest. Rows: FR-73,
+ * FR-257, FR-368, BR-134.
  */
 public final class RecordOutcomeOnBehalf {
 

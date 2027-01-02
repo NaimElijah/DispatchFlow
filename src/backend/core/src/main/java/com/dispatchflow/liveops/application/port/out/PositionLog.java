@@ -5,8 +5,8 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * The positions routes kept: records appended and never changed, deleted 7 days after receipt (DL
- * §3.2, §4.5, FR-31, NFR-31). It is the one high-volume stream, so it has no version (DL §11).
+ * The positions kept for routes: records appended and never changed, deleted 7 days after receipt
+ * (DL §3.2, §4.5, FR-31, NFR-31). It is the one high-volume stream, so it has no version (DL §11).
  */
 public interface PositionLog {
 

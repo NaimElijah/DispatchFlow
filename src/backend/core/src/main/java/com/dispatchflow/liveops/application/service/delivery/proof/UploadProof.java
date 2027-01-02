@@ -73,7 +73,7 @@ public final class UploadProof {
      * @throws ProofImageTooLarge when the image's pixel dimensions are above the store's cap
      * @throws ProofImageUnreadable when the declared format's reader can't decode the file
      * @throws ProofUploadsCapped when the driver already holds as many uploads that no report names
-     *     as the store's cap allows
+     *     as the store's cap allows, and this one isn't a retry of one of them
      */
     public void upload(Actor actor, ProofId proof, ProofKind kind, ProofUpload upload) {
         throw new UnsupportedOperationException("To Be Implemented.");

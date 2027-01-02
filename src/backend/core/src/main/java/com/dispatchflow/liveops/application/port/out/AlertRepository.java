@@ -27,8 +27,8 @@ public interface AlertRepository {
      *
      * <p>An alert names its plan but not the plan's date, and no SQL reads Planning's schema (DL
      * §2.3 rule 3), so the caller passes the date from Planning's answer and the adapter keeps it
-     * beside the alert. {@link LiveOpsViews#listOpenAlertsAsOf} reads it to tell whether the plan
-     * has completed (FR-261, BR-102).
+     * beside the alert. {@link LiveOpsViews#listOpenAlertsAsOf} reads it, once the alert list is
+     * built, to tell whether the plan has completed (FR-261, BR-102).
      *
      * @param alert the raised alert, never saved
      * @param date the delivery date of the alert's plan, from Planning's answer: {@code
@@ -36,6 +36,8 @@ public interface AlertRepository {
      *     whose plan may since have been cancelled
      * @return {@code true} when it was stored, {@code false} when its key was taken, so nothing
      *     changed
+     * @throws org.springframework.transaction.IllegalTransactionStateException when no read-write
+     *     transaction is open
      */
     boolean addUnlessKeyTaken(Alert alert, DeliveryDate date);
 

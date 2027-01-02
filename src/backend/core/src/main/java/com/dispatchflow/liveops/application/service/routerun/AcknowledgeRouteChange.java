@@ -14,8 +14,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * revision, and {@link AcknowledgeRouteChangeChange} holds the one transaction, which calls {@code
  * RouteRun.confirmRevision} with the audit record. The confirmed revision never goes back, and a
  * route with no run stores nothing (ADR-107). Like every changing call it writes its audit record,
- * a refused attempt's in its own transaction (NFR-23, ADR-110). After the commit, it tells the open
- * screens through {@link LiveUpdates}.
+ * a refused attempt's in its own transaction (NFR-23, ADR-110). A stale version's
+ * refusal is the exception: the web layer's call wrapper records it instead (ADR-140). After the
+ * commit, it tells the open screens through {@link LiveUpdates}.
  *
  * <p>To Be Implemented. Rows: FR-97, FR-250.
  */
@@ -44,8 +45,8 @@ public final class AcknowledgeRouteChange {
      * @param route the route
      * @param seen the revision the phone showed
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code NotYourRoute} when
-     *     the driver no longer drives the route (ADR-114), else {@code UnknownRevision} when {@code
-     *     seen} is past the plan's current revision (ADR-107)
+     *     the driver isn't the route's current driver (ADR-114), else {@code UnknownRevision} when
+     *     {@code seen} is past the plan's current revision (ADR-107)
      * @throws NotFound when no plan in force holds the route
      * @throws StaleVersion when another writer saved the run meanwhile; the web adapter retries the
      *     call at once, up to three times, then answers 503 with {@code Retry-After} (ADR-121)

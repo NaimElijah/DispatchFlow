@@ -28,7 +28,7 @@ public class TellDriversPlanCancelledChange {
     }
 
     /**
-     * The drivers who had a route on the cancelled plan.
+     * Lists the drivers who had a route on the cancelled plan.
      *
      * <p>To Be Implemented.
      *

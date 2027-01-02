@@ -11,7 +11,7 @@ import java.time.Instant;
  * @param id the alert's ID
  * @param kind its kind
  * @param subject what it is about
- * @param dedupeKey the key that makes it once
+ * @param dedupeKey the key it is raised only once under
  * @param raisedAt when it was raised
  * @param state open or acknowledged
  */

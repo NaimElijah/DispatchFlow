@@ -8,8 +8,9 @@ import java.util.Objects;
  * refused before any reader touches it: only JPEG and PNG are accepted (NFR-37), and a file whose
  * content doesn't match its declared type never reaches a decoder for another format (NFR-205). It
  * is not a domain refusal, so it is no {@code DomainError}: the web adapter answers it with 422 and
- * {@link #code()}, like its siblings, so the phone's outbox marks the row refused (ADR-087). The
- * message names the declared type only, never the content.
+ * {@link #code()}, like {@link ProofImageTooLarge} and {@link ProofImageUnreadable}, so the
+ * phone's outbox marks the row refused (ADR-087). The message names the declared type only, never
+ * the content.
  *
  * <p>To Be Implemented.
  */

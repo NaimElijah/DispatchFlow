@@ -35,7 +35,8 @@ public sealed interface Outcome extends PersonalData {
      * (FR-333, ADR-114): the same kind, the same *left at the door*, and for a failure the same
      * reason with the same text. A proof is not compared, because a dispatcher's outcome never
      * carries one (FR-367). A reason whose text retention erased states nothing exact any more, so
-     * it matches no reason: two corrected texts that are both erased later still differ at rest.
+     * it matches no reason. So the load check still accepts a correction that changed only the text
+     * of *other*, after retention has erased both texts.
      *
      * @param other the outcome to compare with
      * @return {@code true} when the two state exactly the same outcome

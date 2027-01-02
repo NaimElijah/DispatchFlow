@@ -6,7 +6,7 @@ import java.util.Objects;
 /**
  * An outcome a dispatcher records on a driver's behalf or corrects to (FR-73, FR-333). It can't
  * carry a proof: only a driver's report has one (FR-367), and a proof's retention runs from its
- * report's receipt (NFR-184). A failure's reason may hold text, so every variant prints redacted.
+ * report's receipt (NFR-184). A failure's reason may hold text, so no variant prints that text.
  */
 public sealed interface DispatcherOutcome extends PersonalData {
 
@@ -18,8 +18,8 @@ public sealed interface DispatcherOutcome extends PersonalData {
     Outcome toOutcome();
 
     /**
-     * Delivered, perhaps left at the door, which a dispatcher records when the driver has no camera
-     * (FR-368).
+     * Delivered, perhaps left at the door. A dispatcher records a stop left at the door this way
+     * when the driver has no camera (FR-368).
      *
      * @param leftAtDoor whether the goods were left at the door (FR-366)
      */

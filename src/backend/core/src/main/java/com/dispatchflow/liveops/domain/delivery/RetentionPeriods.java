@@ -7,9 +7,9 @@ import java.util.Objects;
 
 /**
  * How long Live Operations keeps its personal data, counted from receipt in Israel time (NFR-31,
- * NFR-184, ADR-075). Live Operations owns its periods (ADR-107). Positions are records, deleted by
- * the nightly job from {@link #positionCutoff(Instant)}; proofs and free-text reasons are erased
- * through {@link Delivery#eraseExpiredData(Instant)}, which keeps the records.
+ * NFR-184, ADR-075). Live Operations owns its periods (ADR-107). Once the nightly retention run is
+ * built, it deletes each position due by {@link #positionCutoff(Instant)}, and erases proofs and
+ * free-text reasons through {@link Delivery#eraseExpiredData(Instant)}, which keeps the records.
  */
 public final class RetentionPeriods {
 

@@ -4,19 +4,22 @@ import com.dispatchflow.shared.StoredStateInvalid;
 import java.util.List;
 
 /**
- * The messages claimed today against the cap of 1,000 (NFR-196). A claimed message counts whether
- * or not the provider has answered, because it may have left ({@link
- * MessageState#countsTowardTheDailyCap}). The sender reads it before each claim; once the cap is
- * reached, sending waits for midnight, and a message still waiting 15 minutes after its trigger is
- * dropped (NFR-190). The day is Israel's, which the query that finds today's claims uses (ADR-088).
+ * How much of today's cap of 1,000 messages is used (NFR-196). A claimed message counts even before
+ * the provider answers, because it may have left; one that the provider refused doesn't ({@link
+ * MessageState#countsTowardTheDailyCap}). The answers to replies count too (ADR-121): the
+ * repository adds the ones counted today.
  *
- * @param claimedToday how many messages claimed today count toward the cap
+ * <p>Once messages are built, the sender reads it before each claim. While the cap is reached,
+ * sending waits for midnight, a message still waiting 15 minutes after its trigger is dropped
+ * (NFR-190), and a reply's answer is skipped for good. The day is Israel's (ADR-088).
+ *
+ * @param claimedToday how many messages and reply answers count toward today's cap
  */
 public record DailySendCap(int claimedToday) {
 
     /**
-     * The most messages claimed in a day (NFR-196). It counts claims, not acceptances, because a
-     * claimed message may have left (ADR-108).
+     * The most messages a day (NFR-196). The sender's messages count once claimed, not only once
+     * accepted, because a claimed message may have left (ADR-108).
      */
     public static final int LIMIT = 1_000;
 
@@ -32,10 +35,11 @@ public record DailySendCap(int claimedToday) {
     }
 
     /**
-     * Counts the messages claimed today that count toward the cap.
+     * Counts the messages whose state counts toward the cap ({@link
+     * MessageState#countsTowardTheDailyCap}). The reply answers are not among them.
      *
-     * @param claimedToday the states of the messages claimed today
-     * @return the cap
+     * @param claimedToday the states of the messages whose state changed today
+     * @return the cap, with only these messages counted
      */
     public static DailySendCap counting(List<MessageState> claimedToday) {
         return new DailySendCap((int) List.copyOf(claimedToday).stream()

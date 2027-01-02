@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The messaging part of the company settings page, which an Admin or a Dispatcher reads (FR-125,
- * FR-350, FR-375, placement P7), and the dispatch phone a driver calls with one tap (FR-199).
+ * FR-350, FR-375), and the dispatch phone a driver calls with one tap (FR-199).
  *
  * <p>The permission matrix's <em>Read the company's settings</em> row grants a Driver only the
  * company's name and dispatch phone. {@link #getDispatchPhone} serves the dispatch phone only; the
@@ -54,7 +54,7 @@ public class MessagingSettingsQueries {
      *
      * <p>To Be Implemented.
      *
-     * @param actor any signed-in user, a driver included
+     * @param actor an Admin, a Dispatcher or a Driver
      * @return the dispatch phone, if an Admin set one
      */
     public DispatchPhoneView getDispatchPhone(Actor actor) {

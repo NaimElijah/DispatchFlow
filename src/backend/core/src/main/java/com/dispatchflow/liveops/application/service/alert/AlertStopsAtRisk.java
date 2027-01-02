@@ -7,19 +7,20 @@ import com.dispatchflow.planning.application.api.PublishedRoutes;
 
 /**
  * The minute job that alerts the dispatcher on stops at risk of missing their window: projected
- * later than the window end less 15 minutes, never a leave-at-door stop (FR-34, FR-253, FR-369,
- * ADR-067). For today's routes in force it builds the {@code PlannedLegs} from Planning's {@link
- * PublishedRoutes}, whose stops carry their windows and door flags, the {@code StopFact}s from the
- * deliveries and the runs' starts, asks {@code ArrivalProjection.isAtRisk}, and raises a <em>stop at
- * risk</em> alert keyed on the revision, so a new revision can alert again (ADR-107). {@link
- * AlertStopsAtRiskChange} holds that transaction.
+ * later than the window end less 15 minutes, never a leave-at-door stop, nor a skipped stop on its
+ * planned arrival alone (FR-34, FR-253, FR-369, ADR-067, ADR-114). For today's routes in force it
+ * builds the {@code PlannedLegs} from Planning's {@link PublishedRoutes}, whose stops carry their
+ * windows and door flags, the {@code StopFact}s from the deliveries and the runs' starts, asks
+ * {@code ArrivalProjection.isAtRisk}, and raises a <em>stop at risk</em> alert keyed on the stop
+ * and the revision, so a new revision can alert again (ADR-107). {@link AlertStopsAtRiskChange}
+ * holds that transaction.
  *
  * <p>After the commit, it tells the open screens of each alert raised through {@link LiveUpdates},
  * and calls {@link PushNotifier#alertStaff} for each, so a staff phone app in the background learns
  * of it (FR-405, ADR-083).
  *
- * <p>To Be Implemented. It comes with the push through {@link PushNotifier}. Rows: FR-34, FR-253,
- * ADR-067.
+ * <p>To Be Implemented. The push through {@link PushNotifier} is built after the rest. Rows: FR-34,
+ * FR-253, ADR-067.
  */
 public final class AlertStopsAtRisk {
 

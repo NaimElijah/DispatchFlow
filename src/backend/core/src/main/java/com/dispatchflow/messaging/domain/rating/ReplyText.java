@@ -28,7 +28,10 @@ final class ReplyText {
 
     private ReplyText() {}
 
-    /** Trims what the kernel trims: whitespace, space separators and format characters. */
+    /**
+     * Trims whitespace, space separators and format characters. The kernel trims a few more that
+     * render as nothing, such as a lone variation selector.
+     */
     static String trimmed(String text) {
         int start = 0;
         int end = text.length();
@@ -71,7 +74,7 @@ final class ReplyText {
         return text.substring(0, text.offsetByCodePoints(0, most));
     }
 
-    /** The text with every character that isn't part of a word removed. */
+    /** The text without the characters that an opt-out word ignores. */
     private static String wordOnly(String text) {
         StringBuilder kept = new StringBuilder(text.length());
         text.codePoints().filter(codePoint -> !isIgnoredInAWord(codePoint)).forEach(kept::appendCodePoint);
@@ -79,9 +82,10 @@ final class ReplyText {
     }
 
     /**
-     * Whether the opt-out word ignores a character: punctuation, symbols, format characters, and
-     * the pieces of an emoji. {@link Character#isExtendedPictographic} is used rather than {@code
-     * isEmoji}, which counts digits, and it also covers emoji the JDK's Unicode doesn't assign yet.
+     * Whether the opt-out word ignores a character: punctuation, other and modifier symbols, format
+     * characters, and the pieces of an emoji. {@link Character#isExtendedPictographic} is used
+     * rather than {@code isEmoji}, which counts digits, and it also covers emoji the JDK's Unicode
+     * doesn't assign yet.
      */
     private static boolean isIgnoredInAWord(int codePoint) {
         return isPunctuation(codePoint)

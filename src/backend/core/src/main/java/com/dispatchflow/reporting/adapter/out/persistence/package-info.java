@@ -13,8 +13,8 @@
  *
  * <p>The baseline's multi-column values ({@code Withdrawal}, and its planned orders' kernel windows
  * and starts) are built by their canonical constructors or by the kernel adapter's instantiators, so
- * no instantiator is registered here. Like every Reporting class, this package uses no other
- * module's classes but their {@code events} (ADR-120 P5).
+ * no instantiator is registered here. Apart from {@code shared}, this package uses no other
+ * module's classes.
  */
 @NullMarked
 package com.dispatchflow.reporting.adapter.out.persistence;

@@ -71,8 +71,8 @@ public class RecomputeBaselineChange {
      *     orders, or when the publication's baseline was refused, which {@link
      *     BaselineRepository#findRefusal} answers
      * @throws NotFound when Planning's view has no published plan with the event's ID, or the plan
-     *     has neither a baseline nor a recorded refusal yet, so the delivery fails and is
-     *     resubmitted until the publication's listener has run
+     *     has neither a baseline nor a recorded refusal yet, so the delivery fails and is sent
+     *     again later (ADR-064)
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Solve> buildRequestIfNeeded(PlanRevised event) {
@@ -84,14 +84,15 @@ public class RecomputeBaselineChange {
      * a {@link BaselineAnswer.Refused}. It records the {@code (listener, event ID)} pair in {@link
      * ProcessedEvents} and writes the audit record, and a repeated delivery changes nothing.
      *
+     * <p>Figures that break a rule fail with a {@link RuleViolation} in {@code
+     * BaselinePlanner.solve}, before this call.
+     *
      * <p>To Be Implemented.
      *
      * @param event the revision
      * @param expected the version of the baseline the request was built from
      * @param answer what the planner answered
      * @param call the listener's server step, which the audit record is written with
-     * @throws RuleViolation with Reporting's {@code NegativeDistance}, {@code NegativeDriverHours}
-     *     or {@code OrderCountedTwice} when the optimizer's answer translates into no valid figures
      * @throws StaleVersion when the baseline is no longer at {@code expected}, or another recompute
      *     of the plan was saved before the save; the listener's adapter retries at once, up to
      *     three times (DL §11)
@@ -101,8 +102,8 @@ public class RecomputeBaselineChange {
     }
 
     /**
-     * The solve a revision calls for, and the baseline it was built from. Its request holds
-     * personal data, so it prints redacted.
+     * The solve a revision calls for, and the version of the baseline it was built from. Its
+     * request holds personal data, so it prints redacted.
      *
      * @param request what the planner is asked
      * @param baselineVersion the version of the stored baseline the request's withdrawn fleet came

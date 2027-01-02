@@ -58,27 +58,27 @@ public class OptOutQueries {
     }
 
     /**
-     * A phone's opt-out status.
+     * Returns a phone's opt-out status.
      *
      * <p>To Be Implemented.
      *
      * @param actor the dispatcher
      * @param phone the phone, as shown on the customer or the order
-     * @return whether it may be messaged, and the latest entry of its history
+     * @return whether it may be messaged, and the latest entry of its history, if it has one
      */
     public OptOutStatusView getStatus(Actor actor, PhoneNumber phone) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
-     * Why a stop's recipient gets no messages.
+     * Returns why a stop's recipient gets no messages.
      *
      * <p>To Be Implemented.
      *
      * @param actor the dispatcher
      * @param stop the stop
      * @return the first reason that applies, or that messages may go
-     * @throws NotFound when no plan holds the stop, or its order is gone
+     * @throws NotFound when no plan in force holds the stop now, or its order is gone
      */
     public WhyNoMessagesView explainWhyNoMessages(Actor actor, StopId stop) {
         throw new UnsupportedOperationException("To Be Implemented.");

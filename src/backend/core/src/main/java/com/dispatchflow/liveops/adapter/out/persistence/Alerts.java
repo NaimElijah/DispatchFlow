@@ -17,7 +17,7 @@ import org.springframework.data.repository.Repository;
 interface Alerts extends Repository<Alert, UUID> {
 
     /**
-     * Saves an alert and publishes its pending events.
+     * Saves an alert.
      *
      * @param alert the alert
      * @return the managed alert

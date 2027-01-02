@@ -22,8 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
  * now from Planning's {@link RouteMembership#findDriversAt} (ADR-114) and its date from {@link
  * PublishedRoutes}, and creates the {@code RouteRun} through {@code RouteRun.start}, with the
  * receipt {@link com.dispatchflow.liveops.application.port.out.RecordedReport.Started} and the audit
- * record (NFR-23). A resend with the same key and body gets the stored receipt and changes nothing
- * (BR-28, NFR-65).
+ * record (NFR-23). A route that already has a run is refused through {@code
+ * RouteRun.refuseSecondStart}. A resend with the same key and body gets the stored receipt and
+ * changes nothing (BR-28, NFR-65).
  *
  * <p>To Be Implemented.
  */
@@ -71,13 +72,13 @@ public class StartRouteChange {
      * @param route the route
      * @param time the device's time of the start and its clock when it sent it
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
+     * @param digest the request's hash
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code
      *     DeviceTimeOutOfRange}; {@code NotYourRoute} when the driver is not both the route's
      *     driver at that time and now (BR-02, ADR-114); else {@code RouteAlreadyFinished} or {@code
      *     RunAlreadyStarted}
      * @throws NotFound when no plan in force holds the route
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's (NFR-130)
      * @throws StaleVersion when another start or first report created the run meanwhile, or a
      *     concurrent send recorded the key first

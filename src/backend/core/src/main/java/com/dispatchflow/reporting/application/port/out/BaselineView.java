@@ -16,7 +16,8 @@ import java.util.Optional;
  *
  * @param plan the plan
  * @param comparison the comparison, or empty while the baseline is not computed yet, between the
- *     publication and the listener's solve
+ *     publication and the listener's solve. A plan whose baseline the optimizer refused has no
+ *     baseline either; what is shown for it is decided when the baseline comparison is built
  */
 public record BaselineView(PlanId plan, Optional<BaselineComparison> comparison) {
 

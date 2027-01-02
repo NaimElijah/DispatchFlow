@@ -1,6 +1,6 @@
 /**
- * Live Operations' push adapter (ADR-130): implements {@code PushNotifier}, through Expo's push
- * service.
+ * Live Operations' push adapter (ADR-130), once push notices are built: implements {@code
+ * PushNotifier}, through Expo's push service.
  */
 @NullMarked
 package com.dispatchflow.liveops.adapter.out.push;

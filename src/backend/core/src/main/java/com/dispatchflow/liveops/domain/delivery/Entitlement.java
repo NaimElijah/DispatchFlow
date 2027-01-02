@@ -7,10 +7,11 @@ import java.util.Objects;
 /**
  * Planning's answer, through {@code RouteMembership}, on whether a stop was on the report's route in
  * the revision in force at the report's corrected time, who drove that route then, and who drives it
- * now (DL §3.3, BR-02, BR-110). A report is judged by that history, so a late report on a stop that
- * moved since is still accepted (BR-27). A report from a driver the route was handed away from is
- * refused for a time after the hand-over, and for a time before it is never recorded directly: an
- * outcome is held for the dispatcher and an arrival is refused (ADR-114).
+ * now (DL §3.3, BR-02, BR-110). A report is judged by that history, so a stop that has moved since
+ * does not by itself refuse a late report (BR-27). A report from a driver the route was handed away
+ * from is refused for a time after the hand-over, and for a time before it is never recorded
+ * directly: an outcome is held for the dispatcher, unless another rule refuses it, and an arrival
+ * is refused (ADR-114).
  */
 public sealed interface Entitlement {
 

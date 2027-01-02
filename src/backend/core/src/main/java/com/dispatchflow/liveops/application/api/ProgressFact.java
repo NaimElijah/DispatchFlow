@@ -6,9 +6,9 @@ import java.util.Objects;
 
 /**
  * How far a route and one of its stops have come, read from Live Operations' own records whatever
- * the plan holds now (FR-354, FR-373). Messaging translates both into the {@code RouteProgress}
- * and {@code StopProgress} its {@code StopMessages.onDeliveryChanged} takes, for a stop the plan
- * may no longer hold.
+ * the plan holds now (FR-354, FR-373). Once messages are built, Messaging translates both into the
+ * {@code RouteProgress} and {@code StopProgress} its {@code StopMessages.onDeliveryChanged} takes,
+ * for a stop the plan may no longer hold.
  *
  * <p>To Be Implemented.
  *

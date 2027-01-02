@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link AlertUnconfirmedChanges} (FR-157, FR-250, ADR-107): for today's runs it
  * asks {@code RouteRun.isConfirmationOverdue} and raises a <em>route change unconfirmed</em> alert
- * keyed on the revision, with the audit record (NFR-23).
+ * keyed on the route and the revision, with the audit record (NFR-23).
  *
  * <p>To Be Implemented.
  */

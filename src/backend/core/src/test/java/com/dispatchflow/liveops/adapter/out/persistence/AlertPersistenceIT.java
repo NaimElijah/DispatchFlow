@@ -50,9 +50,9 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * loads as for every kind, the version, the dedupe key's refusal and its lock, the delivery date
  * kept beside each alert, and the stored values the load refuses.
  *
- * <p>The database is shared and never cleaned, and a dedupe key is unique across every alert. So
- * test {@code n} keys its own alerts ({@code alertId(n)}, {@code alertId(100 + n)}, …) and the IDs
- * its subjects name, and so its keys too.
+ * <p>This class never cleans the shared database, and a dedupe key is unique across every alert.
+ * So test {@code n} keys its own alerts ({@code alertId(n)}, {@code alertId(100 + n)}, …) and the
+ * IDs its subjects name, and so its keys too.
  */
 @IntegrationTest
 class AlertPersistenceIT {
@@ -140,7 +140,7 @@ class AlertPersistenceIT {
 
     /**
      * A save would skip the key's lock and store the alert with no date, so {@code
-     * listOpenAlertsAsOf} would never find it (ADR-127 decision 12).
+     * listOpenAlertsAsOf}, once built, would never find it (ADR-127 decision 12).
      */
     @Test
     void GivenAnAlertNeverStored_WhenItIsSavedInsteadOfAdded_ThenAssertionErrorAndNothingIsStored() {

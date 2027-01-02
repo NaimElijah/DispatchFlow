@@ -12,7 +12,7 @@ import java.util.Set;
  * The legs Planning stored for a route's current revision, which projections propagate delay along
  * without re-applying a factor (DL §10.4, ADR-067).
  *
- * @param plannedDeparture when the route was planned to leave its depot
+ * @param plannedDeparture when the route was planned to leave its start
  * @param stops the route's stops, in planned order
  */
 public record PlannedLegs(DaySeconds plannedDeparture, List<PlannedStopLeg> stops) {

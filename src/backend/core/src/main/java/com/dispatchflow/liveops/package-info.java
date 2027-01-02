@@ -1,7 +1,8 @@
 /**
  * Live Operations, one module of the core (DL §2.1). Its root holds only this {@code package-info}
- * and {@code LiveOpsConfiguration}, which makes the module's built use cases beans; all its code
- * sits in the packages below ({@code ApplicationRules} rule 15, ADR-140 decision 10).
+ * and {@code LiveOpsConfiguration}, which makes beans of the use cases that are built or that a
+ * built use case needs (ADR-214); all its other code sits in the packages below ({@code
+ * ApplicationRules} rule 15, ADR-140 decision 10).
  */
 @NullMarked
 @ApplicationModule(

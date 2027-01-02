@@ -14,9 +14,9 @@ public interface OptOutList {
      * A phone's history under every key version still in use, which {@code OptOutStatus} judges, so
      * an opt-out made before a key rotation still counts (ADR-069, NFR-202).
      *
-     * <p>{@code OptOutStatus.of} takes one {@code PhoneHash} and refuses an entry under another, so
-     * it can't judge a history read under two keys yet. Reading one under several key versions,
-     * with the version {@code PhoneHash} gains then, is not built yet (a domain gap).
+     * <p>The adapter reads the entries under every hash given, but {@code OptOutStatus.of} takes
+     * one {@code PhoneHash} and refuses an entry under another. So a history that spans two keys
+     * can't be judged yet: that needs the key version {@code PhoneHash} would gain (a domain gap).
      *
      * @param phone the phone's keyed hashes, the current one and the older ones still in use
      * @return its entries under all of them, in the order they were appended; empty when it has none

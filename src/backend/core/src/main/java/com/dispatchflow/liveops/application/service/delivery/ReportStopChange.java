@@ -30,8 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
  * corrected time, Planning's membership, Access's session contacts and the order's door flag, and
  * changes the stop's {@code Delivery}, with the route's first {@code RouteRun}, the dispatcher's
  * alerts, the receipt and the audit record (BR-110, BR-132 to BR-134, FR-327, NFR-23). {@link
- * #raiseReportRefusedAlert} raises a contradicting report's <em>report refused</em> alert in a
- * transaction of its own, after {@link #apply} refused it (BR-90).
+ * #raiseReportRefusedAlert} raises the <em>report refused</em> alert in a transaction of its own,
+ * after {@link #apply} refused a report as contradicting, or as timed at or after a cancellation or
+ * a move to another date (BR-90).
  *
  * <p>To Be Implemented.
  */
@@ -101,7 +102,7 @@ public class ReportStopChange {
      * @param report what the driver reports, at which stop of which route
      * @param time the device's time of the report and its clock when it sent it
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
+     * @param digest the request's hash
      * @param storedProof what {@link ProofStore#find} answered for the proof a delivered report
      *     names; empty for an arrival, a failure, a delivered report naming no proof, or a proof the
      *     store doesn't hold
@@ -115,10 +116,11 @@ public class ReportStopChange {
      *     SameOutcomeAlreadyRecorded} or {@code OutcomeAlreadyRecorded}; for a failed, {@code
      *     ReportAfterCancellation}, {@code StopNotOnYourRoute}, {@code SameOutcomeAlreadyRecorded}
      *     or {@code OutcomeAlreadyRecorded}
-     * @throws NotFound when no plan holds the stop or the route
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws NotFound when no plan holds or held the stop or the route
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's (NFR-130)
-     * @throws StaleVersion when another writer saved the stop's delivery meanwhile
+     * @throws StaleVersion when another writer saved the stop's delivery or created the route's run
+     *     meanwhile, or a concurrent send recorded the key first
      */
     public Taken apply(
             Actor actor,
@@ -131,16 +133,18 @@ public class ReportStopChange {
     }
 
     /**
-     * Raises the <em>report refused</em> alert for a contradicting report that {@link #apply}
-     * refused, and writes the audit record, so the refusal's rollback doesn't take the alert with
-     * it (BR-90).
+     * Raises the <em>report refused</em> alert for a report that {@link #apply} refused as
+     * contradicting, or as timed at or after a cancellation or a move to another date, and writes
+     * the audit record. It has its own transaction, so the refusal's rollback doesn't take the
+     * alert with it (BR-90).
      *
      * <p>To Be Implemented.
      *
      * @param actor the reporting driver
      * @param report the refused report
      * @param time the device's time of the report and its clock when it sent it
-     * @return the alert raised, or empty when an earlier send of the same report raised it
+     * @return the alert raised, or empty when one for the same stop, route, driver and reported
+     *     fact (arrived, delivered or failed) was raised before (ADR-114)
      */
     public Optional<AlertId> raiseReportRefusedAlert(Actor actor, StopReport report, DeviceClock time) {
         throw new UnsupportedOperationException("To Be Implemented.");

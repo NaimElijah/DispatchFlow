@@ -1,6 +1,9 @@
 package com.dispatchflow.messaging.domain;
 
-/** One of the two switches an Admin turns: messages to recipients (FR-350) and the rating question (FR-375). */
+/**
+ * Whether a switch is on or off. An Admin turns two: messages to recipients (FR-350) and the rating
+ * question (FR-375).
+ */
 public enum Switch {
     /** Turned on. */
     ON,

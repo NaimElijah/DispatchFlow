@@ -46,13 +46,13 @@ public interface DeliveryRepository {
      * Operations gives Planning and Customers &amp; Orders.
      *
      * @param stops the stops, each once
-     * @return the stops' deliveries, each once; a pending stop has none, so it is left out
+     * @return the stops' deliveries, each once; a stop with no delivery is left out
      */
     List<Delivery> listForStops(List<StopId> stops);
 
     /**
-     * The delivery of one attempt of an order, which Customers &amp; Orders' {@code StopProgress}
-     * asks about (BR-92, FR-258).
+     * The delivery of one attempt of an order, for Customers &amp; Orders' {@code StopProgress}
+     * (BR-92, FR-258).
      *
      * @param order the order
      * @param attempt the attempt

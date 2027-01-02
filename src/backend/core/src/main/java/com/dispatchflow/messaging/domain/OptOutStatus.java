@@ -10,9 +10,9 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Where a phone stands, by its opt-out history (FR-363, FR-380, NFR-202): the latest entry wins, so
- * a dispatcher's opt-in after an opt-out lets messages go again (ADR-108). It also decides the
- * entries a reply or a dispatcher adds.
+ * Whether a phone has opted out, by its opt-out history (FR-363, FR-380, NFR-202): the latest entry
+ * wins, so a dispatcher's opt-in after an opt-out lets messages go again (ADR-108). It also decides
+ * the entries a reply or a dispatcher adds.
  *
  * <p>The latest entry is the one appended last, whatever its time: a STOP that is processed after a
  * dispatcher's opt-in opts the phone out, even when the reply was received before the opt-in
@@ -36,7 +36,7 @@ public final class OptOutStatus implements PersonalData {
      *
      * @param phone the phone's keyed hash
      * @param history every entry for the phone, in the order appended; may be empty
-     * @return where the phone stands
+     * @return the phone's opt-out status
      * @throws AssertionError when an entry is for another phone: the use case read the wrong
      *     history, a bug rather than a refusal
      */
@@ -55,7 +55,8 @@ public final class OptOutStatus implements PersonalData {
     /**
      * Whether messages may go to the phone.
      *
-     * @return {@link PhoneConsent#OPTED_OUT} when the latest entry is an opt-out
+     * @return {@link PhoneConsent#OPTED_OUT} when the latest entry is an opt-out, otherwise {@link
+     *     PhoneConsent#MAY_BE_MESSAGED}, an empty history included
      */
     public PhoneConsent consent() {
         return latest != null && latest.change() == OptOutRecord.Change.OPTED_OUT
@@ -64,8 +65,9 @@ public final class OptOutStatus implements PersonalData {
     }
 
     /**
-     * A reply's opt-out word opts the phone out at once (FR-363). A phone that had not opted out
-     * gets one confirmation when it was messaged in the 48 hours up to the reply, and while
+     * Returns what a reply's opt-out word does: the entry that opts the phone out at once
+     * (FR-363), and whether a confirmation is due. A phone that had not opted out gets one
+     * confirmation when it was last messaged no more than 48 hours before the reply, and while
      * messages are on, since a change of the switch applies to every message triggered after it
      * (FR-350, ADR-108). A phone already opted out stays so, with no entry and no confirmation.
      *
@@ -88,7 +90,8 @@ public final class OptOutStatus implements PersonalData {
     }
 
     /**
-     * A dispatcher records an opt-out at the person's request by phone (FR-380).
+     * Returns the entry that records an opt-out a dispatcher makes at the person's request by
+     * phone (FR-380).
      *
      * @param dispatcher who records it
      * @param at when
@@ -103,8 +106,8 @@ public final class OptOutStatus implements PersonalData {
     }
 
     /**
-     * A dispatcher removes an opt-out at the person's request by phone, by appending an opt-in
-     * (FR-380, ADR-108).
+     * Returns the opt-in that removes an opt-out, when a dispatcher removes one at the person's
+     * request by phone (FR-380, ADR-108).
      *
      * @param dispatcher who removes it
      * @param at when

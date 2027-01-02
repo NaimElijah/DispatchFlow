@@ -22,8 +22,9 @@ import java.util.List;
  * availability and the shift end). {@link RecordPositionsChange} holds the one transaction, which
  * appends the kept positions with the receipt and the audit record, so a retried batch is stored
  * once (NFR-285). Like every changing call it writes its audit record, a refused attempt's in its
- * own transaction (NFR-23, ADR-110). After the commit, when it kept any position, it tells the open
- * screens through {@link LiveUpdates}.
+ * own transaction (NFR-23, ADR-110). A stale version's
+ * refusal is the exception: the web layer's call wrapper records it instead (ADR-140). After the
+ * commit, when it kept any position, it tells the open screens through {@link LiveUpdates}.
  *
  * <p>To Be Implemented. Rows: FR-31, FR-243, FR-328, NFR-30, NFR-285.
  */
@@ -53,12 +54,12 @@ public final class RecordPositions {
      * @param route the route the batch was sent for
      * @param fixes the positions, in the order recorded
      * @param key the request key, the outbox row's ID
-     * @param digest the request body's hash
+     * @param digest the request's hash
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code
      *     DeviceTimeOutOfRange} for a fix's device instant outside the years 1 to 9999
      * @throws NotFound when no plan in force holds the route; the phone's outbox marks the row
      *     refused (ADR-121).
-     * @throws IdempotencyKeyReused when the key was used before with another body, or its stored
+     * @throws IdempotencyKeyReused when the key was used before for another request, or its stored
      *     receipt is another call's: a {@code RecordedReport} case other than {@code
      *     PositionsTaken} (NFR-130)
      * @throws StaleVersion when a concurrent send recorded the key first; the web adapter retries

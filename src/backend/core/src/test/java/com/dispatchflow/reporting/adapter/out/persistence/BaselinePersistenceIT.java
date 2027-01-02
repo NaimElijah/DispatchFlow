@@ -41,10 +41,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 /**
  * {@link BaselineRepository} against a real PostgreSQL (ADR-126, ADR-127): what a baseline stores
  * and loads as, the version, the refusal a plan may hold instead, the rule that a plan holds a
- * baseline or a refusal and never both, and the stored states the load check refuses.
+ * baseline or a refusal and never both, the damaged rows the schema refuses, and the stored states
+ * the load check refuses.
  *
- * <p>The database is shared and never cleaned, and no query here reads more than one plan, so test
- * {@code n} keys its own plan, {@code planId(n)}.
+ * <p>The database is shared and this class never cleans it, so each case uses a plan of its own,
+ * {@code planId(n)} with its own {@code n}, and no query here reads more than one plan.
  */
 @IntegrationTest
 class BaselinePersistenceIT {
@@ -153,8 +154,9 @@ class BaselinePersistenceIT {
     }
 
     /**
-     * V11 lets app only insert into {@code baseline_withdrawal}, so a recompute over a stored
-     * withdrawal must leave its row as it is and add the new one after it.
+     * V11 lets app insert into and read {@code baseline_withdrawal}, but not update or delete it,
+     * so a recompute over a stored withdrawal must leave its row as it is and add the new one after
+     * it.
      */
     @Test
     void GivenAStoredWithdrawal_WhenRecomputedWithItAgainAndANewOne_ThenItStaysFirstAndTheNewOneFollows() {
@@ -304,7 +306,7 @@ class BaselinePersistenceIT {
                 .contains(RefusalCause.SOLVER_FAILED);
     }
 
-    // --- the load check (ADR-127 decision 1), mirroring the domain's damaged snapshots
+    // --- the load check (ADR-127 decision 1)
 
     static Stream<Arguments> damagedRows() {
         String namesNothing = "a recomputed baseline names a withdrawn vehicle or an added order";

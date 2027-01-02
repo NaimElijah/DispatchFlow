@@ -8,9 +8,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * A recipient rated a delivery (FR-357, DL §7.2). Messaging's own listener raises a Live
- * Operations alert for a rating of 1 to 4, and the alert must follow reliably (FR-361; DL §7.1,
- * reason 2). It carries the rating's number, never the phone or a comment.
+ * A recipient rated a delivery (FR-357, DL §7.2). Messaging's own listener, once built, raises a
+ * Live Operations alert for a rating of 1 to 4, and the alert must follow reliably (FR-361; DL
+ * §7.1, reason 2). It carries the rating's number, never the phone or a comment.
  *
  * @param eventId the event's ID
  * @param occurredAt when the rating reply was received

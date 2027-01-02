@@ -7,14 +7,15 @@ import java.util.Optional;
 
 /**
  * A stop's projected arrival and how far it and its route have come, as Live Operations answers
- * Messaging's minute job (FR-351 to FR-353, FR-373, DL §10.3, ADR-067, ADR-114). Messaging builds
- * its {@code ProjectedArrival} and {@code ArrivalFacts} from it.
+ * Messaging's minute job and listeners, once messages are built (FR-351 to FR-353, FR-372, FR-373,
+ * DL §10.3, ADR-067, ADR-114). Messaging builds its {@code ProjectedArrival} and {@code
+ * ArrivalFacts} from it.
  *
  * <p>To Be Implemented.
  *
  * @param stop the stop
- * @param arrival the stop's projected arrival, or empty when it has none: a stop with an arrival
- *     or an outcome
+ * @param arrival the stop's projected arrival, or empty when it has none: the driver has arrived
+ *     at the stop, it has an outcome, or it is not timed (ADR-112)
  * @param routeProgress how far the stop's route has come
  * @param previousStop the stop before it in plan order
  * @param stopProgress how far the stop itself has come
@@ -41,7 +42,10 @@ public record StopArrivalFact(
      * <p>To Be Implemented.
      */
     public enum Basis {
-        /** Carried forward along the stored legs from the route's start or its latest event. */
+        /**
+         * Carried forward along the stored legs from the route's latest event, its start included,
+         * or from the planned departure when nothing has happened yet.
+         */
         CARRIED_FORWARD,
         /** A stop skipped before the route's latest event: its planned arrival, never earlier than now. */
         PLANNED

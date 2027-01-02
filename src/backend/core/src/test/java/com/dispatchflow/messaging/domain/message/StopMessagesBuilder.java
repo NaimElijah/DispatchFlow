@@ -24,14 +24,15 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * The test builder of {@link StopMessages}: {@code aStopMessages()} is a saved stop with no message.
- * Each {@code with…} step triggers one message at 10:00, to {@link MessagingFixtures#MOBILE} unless
- * it names a phone, then runs the sender's commands that move it to the state given, so every state
- * is one the commands reach (ADR-127 decision 2). {@link #build} replays the steps on a new
- * aggregate each time and saves it, so one builder may build many.
+ * The test builder of {@link StopMessages}: {@code aStopMessages().build()} is a saved stop with no
+ * message. Each {@code with…} step triggers one message at 10:00, to {@link
+ * MessagingFixtures#MOBILE} unless it names a phone, then runs the sender's commands that move it
+ * to the state given, so every state is one the commands reach (ADR-127 decision 1). {@link #build}
+ * replays the steps on a new aggregate each time and saves it, so one builder may build many.
  *
  * <p>A state's time is when the commands reach it: the claim, and then the provider's answer, both
- * at that time. So a message is pending only since its trigger, sending, accepted or of unknown
+ * at that time. A message dropped as stale while sending is instead claimed at 10:00 and dropped at
+ * the state's time. So a message is pending only since its trigger, sending, accepted or of unknown
  * outcome only up to 15 minutes after it, and dropped as stale only later (NFR-190).
  */
 final class StopMessagesBuilder {

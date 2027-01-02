@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
  * FR-405, BR-132). Neither takes a date: an alert raised after its plan completed, and a held
  * report, which is a late one, belong to a date already past. Both come from {@link LiveOpsViews}
  * alone; the alert list asks it with today's date from the {@link Clock}. The phone app's Admin and
- * Dispatcher screens read the same list (FR-405).
+ * Dispatcher screens read the same list once they are built (FR-405).
  *
  * <p>To Be Implemented. Rows: FR-157, FR-261, FR-335, FR-405, BR-132.
  */

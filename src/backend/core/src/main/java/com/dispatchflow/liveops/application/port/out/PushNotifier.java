@@ -6,7 +6,8 @@ import com.dispatchflow.shared.AlertId;
 /**
  * Sends a visible push to a driver's or the staff's phones through Expo's push service (ADR-026,
  * ADR-083, TS §6.4). The adapter finds the addresses through Access's {@code PushTargets}
- * (placement P1): {@code listForAccount} for a driver, {@code listForActiveStaff} for an alert.
+ * (ADR-120 decision 8): {@code listForAccount} for a driver, {@code listForActiveStaff} for an
+ * alert.
  * When Expo reports a device gone, the adapter calls {@code PushTargets.removeAddress} with that
  * address and its own server step, so Access removes it (NFR-263). A push carries no personal data
  * (NFR-218).

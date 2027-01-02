@@ -22,27 +22,57 @@ import java.util.UUID;
 
 /**
  * The values Reporting's tests share. The day is Sunday 13 June 2027, when Israel is at UTC+3, so
- * the 10:00 to 12:00 window is 07:00Z to 09:00Z. Every instant is written as a literal, so no
- * expected value comes from the code under test.
+ * the 10:00 to 12:00 window is 07:00Z to 09:00Z. The window's ends are also written as instant
+ * literals, so no expected value comes from the code under test.
  */
 public final class ReportingFixtures {
 
+    /** The delivery date, 13 June 2027. */
     public static final DeliveryDate DAY = DeliveryDate.of(LocalDate.of(2027, 6, 13));
+
+    /** 10:00 to 12:00 on {@link #DAY}. */
     public static final TimeWindow WINDOW = TimeWindow.on(DAY, LocalTime.of(10, 0), LocalTime.of(12, 0));
+
+    /** The instant {@link #WINDOW} opens. */
     public static final Instant WINDOW_START = Instant.parse("2027-06-13T07:00:00Z");
+
+    /** The instant {@link #WINDOW} ends. */
     public static final Instant WINDOW_END = Instant.parse("2027-06-13T09:00:00Z");
 
+    /** The plan whose baseline the tests compute. */
     public static final PlanId PLAN = PlanId.of(UUID.fromString("0190a5e2-0000-7000-a000-000000000001"));
+
+    /** The first order. */
     public static final OrderId ORDER_A = orderId(1);
+
+    /** The second order. */
     public static final OrderId ORDER_B = orderId(2);
+
+    /** The third order. */
     public static final OrderId ORDER_C = orderId(3);
+
+    /** The fourth order, the one a revision adds. */
     public static final OrderId ORDER_D = orderId(4);
+
+    /** The first stop. */
     public static final StopId STOP_A = stopId(1);
+
+    /** The second stop. */
     public static final StopId STOP_B = stopId(2);
+
+    /** The third stop. */
     public static final StopId STOP_C = stopId(3);
+
+    /** The fourth stop. */
     public static final StopId STOP_D = stopId(4);
+
+    /** The first vehicle. */
     public static final VehicleId VEHICLE_1 = vehicleId(1);
+
+    /** The second vehicle. */
     public static final VehicleId VEHICLE_2 = vehicleId(2);
+
+    /** The third vehicle. */
     public static final VehicleId VEHICLE_3 = vehicleId(3);
 
     /** Vehicle 1, marked unavailable mid-route: the baseline leaves it out (FR-271). */
@@ -98,10 +128,12 @@ public final class ReportingFixtures {
 
     private ReportingFixtures() {}
 
+    /** An order in {@link #WINDOW}, planned to start this many seconds into {@link #DAY}. */
     public static PlannedOrder servedOrder(OrderId order, long startSeconds) {
         return new PlannedOrder(order, WINDOW, new PlannedService.Served(DaySeconds.of(DAY, startSeconds)));
     }
 
+    /** A delivered stop with a hard window, reached then and delivered two minutes later. */
     public static StopResult deliveredStopReachedAt(StopId stop, OrderId order, Instant arrivedAt) {
         return new StopResult(
                 stop,
@@ -112,6 +144,7 @@ public final class ReportingFixtures {
                 new StopOutcome.Delivered(arrivedAt.plusSeconds(120)));
     }
 
+    /** A delivered leave-at-door stop, reached then and delivered two minutes later. */
     public static StopResult deliveredDoorStopReachedAt(StopId stop, OrderId order, Instant arrivedAt) {
         return new StopResult(
                 stop,
@@ -122,10 +155,12 @@ public final class ReportingFixtures {
                 new StopOutcome.Delivered(arrivedAt.plusSeconds(120)));
     }
 
+    /** A failed stop, reached as {@link #WINDOW} opens. */
     public static StopResult failedStop(StopId stop, OrderId order) {
         return new StopResult(stop, order, WINDOW, false, Optional.of(WINDOW_START), new StopOutcome.Failed());
     }
 
+    /** A stop with neither an arrival nor an outcome. */
     public static StopResult notReportedStop(StopId stop, OrderId order) {
         return new StopResult(stop, order, WINDOW, false, Optional.empty(), new StopOutcome.NotReported());
     }

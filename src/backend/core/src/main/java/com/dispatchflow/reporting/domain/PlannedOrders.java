@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Every order of a plan's day, each once, with what the plan does with it: the denominator of the
- * planned on-time rate (FR-266).
+ * Every order of a plan's day, each once, with what the plan does with it: what the planned on-time
+ * rate is computed from (FR-266).
  *
  * @param orders the orders, in the order given
  */

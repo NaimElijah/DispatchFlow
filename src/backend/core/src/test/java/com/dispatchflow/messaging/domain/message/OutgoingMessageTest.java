@@ -13,7 +13,10 @@ import com.dispatchflow.messaging.domain.Wording;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** An {@link OutgoingMessage}'s parts, and what a stop's messages print. */
+/**
+ * That an {@link OutgoingMessage} can't be created without its phone, and that printing it or its
+ * stop's messages shows no phone or text.
+ */
 class OutgoingMessageTest {
 
     private static final MessageState ACCEPTED =

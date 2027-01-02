@@ -2,8 +2,8 @@ package com.dispatchflow.reporting.domain.baseline;
 
 /**
  * Why a revision withdrew a vehicle mid-route, as the baseline reads it (FR-267, FR-271). Reporting
- * owns this rule (ADR-063), so it keeps its own cause, which the listener on {@code PlanRevised}
- * maps one to one from the event's.
+ * owns this rule (ADR-063), so it keeps its own cause, which the listener on {@code PlanRevised},
+ * once built, maps one to one from the event's.
  */
 public enum WithdrawalCause {
     /** The vehicle was marked unavailable (FR-07): the baseline leaves it out (FR-271). */

@@ -5,8 +5,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What a recorded fact did, for the use case to answer the phone and raise the dispatcher's alerts
- * (DL §6.2, §8): the outcome was recorded, perhaps overtaking held reports, or the report is held.
+ * What recording or holding an outcome did, for the use case to answer a driver's phone and raise
+ * the dispatcher's alerts (DL §6.2, §8): the outcome was recorded, perhaps overtaking held reports,
+ * or the report is held.
  */
 public sealed interface ReportAnswer {
 

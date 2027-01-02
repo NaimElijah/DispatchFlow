@@ -26,16 +26,19 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Something a dispatcher must look at (DL §4.5, §17), in one list for every kind (FR-157). Any module
- * raises one through {@code RaiseAlert}. It is raised once per {@link DedupeKey}: alerts are
- * independent, so the repository's unique index on the key makes a second raise do nothing (DL §5,
- * ADR-107). Acknowledging records who and when, once (FR-260). Screens and push follow the commit,
- * so it raises no event (DL §7.1, ADR-083).
+ * Something a dispatcher must look at (DL §4.5, §17), in one list for every kind (FR-157). Once
+ * alerts are built, Live Operations raises most kinds itself, and another module raises one through
+ * {@code RaiseAlert}, which takes only a recipient's low rating (FR-361). An alert is raised once
+ * per {@link DedupeKey}: no alert can see the others, so the repository stores nothing when an
+ * alert already holds the key, with a unique constraint behind it (DL §5, ADR-107). Acknowledging
+ * records who and when, once (FR-260). Screens and push follow the commit, so it raises no event
+ * (DL §7.1, ADR-083).
  *
- * <p>It is mapped for JPA (ADR-126): its key is its ID's UUID, its {@link AlertSubject} a kind plus
- * the nullable columns each kind names, its dedupe key a column of its own that the unique index
- * reads, and its {@link AlertState} a kind plus who acknowledged it and when. The plan's delivery
- * date, which the alert does not hold, is kept beside it by the persistence adapter.
+ * <p>It is mapped for JPA (ADR-126): its primary key is its ID's UUID, its {@link AlertSubject} a
+ * kind plus the nullable columns each kind names, its dedupe key a column of its own that the
+ * unique index reads, and its {@link AlertState} a kind plus who acknowledged it and when. The
+ * plan's delivery date, which the alert does not hold, is kept beside it by the persistence
+ * adapter.
  */
 @Entity
 @Table(schema = "liveops", name = "alert")
@@ -226,7 +229,7 @@ public class Alert extends AggregateRoot {
     }
 
     /**
-     * The key the repository's unique index stores (DL §5).
+     * The alert's dedupe key, which the table keeps unique (DL §5).
      *
      * @return the key its subject defines
      */

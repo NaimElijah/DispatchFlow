@@ -22,8 +22,10 @@ public sealed interface StopOutcome {
     /**
      * The stop was delivered.
      *
-     * @param at when, as corrected for the device's clock (BR-114); for a correction to delivered,
-     *     the time the correction states, or the original report's time when it states none (FR-333)
+     * @param at the time the delivery counts from (ADR-107): a driver's report's time as corrected
+     *     for the device's clock (BR-114), or the time a dispatcher recorded it on the driver's
+     *     behalf; for a correction to delivered, the time the correction states, or the original
+     *     outcome's time when it states none (FR-333)
      */
     record Delivered(Instant at) implements StopOutcome {
 

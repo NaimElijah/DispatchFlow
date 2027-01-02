@@ -36,7 +36,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * A message's lifecycle under the sender (DL §9.5): claim, the provider's answer, unknown outcomes
- * (NFR-198), the 15-minute drop (NFR-190) and the daily cap (NFR-196).
+ * (NFR-198), the 15-minute drop (NFR-190), the daily cap (NFR-196), the rating question an
+ * acceptance opens, and the end of the messages' retention.
  */
 class StopMessagesSendingTest {
 

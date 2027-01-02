@@ -24,10 +24,11 @@ import java.util.Optional;
  * @param runState where its run stands (FR-244)
  * @param stopsDone how many of its stops have an outcome
  * @param stopsTotal how many stops it has
- * @param delay how far the next stop's projected arrival is behind its planned one, or empty when no
- *     stop is left or none is timed
+ * @param delay how far the next stop's projected arrival is behind its planned one, or empty when
+ *     {@code nextArrival} is
  * @param nextStop the first stop in planned order with no outcome, or empty when none is left
- * @param nextArrival the next stop's projected arrival (FR-254)
+ * @param nextArrival the next stop's projected arrival, or empty when no stop is left, the driver
+ *     has arrived at it or it is not timed (FR-254)
  * @param lastReportAt when the driver's last report on the route happened, or empty when none
  *     arrived
  * @param changedInRevision the revision that last changed the route, 1 or more

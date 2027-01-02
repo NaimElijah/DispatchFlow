@@ -15,11 +15,11 @@ import com.dispatchflow.planning.events.PlanCancelled;
  * which the web app hears (FR-347), and one {@code DriverNotice.PlanCancelled} through {@link
  * PushNotifier}, which reaches the phone app in the background (ADR-026, ADR-083).
  *
- * <p>Delivery is at least once (ADR-064), and a repeated update or push only repeats a notice that
- * carries no data (NFR-218), so it records no {@code ProcessedEvents} pair.
+ * <p>Delivery is at least once (ADR-064). A repeated update or push only says again that something
+ * changed (NFR-218), so it records no {@code ProcessedEvents} pair.
  *
- * <p>To Be Implemented. It serves the stream, when plans are first cancelled, and the push through
- * {@link PushNotifier}. Rows: FR-337.
+ * <p>To Be Implemented. The update on the open screens comes with plan cancellation; the push
+ * through {@link PushNotifier} comes later. Rows: FR-337.
  */
 public final class TellDriversPlanCancelled {
 
@@ -44,7 +44,7 @@ public final class TellDriversPlanCancelled {
     /**
      * Tells each of the plan's drivers once.
      *
-     * <p>To Be Implemented. It serves the stream and the push.
+     * <p>To Be Implemented.
      *
      * @param event the cancelled plan
      * @param call the listener's server step

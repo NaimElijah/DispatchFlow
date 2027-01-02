@@ -3,7 +3,7 @@ package com.dispatchflow.reporting.domain;
 import com.dispatchflow.reporting.domain.ReportingError.InvalidOnTimeCounts;
 import com.dispatchflow.shared.RuleViolation;
 
-/** The one check both measured rates make, so a share can't be built from counts that are not one. */
+/** The one check both measured rates make, so no rate is built from counts that aren't a share. */
 final class OnTimeCounts {
 
     private static final int FIRST_COUNTED = 1;

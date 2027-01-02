@@ -1,8 +1,8 @@
 package com.dispatchflow.messaging.domain.message;
 
 /**
- * How far a stop has come, as Live Operations reports it when a trigger runs (FR-373). Messaging
- * keeps its own copy of the concept (DL §2.3, rule 1).
+ * How far a stop has come (FR-373). Once messages are built, Live Operations reports it when a
+ * trigger runs. Messaging keeps its own copy of the concept (DL §2.3, rule 1).
  */
 public enum StopProgress {
     /** Neither arrived at nor given an outcome. */

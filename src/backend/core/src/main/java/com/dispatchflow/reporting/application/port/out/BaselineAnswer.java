@@ -32,8 +32,9 @@ public sealed interface BaselineAnswer {
     /**
      * The optimizer answered, and found no baseline. Every baseline request carries the same seed and
      * a solution budget, never a wall-clock limit, so asking again with the same request gets the
-     * same answer from a deterministic solver (NFR-13). The listener records the refusal and
-     * completes instead of failing its delivery.
+     * same answer from a deterministic solver (NFR-13). So the listener that asked completes
+     * instead of failing its delivery. After a publication it also records the refusal; after a
+     * revision the stored baseline stays as it was.
      *
      * <p>To Be Implemented.
      *

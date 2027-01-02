@@ -17,8 +17,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The kernel refuses a note over its cap, or with a character it forbids; a comment is cut, and
  * each forbidden character becomes U+FFFD, because a reply is never the recipient's mistake to fix
- * and a refused one would be sent again for ever (NFR-201, ADR-108). Characters are counted in
- * Unicode code points, as the kernel counts them.
+ * and the SMS provider would send a refused one again for ever (NFR-201, ADR-108). Characters are
+ * counted in Unicode code points, as the kernel counts them.
  *
  * <p>A comment can say anything about a person, so it is personal data: {@link #toString()} hides
  * it, and no error or event carries it (NFR-193).
@@ -127,9 +127,9 @@ public final class Comment implements PersonalData {
     }
 
     /**
-     * The kernel's refusals for a note (ADR-106), which {@code PlainText} keeps private. {@code
-     * ReplyTest}'s check that a comment with every kind of refused character is kept holds the two
-     * in step.
+     * The kernel's refusals for a note (ADR-106), copied here because {@code PlainText} keeps them
+     * private; a kind it starts to refuse must be added here. {@code ReplyTest} checks that a
+     * comment holding each of these kinds is kept, not refused.
      */
     private static boolean isForbiddenInANote(int codePoint) {
         return switch (Character.getType(codePoint)) {

@@ -56,8 +56,8 @@ public class LiveQueries {
     }
 
     /**
-     * The live map of a date: each vehicle's latest position and its age, and each stop's status
-     * (FR-33, FR-74, FR-397).
+     * Returns the live map of a date: each vehicle's latest position and its age, and each stop's
+     * status (FR-33, FR-74, FR-397).
      *
      * <p>To Be Implemented.
      *
@@ -70,9 +70,9 @@ public class LiveQueries {
     }
 
     /**
-     * Each route's progress on a date: stops done, delay, next stop, last report and its driver's
-     * confirmation (FR-158, FR-250). It reads the date's routes, runs and stops in one pass, not one
-     * route per call.
+     * Lists each route's progress on a date: stops done, delay, next stop, last report and its
+     * driver's confirmation (FR-158, FR-250). It reads the date's routes, runs and stops in one
+     * pass, not one route per call.
      *
      * <p>To Be Implemented.
      *
@@ -86,8 +86,9 @@ public class LiveQueries {
     }
 
     /**
-     * A date's stops at risk: projected later than their window end less 15 minutes, never a
-     * leave-at-door stop (FR-34, FR-251, FR-253, FR-369).
+     * Lists a date's stops at risk: those projected later than their window end less 15 minutes
+     * (FR-34, FR-251, FR-253). A leave-at-door stop is never at risk (FR-369), nor is a skipped
+     * stop (passed with no report, BR-29) on its planned arrival (ADR-114).
      *
      * <p>To Be Implemented.
      *
@@ -100,7 +101,7 @@ public class LiveQueries {
     }
 
     /**
-     * A date's routes whose last change waits for its driver's confirmation (FR-250).
+     * Lists a date's routes whose last change waits for its driver's confirmation (FR-250).
      *
      * <p>To Be Implemented.
      *
@@ -113,8 +114,8 @@ public class LiveQueries {
     }
 
     /**
-     * A stop's history: its arrival, its outcomes with every correction, and its held reports
-     * (FR-333).
+     * Returns a stop's history: its arrival, its outcomes with every correction, and its held
+     * reports (FR-333).
      *
      * <p>To Be Implemented.
      *

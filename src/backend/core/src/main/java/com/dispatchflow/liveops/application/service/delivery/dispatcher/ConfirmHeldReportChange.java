@@ -80,7 +80,7 @@ public class ConfirmHeldReportChange {
      * @param stop the stop the report is held on
      * @param report the held report
      * @param expected the delivery's version the dispatcher saw (BR-76)
-     * @return the alerts raised; none when no other report was held
+     * @return the alerts raised; none when no other held report was open
      * @throws com.dispatchflow.shared.RuleViolation with Live Operations' {@code ReportNotHeld} when
      *     the report is unknown, confirmed or refused (DL §11)
      * @throws NotFound when nothing is recorded for the stop

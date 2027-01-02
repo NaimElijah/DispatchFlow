@@ -18,20 +18,20 @@ import java.time.Instant;
  * and not kept (FR-379). The {@code SendingConditions} come from Access's {@link Company}, the
  * {@code MessagingSettings} and the phone's opt-out history.
  *
- * <p>The reply is kept, unique by the provider's identifier, in the transaction of its effect, so a
- * call received twice takes effect once (NFR-199), and the callback is answered only after that
- * commit (NFR-201). The thank-you, the format reminder and the opt-out confirmation the domain says
- * are due are then sent through {@link SmsGateway}, after the commit and outside it (placement P10,
- * ADR-108); one that fails is not kept for later.
+ * <p>A reply that is kept (FR-379) is unique by the provider's identifier and written in the
+ * transaction of its effect, so a call received twice takes effect once (NFR-199), and the callback
+ * is answered only after that commit (NFR-201). The thank-you, the format reminder and the opt-out
+ * confirmation the domain says are due are then sent through {@link SmsGateway}, after the commit
+ * and outside it (ADR-108); one that fails is not kept for later.
  *
  * <p>Each answer counts toward the day's cap of 1,000 messages (NFR-196, ADR-108 Risk). In the
- * transaction of the reply's effect, it counts the answer through {@link
+ * transaction of the reply's effect, {@link ReceiveReplyChange} counts the answer through {@link
  * StopMessagesRepository#addAnswerIfCapHasRoom} for today's Israel date from the {@link Clock},
  * before sending it, and after it saves what the reply changed, because the count writes whatever
  * the transaction holds unwritten. The count is conditional and atomic: it counts only while the
  * cap has room, under the same per-day lock as the sender's claim, and answers whether it counted.
  * An answer not counted is skipped for good, as an answer due when messages can't go to the phone
- * is (ADR-108), since each is sent once.
+ * is (ADR-108), since each comes due only once.
  *
  * <p><b>Precondition.</b> The callback's adapter has accepted the call only with the provider's
  * signature or header secret, one of two while one is rotated, compared in constant time, before it
@@ -39,7 +39,8 @@ import java.time.Instant;
  * that its arguments came from the provider.
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). A stale version's refusal is the exception: the web layer's call
+ * wrapper records it instead (ADR-140).
  *
  * <p>The {@link SmsGateway} is an outside call, so this class opens no transaction: {@link
  * ReceiveReplyChange} holds the transaction of the reply's effect and answers the messages it
@@ -74,9 +75,9 @@ public final class ReceiveReply {
      * @param text the reply's text, as delivered; a comment is cut to 500 characters (NFR-203)
      * @param receivedAt when the provider says it was received
      * @param call the callback's server step
-     * @throws StaleVersion when another reply saved the rating request meanwhile; the web adapter
-     *     retries the call at once, up to three times, then answers 503 with {@code Retry-After},
-     *     and the provider sends the call again (ADR-121, NFR-201)
+     * @throws StaleVersion when another reply or the retention job saved the rating request
+     *     meanwhile; the web layer retries the call at once, up to three times, then answers 503
+     *     with {@code Retry-After}, and the provider sends the call again (ADR-121, NFR-201)
      */
     public void receive(String providerId, PhoneNumber from, String text, Instant receivedAt, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");

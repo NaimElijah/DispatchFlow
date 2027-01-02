@@ -18,9 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
  * plan, accepts a proposal or re-optimizes (FR-336, BR-25, BR-82, ADR-050, ADR-101). Planning names
  * its own routes and stops, so this reads only Live Operations' records: the stops' deliveries, the
  * routes' runs and their last positions. It never asks Planning back. A held report counts as no
- * fact until it is confirmed (BR-132). Each {@code LiveStopFact}'s {@code outcomeAt} is the
- * corrected time of the first report of an outcome at the stop (BR-114), which a dispatcher's
- * correction keeps.
+ * fact until it is confirmed (BR-132). Each {@code LiveStopFact}'s {@code outcomeAt} is the time of
+ * the stop's first recorded outcome: the report's corrected time (BR-114), or, for an outcome a
+ * dispatcher recorded on the driver's behalf, the server's time of the record (FR-73). A later
+ * correction keeps that time.
  *
  * <p>To Be Implemented.
  */
