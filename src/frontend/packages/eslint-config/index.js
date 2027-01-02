@@ -80,7 +80,7 @@ export const typescript = defineConfig({
  *
  * Every package takes this one list. The commit hook lints the staged files of every package in one
  * run, and typescript-eslint keeps the first package's list for the whole run, so with a list each,
- * a commit to two packages could be refused.
+ * a commit to two packages could be refused (ADR-243).
  */
 const OUTSIDE_EVERY_TSCONFIG = ['generate.ts', 'vitest.config.ts']
 

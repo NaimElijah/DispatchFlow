@@ -76,7 +76,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-159](ADR-159-a-contract-change-goes-with-its-provider-and-the-consumers-that-call-what-it-changes.md) | A contract change goes with its provider and the consumers that call what it changes | Accepted; amended by ADR-197, ADR-221 and ADR-223 |
 | [ADR-197](ADR-197-an-operation-may-reach-dev-with-its-consumer-before-its-provider-when-both-sides-reviewed-it-and-the-consumer-fails-safe.md) | An operation may reach `dev` with its consumer before its provider, when both sides reviewed it and the consumer fails safe | Accepted |
 | [ADR-160](ADR-160-the-cores-generated-interfaces-take-a-dto-suffix-leave-absent-fields-out-and-are-served-under-a-literal-api-v1-prefix.md) | The core's generated interfaces take a `Dto` suffix, leave absent fields out, and are served under a literal `/api/v1` prefix | Accepted; amended by ADR-162 and ADR-166 |
-| [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended and amended by ADR-162 |
+| [ADR-161](ADR-161-the-apps-client-is-generated-before-every-check-never-committed-from-the-frozen-pair-pinned.md) | The apps' client is generated before every check and never committed, from openapi-typescript and openapi-fetch pinned after their freeze | Accepted; extended by ADR-162; amended by ADR-162 and ADR-243 |
 | [ADR-217](ADR-217-the-client-types-each-answer-from-the-contract-so-a-list-stays-a-list.md) | The apps' client types each answer from the contract itself, so a list stays a list | Accepted |
 | [ADR-218](ADR-218-an-order-imports-audit-record-names-its-import-alone.md) | An order import's audit record names its import alone | Accepted |
 | [ADR-220](ADR-220-a-roster-changes-audit-record-names-the-roster.md) | A roster change's audit record names the roster | Accepted |
@@ -197,6 +197,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 | [ADR-141](ADR-141-prettiers-settings-live-in-one-file-in-src-frontend.md) | Prettier's settings live in one file in `src/frontend`, for the web app and every workspace package | Accepted |
 | [ADR-182](ADR-182-mise-installs-every-toolchain-and-git-hooks-check-each-commit.md) | mise installs every toolchain, git hooks check each commit, and CI scans for secrets | Accepted; amended by ADR-183 and ADR-206 |
 | [ADR-183](ADR-183-the-audit-of-adr-180-to-182-tightens-the-hooks-the-title-check-the-secret-scan-and-the-schema-tests.md) | The audit of ADR-180 to ADR-182 tightens the hooks, the title check, the secret scan and the schema tests | Accepted |
+| [ADR-243](ADR-243-the-web-packages-share-one-list-of-the-files-outside-every-tsconfig.md) | The web packages share one list of the files outside every tsconfig | Accepted |
 | [ADR-206](ADR-206-ci-builds-a-branch-through-its-pull-request-and-scans-every-push-for-secrets.md) | CI builds a branch through its pull request, and scans every push for secrets | Accepted |
 | [ADR-042](ADR-042-compose-dev-for-local-runs-testcontainers-for-tests.md) | Local runs start their services from `compose.dev.yaml`; tests keep Testcontainers | Accepted; extended by ADR-221; amended by ADR-123, ADR-139, ADR-151 and ADR-173 |
 | [ADR-151](ADR-151-the-dev-stack-runs-the-core-as-a-compose-service-and-the-core-checks-its-database-session.md) | The dev stack runs the core as a Compose service, and the core checks its database session at startup | Accepted; amended by ADR-152 and ADR-156 |
@@ -965,5 +966,8 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 >
 > ADR-242, on 2027-01-01, gives one verb to one action in every component, and maps the names that
 > accepted ADRs use for the functions #546 renames. It amends ADR-174 and extends ADR-120.
+>
+> ADR-243, on 2027-01-02, gives the web packages one list of the files no tsconfig includes, so the
+> commit hook can lint several packages' files in one run. It amends ADR-161.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
