@@ -57,8 +57,6 @@ public record AdminNotice(Reason reason, AccountId account, List<Recipient> reci
      * One active Admin the notice goes to. It holds an email address, so it prints redacted
      * (NFR-19).
      *
-     * <p>To Be Implemented.
-     *
      * @param email the Admin's address
      * @param language the language the Admin reads
      */

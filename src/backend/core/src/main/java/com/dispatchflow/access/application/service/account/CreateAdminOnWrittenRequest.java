@@ -9,12 +9,13 @@ import com.dispatchflow.shared.RuleViolation;
 /**
  * The server step a named team member runs on a written request from a person the pilot agreement
  * names: it creates a new Admin with a set-password link (FR-292, FR-294). Every active Admin is
- * emailed when it runs, because an account gains the Admin role (FR-389): the use case reads them
- * through {@code UserAccountRepository.listActiveAdminRecipients} and sends {@code
- * EmailSender.sendAdminNotice}.
+ * emailed when it creates one, because an account gains the Admin role (FR-389): its transaction
+ * reads them through {@code UserAccountRepository.listActiveAdminRecipients}, and after the commit
+ * the step sends {@code EmailSender.sendAdminNotice}.
  *
  * <p>The new Admin starts in the company's default language, which the step reads from the company
- * profile (FR-182); the migration creates the one profile, so there is always one to read (#182).
+ * profile (FR-182); the migration creates the one profile, so there is always one to read
+ * (ADR-190).
  *
  * <p>The step reads the address at a prompt that does not echo it (FR-393), and its audit record
  * holds the account ID only (FR-409).

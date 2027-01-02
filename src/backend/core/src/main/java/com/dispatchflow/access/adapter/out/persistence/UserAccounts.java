@@ -18,8 +18,8 @@ import org.springframework.data.repository.Repository;
 
 /**
  * The Spring Data interface behind {@link JpaUserAccountRepository}: {@code save}, and the lookups
- * and locks the port needs. The lookups that find an account answer its key alone, so that {@link
- * #findById} loads it whole.
+ * and locks the port needs. The lookups that find an account answer its key alone. The adapter
+ * then loads it whole, with {@link #findById} and {@link #fetchRoles}.
  */
 interface UserAccounts extends Repository<UserAccount, UUID> {
 
@@ -70,8 +70,9 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
     List<UserAccount> fetchRolesOf(Collection<UUID> ids);
 
     /**
-     * The key and address of every active account holding a role, which an account's key alone
-     * can't give, since JPQL can't build an {@code AccountId}.
+     * The key and address of every active account holding a role. The key comes as a UUID in an
+     * {@link ActiveHolder}, not as the port's {@code AccountAddress}, since JPQL can't build an
+     * {@code AccountId}.
      *
      * @param role the role, the Driver role for the driver form's list
      * @return the holders, each once, in no order
@@ -88,8 +89,8 @@ interface UserAccounts extends Repository<UserAccount, UUID> {
      * address, so it prints redacted (NFR-19).
      *
      * @param id the account's UUID
-     * @param email the address it signs in with; null only in a damaged row, since no load check
-     *     runs on a row this query reads
+     * @param email the address it signs in with; null only in a damaged row, which this query can
+     *     read because it loads no account and so runs no load check
      */
     record ActiveHolder(UUID id, @Nullable EmailAddress email) implements PersonalData {
 

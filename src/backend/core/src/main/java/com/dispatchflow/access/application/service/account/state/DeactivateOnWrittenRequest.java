@@ -8,11 +8,13 @@ import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * The written-request step also deactivates an Admin account the request names, and ends its
- * sessions, without the minimum of active Admins (FR-346, an exception to FR-174 and BR-19). Like
- * any deactivation it voids every open link (NFR-224). The change moves the account's generation
- * and raises {@code SessionsRevoked}, so every token issued before is refused at once (NFR-90,
- * NFR-177); the use case evicts the account from the revocation cache after its commit (ADR-045).
+ * The server step that deactivates an Admin account a written request names, and ends its sessions
+ * (FR-346). A named team member runs it, as they run {@code CreateAdminOnWrittenRequest} (FR-292).
+ * It is not held to the minimum of two active Admins, so it can deactivate the last one (an
+ * exception to FR-174 and BR-19). Like any deactivation it voids every open link (NFR-224). The
+ * change moves the account's generation and raises {@code SessionsRevoked}, so every token issued
+ * before is refused at once (NFR-177); the step evicts the account from the revocation
+ * cache after its commit (ADR-045).
  *
  * <p>The step reads the account at a prompt that does not echo it (FR-393), and its audit record
  * holds the account ID only (FR-409).

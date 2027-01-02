@@ -8,8 +8,9 @@ import java.util.Objects;
 
 /**
  * An account's personal data was removed, a year after its deactivation (NFR-258, NFR-260; DL
- * §7.2). Fleet hears it and anonymizes the driver record keyed by the same account, because Access
- * can't call Fleet, which depends on it (ADR-104).
+ * §7.2). Once Fleet's listener is built, Fleet hears it and anonymizes the driver record keyed by
+ * the same account. Fleet learns of it from an event because Access can't call Fleet, which
+ * depends on Access (ADR-104).
  *
  * @param eventId the event's ID, naming the account and the version the change is saved at
  * @param occurredAt when the account was anonymized

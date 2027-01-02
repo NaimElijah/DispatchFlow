@@ -48,13 +48,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * The audit trail's two guarantees, which the database keeps rather than the code (NFR-23, NFR-258,
  * ADR-041, ADR-075, ADR-149): the core's role, {@code app}, can neither change nor delete a record,
  * and the purge function, the one way a record goes, deletes only records older than a year, by the
- * same cutoff as {@code AuditRecord.retentionCutoff}. {@code app} may run the purge and nothing else
- * on Audit; the cutoff function is the owner's alone.
+ * same cutoff as {@code AuditRecord.retentionCutoff}. Of Audit's two functions, {@code app} may run
+ * the purge alone; the cutoff function is the owner's alone.
  *
- * <p>The database is shared and never cleaned, so test {@code n} finds its rows by its own trace
- * ID, {@code traceId(n)}. Rows planted against the cutoff of the database's own {@code now()} are
- * planted as the owner, which may run the cutoff function, or as {@code app} at the domain's cutoff
- * of that {@code now()}, inside the one transaction whose {@code now()} the purge then reads.
+ * <p>This class never cleans the database it shares, so test {@code n} finds its rows by its own
+ * trace ID, {@code traceId(n)}. Rows planted against the cutoff of the database's own {@code now()}
+ * are planted as {@code app}, at the domain's cutoff of that {@code now()}, inside the one
+ * transaction whose {@code now()} the purge then reads.
  */
 @IntegrationTest
 class AuditTrailGuaranteesIT {
@@ -206,8 +206,8 @@ class AuditTrailGuaranteesIT {
 
     @Test
     void GivenARoleOtherThanApp_WhenItRunsThePurgeOrTheCutoff_ThenInsufficientPrivilege() {
-        // The container's own superuser makes the role, since neither app nor the owner may. Its
-        // search_path in this database is the catalog alone, so every name below is qualified.
+        // The container's own superuser makes the role, since neither app nor the owner may. The
+        // superuser's search_path here is the catalog alone, so every name below is qualified.
         JdbcClient superuser =
                 JdbcClient.create(dataSourceFor(postgresContainer.getUsername(), postgresContainer.getPassword()));
         String role = "audit_purge_probe";
@@ -288,7 +288,11 @@ class AuditTrailGuaranteesIT {
                                 "retention_cutoff", DatabaseRoles.OWNER, false, "s", true, Optional.empty(), false));
     }
 
-    /** The instants a retention run might ask at, every half hour around each change, with and without a microsecond. */
+    /**
+     * The instants a retention run might ask at: every half hour within 30 hours of each clock
+     * change, of the same local time a year later and of each 1 March, each with and without a
+     * microsecond.
+     */
     private static List<Instant> instantsAroundClockChangesAndLeapDays() {
         List<Instant> centres = new ArrayList<>();
         Instant from =

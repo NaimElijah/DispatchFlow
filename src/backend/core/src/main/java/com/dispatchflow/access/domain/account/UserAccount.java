@@ -63,17 +63,19 @@ import org.jspecify.annotations.Nullable;
 /**
  * A person's sign-in identity (DL §4.1): their email address, roles, password hash, state,
  * language, token generation and credential links. One per person; the person and Admins change
- * it, rarely.
+ * it, rarely, as do server steps and jobs.
  *
- * <p>Every change to its roles, password or email, a deactivation, and an Admin ending its
- * sessions moves its {@link AccountGeneration} and raises {@link SessionsRevoked}, so every token
- * issued before is refused at once (NFR-90, NFR-177, FR-187, BR-123). Every rule is checked before
- * the state changes, so a refused call changes nothing and raises nothing.
+ * <p>Changing its roles, password or email, deactivating it, or an Admin ending its sessions moves
+ * its {@link AccountGeneration} and raises {@link SessionsRevoked}, so every token issued before is
+ * refused at once (NFR-90, NFR-177, FR-187, BR-123). Anonymizing, which removes the email and
+ * password of an account already deactivated, does neither. Every rule is checked before the state
+ * changes, so a refused call changes nothing and raises nothing.
  *
- * <p>A refusal names why sign-in or recovery can't go ahead, for the use case's own decision. The
- * sign-in and recovery endpoints must not show it: they answer a deactivated, role-less,
- * password-less ({@link PasswordNotSet}) or unknown account as they answer a wrong password, or as
- * "sent", after the same password-hash work (NFR-145, NFR-225).
+ * <p>A refusal of sign-in or of a recovery link names why, for the use case's own decision. The
+ * sign-in and recovery endpoints must not show it. Sign-in must answer a deactivated, role-less,
+ * password-less ({@link PasswordNotSet}) or unknown account as it answers a wrong password, after
+ * the same password-hash work, and recovery must answer a deactivated, role-less or unknown account
+ * as "sent" (NFR-145, NFR-225).
  *
  * <p>The account records which other account's email-change link set its email, and when. That
  * account can't give it the Admin role; another Admin can, and doing so clears the record
@@ -82,8 +84,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>It is mapped for JPA (ADR-126): its key is its ID's UUID, its {@link AccountState} a kind
  * plus the two times the states carry, its roles an element collection stored by name, and its
- * links child entities, in the order they were sent. Every command ends by checking the invariants
- * at rest that the load check runs.
+ * links child entities, in the order they were sent. Every command that changes an existing account
+ * ends by checking the invariants at rest that the load check runs.
  */
 @Entity
 @Table(schema = "access", name = "user_account")
@@ -164,14 +166,15 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Opens an account an Admin creates, or the written-request server step creates (FR-02,
-     * FR-292). It has no password until a set-password or recovery link is used (FR-294, FR-426).
+     * Opens an account an Admin creates, or one the written-request server step (FR-292) or the
+     * seed creates (FR-02, ADR-133). It has no password until a set-password or recovery link is
+     * used (FR-294, FR-426).
      * FR-02's "a user with no role is refused" covers every role an Admin gives (ADR-104).
      *
      * @param id the new account's ID
      * @param email the address it signs in with
      * @param roles its roles, at least one
-     * @param language its language, the company's default (FR-182)
+     * @param language its language; for an account an Admin creates, the company's default (FR-182)
      * @param holder which account holds the address now
      * @return the new account, active, raising no event
      * @throws RuleViolation with {@link NoRoleGiven} for no role (FR-02), or with {@link EmailInUse}
@@ -248,7 +251,10 @@ public class UserAccount extends AggregateRoot implements PersonalData {
         });
     }
 
-    /** The one check of the invariants at rest, shared by the load check and every command. */
+    /**
+     * The one check of the invariants at rest, shared by the load check and every command that
+     * changes an existing account.
+     */
     private Optional<String> brokenRule() {
         if (StoredLists.anyHasGap(links)) {
             return Optional.of(StoredLists.GAP);
@@ -296,11 +302,11 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Checks the account may sign in (BR-123, FR-53, FR-294). The password itself is checked by
-     * the hashing adapter, which has no hash to check for an account that has set no password
-     * yet, so that account is refused here rather than left to the adapter. The sign-in
-     * endpoint answers each refusal here as it answers a wrong password, after the same hash work,
-     * so no caller learns the account's state (NFR-145).
+     * Checks the account may sign in (BR-123, FR-53, FR-294). Once the hashing adapter is built, it
+     * checks the password itself. An account that has set no password yet has no hash to check, so
+     * it is refused here rather than left to the adapter. The sign-in endpoint must answer each
+     * refusal here as it answers a wrong password, after the same hash work, so no caller learns
+     * the account's state (NFR-145).
      *
      * @throws RuleViolation with {@link AccessError.AccountAnonymized} or {@link
      *     AccountDeactivated} when it is not active; with {@link AccountHasNoRole} when it holds no
@@ -368,10 +374,10 @@ public class UserAccount extends AggregateRoot implements PersonalData {
 
     /**
      * Removes the Driver role when the driver is retired, and keeps the account's other roles
-     * (FR-307; ADR-104). Only Fleet's listener on {@code DriverRetired} calls it, through Access's
-     * API, after Fleet's own handler checked {@code RETIRE_DRIVER}. Delivery is at least once, so it
-     * works in every state and a repeated call changes nothing. Losing the last role this way
-     * leaves an account that can't sign in (BR-123).
+     * (FR-307; ADR-104). Once retiring a driver is built, its one caller is Fleet's listener on
+     * {@code DriverRetired}, through Access's API, after Fleet's own handler checked {@code
+     * RETIRE_DRIVER}. Delivery is at least once, so it works in every state and a repeated call
+     * changes nothing. Losing the last role this way leaves an account that can't sign in (BR-123).
      *
      * @param now when
      */
@@ -474,9 +480,9 @@ public class UserAccount extends AggregateRoot implements PersonalData {
      * step-up alone would let one Admin point another's address at a mailbox they control, recover
      * that account and hold both of BR-19's Admins.
      *
-     * <p>The recovery endpoint answers every refusal here as "sent", as it answers an address no
-     * account holds, so no caller learns the account's state (NFR-145). The work behind the answer
-     * differs: only a link issued and saved is sent, and no path hashes a password.
+     * <p>The recovery endpoint must answer every refusal here as "sent", as it answers an address
+     * no account holds, so no caller learns the account's state (NFR-145). The work behind the
+     * answer differs: only a link issued and saved is sent, and no path hashes a password.
      *
      * @param purpose what the link lets its holder do
      * @param linkId the new link's ID, which no link of the account holds
@@ -559,9 +565,9 @@ public class UserAccount extends AggregateRoot implements PersonalData {
      * link is spent, every other open link is voided and every session revoked (FR-388, FR-392,
      * NFR-224). An address another account holds is refused only now (FR-392). An Admin's own
      * request is checked again here, because the account may have gained the Admin role since
-     * another account asked for the change (FR-387, ADR-116). The link page answers that refusal,
-     * {@link EmailOfAnotherAdmin}, as it answers {@link LinkVoided}, so the holder of the new
-     * mailbox learns nothing about the account's roles.
+     * another account asked for the change (FR-387, ADR-116). The link page must answer that
+     * refusal, {@link EmailOfAnotherAdmin}, as it answers {@link LinkVoided}, so the holder of the
+     * new mailbox learns nothing about the account's roles.
      *
      * <p>When another account asked for the change, the account records which account that was and
      * when the address took effect, so that account can't later give it the Admin role (ADR-116). A
@@ -653,8 +659,8 @@ public class UserAccount extends AggregateRoot implements PersonalData {
      * Removes the account's personal data a year after its deactivation, whatever its roles: its
      * email, its password hash and its links, the last of which may hold a new address. The
      * record and its roles stay, because plans and audit records refer to it (NFR-258, NFR-260,
-     * ADR-075). It raises {@link AccountAnonymized}, so Fleet anonymizes the driver record too
-     * (ADR-104).
+     * ADR-075). It raises {@link AccountAnonymized}, on which Fleet anonymizes the driver record
+     * too, once Fleet's listener for it is built (ADR-104).
      *
      * @param now when the retention job runs
      * @throws RuleViolation with {@link AccountNotDeactivated} when it is active, with {@link
@@ -756,7 +762,9 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The address the account signs in with, where every link and notice goes (BR-125).
+     * The address the account signs in with. Its links and notices go there (BR-125), with two
+     * exceptions: an email-change link goes to the new address, and the notice that the email
+     * changed goes to the old one (FR-388).
      *
      * @return the address; empty once anonymized
      */
@@ -774,7 +782,7 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The hash the sign-in adapter checks a password against.
+     * The hash a presented password is checked against.
      *
      * @return the hash; empty until a password is set, and once anonymized
      */
@@ -810,8 +818,8 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The account's revocation counter, which every access token carries and the token check
-     * compares (NFR-177).
+     * The account's revocation counter, for the token check to compare with the one an access
+     * token carries (NFR-177).
      *
      * @return the current generation
      */
@@ -820,10 +828,12 @@ public class UserAccount extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Which other account's email-change link set the account's address, and when (ADR-116).
+     * The last time another account's email-change link set the account's address: which account,
+     * and when (ADR-116).
      *
-     * @return the record; empty when the address is the one the account was opened with or chose
-     *     itself, once another Admin gave it the Admin role, and once anonymized
+     * @return the record, which a later change the user asked for leaves as it is; empty when no
+     *     other account's link has set the address, once another Admin gave the account the Admin
+     *     role, and once anonymized
      */
     public Optional<EmailSetByAnother> emailSetByAnother() {
         return Optional.ofNullable(emailSetByAnother);

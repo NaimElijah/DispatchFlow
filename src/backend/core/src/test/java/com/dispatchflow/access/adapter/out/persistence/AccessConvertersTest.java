@@ -18,7 +18,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Access's converters: each value's column, its null, and the stored values its type refuses. */
+/**
+ * Access's converters: each value's column, its null, the stored values its type refuses, and that
+ * each is applied automatically.
+ */
 class AccessConvertersTest {
 
     /** Each converter with a value and the column value it stores. */

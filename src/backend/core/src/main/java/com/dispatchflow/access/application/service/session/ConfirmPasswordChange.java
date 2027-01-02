@@ -75,7 +75,7 @@ public class ConfirmPasswordChange {
      * @return the session's new tokens
      * @throws RuleViolation with Access's {@code SessionRevoked} when the session is revoked, or
      *     its account's sessions were revoked after it began (NFR-177); or with the wrong-password
-     *     refusal {@code SignIn} adds
+     *     refusal that building sign-in adds
      * @throws NotFound when the actor's session or account no longer exists
      * @throws StaleVersion when the session changed between its read and its save (BR-76)
      */

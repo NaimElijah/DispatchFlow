@@ -18,17 +18,18 @@ import java.util.Optional;
  * another account holds the address, which is refused only then (FR-392).
  *
  * <p>An Admin can change a user's email, except another Admin's, which only that Admin can change
- * (FR-387, ADR-116); a Dispatcher or a Driver can change only their own (the permission matrix).
- * Only an Admin may act on another account, and then only after a fresh step-up: the acting session
- * must have given its password in the last 5 minutes (NFR-214, {@code Capability.requiresStepUp}).
- * An actor whose roles give only the limited grant is refused with {@link GrantLimitExceeded} when
- * the account isn't their own, before the account is read, so the 403 confirms no ID. On the
- * actor's own account it needs the current password instead, which it checks through {@code
- * PasswordHasher.matches} (FR-387); a wrong one counts toward the sign-in limits, in the rate-limit
- * adapter (FR-177, ADR-071). Access's domain has no error for a missing or wrong password yet:
- * {@code SignIn} adds the wrong-password one, and the email links the missing one. Like every
- * changing call it writes its audit record, a refused attempt's in its own transaction (NFR-23,
- * ADR-110).
+ * (FR-387, ADR-116); a user without the Admin role can change only their own (the permission
+ * matrix). Only an Admin may act on another account, and then only after a fresh step-up: the
+ * acting session must have given its password in the last 5 minutes (NFR-214, {@code
+ * Capability.requiresStepUp}). An actor whose roles give only the limited grant is refused with
+ * {@link GrantLimitExceeded} when the account isn't their own, before the account is read, so the
+ * 403 confirms no ID. On their own account, any user gives the current password instead of a
+ * step-up, and it is checked through {@code PasswordHasher.matches} (FR-387); a wrong one counts
+ * toward the sign-in limits, in the rate-limit adapter (FR-177, ADR-071). Access's domain has no
+ * error for a missing or wrong password yet: {@code SignIn} adds the wrong-password one, and the
+ * email links the missing one. Like every changing call it writes its audit record, a refused
+ * attempt's in its own transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale
+ * version instead (ADR-140).
  *
  * <p>The web adapter limits requests for an email-change link to 5 an hour per account that
  * requests them, keyed by the signed-in actor, so no one can spend another account's limit. It

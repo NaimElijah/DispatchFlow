@@ -15,11 +15,12 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The test builder of {@link Session}: {@code aSession()} is a saved, live session that {@code
- * AccountBuilder.anAccount()} signed in at {@link #OPENED}, under {@link #ACCOUNT_GENERATION}, with
- * one current token, {@link #FIRST}, and no contact time. Every state is one the factory and the
- * commands reach (ADR-127 decision 2). {@link #build} replays the steps on a new session each time
- * and saves it, so its version is {@link #LOADED} and one builder may build many.
+ * The test builder of {@link Session}: {@code aSession().build()} is a saved, live session that
+ * the account of {@code AccountBuilder.anAccount()} signed in at {@link #OPENED}, under
+ * {@link #ACCOUNT_GENERATION}, with one current token, {@link #FIRST}, and no contact time. Every
+ * state is one the factory and the commands reach (ADR-127 decision 1). {@link #build} replays the
+ * steps on a new session each time and saves it, so its version is {@link #LOADED} and one builder
+ * may build many.
  *
  * <p>The steps run in the order named, and a revocation last, whatever order a test names it in,
  * since a revoked session takes no contact, refresh or step-up.

@@ -50,8 +50,8 @@ class JpaSessionRepository implements SessionRepository {
      *
      * @param sessions the Spring Data interface
      * @param versionedSave the shared save, which moves the version by exactly 1
-     * @param entityManager the transaction-bound entity manager, which flushes the saves that move
-     *     no version and detaches a session whose revocation it writes
+     * @param entityManager the transaction-bound entity manager, which flushes an add and a save of
+     *     contact times alone, and detaches a session whose revocation the adapter writes
      */
     JpaSessionRepository(Sessions sessions, VersionedSave versionedSave, EntityManager entityManager) {
         this.sessions = Objects.requireNonNull(sessions, "sessions");
@@ -106,8 +106,8 @@ class JpaSessionRepository implements SessionRepository {
      * other change goes through the shared save.
      *
      * <p>Either way, a contact time this copy keeps that another call stored after it was loaded
-     * breaks the times' key, and answers {@code StaleVersion}: the conflict is real, as no version
-     * check sees it, and a retry finds the time kept. Any other constraint violation passes through.
+     * breaks the times' key, and answers {@code StaleVersion}. No version check sees that conflict,
+     * and a retry finds the time already kept. Any other constraint violation passes through.
      */
     @Override
     public void save(Session session) {

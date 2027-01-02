@@ -5,8 +5,9 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The bundled list of the most common passwords that {@link NewPassword} refuses (NFR-95). The
- * adapter that reads the bundled file builds it, because the domain reads no file (DL §3.9).
+ * The bundled list of the most common passwords that {@link NewPassword} refuses (NFR-95). Once the
+ * adapter that reads the bundled file is built, it builds this list, because the domain reads no
+ * file (DL §3.9).
  *
  * <p>A password is on the list only when it matches an entry exactly. {@link #toString()} shows
  * the count, not the entries.

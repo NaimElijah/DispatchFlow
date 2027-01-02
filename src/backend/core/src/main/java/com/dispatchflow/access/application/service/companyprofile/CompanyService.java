@@ -12,9 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Access's implementation of {@code Company}: the company's profile, which Customers &amp; Orders
- * reads a new customer's defaults from, and Messaging the name and language of its messages
- * (FR-125, FR-184, FR-349, FR-382, ADR-104). The migration creates the one profile row (#182), so a
- * read that finds none is a defect, not a user-facing refusal.
+ * reads a new customer's defaults from, and from which Messaging, once messages are built, reads
+ * the name and language of its messages (FR-125, FR-184, FR-349, FR-382, ADR-104). The migration
+ * creates the one profile row (ADR-190), so a read that finds none is a defect, not a user-facing
+ * refusal.
  */
 @Transactional(readOnly = true)
 public class CompanyService implements Company {

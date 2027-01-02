@@ -15,21 +15,24 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The test builder of {@link UserAccount}: {@code anAccount()} is a saved, active Dispatcher opened
- * the day before {@link #SENT}, whose password was set once, so at generation 1, with no link.
- * Every state is one the factories and commands reach (ADR-127 decision 2). {@link #build} replays
- * the steps on a new account each time and saves it, so the events the steps raised are gone, the
- * version is {@link #LOADED}, and one builder may build many.
+ * The test builder of {@link UserAccount}: {@code anAccount().build()} is a saved, active
+ * Dispatcher opened the day before {@link #SENT}, whose password was set once, so at generation 1,
+ * with no link. Every state is one the factories and commands reach (ADR-127 decision 1). {@link
+ * #build} replays the steps on a new account each time and saves it, so the events the steps raised
+ * are gone, the version is {@link #LOADED}, and one builder may build many.
  *
  * <p>The steps run in this order, whatever order a test names them in: the account is opened with
  * its roles; its password is set unless {@link #withoutPassword}; another account's link sets its
- * address if {@link #withEmailSetBy} asks; it accepts the terms; then its links and role changes,
- * in the order named; and last its deactivation or anonymization. A link sent before a deactivation
- * is voided by it, as a deactivation voids every open link.
+ * address if {@link #withEmailSetBy} asks; it accepts the terms if {@link #withTermsAcceptedAt}
+ * asks; then its links and role changes, in the order named; and last its deactivation or
+ * anonymization. A link sent before a deactivation is voided by it, as a deactivation voids every
+ * open link.
  */
 public final class AccountBuilder {
 
+    /** The ID of a built account, unless {@link #withId} names another. */
     public static final AccountId ACCOUNT = AccountId.of(UUID.fromString("0190a5e2-7c3b-7def-8a12-000000000001"));
+
     static final AccountId OTHER_ADMIN = AccountId.of(UUID.fromString("0190a5e2-7c3b-7def-8a12-000000000002"));
     static final AccountId THIRD_ADMIN = AccountId.of(UUID.fromString("0190a5e2-7c3b-7def-8a12-000000000003"));
     static final EmailAddress EMAIL = EmailAddress.parse("dana@example.com");
@@ -64,6 +67,7 @@ public final class AccountBuilder {
 
     private AccountBuilder() {}
 
+    /** A new builder, with the defaults the class comment gives. */
     public static AccountBuilder anAccount() {
         return new AccountBuilder();
     }
@@ -114,8 +118,9 @@ public final class AccountBuilder {
     }
 
     /**
-     * The account's address is {@link #EMAIL}, set by {@code by}'s email-change link at {@code at}.
-     * It was opened with another address, and the link it sends and spends is not one a test names.
+     * The account's address, {@link #EMAIL} unless {@link #withEmail} names another, is set by
+     * {@code by}'s email-change link at {@code at}. The account was opened with another address,
+     * and the link it sends and spends is not one a test names.
      */
     AccountBuilder withEmailSetBy(AccountId by, Instant at) {
         emailSetByAnother = new EmailSetByAnother(by, at);

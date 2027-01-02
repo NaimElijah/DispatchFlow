@@ -38,8 +38,9 @@ public class AnonymizeDeactivatedAccountsChange {
     }
 
     /**
-     * The accounts deactivated a year or more before the clock's instant, in Israel's calendar, and
-     * not yet anonymized, through {@code UserAccountRepository.listIdsDeactivatedUpTo} (NFR-258).
+     * Returns the accounts deactivated a year or more before the clock's instant, in Israel's
+     * calendar, and not yet anonymized, through {@code
+     * UserAccountRepository.listIdsDeactivatedUpTo} (NFR-258).
      *
      * <p>To Be Implemented.
      *

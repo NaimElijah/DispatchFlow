@@ -8,13 +8,14 @@ import java.util.Objects;
 
 /**
  * What a sign-in or a password step-up gives the device: its session, a new access token and a new
- * refresh token (NFR-86, NFR-87, NFR-227). Both tokens are secrets, never logged (NFR-19), so it
+ * refresh token (NFR-86, NFR-87, NFR-227). Both tokens are secrets, never logged (NFR-03), so it
  * prints redacted.
  *
  * <p>To Be Implemented.
  *
  * @param session the device's session
- * @param accessToken the access token, accepted for 15 minutes (NFR-86)
+ * @param accessToken the access token, accepted for 15 minutes by default, unless revoked first
+ *     (NFR-86, NFR-177)
  * @param refreshToken the refresh token, which lasts 14 days from its issue (NFR-87)
  */
 public record SignedIn(SessionId session, SignedToken accessToken, IssuedToken refreshToken) implements PersonalData {

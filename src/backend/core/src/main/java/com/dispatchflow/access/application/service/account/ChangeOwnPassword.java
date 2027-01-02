@@ -10,18 +10,18 @@ import com.dispatchflow.shared.application.StaleVersion;
 
 /**
  * A signed-in user changes their own password by giving the current one (FR-123). The new one meets
- * the policy (FR-179, NFR-95). Every session of the user ends, so they sign in again (FR-178),
- * every open link is voided (NFR-224), and an access token issued before is refused at once
- * (FR-180). The change moves the account's generation and raises {@code SessionsRevoked}, so every
- * token issued before is refused at once (NFR-90, NFR-177); the use case evicts the account from
- * the revocation cache after its commit (ADR-045). Every active Admin is emailed when it is an
- * Admin's password (FR-389): the use case reads them through {@code
- * UserAccountRepository.listActiveAdminRecipients} and sends {@code EmailSender.sendAdminNotice}.
+ * the policy (FR-179, NFR-95). Every session of the user ends, so they sign in again (FR-178), and
+ * every open link is voided (NFR-224). The change moves the account's generation and raises {@code
+ * SessionsRevoked}, so every access token issued before is refused at once (FR-180, NFR-90,
+ * NFR-177); the use case evicts the account from the revocation cache after its commit (ADR-045).
+ * Every active Admin is emailed when it is an Admin's password (FR-389): its transaction reads them
+ * through {@code UserAccountRepository.listActiveAdminRecipients}, and after the commit the use
+ * case sends {@code EmailSender.sendAdminNotice}.
  *
  * <p>A wrong current password counts toward the sign-in limits, in the rate-limit adapter (FR-177,
  * ADR-071). Access's domain has no error for a wrong password yet; it comes with {@code SignIn}.
  * Like every changing call it writes its audit record, a refused attempt's in its own transaction
- * (NFR-23, ADR-110).
+ * (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead (ADR-140).
  *
  * <p><b>The transaction.</b> {@link ChangeOwnPasswordChange} holds it: the password check, the
  * change, its save, the Admins' addresses and the audit record. After its commit, the use case

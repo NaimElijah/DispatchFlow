@@ -6,7 +6,8 @@ import com.dispatchflow.audit.application.api.CallContext;
  * The nightly retention job's account step: it anonymizes in place every account deactivated a year
  * ago or more, in Israel's calendar, whatever its roles (NFR-258, NFR-260, ADR-075). {@code
  * UserAccount.anonymize} blanks the email, the password hash and the links, keeps the record, and
- * raises {@code AccountAnonymized}, so Fleet anonymizes the driver record (ADR-104).
+ * raises {@code AccountAnonymized}, on which Fleet, once its listener is built, anonymizes the
+ * driver record (ADR-104).
  *
  * <p>Each account is anonymized in its own transaction, so one stale save doesn't hold back the
  * rest; the next night retries it.

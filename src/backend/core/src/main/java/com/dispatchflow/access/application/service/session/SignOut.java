@@ -5,8 +5,8 @@ import com.dispatchflow.access.application.port.out.RevocationCache;
 import com.dispatchflow.audit.application.api.CallContext;
 
 /**
- * Signs a session out by its refresh token, which revokes it (NFR-89, FR-127): its tokens are
- * refused from then on, and its open streams close at the next heartbeat (NFR-267). Sign-out needs
+ * Signs a session out by its refresh token, which revokes it (NFR-89): its tokens are refused from
+ * then on, and its open streams close at the next heartbeat (NFR-267). Sign-out needs
  * no access token (NFR-01, ADR-069, ADR-071), so a device whose access token has expired can still
  * end its session.
  *
@@ -54,7 +54,7 @@ public final class SignOut {
     }
 
     /**
-     * Signs the session that keeps the token out.
+     * Signs out the session whose chain keeps the token.
      *
      * <p>To Be Implemented.
      *

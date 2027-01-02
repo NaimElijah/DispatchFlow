@@ -5,7 +5,7 @@ import com.dispatchflow.shared.DomainError;
 /**
  * The Audit context's refusals (DL §4.8, ADR-110). None names the refused text, because an
  * operation name, an error code, an app version or a trace ID that fails its check may hold
- * anything (NFR-94, ADR-043).
+ * anything (ADR-043).
  */
 public sealed interface AuditError extends DomainError {
 
@@ -26,7 +26,7 @@ public sealed interface AuditError extends DomainError {
 
     /**
      * An app version that is not three dot-separated numbers without leading zeros, each within
-     * an {@code int} (ADR-082).
+     * an {@code int} (ADR-110).
      */
     record InvalidAppVersion() implements AuditError {}
 

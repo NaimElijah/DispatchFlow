@@ -1,9 +1,9 @@
 package com.dispatchflow.audit.domain;
 
 /**
- * What kind of thing an audit record names (NFR-93): one constant per typed ID of the shared kernel,
- * which names every aggregate and every entity another context refers to (DL §2.3 rule 5, ADR-110).
- * A driver shares its account's ID, so it is named as an {@link #ACCOUNT}.
+ * What kind of thing an audit record names (NFR-93): one constant per typed ID of the shared kernel
+ * except {@code EventId}, which names no record (DL §2.3 rule 5, ADR-110). A driver shares its
+ * account's ID, so it is named as an {@link #ACCOUNT}.
  */
 public enum RecordKind {
     /** A person's account, named by an {@code AccountId}. */

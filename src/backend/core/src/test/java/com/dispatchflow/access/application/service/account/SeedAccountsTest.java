@@ -136,7 +136,10 @@ class SeedAccountsTest {
         assertThat(appended.records()).isEmpty();
     }
 
-    /** Each entry has its transaction, so the ones before a failure stay stored, and the next start adds the rest. */
+    /**
+     * Each entry has its transaction, so the ones before a failure stay stored, and a later start
+     * with a corrected list adds the rest.
+     */
     @Test
     void GivenTheSecondEntrysAddressHeldByAnotherAccount_WhenSeeded_ThenTheFirstStaysStoredAndItFails() {
         accounts.addSaved(anAccount()

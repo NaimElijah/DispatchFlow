@@ -10,18 +10,18 @@ import com.dispatchflow.shared.application.StaleVersion;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Access's listener on its own {@code SessionsRevoked}: it dates each session of the account begun
- * under an older generation by the revocation, through {@code Session.revokeWithAccount}, so the
- * retention job deletes it 30 days later (NFR-258, ADR-116). It reads them through {@code
+ * Access's listener on its own {@code SessionsRevoked}: it ends each session of the account begun
+ * under an older generation, dated at the revocation, through {@code Session.revokeWithAccount}, so
+ * the retention job deletes it 30 days later (NFR-258, ADR-116). It reads them through {@code
  * SessionRepository.listEndedByRevocation}: the live ones, which it ends, and the ones signed out
  * after the revocation but before this ran, which keep the earlier time, the revocation's. It
  * removes the push address of each, through {@code PushTokens.removeFor}, and no other: a session
  * begun after the revocation keeps its address (NFR-263).
  *
- * <p>The token check refuses those sessions from the revocation on, whether or not this has run
- * (NFR-177). Delivery is at least once, and a redelivered event changes nothing, so the reaction is
- * idempotent by nature (ADR-064). It writes its audit record with the server step's context,
- * because ADR-110 audits server steps.
+ * <p>The token check, once built, refuses those sessions from the revocation on, whether or not
+ * this has run (NFR-177). Delivery is at least once, and a redelivered event changes nothing, so
+ * the reaction is idempotent by nature (ADR-064). It writes its audit record with the server
+ * step's context, because ADR-110 audits server steps.
  *
  * <p>To Be Implemented.
  */
@@ -50,7 +50,7 @@ public class RevokeSessionsWithAccount {
     }
 
     /**
-     * Ends the account's older sessions, and dates each by the revocation.
+     * Ends the account's older sessions, dated at the revocation.
      *
      * <p>To Be Implemented.
      *

@@ -13,17 +13,19 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * An Admin changes a user's roles (FR-02). The company keeps two active Admins (BR-19), and the
  * Admin whose email-change link set the account's email can't give it the Admin role; another Admin
- * can, which clears that record (ADR-116). Giving the roles it holds changes nothing. The change
- * moves the account's generation and raises {@code SessionsRevoked}, so every token issued before
- * is refused at once (NFR-90, NFR-177); the use case evicts the account from the revocation cache
- * after its commit (ADR-045). Every active Admin is emailed when it gains the Admin role (FR-389):
- * the use case reads them through {@code UserAccountRepository.listActiveAdminRecipients} and sends
- * {@code EmailSender.sendAdminNotice}.
+ * can, and the account then drops its record of who set its email (ADR-116). Giving a user the
+ * roles they already hold changes nothing. A real change moves the account's generation and raises
+ * {@code SessionsRevoked}, so every token issued before is refused at once (NFR-90, NFR-177); the
+ * use case evicts the account from the revocation cache after its commit (ADR-045). Every active
+ * Admin is emailed when an account gains the Admin role (FR-389): the transaction reads them
+ * through {@code UserAccountRepository.listActiveAdminRecipients}, and after the commit the use
+ * case sends {@code EmailSender.sendAdminNotice}.
  *
  * <p>The operation is Admin-only in the permission matrix, so the acting session must have given
  * its password in the last 5 minutes, which {@code Session.requireFreshStepUp} checks (NFR-214,
  * NFR-227). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead
+ * (ADR-140).
  *
  * <p><b>The transaction.</b> {@link ChangeRolesChange} holds it: the step-up check, the change, its
  * save, the Admins' addresses and the audit record. After its commit, the use case evicts the

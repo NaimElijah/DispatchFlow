@@ -6,8 +6,8 @@ import com.dispatchflow.shared.PersonalData;
 import java.util.Objects;
 
 /**
- * What a refresh answers: new tokens, or the one refusal every refused refresh gets (NFR-92). A
- * refusal is an answer rather than a thrown error, because a reused token revokes the session and
+ * What a refresh answers: new tokens, or the one refusal every refused refresh token gets (NFR-92).
+ * A refusal is an answer rather than a thrown error, because a reused token revokes the session and
  * that revocation is saved (NFR-88).
  *
  * <p>To Be Implemented.
@@ -15,7 +15,7 @@ import java.util.Objects;
 public sealed interface RefreshAnswer {
 
     /**
-     * The refresh was granted. Both tokens are secrets, never logged (NFR-19), so it prints
+     * The refresh was granted. Both tokens are secrets, never logged (NFR-03), so it prints
      * redacted.
      *
      * <p>To Be Implemented.

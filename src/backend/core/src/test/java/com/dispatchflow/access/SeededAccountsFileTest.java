@@ -17,8 +17,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The shared list of seeded accounts holds values Access accepts when its seed stores an account per
- * entry (ADR-133, ADR-147): each entry's ID, roles, address and language, and no address twice, on
- * the reserved {@code .test} domain alone, so no real person's address is ever seeded.
+ * entry (ADR-133, ADR-147): each entry's ID, roles, address and language, no ID or address twice,
+ * and addresses on the reserved {@code .test} domain alone, so no real person's address is ever
+ * seeded.
  */
 class SeededAccountsFileTest {
 

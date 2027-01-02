@@ -36,11 +36,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link AuditRecords} against a real PostgreSQL (ADR-126, ADR-127): what an appended record stores,
- * read back with SQL because the core never reads audit records through the port, and that every
- * record is kept, even one equal to another.
+ * read back with SQL because the core never reads audit records through the port. A committed
+ * record is kept, even one equal to another, a rolled-back one leaves nothing, and the tables
+ * refuse a refusal without a code and an app without a version.
  *
- * <p>The database is shared and never cleaned, and a record has no key of its own, so test {@code n}
- * finds its records by its own trace ID, {@code traceId(n)}.
+ * <p>This class never cleans the database it shares, and a record has no key of its own, so test
+ * {@code n} finds its records by its own trace ID, {@code traceId(n)}.
  */
 @IntegrationTest
 class AuditRecordsPersistenceIT {

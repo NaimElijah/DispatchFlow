@@ -8,8 +8,9 @@ import java.util.regex.Pattern;
 
 /**
  * The stable code of the refusal a refused attempt met (NFR-93, ADR-110): a domain error's code
- * (NFR-69, NFR-144), or one the adapters answer with, such as {@code STALE_VERSION}. The audit
- * record keeps the code alone and never the error's parameters.
+ * (NFR-69, NFR-144), an application refusal's, such as {@code NOT_FOUND}, or one the adapters
+ * answer with, such as {@code STALE_VERSION}. The audit record keeps the code alone and never the
+ * error's parameters.
  *
  * @param value the upper snake case code
  */
@@ -39,7 +40,7 @@ public record ErrorCode(String value) {
     }
 
     /**
-     * Creates the code of a refusal outside the domain, such as {@code STALE_VERSION}.
+     * Creates the code from its text, such as {@code STALE_VERSION}.
      *
      * @param value the code
      * @return the code

@@ -26,12 +26,15 @@ import com.dispatchflow.shared.application.StaleVersion;
  * transaction each (ADR-129). After each revocation commits, the step evicts the session from the
  * revocation cache (ADR-045).
  *
- * <p>The restore runbook's other steps are not declared yet: re-applying the changes made since the
- * backup (NFR-253), blanking the passwords and voiding the links of the accounts whose password or
- * email changed since it (NFR-274), and issuing the Admins their set-password links (NFR-282). They
- * follow ADR-045.
+ * <p>The restore runbook's other steps are not declared yet: re-applying the personal-data
+ * requests, opt-outs, deactivations and role removals made since the backup (NFR-253), blanking the
+ * passwords and voiding the links of the accounts whose password or email changed since it
+ * (NFR-274), and issuing the Admins their set-password links (NFR-282). ADR-045 describes the last
+ * two.
  *
- * <p>Domain gap: {@code UserAccount} has no method that voids every open link yet.
+ * <p>Domain gap: {@code UserAccount} has no method that only voids the open links yet. {@code
+ * endEverySession} voids them, but it refuses an account that is not active and moves the account's
+ * generation, which a restore leaves alone (ADR-045).
  *
  * <p>To Be Implemented.
  */
@@ -44,7 +47,7 @@ public final class SecureAfterRestore {
     /**
      * Creates the step.
      *
-     * @param tokenSigner signs access tokens
+     * @param tokenSigner signs access tokens, and rotates their signing key
      * @param revocationCache the token check's cache, evicted after a change
      * @param change the transactions that list the sessions and accounts, revoke one session and
      *     void one account's links

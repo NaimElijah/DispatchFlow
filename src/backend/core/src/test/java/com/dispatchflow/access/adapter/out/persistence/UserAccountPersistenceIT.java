@@ -57,11 +57,11 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * stores and loads as, its version, the unique email, the lookups, the active Admins and their
  * lock, and the stored states the load check refuses.
  *
- * <p>The database is shared and never cleaned, and some lookups read every account. So test {@code
- * n} keys its own accounts ({@code accountId(n)}, {@code accountId(100 + n)}, …), each with its own
- * address, and the tests that read every account keep to their own. A test that damages a row puts
- * it back or removes its account once it has asserted, so no damaged row meets another test's read
- * of every holder of a role. Link {@code m} of account
+ * <p>The database is shared, this class never empties it, and some lookups read every account. So
+ * test {@code n} keys its own accounts ({@code accountId(n)}, {@code accountId(100 + n)}, …), each
+ * with its own address, and the tests that read every account keep to their own. A test that
+ * damages a row puts it back or removes its account once it has asserted, so no damaged row meets
+ * another test's read of every holder of a role. Link {@code m} of account
  * {@code n} is {@code linkId(n, m)}. Each getter is read outside the transaction that loaded the
  * account, which shows the account was loaded whole.
  */
@@ -430,8 +430,9 @@ class UserAccountPersistenceIT {
     }
 
     /**
-     * The other Admins in the shared database hold row locks too, so the advisory lock is checked
-     * by its key, and the row locks on an Admin this test adds.
+     * The first transaction holds the advisory lock and a lock on every active Admin's row. The
+     * row locks alone would stop the second read, so the advisory lock is also checked by its key,
+     * and the row locks on an Admin this test adds.
      */
     @Test
     void GivenATransactionHoldingTheActiveAdmins_WhenAnotherReadsThemOrChangesOne_ThenItCannotTakeTheLock() {

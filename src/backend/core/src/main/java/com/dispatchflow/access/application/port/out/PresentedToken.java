@@ -5,7 +5,7 @@ import java.util.Objects;
 
 /**
  * A refresh token or a credential link's token, as a client presented it (NFR-87, NFR-211). Only
- * its hash is compared with what is stored (NFR-91). It is a secret: it is never logged (NFR-19,
+ * its hash is compared with what is stored (NFR-91). It is a secret: it is never logged (NFR-03,
  * NFR-211), so {@link #toString()} prints it redacted.
  *
  * <p>It is a credential, not personal data, but it is marked {@code PersonalData} so the shape

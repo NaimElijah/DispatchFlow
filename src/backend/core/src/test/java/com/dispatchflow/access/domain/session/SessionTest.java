@@ -244,7 +244,7 @@ class SessionTest {
         assertRefusedUnchanged(session, FIRST_HASH, OPENED.plus(Duration.ofDays(14)));
     }
 
-    /** Each token was exchanged 13 days after its issue, so the session is 26 days old already. */
+    /** Each token was exchanged 13 days after its issue, so the exchange tested is on day 39. */
     @Test
     void GivenALongLivedSession_WhenItsLatestTokenIsUnder14DaysOld_ThenItIsExchangedWithNoCapOnTheSession() {
         Instant secondIssued = OPENED.plus(THIRTEEN_DAYS);
@@ -382,7 +382,7 @@ class SessionTest {
 
     // Pruning the chain
 
-    /** Every exchange came within its token's 14 days, the last a day before the one tested. */
+    /** Every exchange came within its token's 14 days, the last two days before the one tested. */
     @Test
     void GivenTokensUsedLongerAgoThanTheyAreKept_WhenTheCurrentOneIsExchanged_ThenTheyAreDropped() {
         Instant secondIssued = OPENED.plusSeconds(60);
@@ -636,7 +636,7 @@ class SessionTest {
         assertRefusedUnchanged(session, () -> session.recordContact(NOW), new SessionRevoked());
     }
 
-    // Signing out
+    // Signing out, and the account's revocation
 
     @Test
     void GivenALiveSession_WhenSignedOut_ThenItIsRevoked() {

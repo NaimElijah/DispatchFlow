@@ -59,11 +59,11 @@ import org.springframework.transaction.IllegalTransactionStateException;
  * loads as, its version and the contact times that leave it alone, the revocation written without a
  * version check, the lookups, retention, and the stored states the load check refuses.
  *
- * <p>The database is shared and never cleaned, and some lookups read every session. So test {@code
- * n} keys its own sessions ({@code sessionId(n)}, {@code sessionId(100 + n)}, …) and accounts, and
- * the retention tests work in 2021, years before every other test's sessions end. Token {@code m}
- * of session {@code n} is {@code tokenId(n, m)}. Each getter is read outside the transaction that
- * loaded the session, which shows the session was loaded whole.
+ * <p>The database is shared, this class never empties it, and some lookups read every session. So
+ * test {@code n} keys its own sessions ({@code sessionId(n)}, {@code sessionId(100 + n)}, …) and
+ * accounts, and the retention tests work in 2021, years before every other test's sessions end.
+ * Token {@code m} of session {@code n} is {@code tokenId(n, m)}. Each getter is read outside the
+ * transaction that loaded the session, which shows the session was loaded whole.
  */
 @IntegrationTest
 class SessionPersistenceIT {
@@ -456,8 +456,8 @@ class SessionPersistenceIT {
     }
 
     /**
-     * The public methods of {@link Session} that change nothing. Any other public method is a command,
-     * and fails this test until it has a {@link Command} row.
+     * The public methods of {@link Session} that change nothing. Any other public instance method
+     * is a command, and fails this test until it has a {@link Command} row.
      */
     private static final Set<String> SESSION_QUERIES = Set.of(
             "requireFreshStepUp",
@@ -1010,7 +1010,7 @@ class SessionPersistenceIT {
 
     /**
      * An account that may sign in, at a generation of 1 or more: each password change moves it by
-     * one. It is never stored: a session keeps only its account's ID.
+     * one. It is never stored: a session keeps only its account's ID and generation.
      */
     private static UserAccount accountAbleToSignIn(int a, AccountGeneration generation) {
         EmailAddress email = EmailAddress.parse("driver" + a + "@session-it.example");

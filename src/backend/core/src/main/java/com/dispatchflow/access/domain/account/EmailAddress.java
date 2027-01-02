@@ -11,9 +11,10 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * An email address in the canonical form one account is keyed by (BR-45, DL §3.3): trimmed, with
- * ASCII letters folded to lower case and nothing else folded, and the domain in its ASCII
- * (Punycode) form. So {@code " Dana@Example.COM"} and {@code "dana@example.com"} are one address.
+ * An email address in the canonical form one account is keyed by (BR-45, DL §3.3): trimmed, the
+ * local part in NFC with only its ASCII letters folded to lower case, and the domain in its ASCII
+ * (Punycode) form, as IDNA2003 maps it. So {@code " Dana@Example.COM"} and
+ * {@code "dana@example.com"} are one address.
  *
  * <p>The local part is a dot-atom (RFC 5322 §3.2.3), with non-ASCII letters allowed as well; a
  * quoted local part is refused. The domain has at least two labels, and holds none of the four
@@ -23,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  * <p>It is a class rather than a record so the only way in is {@link #parse}, which builds the
  * canonical form. An address is personal data, so it is marked {@link PersonalData}: {@link
  * #toString()} hides it, and a refusal names no address, so neither can carry it into a log
- * (NFR-94, ADR-106).
+ * (NFR-19, ADR-106).
  */
 public final class EmailAddress implements PersonalData {
 
@@ -159,8 +160,7 @@ public final class EmailAddress implements PersonalData {
     }
 
     /**
-     * The canonical form, which the account is keyed by and every link and notice goes to
-     * (BR-45, BR-125).
+     * The canonical form, which is stored, compared and sent to (BR-45).
      *
      * @return the address, such as {@code dana@example.com}
      */

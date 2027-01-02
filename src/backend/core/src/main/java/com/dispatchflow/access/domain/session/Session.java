@@ -46,18 +46,26 @@ import org.jspecify.annotations.Nullable;
 /**
  * One signed-in device of an account (DL §4.1): the account generation it began under, its own
  * generation, whether it is live, when it last gave the password, its contact times and its chain
- * of refresh tokens. Its writers are that device, the same user signing it out from another device
- * (FR-127), and Access's own listener on {@code SessionsRevoked}, which ends it with its account's
- * revocation ({@link #revokeWithAccount}).
+ * of refresh tokens.
+ *
+ * <p>Its writers are that device and the same user signing it out from another device (FR-127).
+ * Three more come once they are built: Access's own listener on {@code SessionsRevoked}, which ends
+ * it with its account's revocation ({@link #revokeWithAccount}); the server step run after a
+ * restore, which revokes every live session (NFR-252); and the nightly retention run, which drops
+ * old contact times and deletes ended sessions (NFR-258, NFR-280).
+ *
+ * <p>Sign-in isn't built yet, so no built code opens a session. The stand-in session that signs
+ * callers in until then (ADR-121) is an ID alone, with no stored session behind it.
  *
  * <p>Every rule is checked before the state changes, so a refused call changes nothing. One call
  * changes state while it refuses: {@link #exchange}, where a reused refresh token revokes the
  * session, and the tokens too old to matter are dropped before the token is judged. So it answers
  * with a {@link RefreshOutcome} instead of throwing, and the caller saves the session either way.
  *
- * <p>The chain keeps only the current token, the tokens issued in the last {@link
- * #TOKEN_KEPT_FOR}, and any successor a kept token names. A replayed token older than that is
- * unknown, and refused without revoking the session (NFR-88, ADR-104).
+ * <p>An exchange and a password confirmation drop every token of the chain but the current one,
+ * those issued in the last {@link #TOKEN_KEPT_FOR}, and any successor a kept token names. A
+ * replayed token that was dropped is unknown, and refused without revoking the session (NFR-88,
+ * ADR-104).
  *
  * <p>Its contact times are personal data (NFR-280), and its other times say when its user was
  * active, so {@link #toString()} prints none of them.
@@ -65,8 +73,8 @@ import org.jspecify.annotations.Nullable;
  * <p>It is mapped for JPA (ADR-126): its key is its ID's UUID, its {@link SessionState} a kind and
  * the revocation's time, its refresh tokens child entities in the order they were issued, and its
  * contact times a set of instants ordered by value that leaves the version alone (DL §4.1,
- * ADR-127 decision 10). Every command ends by checking the invariants at rest that the load check
- * runs.
+ * ADR-127 decision 10). Every command that changes the session ends by checking the invariants at
+ * rest that the load check runs.
  */
 @Entity
 @Table(schema = "access", name = "session")
@@ -75,10 +83,12 @@ public class Session extends AggregateRoot implements PersonalData {
     /** How long a refresh token lasts from its issue; the session itself has no cap (NFR-87). */
     public static final Duration REFRESH_TOKEN_LIFETIME = Duration.ofDays(14);
 
-    /** How long after its exchange a token presented again still gets a new one (NFR-178). */
+    /** How long after its exchange a token presented again can still get a new one (NFR-178). */
     public static final Duration REFRESH_GRACE = Duration.ofSeconds(30);
 
-    /** How long a token that is not current stays in the chain after its issue (ADR-104). */
+    /**
+     * How long after its issue a token no longer current is sure to stay in the chain (ADR-104).
+     */
     public static final Duration TOKEN_KEPT_FOR = REFRESH_TOKEN_LIFETIME.plus(REFRESH_GRACE);
 
     /** How long giving the password allows Admin-only operations (NFR-214). */
@@ -156,12 +166,12 @@ public class Session extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Signs a device in, once the sign-in adapter has checked the password (NFR-22). Giving the
-     * password to sign in counts as giving it for Admin-only operations (NFR-214).
+     * Signs a device in, once the caller has checked the password (NFR-22). Giving the password to
+     * sign in counts as giving it for Admin-only operations (NFR-214).
      *
-     * <p>The sign-in endpoint answers each refusal here as it answers a wrong password, after the
-     * same password-hash work, so no caller learns whether the account exists or why it can't sign
-     * in (NFR-145, NFR-225).
+     * <p>Sign-in must answer each refusal here as it answers a wrong password, after the same
+     * password-hash work, so no caller learns whether the account exists or why it can't sign in
+     * (NFR-145, NFR-225).
      *
      * @param id the new session's ID
      * @param account the account signing in
@@ -216,8 +226,9 @@ public class Session extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The one check of the invariants at rest, shared by the load check and every command. It reads
-     * the chain alone: the contact times are a set ordered by value, which can't decrease.
+     * The one check of the invariants at rest, shared by the load check and every command that
+     * changes the session. It reads the state and the chain, not the contact times, which are a set
+     * ordered by value and so can't decrease.
      */
     private Optional<String> brokenRule() {
         if (StoredLists.anyHasGap(tokens)) {
@@ -254,8 +265,8 @@ public class Session extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Exchanges a refresh token for the next one (NFR-22). The answer to every refusal is the same
-     * (NFR-92):
+     * Exchanges a refresh token for the next one (NFR-22). Every refusal gets the same answer
+     * (NFR-92). The presented token is answered as follows:
      *
      * <ul>
      *   <li>the current token, under 14 days from its issue, is exchanged (NFR-87);
@@ -265,13 +276,15 @@ public class Session extends AggregateRoot implements PersonalData {
      *       revokes nothing (NFR-178, NFR-227);
      *   <li>any other exchanged token, and a replaced one, revokes the session (NFR-88, NFR-178);
      *   <li>a token a password confirmation superseded is refused, and revokes nothing (NFR-227);
-     *   <li>so is any token once the session is revoked, or once the account's sessions were
-     *       revoked after this one began (NFR-177), and an expired or unknown one, including one
-     *       the chain no longer keeps (ADR-104).
+     *   <li>a current token 14 days or more from its issue is refused, and so is an unknown one,
+     *       including one the chain no longer keeps (ADR-104);
+     *   <li>every token is refused once the session is revoked, or once the account's sessions
+     *       were revoked after this one began (NFR-177).
      * </ul>
      *
      * <p>While the session is live and its account's generation stands, the chain first drops the
-     * tokens older than {@link #TOKEN_KEPT_FOR} that are not current.
+     * tokens older than {@link #TOKEN_KEPT_FOR} that are not current, except a successor that a
+     * kept token names.
      *
      * @param presented the hash of the token presented
      * @param currentAccountGeneration the account's generation now
@@ -404,7 +417,7 @@ public class Session extends AggregateRoot implements PersonalData {
      * Records that the session gave the current password, which the caller has checked, for an
      * Admin-only operation (NFR-214). The session gets new tokens under a new generation, and its
      * older ones are refused (NFR-227). Tokens older than {@link #TOKEN_KEPT_FOR} that are not
-     * current are dropped.
+     * current are dropped, except a successor that a kept token names.
      *
      * @param currentAccountGeneration the account's generation now
      * @param newTokenId the new refresh token's ID, which no token of the chain holds
@@ -459,11 +472,11 @@ public class Session extends AggregateRoot implements PersonalData {
      * older than 14 days, it keeps the time unless it is less than a minute after the latest one
      * kept, which includes a time before it once a clock stepped back.
      *
-     * <p>It is the one save that doesn't move the version, and it raises no event (DL §4.1): the
-     * adapter writes the contact times alone, so recording a contact can never make a refresh
-     * fail on a stale version. Two requests that loaded the session before either saved each keep
-     * their own time; two at the very same instant are kept once, as one set holds them (ADR-127
-     * decision 10).
+     * <p>Saving it doesn't move the version, and it raises no event (DL §4.1): the adapter writes
+     * the contact times alone, so recording a contact can never make a refresh fail on a stale
+     * version. Two requests that loaded the session before either saved each keep their own time.
+     * Of two at the very same instant, the later save answers {@code StaleVersion}, and its retry
+     * finds the time already kept, so it is kept once (ADR-127 decision 10).
      *
      * @param now when the request arrived
      * @throws RuleViolation with {@link SessionRevoked} when the session is revoked, because no
@@ -486,9 +499,9 @@ public class Session extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Drops the contact times older than 14 days (NFR-280), in any state. The nightly retention
-     * job calls it, so old times go without waiting for a new contact. Like {@link #recordContact},
-     * it doesn't move the version.
+     * Drops the contact times older than 14 days (NFR-280), in any state. Once the nightly
+     * retention run is built, the run calls this, so old times go without waiting for a new
+     * contact. Like {@link #recordContact}, it doesn't move the version.
      *
      * @param now when the job runs
      */
@@ -514,10 +527,11 @@ public class Session extends AggregateRoot implements PersonalData {
 
     /**
      * Ends the session because its account's sessions were revoked (NFR-90, NFR-177), dated by
-     * that revocation, so the retention job deletes it 30 days after the revocation rather than
-     * after its token's expiry (NFR-258). Access's listener on {@code SessionsRevoked} calls it for
-     * the account's live sessions. The token check refuses the session's tokens from the
-     * revocation on, whether or not this has run.
+     * that revocation, so it is due for deletion 30 days after the revocation rather than after
+     * its token's expiry (NFR-258). Once they are built, Access's listener on {@code
+     * SessionsRevoked} calls it for the account's live sessions and for those signed out after the
+     * revocation, and the token check refuses the session's tokens from the revocation on, whether
+     * or not this has run.
      *
      * <p>Delivery is at least once, so it changes nothing on a session begun under the generation
      * the revocation left, which a redelivered event must not end. A session already revoked keeps
@@ -579,9 +593,10 @@ public class Session extends AggregateRoot implements PersonalData {
 
     /**
      * When the session ended, or ends unless it refreshes first: the earlier of its revocation and
-     * its current token's expiry. The retention job deletes a session 30 days after this (NFR-258).
-     * A session its account's revocation ended is dated by that revocation once {@link
-     * #revokeWithAccount} has run; until then its current token's expiry bounds it.
+     * its current token's expiry. Once the nightly retention run is built, it deletes a session 30
+     * days after this (NFR-258). A session its account's revocation ended is dated by that
+     * revocation once {@link #revokeWithAccount} has run; until then this returns its current
+     * token's expiry, or the time of a sign-out made meanwhile.
      *
      * @return the end time
      */

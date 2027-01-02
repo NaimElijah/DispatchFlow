@@ -12,9 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
  * scheduler calls it at 03:00 {@code Asia/Jerusalem} (TS §6.3).
  *
  * <p>It records its own run through {@link AuditLog#recordSuccess}, in the purge's transaction and
- * naming no record, as every other step of the nightly run records its own: so an Admin can see
- * that the purge ran, and when (NFR-93, FR-126). The new record is never older than a year, so the
- * purge never deletes it.
+ * naming no record, so an Admin can see that the purge ran, and when (NFR-93, FR-126). The new
+ * record is never older than a year, so the purge never deletes it.
  *
  * <p>To Be Implemented. It comes with the whole nightly retention run (ADR-121).
  */

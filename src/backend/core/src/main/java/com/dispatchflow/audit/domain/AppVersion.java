@@ -44,6 +44,7 @@ public record AppVersion(int major, int minor, int patch) {
      * @throws RuleViolation with {@link InvalidAppVersion} when the text is not three
      *     dot-separated ASCII numbers without leading zeros, each within an {@code int}; a
      *     pre-release or build suffix, a {@code v} prefix and surrounding whitespace are refused
+     * @throws NullPointerException when {@code text} is null
      */
     public static AppVersion parse(String text) {
         return parseIfValid(text).orElseThrow(() -> new RuleViolation(new InvalidAppVersion()));

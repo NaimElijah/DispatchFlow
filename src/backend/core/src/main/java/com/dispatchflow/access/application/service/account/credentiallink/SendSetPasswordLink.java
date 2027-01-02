@@ -20,7 +20,8 @@ import com.dispatchflow.shared.application.StaleVersion;
  * <p>The operation is Admin-only in the permission matrix, so the acting session must have given
  * its password in the last 5 minutes, which {@code Session.requireFreshStepUp} checks (NFR-214,
  * NFR-227). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead
+ * (ADR-140).
  *
  * <p><b>The transaction.</b> {@link SendSetPasswordLinkChange} holds it: the step-up check, the
  * link's issue, its save and the audit record. After its commit, the use case sends the link, so a

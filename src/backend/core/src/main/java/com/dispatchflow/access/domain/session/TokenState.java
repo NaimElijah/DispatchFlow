@@ -13,10 +13,10 @@ public sealed interface TokenState {
     record Current() implements TokenState {}
 
     /**
-     * The token was exchanged once. Presented again within 30 seconds of that exchange, it gets a
-     * new token that replaces {@code successor} while the successor is current, and is refused
-     * without revoking anything once a step-up superseded the successor (NFR-178). Presented
-     * later, or once the successor was itself exchanged, it revokes the session (NFR-88).
+     * The token was exchanged for a successor. Presented again within 30 seconds of that exchange,
+     * it gets a new token that replaces {@code successor} while the successor is current, and is
+     * refused without revoking anything once a step-up superseded the successor (NFR-178).
+     * Presented later, or once the successor was itself exchanged, it revokes the session (NFR-88).
      *
      * @param at when it was first exchanged, which the 30 seconds count from
      * @param successor the token its latest exchange issued

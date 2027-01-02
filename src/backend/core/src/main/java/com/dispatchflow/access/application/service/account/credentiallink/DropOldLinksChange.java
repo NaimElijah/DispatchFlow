@@ -38,8 +38,8 @@ public class DropOldLinksChange {
     }
 
     /**
-     * The accounts holding a link sent more than {@code UserAccount.LINK_KEPT_FOR} before the
-     * clock's instant, through {@code UserAccountRepository.listIdsWithOldLinks}.
+     * Returns the accounts holding a link sent {@code UserAccount.LINK_KEPT_FOR} ago or longer, by
+     * the clock's instant, through {@code UserAccountRepository.listIdsWithOldLinks}.
      *
      * <p>To Be Implemented.
      *
@@ -57,8 +57,8 @@ public class DropOldLinksChange {
      *
      * @param account an account {@link #listAccountsWithOldLinks} listed
      * @param call the job's server step
-     * @return whether the account dropped any link; {@code false} when a new link dropped them
-     *     after the job listed it
+     * @return whether the account dropped any link; {@code false} when nothing is left to drop, as
+     *     when a new link or an anonymization dropped the links after the job listed the account
      * @throws StaleVersion when the account changed between its read and its save (BR-76); the job
      *     leaves it for the next night
      */

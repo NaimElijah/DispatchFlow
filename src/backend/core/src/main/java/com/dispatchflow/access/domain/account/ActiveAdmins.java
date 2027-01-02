@@ -8,9 +8,11 @@ import java.util.Collection;
 import java.util.Set;
 
 /**
- * The company's active Admin accounts, read under lock (DL §5): the snapshot the methods that
- * could break BR-19 require, so none of them runs without the lock taken. Only the repository
- * query that takes the lock builds it, which an ArchUnit rule checks (DL §3.9 rule 6).
+ * The company's active Admin accounts, read under lock (DL §5): the snapshot that {@code
+ * changeRoles}, {@code deactivate} and {@code openFirstAdmin} require, so none of them runs without
+ * the lock taken. {@code deactivateOnWrittenRequest} takes none, because FR-346 lets it go below
+ * BR-19's minimum. In production code only persistence adapters call {@link #readUnderLock}, which
+ * an ArchUnit rule checks (DL §3.9 rule 6).
  *
  * <p>It is a class with a private constructor because a record's canonical constructor would let
  * any caller build one without the lock.

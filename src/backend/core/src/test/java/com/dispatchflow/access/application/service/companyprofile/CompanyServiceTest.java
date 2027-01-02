@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@link CompanyService} against an in-memory {@link CompanyProfileRepository}: it maps the stored
- * profile to {@link CompanyFacts}, and fails loudly when the migration's one row is missing (#182).
+ * profile to {@link CompanyFacts}, and fails loudly when the migration's one row is missing
+ * (ADR-190).
  */
 class CompanyServiceTest {
 

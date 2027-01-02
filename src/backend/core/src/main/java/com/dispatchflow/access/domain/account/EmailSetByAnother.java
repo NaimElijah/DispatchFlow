@@ -6,9 +6,10 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Which account's email-change link set an account's current address, and when (ADR-116). The
- * account that set it can't give that account the Admin role; another Admin can, which is the
- * second person ADR-116 requires.
+ * Which other account's email-change link set an account's address, and when (ADR-116). A later
+ * change that the account's own user asked for keeps this record. The account the record names
+ * can't give that account the Admin role; another Admin can, which is the second person ADR-116
+ * requires.
  *
  * <p>It is stored in its account's columns (ADR-126). Its constructor only checks that both parts
  * are present, so Hibernate builds it through its canonical constructor, and the migration's {@code

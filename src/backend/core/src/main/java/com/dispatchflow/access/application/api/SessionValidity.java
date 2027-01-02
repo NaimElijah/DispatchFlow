@@ -4,9 +4,10 @@ import com.dispatchflow.shared.AccountId;
 import com.dispatchflow.shared.SessionId;
 
 /**
- * Whether an access token's generations are still current, which revokes a token without a
- * denylist (ADR-045, NFR-267): the security filter and the event stream's heartbeat ask it. The
- * answer may come from the revocation cache (NFR-177).
+ * Whether an access token is still current: the generations it carries must be the stored ones, so
+ * moving a generation revokes a token without a denylist (ADR-045, NFR-177). The security filter
+ * and the event stream's heartbeat ask it (NFR-267). The answer may come from the revocation cache
+ * (ADR-045).
  *
  * <p>To Be Implemented.
  */

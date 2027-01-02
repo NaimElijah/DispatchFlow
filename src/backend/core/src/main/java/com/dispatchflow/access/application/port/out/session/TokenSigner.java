@@ -3,10 +3,13 @@ package com.dispatchflow.access.application.port.out.session;
 /**
  * Signs access tokens as ES256 JWTs with Nimbus JOSE + JWT (ADR-045, ADR-069, TS §6.4). The signing
  * key is a secret and stays in the adapter. It signs whatever {@link AccessClaims#expiresAt()} the
- * use case set: until refresh is built, the {@code dev} profile alone may set a longer
- * access-token lifetime (ADR-121). Unless {@code dev} is the only active profile, the core refuses
- * to boot with a lifetime other than NFR-86's 15 minutes, which sign-in's tests check. Building
- * refresh deletes the dev allowance, so from then on every profile refuses any other lifetime.
+ * use case set.
+ *
+ * <p>The access token's lifetime is NFR-86's 15 minutes. Once sign-in is built, and until refresh
+ * is built too, the {@code dev} profile alone may set a longer one (ADR-121). Unless {@code dev} is
+ * then the only active profile, the core refuses to boot with any other lifetime, a refusal that
+ * sign-in's tests check. Building refresh deletes the dev allowance, so from then on every profile
+ * refuses any other lifetime.
  *
  * <p>To Be Implemented.
  */

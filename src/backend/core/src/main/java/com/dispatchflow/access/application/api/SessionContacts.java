@@ -6,8 +6,8 @@ import java.util.List;
 
 /**
  * When any session of an account was in contact with the server, which Live Operations' {@code
- * HoldCheck} judges a late report by (BR-132, BR-133, ADR-107, placement P8). A token refresh and
- * an outbox send are not contact (DL §8).
+ * HoldCheck} judges a late report by (BR-132, BR-133, ADR-107). A token refresh and an outbox
+ * send are not contact (DL §8).
  *
  * <p>To Be Implemented.
  */

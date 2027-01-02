@@ -7,7 +7,7 @@ import org.hibernate.metamodel.spi.ValueAccess;
 
 /**
  * Rebuilds a stored {@link DefaultWindow} through {@code StoredStateInvalid.restoreOrThrow}, so a
- * window that no longer opens before it closes is an incident, not a refusal (ADR-127).
+ * window that no longer opens before it closes is an incident, not a refusal (ADR-126).
  */
 public final class DefaultWindowInstantiator extends StoredEmbeddableInstantiator<DefaultWindow> {
 
@@ -15,7 +15,7 @@ public final class DefaultWindowInstantiator extends StoredEmbeddableInstantiato
     private static final int CLOSES = 0;
     private static final int OPENS = 1;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public DefaultWindowInstantiator() {
         super(DefaultWindow.class);
     }

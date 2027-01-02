@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The transaction of {@link RemoveDriverRoleService} (ADR-129): it takes the Driver role off the
  * account through {@code UserAccount.removeDriverRole}, saves it, and writes the audit record with
- * the listener's server step (NFR-23, ADR-110). Once the revocation cache is built, the service
- * evicts the account from it after the commit.
+ * the listener's server step (NFR-23, ADR-110). An account without the role is not changed. Once
+ * the revocation cache is built, the service evicts the account from it after the commit.
  *
  * <p>To Be Implemented.
  */

@@ -13,9 +13,11 @@ import com.dispatchflow.audit.domain.AuditRecord;
 public interface AuditRecords {
 
     /**
-     * Appends a record, in the caller's transaction.
+     * Appends a record, in the caller's transaction, which must be open and read-write: outside one
+     * the record would never be written, so the call fails instead (ADR-149 decision 3).
      *
      * @param record the record
+     * @throws RuntimeException when no read-write transaction is open
      */
     void append(AuditRecord record);
 

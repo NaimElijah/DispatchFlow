@@ -86,7 +86,7 @@ public class RefreshSessionChange {
 
     /**
      * What one exchange answers, and what it leaves the use case to evict after the commit. The
-     * answer may hold tokens, which are secrets (NFR-19), so it prints redacted.
+     * answer may hold tokens, which are secrets (NFR-03), so it prints redacted.
      *
      * <p>To Be Implemented.
      *
@@ -95,7 +95,7 @@ public class RefreshSessionChange {
      */
     public record Exchanged(RefreshAnswer answer, Optional<SessionId> revokedSessionId) implements PersonalData {
 
-        /** Checks every part is present, possibly empty. */
+        /** Checks both parts are present; the revoked session's ID may be empty. */
         public Exchanged {
             Objects.requireNonNull(answer, "answer");
             Objects.requireNonNull(revokedSessionId, "revokedSessionId");

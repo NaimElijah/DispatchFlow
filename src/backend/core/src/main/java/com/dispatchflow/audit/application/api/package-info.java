@@ -6,10 +6,11 @@
  * which runs a use case's attempt and records the refusal that leaves it (ADR-150); and the values
  * the port takes: the {@link com.dispatchflow.audit.application.api.CallContext} of a call or a
  * server step, and the {@link com.dispatchflow.audit.application.api.AuditedRecord}s it names.
+ * {@link com.dispatchflow.audit.application.api.CurrentCall} holds a web call's context for its
+ * controller (ADR-140).
  *
- * <p>Its types hold only kernel IDs, JDK types and their own enums, never an {@code Actor}, so
- * Access may depend on Audit without a cycle (DL §2.1, ADR-040). They carry no personal data
- * (NFR-94).
+ * <p>Its types hold only kernel IDs, JDK types and each other, never an {@code Actor}, so Access
+ * may depend on Audit without a cycle (DL §2.1, ADR-040). They carry no personal data (NFR-94).
  */
 @NullMarked
 @NamedInterface("api")

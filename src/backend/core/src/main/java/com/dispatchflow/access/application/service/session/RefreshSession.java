@@ -6,9 +6,10 @@ import com.dispatchflow.audit.application.api.CallContext;
 
 /**
  * Exchanges a refresh token for new tokens through {@code Session.exchange} (NFR-86 to NFR-88,
- * NFR-178): the current token under 14 days old, or one exchanged in the last 30 seconds, gets new
- * ones; a reused token revokes its session. The session is saved whether the exchange was granted
- * or refused, because a refusal may have revoked it (NFR-88).
+ * NFR-178): the current token under 14 days old gets new ones, and so does one exchanged no more
+ * than 30 seconds ago whose successor is still the current token; a reused token revokes its
+ * session. The session is saved whether the exchange was granted or refused, because a refusal may
+ * have revoked it (NFR-88).
  *
  * <p>Every refusal looks the same (NFR-92): an unknown token, one the chain no longer keeps, an
  * expired, superseded or reused one, a revoked session, and a session begun before its account's

@@ -6,7 +6,7 @@ import java.util.Objects;
 
 /**
  * A new refresh token or link token: the secret the client or the email receives, and the hash,
- * which is all that is stored (NFR-91, NFR-211). The secret is never logged (NFR-19, NFR-211), so
+ * which is all that is stored (NFR-91, NFR-211). The secret is never logged (NFR-03, NFR-211), so
  * {@link #toString()} prints it redacted.
  *
  * <p>To Be Implemented.

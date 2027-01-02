@@ -10,11 +10,12 @@ import com.dispatchflow.shared.TextKind;
 import java.util.Objects;
 
 /**
- * The company's name, which starts every message to a recipient (FR-125, FR-382). It is a name
- * under the kernel's one text rule ({@link PlainText}, {@link TextKind#NAME}; ADR-106): NFC, trimmed
- * of spaces, no-break spaces and format characters, and free of control and bidi override
- * characters. On top of that it is not blank, and at most 19 characters, so that with a dispatch
- * phone of up to 11 every message fits one SMS of 70 characters.
+ * The company's name, which starts every message to a recipient (FR-125, FR-349). It is a name
+ * under the kernel's one text rule ({@link PlainText}, {@link TextKind#NAME}; ADR-106), which
+ * normalizes it to NFC, trims from both ends all that renders as nothing, and refuses characters
+ * such as control characters and bidi overrides. On top of that it is not blank, and at most 19
+ * characters, so that with a dispatch phone of up to 11 every message fits one SMS of 70
+ * characters (FR-382).
  *
  * <p>Its length is counted in UTF-16 units, the units a 70-character SMS is counted in, so a
  * character outside the basic plane counts twice.

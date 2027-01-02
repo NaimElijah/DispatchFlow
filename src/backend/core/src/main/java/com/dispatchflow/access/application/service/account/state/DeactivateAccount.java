@@ -10,16 +10,17 @@ import com.dispatchflow.shared.application.StaleVersion;
 
 /**
  * An Admin deactivates a user: sign-in stops, every session ends, every open link is voided, and
- * their history stays (FR-53, NFR-224). An access token issued before is refused at once (FR-173).
- * An Admin can't be deactivated while the company has two or fewer active Admins (FR-174, BR-19).
- * An Admin reactivates the account (FR-297). The change moves the account's generation and raises
- * {@code SessionsRevoked}, so every token issued before is refused at once (NFR-90, NFR-177); the
- * use case evicts the account from the revocation cache after its commit (ADR-045).
+ * their history stays (FR-53, NFR-224). An Admin can't be deactivated while the company has two or
+ * fewer active Admins (FR-174, BR-19). An Admin can reactivate the account later (FR-297). The
+ * change moves the account's generation and raises {@code SessionsRevoked}, so every access token
+ * issued before is refused at once (FR-173, NFR-177); the use case evicts the account from
+ * the revocation cache after its commit (ADR-045).
  *
  * <p>The operation is Admin-only in the permission matrix, so the acting session must have given
  * its password in the last 5 minutes, which {@code Session.requireFreshStepUp} checks (NFR-214,
  * NFR-227). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead
+ * (ADR-140).
  *
  * <p><b>The transaction.</b> {@link DeactivateAccountChange} holds it: the step-up check, the
  * deactivation, its save and the audit record. After its commit, the use case evicts the account

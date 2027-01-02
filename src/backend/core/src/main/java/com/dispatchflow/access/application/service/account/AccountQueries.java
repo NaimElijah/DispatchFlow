@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
  * The account screens' queries: the signed-in user's own view, and the users list and one user
  * (FR-03, FR-181, FR-299; the permission matrix, "Read the company's details and its users").
  *
- * <p>A Driver whose other roles allow no more reads only their own account: {@link #list} answers
- * only it, and {@link #get} answers {@code NotFound} for any other, so it learns nothing of the
- * rest (the permission matrix; BR-02).
+ * <p>A Driver whose other roles allow no more reads only their own account: {@link #list} returns
+ * only that account, and {@link #get} answers {@code NotFound} for any other, so the Driver learns
+ * nothing of the other accounts (the permission matrix).
  *
  * <p>To Be Implemented.
  */
@@ -35,7 +35,8 @@ public class AccountQueries {
     }
 
     /**
-     * The signed-in user's own view, with FR-299's warning for an Admin.
+     * Returns the signed-in user's own view, which warns an Admin while fewer than two Admins are
+     * active (FR-299, BR-19).
      *
      * <p>To Be Implemented.
      *
@@ -48,19 +49,19 @@ public class AccountQueries {
     }
 
     /**
-     * The users the actor may read.
+     * Returns the users the actor may read.
      *
      * <p>To Be Implemented.
      *
      * @param actor the signed-in user acting
-     * @return every account, or only the actor's own for a Driver
+     * @return every account, or only the actor's own for a Driver whose other roles allow no more
      */
     public List<AccountView> list(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");
     }
 
     /**
-     * One user.
+     * Returns one user's account.
      *
      * <p>To Be Implemented.
      *
