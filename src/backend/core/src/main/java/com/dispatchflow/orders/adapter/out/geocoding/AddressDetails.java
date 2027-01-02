@@ -36,7 +36,7 @@ import java.util.Optional;
  * כנ׳} and {@code מס׳} are written out. Apart from the prefixed and stuck forms above, a marker
  * matches only a whole word, so a longer word that merely holds one, as in the street name {@code
  * הקומהנה}, stays. Where markers overlap, the longest wins: {@code דירה מספר 4} cuts all three
- * words. A marker with no word after it stays whole, since there is no detail to cut.
+ * words. A marker with no word after it stays as written, since there is no detail to cut.
  */
 final class AddressDetails {
 
@@ -118,10 +118,11 @@ final class AddressDetails {
         while (at < words.size()) {
             Optional<Marker> marker = longestMarkerAt(words, at);
             if (marker.isPresent()) {
-                int detailEnd = indexAfterDetail(
-                        words, at + marker.get().wordCount(), marker.get().kind());
-                if (detailEnd == at + marker.get().wordCount()) {
-                    kept.addAll(marker.get().words());
+                int markerEnd = at + marker.get().wordCount();
+                int detailEnd = indexAfterDetail(words, markerEnd, marker.get().kind());
+                if (detailEnd == markerEnd) {
+                    // The address's own words, since a code marker's may carry prefix letters.
+                    kept.addAll(words.subList(at, markerEnd));
                 }
                 at = detailEnd;
             } else if (findKindOfMarkerWithNumber(words.get(at)).isPresent()) {

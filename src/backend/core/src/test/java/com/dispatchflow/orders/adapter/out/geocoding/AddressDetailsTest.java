@@ -39,6 +39,19 @@ class AddressDetailsTest {
         assertThat(cutDoorDetails("הרצל 30 אופקים קוד כניסה")).contains("הרצל 30 אופקים קוד כניסה");
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "הרצל 30 אופקים הקוד",
+                "הרצל 30 אופקים והקוד",
+                "הרצל 30 אופקים לקודן",
+                "הרצל 30 אופקים הקוד כניסה",
+                "הרצל 30 אופקים והקוד דלת"
+            })
+    void GivenACodeMarkerWithAPrefixAndNoWordAfterIt_WhenCut_ThenItStaysAsWritten(String typed) {
+        assertThat(cutDoorDetails(typed)).contains(typed);
+    }
+
     @Test
     void GivenAMarkerWordInsideALongerWord_WhenCut_ThenTheStreetNameStays() {
         assertThat(cutDoorDetails("הקומהנה 7 באר שבע")).contains("הקומהנה 7 באר שבע");
