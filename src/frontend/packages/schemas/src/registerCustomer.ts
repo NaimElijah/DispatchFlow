@@ -2,7 +2,7 @@ import { z } from './zod.ts'
 import {
   optionalNumber,
   optionalText,
-  optionalTimeWindow,
+  optionalWindow,
   phoneNumber,
   requiredText,
   serviceTimeMinutes,
@@ -26,7 +26,7 @@ const NOTE_LENGTH = 500
  */
 const customerDefaults = z
   .object({
-    window: optionalTimeWindow,
+    window: optionalWindow('INVALID_DAILY_WINDOW'),
     serviceTimeMinutes: optionalNumber(serviceTimeMinutes),
   })
   .refine(

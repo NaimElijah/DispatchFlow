@@ -48,6 +48,52 @@ describe('texts', () => {
     expect(requiredText(3).parse('  Ada ')).toBe('Ada')
   })
 
+  test('GivenATextAtItsLimitWithAnInvisibleCharacterAtEachEnd_WhenParsed_ThenItIsTakenWithoutThem', () => {
+    // One or more of each kind the server's `PlainText` trims.
+    for (const invisible of [
+      '\u001f', // a control character Java counts as whitespace
+      '\u00a0', // a space separator
+      '\u2028', // a line separator
+      '\u200f', // the mark a text copied from a Hebrew page carries
+      '\u0600', // a format character that Unicode doesn't call ignorable
+      '\u3164', // a Hangul filler, ignorable but no format character
+      '\u2800', // a blank Braille pattern
+      '\u{1d159}', // a musical null notehead
+      ' \u200f\u00a0', // several together
+    ]) {
+      const text = `${invisible}Ada${invisible}`
+      expect(requiredText(3).safeParse(text).data, JSON.stringify(text)).toBe('Ada')
+      expect(optionalText(3).safeParse(text).data, JSON.stringify(text)).toBe('Ada')
+    }
+  })
+
+  test('GivenInvisibleCharactersInsideAText_WhenParsed_ThenTheyStay', () => {
+    expect(requiredText(20).parse('Dana\u200f \u200eLevi')).toBe('Dana\u200f \u200eLevi')
+  })
+
+  test('GivenOnlyInvisibleCharacters_WhenParsed_ThenARequiredTextIsRequiredAndAnOptionalOneIsLeftOut', () => {
+    for (const value of ['\u200f', ' \u3164\u2800 ', '\ufe0f']) {
+      expect(refusalsOf(requiredText(100), value), JSON.stringify(value)).toEqual([
+        { path: '', code: 'REQUIRED', params: {} },
+      ])
+      expect(optionalText(500).parse(value), JSON.stringify(value)).toBeUndefined()
+    }
+  })
+
+  test('GivenAVariationSelectorAfterTheLastVisibleCharacter_WhenParsed_ThenItStaysAndIsNotCounted', () => {
+    // The server keeps a heart's U+FE0F, which makes it an emoji, and trims one after a letter from
+    // a name but not from a note. The app keeps each, and leaves the choice to the server.
+    for (const text of ['Ad\u2764\ufe0f', 'Ada\ufe0f', 'Ada\u{e0100}']) {
+      expect(requiredText(3).safeParse(text).data, JSON.stringify(text)).toBe(text)
+      expect(optionalText(3).safeParse(text).data, JSON.stringify(text)).toBe(text)
+    }
+    expect(requiredText(3).safeParse('Ad\u2764\ufe0f \u200f').data).toBe('Ad\u2764\ufe0f')
+  })
+
+  test('GivenAVariationSelectorAfterAnInvisibleCharacter_WhenParsed_ThenBothAreTrimmed', () => {
+    expect(requiredText(3).safeParse('Ada \ufe0f').data).toBe('Ada')
+  })
+
   test('GivenAnEmptyOptionalText_WhenParsed_ThenItIsAcceptedAndLeftOutOfTheBody', () => {
     expect(refusalsOf(optionalText(500), '')).toEqual([])
     expect(optionalText(500).parse('  ')).toBeUndefined()

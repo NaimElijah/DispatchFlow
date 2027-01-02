@@ -125,7 +125,7 @@ describe('the customer form', () => {
       await screen.findByRole('group', {
         name: 'Default delivery window',
         description: containing(
-          'The window ends before it starts. Choose an end time later than the start time.',
+          'The delivery window ends before it starts. Choose an end time later than the start time.',
         ),
       }),
     ).toBeDefined()

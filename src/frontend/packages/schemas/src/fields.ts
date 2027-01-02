@@ -18,38 +18,73 @@ export const MINUTES_IN_A_DAY = 1440
 const isFilled = (text: string) => text !== ''
 
 /**
- * A text's length as the server counts it: in code points, after NFC (ADR-106). So U+1F600, which
- * `length` counts as 2, counts once, as the server's `PlainText` counts it, and the app never
- * refuses what the server takes.
+ * What the server's `PlainText` trims from a text's ends: all that shows as nothing, such as the
+ * direction mark a text copied from a Hebrew page may carry. The two symbols named by number show
+ * as blank, though no Unicode property says so.
  */
-const countCharacters = (text: string) => [...text.normalize('NFC')].length
+const INVISIBLE =
+  // eslint-disable-next-line no-control-regex -- Java counts these four as whitespace, and `\s` doesn't
+  /[\s\u001c-\u001f\p{Z}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u{1d159}]/u
+
+/** Changes how the character before it is drawn, as U+FE0F makes U+2764 an emoji. */
+const VARIATION_SELECTOR = /\p{Variation_Selector}/u
+
+/**
+ * A text without the invisible characters at its ends, as the server trims it. Variation selectors
+ * right after the last visible character stay: which of them the server keeps depends on that
+ * character and on the field.
+ *
+ * It looks at each character once. One regular expression for the end would try again from every
+ * blank inside the text, which takes very long on a pasted run of them.
+ */
+function trimInvisible(text: string): string {
+  const characters = [...text]
+  const isVisible = (character: string) => !INVISIBLE.test(character)
+  const start = characters.findIndex(isVisible)
+  let end = characters.findLastIndex(isVisible) + 1
+  while (end > 0 && end < characters.length && VARIATION_SELECTOR.test(characters[end])) {
+    end += 1
+  }
+  return characters.slice(Math.max(start, 0), end).join('')
+}
+
+/**
+ * A trimmed text's length as the server counts it: in code points, after NFC (ADR-106). So U+1F600,
+ * which `length` counts as 2, counts once, as the server's `PlainText` counts it. Variation
+ * selectors at the end are left out, since the server may trim them (see {@link trimInvisible}). So
+ * the app never refuses what the server takes; a text that is too long only with a selector the
+ * server keeps is the server's to refuse.
+ */
+const countCharacters = (text: string) =>
+  [...text.normalize('NFC')].findLastIndex((character) => !VARIATION_SELECTOR.test(character)) + 1
 
 /** An empty text means none: the request body leaves the field out. */
 const noneWhenEmpty = (text: string) => (isFilled(text) ? text : undefined)
 
 /**
- * A required text, trimmed, of at most `maxLength` characters after trimming.
+ * A required text, without the invisible characters at its ends, of at most `maxLength` characters
+ * after that. A text of invisible characters alone is empty.
  *
  * @param maxLength the most characters the server takes for this value, such as 100 for a name
  */
 export function requiredText(maxLength: number) {
   return z
     .string()
-    .trim()
+    .overwrite(trimInvisible)
     .refine(isFilled, { ...refusal('REQUIRED'), abort: true })
     .refine((text) => countCharacters(text) <= maxLength, refusal('TEXT_TOO_LONG', { maxLength }))
 }
 
 /**
- * An optional text, trimmed, of at most `maxLength` characters. Empty means none, and leaves the
- * field out of the request body.
+ * An optional text, without the invisible characters at its ends, of at most `maxLength` characters
+ * after that. Empty means none, and leaves the field out of the request body.
  *
  * @param maxLength the most characters the server takes for this value, such as 500 for a note
  */
 export function optionalText(maxLength: number) {
   return z
     .string()
-    .trim()
+    .overwrite(trimInvisible)
     .refine((text) => countCharacters(text) <= maxLength, refusal('TEXT_TOO_LONG', { maxLength }))
     .transform(noneWhenEmpty)
 }
@@ -140,7 +175,10 @@ export function optionalWindow(endsTooEarly: SchemaCode) {
     .transform((window) => (isFilled(window.start) ? window : undefined))
 }
 
-/** An optional delivery window (BR-35): see {@link optionalWindow}. */
+/**
+ * An optional delivery window (BR-35), such as an order's: see {@link optionalWindow}. A customer's
+ * default window has a code of its own (`registerCustomer.ts`).
+ */
 export const optionalTimeWindow = optionalWindow('INVALID_TIME_WINDOW')
 
 /**
