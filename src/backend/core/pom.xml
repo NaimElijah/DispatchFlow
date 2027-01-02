@@ -21,7 +21,7 @@
 		<java.version>25</java.version>
 		<archunit.version>1.5.1</archunit.version>
 		<!-- The standalone jar: it shades its own Jetty 11 and Jackson 2, which Boot's BOM would otherwise
-		     re-version under WireMock (#198). -->
+		     re-version under WireMock. -->
 		<wiremock.version>3.13.3</wiremock.version>
 		<commons-csv.version>1.14.1</commons-csv.version>
 		<jts.version>1.20.0</jts.version>
@@ -213,8 +213,8 @@
 			</testResource>
 			<!-- The PostgreSQL init script that creates the two database roles, so the test containers
 			     run the very file development runs (ADR-145). The image's build sees only this module
-			     and the client API's contract, not infra/, and Maven skips a resource folder that
-			     doesn't exist, as the image skips the tests. -->
+			     and the two contracts, not infra/. Maven skips a resource folder that doesn't
+			     exist, and the image runs no tests. -->
 			<testResource>
 				<directory>${project.basedir}/../../../infra/deploy/postgres/initdb</directory>
 				<targetPath>postgres-initdb</targetPath>
@@ -277,11 +277,13 @@
 							</configOptions>
 						</configuration>
 					</execution>
-					<!-- The optimizer client: the optimization API's models, its Solve API and the RestClient
-					     support code, generated at every build into their own folder, since each execution
-					     cleans its output (ADR-043, ADR-130 decision 5, TS §6). The support code goes into
-					     the declared package itself, and the api and model subpackages carry hand-written
-					     package-info files, as the client API's do (ADR-166 decision 6). `just gen` runs it. -->
+					<!-- The optimizer client: the optimization API's models, its APIs (the solve's
+					     and the health check's) and the RestClient support code, generated at every
+					     build into their own folder, since each execution cleans its output
+					     (ADR-043, ADR-130 decision 5, TS §6). The support code goes into the
+					     declared package itself and its auth subpackage. The api, model and auth
+					     subpackages carry hand-written package-info files, as the client API's two
+					     packages do (ADR-166 decision 6). `just gen` runs it. -->
 					<execution>
 						<id>optimization-api</id>
 						<goals>
@@ -323,7 +325,8 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
 				<!-- An address a developer might export, so the tests prove that @TomcatIntegrationTest's
-				     loopback pin outranks it: the stand-in signs in every call its server takes (ADR-148). -->
+				     loopback pin outranks it: the stand-in can sign in a request that presents no
+				     credential (ADR-148). -->
 				<configuration>
 					<environmentVariables>
 						<SERVER_ADDRESS>0.0.0.0</SERVER_ADDRESS>

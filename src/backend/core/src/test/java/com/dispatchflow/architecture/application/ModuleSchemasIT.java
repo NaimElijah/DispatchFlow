@@ -16,11 +16,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * Each module owns one PostgreSQL schema of its name (ADR-041, NFR-77), which {@code V1} creates
- * for the eight modules of {@link ApplicationRules#MODULE_GRAPH}. Every integration test's context
- * checks each mapping against the schema, but no mapping exists for a module that has no tables
- * yet, so only this test fails when a module joins the graph without its schema, or a schema stays
- * behind for a module that left it.
+ * Checks that each module owns one PostgreSQL schema of its name (ADR-041, NFR-77), which {@code
+ * V1} creates for the eight modules of {@link ApplicationRules#MODULE_GRAPH}. An integration test's
+ * context checks each mapping against the database, but that can't see a missing schema of a module
+ * that has no mapping yet, nor a schema left behind by a module that left the graph; this test sees
+ * both.
  *
  * <p>It reads {@code pg_namespace}, which lists every schema whoever made it, as {@code app}, which
  * may read the catalog: {@code information_schema.schemata} would hide a schema the reader holds no

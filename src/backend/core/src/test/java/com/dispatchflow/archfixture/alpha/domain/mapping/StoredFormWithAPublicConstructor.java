@@ -2,7 +2,10 @@ package com.dispatchflow.archfixture.alpha.domain.mapping;
 
 import jakarta.persistence.Embeddable;
 
-/** Rule: a stored form has no public constructor, so no class but its aggregate builds one (ADR-178). */
+/**
+ * Rule: a stored form has no public constructor, so no class outside its package can build one
+ * (ADR-178).
+ */
 @Embeddable
 public class StoredFormWithAPublicConstructor {
 

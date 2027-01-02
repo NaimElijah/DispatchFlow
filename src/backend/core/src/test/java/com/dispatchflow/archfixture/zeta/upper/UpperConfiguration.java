@@ -4,7 +4,7 @@ import com.dispatchflow.archfixture.zeta.upper.application.service.used.UsedByTh
 import org.springframework.context.annotation.Import;
 
 /**
- * Rule 15: a configuration that is public. Its one import, a use case in a subpackage of its own
+ * Rule 15: a configuration that is public. Its one import, a class in a subpackage of its own
  * module's {@code application.service}, which ADR-125 lets a service package split into, is
  * allowed, so being public is its only violation.
  */

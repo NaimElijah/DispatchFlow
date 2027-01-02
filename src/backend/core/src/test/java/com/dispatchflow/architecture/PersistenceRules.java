@@ -51,9 +51,12 @@ import org.springframework.data.repository.ListCrudRepository;
 
 /**
  * The rules on how the domain is mapped for JPA (ADR-126) and how its stored forms stay closed
- * (ADR-178), built for a root package. {@code com.dispatchflow} checks production code; {@code
- * com.dispatchflow.archfixture} checks the fixtures that prove each rule fires. Each looks at every
- * class under the root, so a module added later is covered without editing a rule.
+ * (ADR-178), built for a root package. A stored form is an {@code @Embeddable} class, not a record,
+ * that a module's domain declares to store a value ({@link #isStoredForm}).
+ *
+ * <p>{@code com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture} checks
+ * the fixtures that prove each rule fires. Each rule looks at every class under the root, or at
+ * every adapter there, so a module added later is covered without editing a rule.
  */
 final class PersistenceRules {
 
@@ -73,7 +76,7 @@ final class PersistenceRules {
      * another aggregate's root or child. The rule first works out each entity's owners, the roots
      * that reach it through relationships without passing another root. A child's reference back to
      * the root that owns it is inside its aggregate, so it is allowed; two roots that refer to each
-     * other are not, and neither is an entity two roots reach.
+     * other are not, and neither is a relationship to an entity that two roots reach.
      */
     static ArchRule relationshipsStayInsideTheAggregate(String root) {
         return classes()
@@ -178,7 +181,8 @@ final class PersistenceRules {
 
     /**
      * Every entity root declares its own {@code @PostLoad} check, which runs the invariants at rest
-     * and throws {@code StoredStateInvalid}.
+     * (what must hold for a stored row) and throws {@code StoredStateInvalid}. The rule checks only
+     * that the method is there.
      */
     static ArchRule everyEntityRootChecksWhatItLoads(String root) {
         return classes()
@@ -252,7 +256,8 @@ final class PersistenceRules {
      * @CollectionTable} of each element collection, and the {@code @JoinTable} of each relationship
      * that has one, including the join table a one-to-many with neither {@code mappedBy} nor a
      * {@code @JoinColumn} gets by default. A table without a schema lands in the database's default
-     * one (ADR-041).
+     * one (ADR-041). The rule reads only the fields an entity declares itself: a table mapped by a
+     * field of a superclass or of an embeddable is left to review.
      */
     static ArchRule everyEntityLivesInItsModulesSchema(String root) {
         return classes()
@@ -286,8 +291,9 @@ final class PersistenceRules {
     }
 
     /**
-     * A module's persistence adapter uses only its own module's entities: another module's tables
-     * are reached through that module's {@code api}, never its mapping (ADR-041, ADR-040).
+     * No adapter, a persistence adapter or any other, uses another module's entity: another
+     * module's tables are reached through that module's {@code api}, never its mapping (ADR-041,
+     * ADR-040). The kernel's adapters are held too, so they use no module's entity.
      */
     static ArchRule adaptersUseOnlyTheirModulesEntities(String root) {
         return classes()
@@ -357,9 +363,10 @@ final class PersistenceRules {
     /**
      * A stored form opens no way to build or change one: no public constructor, no protected one but
      * Hibernate's without parameters, no field that isn't private, no public static method, and no
-     * public instance method that takes a value or writes one of its fields, so only its aggregate
-     * makes and changes one, even once a view may read it (ADR-178). {@code equals(Object)} is no
-     * writer, so it may stay public.
+     * public instance method that takes a value or itself writes one of its fields. That leaves
+     * making and changing one to code in its own package, where only its aggregate should
+     * (ADR-178), even once a view may read it. {@code equals(Object)} is no writer, so it may stay
+     * public.
      */
     static ArchRule storedFormsOpenNoWayToBuildOrChangeThem(String root) {
         return classes()
@@ -502,8 +509,8 @@ final class PersistenceRules {
 
     /**
      * Whether a relationship from {@code item} to {@code target} stays inside one aggregate. The
-     * target is in the same module, and either it is the root that owns {@code item}, a child, or
-     * it is a child owned by {@code item}'s aggregate alone.
+     * target must be in the same module. If the target is a root, {@code item} must be a child that
+     * the root owns. If not, no aggregate but {@code item}'s own may reach the target.
      */
     private static boolean staysInsideTheAggregate(
             String root, JavaClass item, JavaClass target, Map<JavaClass, Set<JavaClass>> owners) {
@@ -571,8 +578,8 @@ final class PersistenceRules {
     }
 
     /**
-     * The first package segment below the root: the module, or the kernel's {@code shared}; empty
-     * for the root package itself.
+     * The first package segment below the root: a module's name, or {@code shared} or {@code web};
+     * empty for the root package itself.
      */
     private static String moduleOf(String root, String packageName) {
         return packageName.equals(root)

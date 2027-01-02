@@ -1,6 +1,6 @@
 /**
- * The fixtures of {@code PersistenceRules.relationshipsStayInsideTheAggregate} (ADR-126): one entity
- * for each relationship that leaves its aggregate or its module.
+ * The fixtures of {@code PersistenceRules.relationshipsStayInsideTheAggregate} (ADR-126): entities
+ * whose relationships leave their aggregate or their module.
  */
 @NullMarked
 package com.dispatchflow.archfixture.alpha.domain.relationship;

@@ -2,7 +2,10 @@ package com.dispatchflow.archfixture.zeta.lower.application.api;
 
 import com.dispatchflow.archfixture.zeta.shared.ZetaKernelValue;
 
-/** Rule 4: a sealed interface models a fact's variants, so it is not a port and is skipped. */
+/**
+ * Rule 4: a sealed interface whose permitted subclasses are all records models a fact's variants,
+ * so it is not a port and is skipped.
+ */
 public sealed interface LowerOutcome {
 
     /** The outcome when the fact was taken. */

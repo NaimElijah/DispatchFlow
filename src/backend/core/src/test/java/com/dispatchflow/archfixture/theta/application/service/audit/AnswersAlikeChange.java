@@ -7,7 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Rule 10's exception: a {@code Change} that answers a refusal without letting it leave, so its
  * transaction commits the record alone. It is clean only while listed. It also has a read-only read
- * of its own, as most {@code Change}s do, which doesn't make its own method a flagged one.
+ * of its own, as many {@code Change}s do: that method records nothing, so the rule still passes the
+ * class while it is listed.
  */
 @Transactional
 public class AnswersAlikeChange {

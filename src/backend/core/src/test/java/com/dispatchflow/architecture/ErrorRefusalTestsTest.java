@@ -20,7 +20,7 @@ import org.junit.jupiter.params.ParameterizedTest;
  * package, or in a package under it (ADR-118), has a {@code @Test} or {@code @ParameterizedTest}
  * method ending in {@code _Then<ErrorName>}. A helper with such a name runs nothing, so it doesn't
  * count. It looks at every class assignable to {@link DomainError}, not only those under a sealed
- * interface, so a module's error added later is checked without a test of its own.
+ * interface, so a module's error added later is checked too, with no change to this test.
  */
 class ErrorRefusalTestsTest {
 

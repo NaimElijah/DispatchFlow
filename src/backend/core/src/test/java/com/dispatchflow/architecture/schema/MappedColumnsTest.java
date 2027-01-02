@@ -32,9 +32,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * {@link MappedColumns} lists each attribute's columns, and refuses a mapping with a column no
  * attribute holds rather than leave that column out (ADR-183). Each case builds a metamodel of a
- * few fixture entities, with no database: Hibernate reads no JDBC metadata while it starts. An
- * embeddable's discriminator has no case: Hibernate 7.4 built no embeddable subtype from annotated
- * classes alone, so that guard is the one no test reaches.
+ * few fixture entities, with no database: Hibernate reads no JDBC metadata while it starts. Some
+ * refusals have no case: of a part the walker doesn't know, of a map keyed by a personal value, and
+ * of an embeddable's discriminator, since Hibernate 7.4 built no embeddable subtype from annotated
+ * classes alone.
  */
 class MappedColumnsTest {
 

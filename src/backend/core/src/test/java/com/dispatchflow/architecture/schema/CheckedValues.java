@@ -16,11 +16,12 @@ import java.util.regex.Pattern;
  *
  * <p>PostgreSQL prints {@code IN} as {@code = ANY (ARRAY[…])}, {@code NOT IN} as {@code <> ALL
  * (ARRAY[…])}, and {@code IS NOT DISTINCT FROM} as {@code NOT (… IS DISTINCT FROM …)}. Each place a
- * column asked for appears must be one of those comparisons with text values, or a test for null:
- * {@code IS NULL}, {@code IS NOT NULL}, or an argument of {@code num_nulls} or {@code num_nonnulls},
- * which count the nulls in a row an anonymization clears. Any other, such as a {@code CASE} on the
- * column or a value written before it, is refused rather than skipped, so no value a CHECK names goes
- * unread.
+ * column asked for appears must be a comparison with text values ({@code =}, {@code <>}, {@code IS
+ * [NOT] DISTINCT FROM}, {@code = ANY} or {@code <> ALL}), or a test for null: {@code IS NULL},
+ * {@code IS NOT NULL}, or an argument of {@code num_nulls} or {@code num_nonnulls}, which count the
+ * nulls or non-nulls among them, as an anonymization's CHECK does for the columns it clears. Any
+ * other use, such as a {@code CASE} on the column or a value written before it, is refused rather
+ * than skipped, so no value a CHECK names goes unread.
  */
 final class CheckedValues {
 
@@ -44,7 +45,7 @@ final class CheckedValues {
     /** A quoted text, which may hold a column's name without naming the column. */
     private static final Pattern ANY_TEXT = Pattern.compile("'(?:[^']|'')*'");
 
-    /** A count of the nulls among plain arguments, which names no value of any of them. */
+    /** A count of the nulls or non-nulls among plain arguments, naming none of their values. */
     private static final Pattern NULL_COUNT = Pattern.compile("\\bnum_(?:non)?nulls\\((?<arguments>[^()]*)\\)");
 
     private CheckedValues() {}
@@ -100,8 +101,9 @@ final class CheckedValues {
     }
 
     /**
-     * Finds a column's name where it names the column. A name PostgreSQL has to quote, such as {@code
-     * "order"}, is printed in quotes; the closing one is the first thing {@link #READABLE_USE} reads.
+     * Returns the pattern that finds a column's name where it stands for the column, not as part of
+     * a longer name or as a cast's type. A name PostgreSQL has to quote, such as {@code "order"},
+     * is printed in quotes; the closing one is the first thing {@link #READABLE_USE} reads.
      */
     private static Pattern columnUsePattern(String column) {
         return Pattern.compile("(?<![\\w\":])\"?" + Pattern.quote(column) + "(?!\\w)");

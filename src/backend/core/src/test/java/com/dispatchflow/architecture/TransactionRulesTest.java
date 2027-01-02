@@ -110,7 +110,10 @@ class TransactionRulesTest {
     /** The package-private queries the theta adapters call, named so the rule can read their SQL. */
     private static final Class<?> LEDGER_ROWS = loadLedgerRowsClass();
 
-    /** The ports and values every fixture names, so a rule sees the types its fields hold. */
+    /**
+     * Types that several fixtures hold or call, added to every check so a rule sees what they are,
+     * and {@link LedgerCount}, a record that no rule may take for a service.
+     */
     private static final Class<?>[] PORTS = {
         Ledgers.class,
         RouteOptimizer.class,

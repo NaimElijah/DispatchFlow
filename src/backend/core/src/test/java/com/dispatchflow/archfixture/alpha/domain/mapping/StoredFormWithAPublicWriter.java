@@ -2,7 +2,10 @@ package com.dispatchflow.archfixture.alpha.domain.mapping;
 
 import jakarta.persistence.Embeddable;
 
-/** Rule: a stored form has no public method that takes a value, so no class changes one (ADR-178). */
+/**
+ * Rule: a stored form has no public method that takes a value, so no class outside its package can
+ * change one (ADR-178).
+ */
 @Embeddable
 public class StoredFormWithAPublicWriter {
 

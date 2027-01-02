@@ -10,10 +10,10 @@ import com.dispatchflow.archfixture.zeta.upper.domain.UpperValue;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Rules 1 and 2: a use case that depends on everything rule 1 allows: the JDK, the kernel and the
- * shared application package, its own domain and ports, another module's api and events, and the
- * spi of a module whose interface it implements, and {@code @Transactional}; and, by rule 2, only
- * on {@code lower}, which the graph allows.
+ * Rules 1 and 2: a use case that neither rule flags. It uses the JDK, the kernel and the shared
+ * application package, its own domain and ports, another module's api and events, an spi interface
+ * that its own module implements, and {@code @Transactional}. The one other module it uses is
+ * {@code lower}, which the graph allows.
  */
 public final class UpperUseCase {
 

@@ -7,6 +7,11 @@ public final class AlphaAggregate extends AggregateRoot {
 
     private AlphaAggregate() {}
 
+    /**
+     * Creates the aggregate, as a root's creation factory does.
+     *
+     * @return a new aggregate
+     */
     public static AlphaAggregate open() {
         return new AlphaAggregate();
     }

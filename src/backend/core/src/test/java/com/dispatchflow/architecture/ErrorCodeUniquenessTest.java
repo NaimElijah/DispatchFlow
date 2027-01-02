@@ -16,8 +16,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * Error codes are what both apps translate (NFR-69, NFR-144), so one code must mean one thing
- * across every module. The allow-list names errors that several modules declare with the same
+ * Checks that no two error types declare the same code, so that a code means one thing across every
+ * module: each code needs Hebrew and English text and a next step (NFR-69, NFR-144). The one
+ * exception is the allow-list, which names the codes that several modules declare with the same
  * meaning, each in its own sealed type.
  */
 class ErrorCodeUniquenessTest {

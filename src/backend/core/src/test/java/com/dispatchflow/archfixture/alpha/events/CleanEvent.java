@@ -9,8 +9,10 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * An event with every allowed field type; a static constant is not a field the rule checks. A list
- * of numbers holds boxes, because a Java list can't hold an {@code int}.
+ * A clean event with a field of each kind an event may carry: kernel values, an enum of its own
+ * package, an {@code Instant}, an {@code int}, a {@code long}, a {@code boolean} and lists. A
+ * static constant is not a field the rule checks. A list of numbers holds boxes, because a Java
+ * list can't hold an {@code int}.
  */
 public record CleanEvent(
         EventId eventId,

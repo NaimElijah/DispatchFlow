@@ -10,8 +10,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The shape rules of DL §3.5, §3.8, §7.3 and §13, and ADR-106's, checked against the production
- * classes. Each rule acts only on the types its predicate picks, so the guards below fail when a
- * predicate picks no production type, which would let its rule pass on nothing.
+ * classes. Each rule acts only on the types its predicate picks. The guards below fail when the
+ * event, personal-value or restricted-type predicate picks no production type, which would let its
+ * rule pass on nothing; the three error rules have no such guard.
  */
 class DomainShapeTest {
 

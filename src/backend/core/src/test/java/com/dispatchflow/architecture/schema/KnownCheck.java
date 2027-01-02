@@ -48,7 +48,7 @@ record KnownCheck(String name, String table, Map<String, Set<String>> allowedVal
             + " as col IN ('A', 'B'), one column or several joined by AND";
 
     /**
-     * Holds a CHECK that allows at least one value in at least one column.
+     * Holds a CHECK that names at least one column and allows at least one value in each.
      *
      * @throws IllegalArgumentException when it names no column, or a column with no value
      */

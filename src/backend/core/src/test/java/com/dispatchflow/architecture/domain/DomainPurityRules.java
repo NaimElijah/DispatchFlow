@@ -27,9 +27,11 @@ import java.util.function.Predicate;
  * package. {@code com.dispatchflow} checks production code; {@code com.dispatchflow.archfixture}
  * checks the fixtures that prove each rule fires.
  *
- * <p>Every rule's subject is the kernel plus every module's {@code domain} and {@code events}
- * found by package pattern, so a module added later is covered without editing a rule, and no
- * subject is empty before the first module exists.
+ * <p>Rules 1 to 5 hold the kernel and every module's {@code domain} and {@code events}, found by
+ * package pattern, but not the adapters every module shares ({@link #inPureLayers}). So a module
+ * added later is covered without editing a rule, and no subject is empty before the first module
+ * exists. Rule 6 and the optimizer-result rule hold every class under the root outside the adapters
+ * that may make the call.
  */
 final class DomainPurityRules {
 
@@ -39,8 +41,8 @@ final class DomainPurityRules {
     private static final String APPLICATION = "application";
     private static final String ADAPTER = "adapter";
     // ADR-126 and ADR-130: the adapters every module shares, under shared.adapter.in.<x> and
-    // shared.adapter.out.<x>, sit beside the kernel. They are no part of it, so no purity rule holds
-    // them, and nothing pure may use them.
+    // shared.adapter.out.<x>, sit beside the kernel. They are no part of it, so rules 1 to 5 don't
+    // hold them, and nothing pure may use them.
     private static final List<String> SHARED_ADAPTER_DIRECTIONS = List.of("in", "out");
     private static final String PACKAGE_INFO = "package-info";
     private static final List<String> KERNEL_LIBRARIES = List.of("com.google.i18n.phonenumbers");
@@ -52,9 +54,10 @@ final class DomainPurityRules {
     // 2, ADR-166).
     private static final String MODULITH = "org.springframework.modulith";
     private static final String NAMED_INTERFACE = MODULITH + ".NamedInterface";
-    // ADR-126: a domain or kernel class may carry Jakarta Persistence's annotations, with the enums
-    // they take as values (such as EnumType), and these four from Hibernate and Spring Data. Only
-    // annotations: never an EntityManager, a Spring Data type or another Hibernate annotation.
+    // ADR-126: a class of a module's domain or of the kernel's own package may carry Jakarta
+    // Persistence's annotations, with the enums they take as values (such as EnumType), and these
+    // four from Hibernate and Spring Data. Nothing else of theirs: no EntityManager, and no other
+    // Hibernate or Spring Data type.
     private static final String JAKARTA_PERSISTENCE = "jakarta.persistence";
     private static final Set<String> PERSISTENCE_ANNOTATIONS = Set.of(
             "org.hibernate.annotations.OptimisticLock",
@@ -113,8 +116,8 @@ final class DomainPurityRules {
     private static final String TO_FORMATTER = "toFormatter";
     // java.text's number, date and message formats, and the symbols they print with, are built for
     // the default locale unless one is given: by a Locale, or by symbols built for one. Only their
-    // constructors and static factories choose the locale; Normalizer, also in java.text, reads
-    // none and stays allowed.
+    // constructors, their static factories and MessageFormat's static format choose the locale;
+    // Normalizer, also in java.text, reads none and stays allowed.
     private static final List<String> LOCALE_FORMATS = List.of(
             "java.text.NumberFormat",
             "java.text.DateFormat",
@@ -144,7 +147,8 @@ final class DomainPurityRules {
     // subclass, such as ScheduledThreadPoolExecutor.
     private static final List<String> THREAD_POOLS =
             List.of("java.util.concurrent.ForkJoinPool", "java.util.concurrent.ThreadPoolExecutor", "java.util.Timer");
-    // An *Async method of a CompletableFuture runs on the common pool, and a parallel stream too.
+    // An *Async method of a CompletionStage runs its step on another thread, the common pool's
+    // unless it is given an executor; a parallel stream uses the common pool too.
     private static final String COMPLETION_STAGE = "java.util.concurrent.CompletionStage";
     private static final String ASYNC_SUFFIX = "Async";
     private static final String COLLECTION = "java.util.Collection";
@@ -197,7 +201,11 @@ final class DomainPurityRules {
                         + " ADR-126's persistence annotations; none of them uses a shared adapter");
     }
 
-    /** Rule 2: no clock. */
+    /**
+     * Rule 2: no clock. Pure code neither reads nor waits on the system clock or the default time
+     * zone, and depends on no legacy date type or clock, such as {@code java.util.Date} or {@code
+     * java.time.Clock}.
+     */
     static ArchRule noSystemClock(String root) {
         return classes()
                 .that(inPureLayers(root))
@@ -206,7 +214,10 @@ final class DomainPurityRules {
                 .because("DL §3.9 rule 2: now and today are parameters (NFR-13, NFR-175)");
     }
 
-    /** Rule 3: no ID generation. */
+    /**
+     * Rule 3: no ID generation. Pure code never calls {@code UUID.randomUUID}: a factory is handed
+     * its new ID, which {@code IdGenerator} makes.
+     */
     static ArchRule noIdGeneration(String root) {
         return classes()
                 .that(inPureLayers(root))
@@ -223,7 +234,11 @@ final class DomainPurityRules {
                 .because("DL §3.9 rule 4: the domain uses no randomness");
     }
 
-    /** Rule 4: no I/O. */
+    /**
+     * Rule 4: no I/O. Here the process's environment, system properties and default locale,
+     * classpath resources, reflection, loading a class by name and starting threads count as I/O
+     * too.
+     */
     static ArchRule noIo(String root) {
         return classes()
                 .that(inPureLayers(root))
@@ -252,7 +267,10 @@ final class DomainPurityRules {
                 .because("DL §3.9 rule 4: the domain does no logging");
     }
 
-    /** Rule 5: no generic exceptions. */
+    /**
+     * Rule 5: no generic exceptions. Pure code creates no {@code IllegalArgumentException} or
+     * {@code IllegalStateException}, nor a subclass of either: a refusal is a named error.
+     */
     static ArchRule noGenericExceptions(String root) {
         return classes()
                 .that(inPureLayers(root))
@@ -263,8 +281,9 @@ final class DomainPurityRules {
     }
 
     /**
-     * Rule 6: only persistence adapters read the snapshots read under a lock. Its other half, that
-     * only they rebuild an aggregate, went with {@code restore}: only Hibernate rebuilds one now
+     * Rule 6: only persistence adapters call a {@code readUnderLock} factory, apart from the
+     * snapshot's own type, so only they read a snapshot under a lock. Its other half, that only
+     * they rebuild an aggregate, went with {@code restore}: only Hibernate rebuilds one now
      * (ADR-126, which amends ADR-040's rule 6).
      */
     static ArchRule lockReadsOnlyFromPersistence(String root) {
@@ -277,7 +296,12 @@ final class DomainPurityRules {
                 .because("DL §5 and §3.9 rule 6: only persistence adapters call readUnderLock");
     }
 
-    /** DL §13: only the optimizer adapter builds a ValidationReport or an Evaluation. */
+    /**
+     * DL §13: only Planning's optimizer adapter builds a {@code ValidationReport} or an {@code
+     * Evaluation}. Outside it, only the result's own type may call or reference a constructor or a
+     * static method of the result, or of a type nested in it. Only types in Planning's domain are
+     * matched ({@code RestrictedTypes}).
+     */
     static ArchRule optimizerResultsOnlyFromOptimizerAdapter(String root) {
         return classes()
                 .that()
@@ -290,16 +314,19 @@ final class DomainPurityRules {
                 .because("DL §13 and BR-15: no code path can hand Plan an unvalidated solution");
     }
 
-    /** The kernel and every domain and events package under a root, with their subpackages. */
+    /**
+     * The kernel and every domain and events package under a root, with their subpackages. The
+     * kernel's pattern also takes the shared adapters, which {@link #inPureLayers} leaves out.
+     */
     static String[] pureLayers(String root) {
         return new String[] {root + "." + KERNEL + "..", root + ".*." + DOMAIN + "..", root + ".*." + EVENTS + ".."};
     }
 
     /**
-     * The classes the purity rules hold: those in {@link #pureLayers}, apart from those in, or
-     * below, {@code shared.adapter.in.<x>} and {@code shared.adapter.out.<x>}, the adapters every
-     * module shares, which ADR-126 and ADR-130 put beside the kernel without making them part of
-     * it: persistence, the clock and the IDs. Any other package below the kernel, {@code
+     * The classes rules 1 to 5 hold: those in {@link #pureLayers}, apart from those in, or below,
+     * {@code shared.adapter.in.<x>} and {@code shared.adapter.out.<x>}, the adapters every module
+     * shares, such as persistence, the clock and the IDs, which ADR-126 and ADR-130 put beside the
+     * kernel without making them part of it. Any other package below the kernel, {@code
      * shared.adapter.util} or a class directly in {@code shared.adapter.out} among them, is still
      * held.
      */
@@ -476,7 +503,7 @@ final class DomainPurityRules {
                 || (owner.equals("java.util.Collections") && name.equals("shuffle"));
     }
 
-    /** A subclass counts too, such as a PropertyResourceBundle. */
+    /** Whether a type counts as I/O, as a subclass of an I/O class does: PropertyResourceBundle. */
     private static boolean isIo(JavaClass type) {
         if (IO_EXCEPTIONS.contains(type.getName())) {
             return false;
@@ -528,7 +555,7 @@ final class DomainPurityRules {
         return name.equals(CONSTRUCTOR) || (isStatic(target) && (name.endsWith(FACTORY_SUFFIX) || name.equals(FORMAT)));
     }
 
-    /** A subclass of ClassLoader counts too. */
+    /** Whether an access reads a classpath resource, through a subclass of ClassLoader too. */
     private static boolean readsAResource(JavaAccess<?> access) {
         JavaClass owner = access.getTarget().getOwner();
         return RESOURCE_MEMBERS.contains(access.getTarget().getName())
@@ -545,8 +572,9 @@ final class DomainPurityRules {
     }
 
     /**
-     * A subclass of Thread counts too, through its call to Thread's constructor. Every member of
-     * Executors counts, as the class exists to make thread pools.
+     * Whether an access starts a thread, an executor, a pool or a parallel stream. A subclass of
+     * Thread counts too, through its call to Thread's constructor. Every member of Executors
+     * counts, as the class exists to make thread pools.
      */
     private static boolean startsAThread(JavaAccess<?> access) {
         JavaClass owner = access.getTarget().getOwner();
@@ -565,7 +593,10 @@ final class DomainPurityRules {
         return isInAny(type.getPackageName(), LOGGING_PACKAGES) || isAnyOf(type, List.of(SYSTEM_LOGGER));
     }
 
-    /** Subclasses count too: a NumberFormatException is an IllegalArgumentException. */
+    /**
+     * Whether an access creates an IllegalArgumentException, an IllegalStateException or a
+     * subclass, such as NumberFormatException.
+     */
     private static boolean createsAGenericException(JavaAccess<?> access) {
         JavaClass owner = access.getTarget().getOwner();
         return access.getTarget().getName().equals(CONSTRUCTOR)

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  */
 public final class DataInventory {
 
-    /** The header of each table of personal columns, one table per module. */
+    /** The header of each table of personal columns, one table for each module that has them. */
     public static final String HEADER = "| Column | Field | Kind of data | Why kept | Kept until | Who can read |";
 
     /**
@@ -73,8 +73,8 @@ public final class DataInventory {
      * Reads the inventory's personal columns from the repository's copy of the file.
      *
      * @return each listed column, in the file's order
-     * @throws IllegalStateException when no folder above the working one holds the file, or {@link
-     *     #parse} refuses its lines
+     * @throws IllegalStateException when neither the working folder nor one above it holds the
+     *     file, or {@link #parse} refuses its lines
      * @throws UncheckedIOException when the file is found but can't be read
      */
     public static List<PersonalColumnEntry> readPersonalColumns() {
@@ -153,7 +153,10 @@ public final class DataInventory {
                 && COLUMN.matcher(cells[1].strip()).matches();
     }
 
-    /** A table's first row follows its |---| separator; a row read in its place would be lost. */
+    /**
+     * Refuses a header with no {@code |---|} line under it: rows are read from two lines below the
+     * header, so a row in the separator's place would be lost.
+     */
     private static void requireSeparator(List<String> lines, int header) {
         if (header + 1 >= lines.size()
                 || !SEPARATOR.matcher(lines.get(header + 1).strip()).matches()) {

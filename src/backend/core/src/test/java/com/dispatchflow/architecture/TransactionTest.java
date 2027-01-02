@@ -20,15 +20,15 @@ import org.springframework.transaction.interceptor.TransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 /**
- * The transaction rules of ADR-129, ADR-166, ADR-178 and ADR-179, checked against the production
- * classes, and Spring's own view of every service: the proxy it would build, and the transaction it
- * would open, at the level it would ask for. The guards below fail if the services stop being picked,
- * which would let the rules pass on nothing.
+ * The transaction rules of ADR-129, ADR-149, ADR-150, ADR-166, ADR-178 and ADR-179, checked against
+ * the production classes, and Spring's own view of every service: the proxy it would build, and the
+ * transaction it would open, at the level it would ask for. The guards below fail if the services
+ * stop being picked, which would let the rules pass on nothing.
  */
 class TransactionTest {
 
     private static final String ROOT = ProductionClasses.ROOT;
-    /** Fewer than the 180 transactional services and 90 split use cases there are today. */
+    /** The picker must find more services than this: a floor set below the number there are. */
     private static final int FEWEST_SERVICES = 250;
 
     private static List<JavaClass> services() {
@@ -174,9 +174,9 @@ class TransactionTest {
 
     /**
      * What the rules can't see: that Spring builds a class-based proxy for every transactional
-     * service, and finds a transaction on each of its public methods, while a split use case has
-     * none of its own. Only Audit's {@code AuditLogService} is wired yet (ADR-119), so this builds
-     * each proxy class without a bean.
+     * service, and finds a transaction on each of its public methods, while a service that opens
+     * none of its own has none. Not every service is a bean yet (ADR-119), so this builds each
+     * proxy class without a bean.
      */
     @Test
     void GivenEveryService_WhenSpringBuildsItsProxy_ThenTransactionalOnesOpenATransactionAndSplitOnesNone()

@@ -18,8 +18,12 @@ import org.junit.jupiter.api.Test;
  * Rule 4 skips every type that is not an interface, though, so the api and spi guard checks that
  * its subjects hold the ports themselves, not only the records beside them. Rule 22 names the
  * generated packages itself, so its guard checks they are where the generator writes and hold its
- * interfaces and models. The other guards fail when the module graph, the dashed arrows and the
- * tree drift apart.
+ * interfaces and models.
+ *
+ * <p>A rule that looks for a class by its name keeps a full subject when that class is renamed, so
+ * it can pass on nothing all the same. Other guards therefore check that the holders, {@code
+ * Actor}, {@code CallContext} and the call wrapper still exist, and that the module graph, the
+ * dashed arrows, the declared adapters and each module's one configuration match the tree.
  */
 class ApplicationTest {
 

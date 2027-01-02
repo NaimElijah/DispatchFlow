@@ -173,11 +173,11 @@ import org.junit.jupiter.api.Test;
  * Proves each application rule fires on the fixtures under {@code archfixture.zeta}, which is the
  * rules' root here: its {@code lower}, {@code upper}, {@code side}, {@code peer}, {@code report}
  * and {@code gate} are modules, {@code report} reading {@code lower} as Reporting reads its sources
- * and taking only {@code gate}'s actor as Reporting takes Access's, {@code stray} is a top-level
- * package missing from the fixture graph, and {@code shared} and {@code web} are no modules. Every
- * test names the exact classes a rule flags, by their fully qualified names, so a rule that flags
- * too much fails as surely as one that flags nothing, and two fixtures of one simple name can't
- * stand in for each other.
+ * and taking only {@code gate}'s actor, as Reporting takes only a few types of Access's {@code
+ * api}; {@code stray} is a top-level package missing from the fixture graph, and {@code shared} and
+ * {@code web} are no modules. A test over the whole fixture tree names exactly what a rule flags
+ * there, classes by their fully qualified names, so a rule that flags too much fails as surely as
+ * one that flags nothing, and two fixtures of one simple name can't stand in for each other.
  */
 class ApplicationRulesTest {
 
@@ -208,11 +208,13 @@ class ApplicationRulesTest {
             "lower.application.spi.UsageUnimplemented", "upper",
             "lower.application.spi.UsageImplementedByTheWrongModule", "upper",
             "lower.application.spi.PeerUsage", "peer");
-    // Every fixture spi is implemented by its XService, so no port is renamed.
+    // Every fixture spi that has an implementation is implemented by its XService, so no port is
+    // renamed.
     private static final Map<String, String> NO_RENAMED_PORTS = Map.of();
     private static final String READER = "report";
     private static final Set<String> READERS_SOURCES = Set.of("lower");
-    // Of gate's api the reader may take the actor alone, as Reporting takes only Access's Actor.
+    // Of gate's api the reader may take the actor alone. It stands for what Reporting may take of
+    // Access's api: Actor, ActorRole and CurrentActor.
     private static final Map<String, Set<String>> READERS_NARROWED_APIS =
             Map.of("gate", Set.of("gate.application.api.GateActor"));
     // The fixtures' stand-in for the generated optimizer client, and the one module that solves.
@@ -347,8 +349,9 @@ class ApplicationRulesTest {
     }
 
     /**
-     * The cycle's header walks the two looped slices and closes on the first. Which of the two
-     * comes first is ArchUnit's choice, so it is left open.
+     * Asserts that a cycle report is the loop between the two looped packages: its header walks
+     * both and closes on the one it started with. Which comes first is ArchUnit's choice, so it is
+     * left open.
      */
     private static void assertIsTheLoopedCycle(String detail) {
         List<String> walked = detail.lines()

@@ -10,7 +10,7 @@ public class ReadOnlyButAuditing {
     private final AuditLog auditLog;
 
     /**
-     * @param auditLog the auditLog
+     * @param auditLog the audit trail
      */
     public ReadOnlyButAuditing(AuditLog auditLog) {
         this.auditLog = auditLog;

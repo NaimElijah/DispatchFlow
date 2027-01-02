@@ -1,6 +1,6 @@
 /**
- * A package beside a module's domain whose name extends the domain's, so that a refusal test here
- * is not taken for one under the domain.
+ * A package beside a module's domain whose name only begins like the domain's, so nothing in it
+ * counts as being under the domain: neither a refusal test nor a stored form.
  */
 @NullMarked
 package com.dispatchflow.archfixture.beta.domainsibling;

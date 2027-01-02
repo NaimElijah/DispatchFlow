@@ -5,6 +5,11 @@ public final class BuildsAnAggregateOutsideItsRoot {
 
     private BuildsAnAggregateOutsideItsRoot() {}
 
+    /**
+     * Creates the aggregate without its root's factory, which the rule refuses.
+     *
+     * @return a new aggregate
+     */
     public static AggregateWithHibernatesConstructor build() {
         return new AggregateWithHibernatesConstructor();
     }

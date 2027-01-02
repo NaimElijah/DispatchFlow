@@ -53,9 +53,11 @@ import java.util.stream.Stream;
 
 /**
  * Rules on the shape of domain types, which the purity rules can't see: who may construct a
- * restricted type (DL §13, §3.5), what an event may carry (DL §7.3), what an error may carry
- * (DL §3.8, ADR-043), and how a personal value prints (ADR-106). Each matches by type or name
- * across the whole root, so a module added later is covered without editing a rule.
+ * restricted type (DL §13, §3.5), that no class extends an aggregate root (ADR-126), where an
+ * event lives and what it may carry (DL §7.3), what an error may carry, that error interfaces are
+ * sealed and error codes derived (DL §3.8, ADR-043), and how a personal value prints (ADR-106).
+ * Each matches by type or name across the whole root, so a module added later is covered without
+ * editing a rule.
  */
 final class DomainShapeRules {
 
@@ -68,8 +70,8 @@ final class DomainShapeRules {
 
     /**
      * The kernel types an event may carry: the typed IDs, the shared values other than {@link
-     * PhoneNumber} and {@link GeoPoint}, {@link EventId} and {@link Version}. Never a building
-     * block such as {@code FreshIds} or {@code RuleViolation}.
+     * PhoneNumber}, {@link GeoPoint} and {@code Attempt}, and {@link EventId} and {@link Version}.
+     * No other building block, such as {@code FreshIds} or {@code RuleViolation}.
      */
     private static final Set<String> EVENT_KERNEL_TYPES = Stream.of(
                     AccountId.class,
@@ -113,10 +115,11 @@ final class DomainShapeRules {
     /**
      * DL §3.5 and §13: aggregates, lock-read snapshots and Planning's optimizer results, with every
      * type nested in an optimizer result, are built only by their factories, so their constructors
-     * are private. So is {@code ValidatedSolution}'s, whose factory anyone may call. A record can't
-     * qualify: its canonical constructor is as visible as the record. An aggregate root may also
-     * declare the protected no-argument constructor Hibernate needs (ADR-126): it takes no state, and
-     * {@link #aggregatesAreBuiltOnlyByTheirRoot} keeps every caller but the root itself away.
+     * are private. So is {@code ValidatedSolution}'s, whose factory anyone may call. A top-level
+     * record can't qualify: its canonical constructor is at least as visible as the record. An
+     * aggregate root may also declare the protected no-argument constructor Hibernate needs
+     * (ADR-126): it takes no state, and {@link #aggregatesAreBuiltOnlyByTheirRoot} keeps every
+     * caller but the root itself away.
      */
     static ArchRule restrictedConstructorsArePrivate(String root) {
         return classes()
@@ -144,8 +147,8 @@ final class DomainShapeRules {
      * ADR-126: only a root's own factory and Hibernate build an aggregate. Hibernate's protected
      * no-argument constructor is visible to the root's package and to any subclass, which the
      * visibility rule above can't prevent, so every constructor of a root is called or referenced
-     * only from within the root, its nested types included. Hibernate calls it reflectively, which
-     * no class file shows.
+     * only from within the root, its nested types included. Hibernate calls the no-argument one
+     * reflectively, which no class file shows.
      */
     static ArchRule aggregatesAreBuiltOnlyByTheirRoot(String root) {
         return classes()
@@ -209,9 +212,9 @@ final class DomainShapeRules {
     /**
      * DL §7.3: an event carries the kernel types in {@link #EVENT_KERNEL_TYPES}, enums of its own
      * events package, {@code Instant}, {@code int}, {@code long} and {@code boolean}, and lists of
-     * these, whose numbers and flags are boxed; never a boxed field, which could be null, an array,
-     * free text or personal data. A type marked {@link PersonalData} is refused even where the list
-     * would allow it (ADR-106). Fields inherited from a supertype count too.
+     * these, whose numbers and flags are boxed. Never a boxed field, since it could be null, and
+     * never an array, free text or personal data. A type marked {@link PersonalData} is refused
+     * even where the list would allow it (ADR-106). Fields inherited from a supertype count too.
      */
     static ArchRule eventFieldsAreClosed(String root) {
         return classes()
@@ -238,8 +241,9 @@ final class DomainShapeRules {
      * (any {@link CharSequence}, or the kernel's {@link PlainText}), an {@code Object}, an array,
      * or a value marked {@link PersonalData} (ADR-106), at any depth of its type arguments; fields
      * inherited from a supertype count too. A DispatchFlow type is looked into, at any depth, for a
-     * field that holds a marked value, so an unmarked wrapper can't hide one (ADR-106). Inside it,
-     * a String is allowed: its own type decides what it may hold.
+     * field that holds a marked value, so an unmarked wrapper can't hide one (ADR-106). Inside such
+     * a type, only a marked value is refused. A String or a {@link PlainText} there passes: the
+     * type that holds it decides what it may carry, and is marked if that is personal.
      */
     static ArchRule errorParametersCarryNoPersonalData(String root) {
         return classes()
@@ -269,7 +273,8 @@ final class DomainShapeRules {
      * ADR-106 and NFR-19: a personal value reaches a log through its {@code toString()}, so every
      * concrete type marked {@link PersonalData} declares its own, which prints it redacted. javac
      * marks a record's implicit {@code toString()} final and an explicit one not, unless written
-     * so, so a record's final {@code toString()} counts as missing.
+     * so, so a record's final {@code toString()} counts as missing. Only the declaration is
+     * checked, not what it prints.
      */
     static ArchRule personalValuesPrintRedacted(String root) {
         return classes()
@@ -287,7 +292,10 @@ final class DomainShapeRules {
                 .because("ADR-106: a personal value prints redacted, so it never reaches a log");
     }
 
-    /** DL §3.8: every error interface is sealed, so its permitted errors are the complete list. */
+    /**
+     * DL §3.8: every interface that extends {@code DomainError} is sealed, so its permitted errors
+     * are the complete list.
+     */
     static ArchRule errorInterfacesAreSealed(String root) {
         return classes()
                 .that()
@@ -308,7 +316,8 @@ final class DomainShapeRules {
     }
 
     /**
-     * DL §3.8: a code is derived from the type's name by one function, so no type declares its own.
+     * {@code DomainError} derives each code (DL §3.8) from its type's simple name, so no type
+     * declares its own {@code code()}.
      */
     static ArchRule errorCodesAreDerived(String root) {
         return classes()
@@ -351,7 +360,7 @@ final class DomainShapeRules {
         return isConcrete(type, PersonalData.class);
     }
 
-    /** Whether a type's constructors must be private. */
+    /** Whether a type's constructors must be private, bar the one Hibernate needs on a root. */
     static boolean isRestricted(JavaClass type) {
         return RestrictedTypes.isAggregate(type)
                 || RestrictedTypes.isReadUnderLock(type)

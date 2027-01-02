@@ -10,8 +10,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * {@link CheckedValues} reads the values each shape PostgreSQL prints compares a column with, and
- * refuses a use of the column it can't read.
+ * {@link CheckedValues} reads the values a column is compared with, in each shape PostgreSQL
+ * prints, and refuses a use of the column it can't read.
  */
 class CheckedValuesTest {
 
@@ -77,13 +77,13 @@ class CheckedValuesTest {
         assertThat(parse(expression, REASON)).isEqualTo(Map.of("reason", Set.of("CAPACITY")));
     }
 
-    /** A default that isn't a plain value, such as a function's result, names nothing to check. */
+    /** A default that isn't a plain value, such as a function's result, is refused. */
     @Test
     void GivenADefaultThatIsNoValue_WhenRead_ThenItIsRefused() {
         assertThatIllegalArgumentException().isThrownBy(() -> parse("reason = upper('capacity'::text)", REASON));
     }
 
-    /** An anonymization's CHECK counts the nulls among the columns it clears. */
+    /** An anonymization's CHECK counts the nulls or non-nulls among the columns it clears. */
     @ParameterizedTest
     @ValueSource(
             strings = {

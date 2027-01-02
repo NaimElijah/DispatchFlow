@@ -2,7 +2,10 @@ package com.dispatchflow.archfixture.theta.adapter.out.persistence;
 
 import org.springframework.data.jpa.repository.Query;
 
-/** The queries the theta adapters call: one takes a transaction-scoped lock, one doesn't. */
+/**
+ * The queries the theta adapters call: one takes a transaction-scoped advisory lock, one takes no
+ * lock, and one locks rows.
+ */
 interface LedgerRows {
 
     /** Takes the ledgers' advisory lock, held until the transaction ends. */

@@ -7,5 +7,6 @@ import com.dispatchflow.shared.PersonalData;
  * the {@link PersonalData} check refuses it.
  */
 public enum PersonalEventKind implements PersonalData {
+    /** The enum's only value. */
     NAMED
 }

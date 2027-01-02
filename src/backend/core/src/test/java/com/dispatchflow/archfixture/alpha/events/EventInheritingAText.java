@@ -10,6 +10,13 @@ public final class EventInheritingAText extends AbstractNotedEvent implements Do
     private final EventId eventId;
     private final Instant occurredAt;
 
+    /**
+     * Creates the event with the free text it inherits.
+     *
+     * @param eventId the event's ID
+     * @param occurredAt when it happened
+     * @param note the text its supertype keeps
+     */
     public EventInheritingAText(EventId eventId, Instant occurredAt, String note) {
         super(note);
         this.eventId = eventId;

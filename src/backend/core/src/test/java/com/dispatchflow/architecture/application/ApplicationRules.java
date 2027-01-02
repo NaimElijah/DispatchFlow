@@ -37,16 +37,29 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.NullMarked;
 
 /**
- * The application layer's rules (TS §2.2, TS §4, DL §2.1, DL §2.3, ADR-120), the adapters' (TS
- * §2.1, ADR-130), {@code web}'s (rules 13 and 14, ADR-140), the modules' configurations' (rule
- * 15, ADR-140 decision 10), the handlers' (rule 16, ADR-142), the generated client API's (rule
- * 22, ADR-140 decision 2) and every layer's reach into another module's {@code spi} (rule 23,
- * ADR-168), built for a root package as {@code DomainPurityRules} is. {@code com.dispatchflow}
- * checks production code; {@code com.dispatchflow.archfixture.zeta} checks the fixtures that prove
- * each rule fires.
+ * The ArchUnit rules on the application layer, the adapters, {@code web} and the modules' wiring,
+ * built for a root package as {@code DomainPurityRules} is. {@code com.dispatchflow} checks
+ * production code; {@code com.dispatchflow.archfixture.zeta} checks the fixtures that prove each
+ * rule fires.
  *
- * <p>Every violation is reported against the class that breaks the rule, so a test can name the
- * exact violating classes.
+ * <p>Where the rules come from:
+ *
+ * <ul>
+ *   <li>the application layer: TS §2.2, TS §4, DL §2.1, DL §2.3 and ADR-120;
+ *   <li>the adapters: TS §2.1 and ADR-130;
+ *   <li>{@code web}, and who reads, builds, binds and takes the caller's types (rules 13, 14, 17,
+ *       18 and 21): ADR-140, ADR-147 and ADR-148;
+ *   <li>the modules' configurations (rule 15): ADR-140 decision 10;
+ *   <li>the handlers' streaming parameters (rule 16): ADR-142;
+ *   <li>the root package and {@code web.security} (rules 19 and 20): ADR-147;
+ *   <li>the generated client API (rule 22): ADR-140 decision 2;
+ *   <li>every layer's reach into another module's {@code spi} (rule 23): ADR-168.
+ * </ul>
+ *
+ * <p>A rule reports each violation against a class, so a test can name exactly the classes it
+ * flags: the class that breaks it, or, for rule 4 and rule 22's part (c), the interface that lacks
+ * its one right implementation. Two checks report packages instead: rule 5 returns their names,
+ * and rule 7's cycle check reports them as slices.
  */
 final class ApplicationRules {
 
@@ -66,8 +79,8 @@ final class ApplicationRules {
     private static final String SERVICE_SUFFIX = "Service";
     private static final String PACKAGE_INFO = "package-info";
     private static final String CONFIGURATION_SUFFIX = "Configuration";
-    // Read by name, so the rule needs no Spring type of its own: ArchUnit reads @Import's classes as
-    // JavaClass values without loading them.
+    // Read by name, so the rules need no Spring type of their own: ArchUnit reads @Import's classes
+    // as JavaClass values without loading them.
     private static final String BEAN = "org.springframework.context.annotation.Bean";
     private static final String COMPONENT_SCAN = "org.springframework.context.annotation.ComponentScan";
     private static final String IMPORT = "org.springframework.context.annotation.Import";
@@ -93,11 +106,11 @@ final class ApplicationRules {
             "org.springframework.core.io.InputStreamResource");
 
     private static final List<String> ALWAYS_ALLOWED = List.of("java", "org.jspecify");
-    // TS §2.2: the one Spring annotation the application may carry, so a use case can mark its
-    // transaction. ArchUnit counts an annotation's members, defaults included, as dependencies, so
-    // even a bare @Transactional names Propagation and Isolation; no service names another
-    // propagation (ADR-129 decision 5), and a read-only service may name REPEATABLE READ, a view's
-    // always (ADR-178 decision 5, ADR-179).
+    // TS §2.2: the one Spring annotation an application class may carry, so a use case can mark
+    // its transaction. ArchUnit counts an annotation's members, defaults included, as
+    // dependencies, so even a bare @Transactional names Propagation and Isolation; no service
+    // names another propagation (ADR-129 decision 5), and a read-only service may name REPEATABLE
+    // READ, a view's always (ADR-178 decision 5, ADR-179).
     private static final Set<String> TRANSACTIONAL = Set.of(
             "org.springframework.transaction.annotation.Transactional",
             "org.springframework.transaction.annotation.Propagation",
@@ -122,10 +135,11 @@ final class ApplicationRules {
             "reporting", Set.of("liveops", "planning", "orders", "access", "audit"));
 
     /**
-     * DL §2.1's dashed arrows: each {@code spi} interface, by its name below the root, and the
-     * module that implements it. An interface missing here fails {@link
+     * DL §2.1's dashed arrows: each {@code spi} interface that is a port, by its name below the
+     * root, and the module that implements it. A port missing here fails {@link
      * #eachSpiHasOneImplementationInItsArrowsModule}, so a new {@code spi} joins the context map on
-     * purpose.
+     * purpose. A sealed interface over records and enums, such as {@code PlacementFact}, is no port
+     * and isn't listed.
      */
     static final Map<String, String> SPI_IMPLEMENTERS = Map.of(
             "planning.application.spi.ExecutionFacts", "liveops",
@@ -137,18 +151,21 @@ final class ApplicationRules {
     /**
      * ADR-120 decision 5's renamed implementations: each {@code spi} interface, by its name below
      * the root, whose implementation is not its {@code XService}, and that implementation's simple
-     * name. Both ports are named {@code RecordUsage} (P9), so one implementing module can't name
-     * both {@code RecordUsageService}.
+     * name. Both ports listed are named {@code RecordUsage} and Planning implements both, so its
+     * two classes can't both take the name {@code RecordUsageService}.
      */
     static final Map<String, String> SPI_IMPLEMENTATION_NAMES = Map.of(
             "fleet.application.spi.RecordUsage", "FleetUsageService",
             "orders.application.spi.RecordUsage", "CustomerUsageService");
 
-    /** ADR-120 P5: the module that reads the others only through the views they publish. */
+    /**
+     * The name of Reporting, the module that reads the other modules' data only through the
+     * database views they publish (ADR-120).
+     */
     static final String REPORTING = "reporting";
 
     /**
-     * The modules Reporting reports on, whose {@code events} alone it may use (ADR-120 P5). Access
+     * The modules Reporting reports on, whose {@code events} alone it may use (ADR-120). Access
      * and Audit are not among them: Reporting takes the {@code Actor} and writes its {@code
      * AuditLog} records as every module does.
      */
@@ -157,8 +174,8 @@ final class ApplicationRules {
     /**
      * The modules whose {@code api} Reporting may use only in part, and the types of it, by their
      * names below the root, that it may use: of Access, the {@code Actor} a web call acts for, its
-     * roles and {@code CurrentActor}, which its controllers read, and nothing that reads an account
-     * or the company (ADR-120 P5, ADR-140 decision 4).
+     * roles ({@code ActorRole}) and {@code CurrentActor}, from which a controller reads that actor,
+     * and nothing that reads an account or the company (ADR-120, ADR-140 decision 4).
      */
     static final Map<String, Set<String>> REPORTING_NARROWED_APIS = Map.of(
             "access",
@@ -190,11 +207,14 @@ final class ApplicationRules {
      * by their names below its {@code adapter} package, such as {@code in.web} or {@code
      * out.persistence}. A subpackage of an adapter, such as {@code out.persistence.plan}, counts as
      * that adapter. The tree must hold exactly these, so a new adapter, or a dropped one, is
-     * declared here on purpose, as a new module joins {@link #MODULE_GRAPH}. The kernel's {@code
-     * in.web}, the code generated from {@code client-api}, and its {@code out.sse}, the registry of
-     * open event streams, sit beside it so that the modules reach them without depending on {@code
-     * web} (ADR-140). Its {@code in.schedule} retries and purges Spring Modulith's event
-     * publication registry, which belongs to no module (ADR-166).
+     * declared here on purpose, as a new module joins {@link #MODULE_GRAPH}.
+     *
+     * <p>The kernel's {@code in.web} holds what the modules' controllers share, such as the code
+     * generated from {@code client-api}. Its {@code out.sse} is the folder for the registry of open
+     * event streams, which goes there once the event stream is built. Both sit in the kernel so
+     * that the modules reach them without depending on {@code web} (ADR-140). The kernel's {@code
+     * in.schedule} retries and purges Spring Modulith's event publication registry, which belongs
+     * to no module (ADR-166).
      */
     static final Map<String, Set<String>> DECLARED_ADAPTERS = Map.of(
             "access",
@@ -266,16 +286,23 @@ final class ApplicationRules {
      */
     static final String OPTIMIZER_CLIENT = KERNEL + "." + ADAPTER + "." + OUT + ".optimizer";
 
-    /** The modules that call the optimizer (DL §2.1): Planning solves, Reporting plans its baseline. */
+    /**
+     * The modules DL §2.1 draws to the optimizer: Planning, to solve, and Reporting, for its
+     * baseline.
+     */
     static final Set<String> SOLVING_MODULES = Set.of("planning", REPORTING);
 
     /**
-     * ADR-140 decision 2: the {@code <Tag>Api} interfaces generated from {@code client-api}, one per
-     * tag, below the root, the package {@code ClientApi.GENERATED_API_PACKAGE} names (rule 22).
+     * The package, below the root, of the {@code <Tag>Api} interfaces generated from {@code
+     * client-api}, one per tag (rule 22, ADR-140 decision 2). {@code
+     * ClientApi.GENERATED_API_PACKAGE} names the same package.
      */
     static final String GENERATED_WEB_API = KERNEL + "." + ADAPTER + "." + IN + "." + WEB + ".api";
 
-    /** ADR-140 decision 2: the models generated from {@code client-api}, below the root (rule 22). */
+    /**
+     * The package, below the root, of the models generated from {@code client-api} (rule 22,
+     * ADR-140 decision 2).
+     */
     static final String GENERATED_WEB_MODEL = KERNEL + "." + ADAPTER + "." + IN + "." + WEB + ".model";
 
     /** How each message of rule 22's part (a) starts: a generated type used outside the edge. */
@@ -298,8 +325,10 @@ final class ApplicationRules {
 
     /**
      * The holder of the call's {@code CallContext}, below the root: a {@code
-     * ScopedValue<CallContext>} that {@code web} binds around every web call, signed in or not
-     * (ADR-140). Only {@code web} and the modules' {@code adapter.in.web} may use it (rule 14).
+     * ScopedValue<CallContext>} that {@code web} binds around each call to a handler under {@code
+     * /api} for which it has a caller. Today those are the signed-in calls; once sign-in is built,
+     * they include calls to open operations, which need no sign-in (ADR-140). Only {@code web} and
+     * the modules' {@code adapter.in.web} may use it (rule 14).
      */
     static final String CURRENT_CALL = "audit.application.api.CurrentCall";
 
@@ -344,12 +373,13 @@ final class ApplicationRules {
      * {@code shared.adapter} (ADR-126): dependencies point from the adapters to the application,
      * never back. An interface of another module's {@code spi}
      * that a dashed arrow of {@link #SPI_IMPLEMENTERS} names is open only to the module that arrow
-     * names to implement it; the rest of that {@code spi}, the records beside the interfaces, is
-     * open to every module an arrow names to implement one of its interfaces.
+     * names to implement it; the rest of that {@code spi}, such as the records beside the
+     * interfaces, is open to every module an arrow names to implement one of its interfaces.
      *
-     * <p>{@code @Transactional} is allowed here for a module's use cases. The shared application
-     * package can't take it all the same: it sits under the kernel, so {@code DomainPurityRules}
-     * holds it to the kernel's purity rules too, and they allow no Spring.
+     * <p>{@code @Transactional} is allowed here for a module's use cases. This rule would also let
+     * the shared application package take it, and use a module's {@code api} and {@code events}.
+     * {@code DomainPurityRules} refuses both: the package sits under the kernel, so the kernel's
+     * purity rules hold it too, and they allow no Spring and no module.
      */
     static ArchRule onlyAllowedDependencies(String root) {
         return onlyAllowedDependencies(root, SPI_IMPLEMENTERS);
@@ -419,7 +449,8 @@ final class ApplicationRules {
     /**
      * Rule 2, with the graph given, so the fixtures can bring a graph of their own. Each class in a
      * top-level package under the root, other than the kernel and {@code web}, belongs to the
-     * module of that name. A module missing from the graph fails for each of its classes.
+     * module of that name. It may also use the kernel and the root's own classes, but never {@code
+     * web}. A module missing from the graph fails for each of its classes.
      *
      * @param graph each module, and the modules it may depend on
      */
@@ -457,7 +488,8 @@ final class ApplicationRules {
     }
 
     /**
-     * Rule 3: an {@code api} or {@code spi} package uses no domain type, its own module's included.
+     * Rule 3: an {@code api} or {@code spi} package uses no class of a module's {@code domain}, its
+     * own module's included. It may use the kernel's values.
      */
     static ArchRule apiAndSpiUseNoDomainType(String root) {
         return classes()
@@ -668,7 +700,7 @@ final class ApplicationRules {
      * its own. This covers the {@code service} and {@code port.out} roots, and an aggregate's package
      * that has a concept package beneath it, such as {@code service.plan} over {@code
      * service.plan.edit} (ADR-125). The cycle rule can't see this when the subpackage never names the
-     * package above it, and rule 1 lets any class reach its own module's application.
+     * package above it, and rule 1 lets any application class reach its own module's application.
      */
     static ArchRule applicationPackagesUseNoSubpackage(String root) {
         return classes()
@@ -735,8 +767,9 @@ final class ApplicationRules {
     }
 
     /**
-     * Rule 11: the adapters beside the kernel use nothing outside it. A class in, or below, {@code
-     * shared.adapter} depends on no class of another top-level package. Rule 2 skips the kernel's
+     * Rule 11: an adapter beside the kernel uses no module and nothing of {@code web}. A class in,
+     * or below, {@code shared.adapter} depends on no class of another top-level package; libraries
+     * and the root package's own classes stay open to it. Rule 2 skips the kernel's
      * classes and rules 9 and 10 see only adapters, so without this rule one module could reach
      * another through a shared adapter, along an arrow DL §2.1 lacks (ADR-130 decision 7). {@code
      * web} is refused too: nothing depends on it (ADR-140), and rule 2 skips it, so a shared adapter
@@ -760,7 +793,7 @@ final class ApplicationRules {
      * Rule 12: the generated optimizer client stays in the optimizer adapters. A class outside
      * {@link #OPTIMIZER_CLIENT} that uses it lies in, or below, the {@code adapter.out.optimizer}
      * of one of {@link #SOLVING_MODULES}, so the client's types stop at those adapters and no
-     * other module calls the optimizer (ADR-043, ADR-130 decision 5, ADR-131).
+     * other module calls the optimizer through it (ADR-043, ADR-130 decision 5, ADR-131).
      */
     static ArchRule optimizerClientStaysInItsAdapters(String root) {
         return generatedClientStaysIn(root, OPTIMIZER_CLIENT, SOLVING_MODULES);
@@ -787,8 +820,10 @@ final class ApplicationRules {
     }
 
     /**
-     * Rule 22, the twin of rule 12 for the code generated from {@code client-api}, in {@link
-     * #GENERATED_WEB_API} and {@link #GENERATED_WEB_MODEL} (ADR-140 decision 2, ADR-160).
+     * Rule 22, for production's generated packages, {@link #GENERATED_WEB_API} and {@link
+     * #GENERATED_WEB_MODEL}: the code generated from {@code client-api} stays at the web edge, and
+     * each generated interface has its controller. It is the twin of rule 12 (ADR-140 decision 2,
+     * ADR-160).
      */
     static ArchRule generatedWebApiStaysAtTheEdge(String root) {
         return generatedWebApiStaysAtTheEdge(root, GENERATED_WEB_API, GENERATED_WEB_MODEL);
@@ -811,13 +846,15 @@ final class ApplicationRules {
      *       interface's first CamelCase word: {@code PlanningPlansApi} is {@code planning}'s.
      *   <li>Every interface in the generated api package has exactly one concrete implementation,
      *       in, or below, its tag's module's {@code adapter.in.web}, and it is a {@code @Controller},
-     *       such as a {@code @RestController}: a plain class would map nothing. {@code skipDefaultInterface}
-     *       leaves every generated method abstract, so an operation with no controller would still
+     *       such as a {@code @RestController}: a plain class would map nothing. Nothing in Java
+     *       makes an interface have an implementation ({@code skipDefaultInterface} only makes an
+     *       implementing class write every method), so an operation with no controller would still
      *       compile; this part fails it instead.
      * </ol>
      *
-     * <p>The event stream's operation is {@code x-internal}, so the generator writes nothing for it,
-     * and {@code web.stream} serves it by hand with no generated interface to implement (#193).
+     * <p>Once the event stream is built (#193), its operation is marked {@code x-internal}, so the
+     * generator writes nothing for it, and {@code web.stream} serves it by hand with no generated
+     * interface to implement (ADR-140).
      *
      * @param api the package of the generated {@code <Tag>Api} interfaces, below the root
      * @param model the package of the generated models, below the root
@@ -870,9 +907,10 @@ final class ApplicationRules {
     }
 
     /**
-     * Rule 14, for production's holders, {@link #CALLS_HOLDERS}. Its subject is every class outside
-     * {@code web} and the modules' {@code adapter.in.web}, which is never empty, so {@code
-     * archRule.failOnEmptyShould} can't fail it; {@link #missingHolders} checks the holders exist.
+     * Rule 14, for production's holders, {@link #CALLS_HOLDERS}. Its subject, every class outside
+     * {@code web} and the modules' {@code adapter.in.web}, is never empty, so ArchUnit's guard
+     * against a rule with nothing to check ({@code archRule.failOnEmptyShould}) can't notice a
+     * renamed holder; {@link #missingHolders} checks that the holders exist.
      */
     static ArchRule onlyTheWebReadsTheCallsHolders(String root) {
         return onlyTheWebReadsTheCallsHolders(root, CALLS_HOLDERS);
@@ -909,7 +947,8 @@ final class ApplicationRules {
      * {@code Configuration}; such a class isn't public, declares no {@code @Bean} method and no
      * {@code @ComponentScan}, and every class its {@code @Import} names lies in, or below, its own
      * module's {@code application.service}. So no constructor is written twice, and no throwing body
-     * is wired by a scan.
+     * is wired by a scan. The rule allows any number of classes whose name ends in {@code
+     * Configuration}; {@code ApplicationTest} checks that each module has exactly one.
      *
      * <p>A {@code @Import} that arrives through another annotation, an {@code @ImportResource} and a
      * {@code @ComponentScans} are refused too, since each wires beans that the list doesn't show.
@@ -960,7 +999,8 @@ final class ApplicationRules {
      * application.service}, and no {@code @Bean} method returns or constructs one. With the first
      * half, a module's root configuration is the one class whose {@code @Import} list may name a use
      * case, and no {@code @Bean} method anywhere makes one (ADR-140 decision 10, ADR-142). It reads
-     * only those two. A use case carries no Spring annotation but {@code @Transactional} (rule 1),
+     * only {@code @Import} and {@code @Bean}. A use case carries no Spring annotation but {@code
+     * @Transactional} (rule 1),
      * so a plain component scan registers none; one registered any other way, such as through a
      * scan's include filter or {@code registerBean}, is left to review.
      *
@@ -1006,8 +1046,8 @@ final class ApplicationRules {
      * an unlimited one on the first try (ADR-142).
      *
      * <p>The annotations are read by name, as rule 15's are. Its subject is every class under the
-     * root, which is never empty, so {@code archRule.failOnEmptyShould} can't fail it before the
-     * modules have controllers; only their handler methods are checked.
+     * root, which is never empty, so {@code archRule.failOnEmptyShould} can't tell whether there is
+     * any handler; only handler methods are checked.
      */
     static ArchRule noHandlerTakesAStreamingParameter(String root) {
         return classes()
@@ -1043,16 +1083,21 @@ final class ApplicationRules {
     }
 
     /**
-     * Rule 17, with the types given, so the fixtures can bring their own: no class outside {@code
-     * web.security}, and below it, calls a type's constructor or refers to it, as {@code Actor::new}
-     * does, but the type itself, whose own factory, such as {@code CallContext.serverStep}, names no
-     * one. Both types name the caller, whom only {@code web.security} proves: from the stand-in
-     * session now, and from the access token after sign-in. So a use case takes its {@code Actor} or
-     * {@code CallContext} as a parameter, a controller reads {@code CurrentActor} or {@code
-     * CurrentCall}, and a job or a listener takes {@code CallContext.serverStep}, so no class can
-     * put another account in an audit record (NFR-93): not even another class of Audit. The rule
-     * reads production classes alone, so a test builds them through {@code TestActors}. It sees
-     * calls and references, not reflection, which review checks.
+     * Rule 17, with the types given, so the fixtures can bring their own: only {@code
+     * web.security}, its subpackages included, and the type itself call a type's constructor or
+     * refer to it, as {@code Actor::new} does. {@code CallContext}'s own factory, {@code
+     * serverStep}, names no one.
+     *
+     * <p>Both types name the caller, whom only {@code web.security} proves: from the stand-in
+     * session now, and from the access token once sign-in is built. So a use case takes its {@code
+     * Actor} or {@code CallContext} as a parameter, a controller reads {@code CurrentActor} or
+     * {@code CurrentCall}, and a job or a listener takes {@code CallContext.serverStep}. No class
+     * outside {@code web.security}, another class of Audit included, can then build a call that
+     * names another account as the acting user (NFR-93). An {@code AuditRecord} that a class of
+     * Audit builds itself is left to review.
+     *
+     * <p>The rule reads production classes alone, so a test may build them, as {@code TestActors}
+     * does. It sees calls and references, not reflection, which review checks.
      *
      * @param types the types, by their names below the root, such as {@code
      *     access.application.api.Actor}
@@ -1095,11 +1140,12 @@ final class ApplicationRules {
     /**
      * Rule 18, with the holders and the wrapper given, so the fixtures can bring their own: no class
      * but the wrapper and its nested classes calls, or refers to, a holder's method other than
-     * {@code get()} with no parameter, which reads. Every other method binds, so a binding method
-     * added under a new name, or as an overload of {@code get}, is caught too. A holder's own use of
-     * its methods is no dependency. Rule 14 already keeps the holders to {@code web} and the
-     * controllers; this keeps a controller, or another class of {@code web}, from binding a caller of
-     * its own choosing. It sees calls and references, not reflection, which review checks.
+     * {@code get()} with no parameter, which reads. The rule takes every other method for one that
+     * binds, so a binding method added under a new name, or as an overload of {@code get}, is
+     * caught too. The holders themselves are skipped. Rule 14 already keeps the holders to {@code
+     * web} and the controllers; this keeps a controller, or another class of {@code web}, from
+     * binding a caller of its own choosing. It sees calls and references, not reflection, which
+     * review checks.
      *
      * @param holders the holders, by their names below the root
      * @param wrapper the wrapper, by its name below the root, such as {@code web.CallWrapper}
@@ -1138,9 +1184,9 @@ final class ApplicationRules {
      * Rule 19: the root package depends on nothing below it. No class directly in the root, such as
      * {@code DispatchFlowApplication} or {@code StandInProfiles}, uses a class of a module, of the
      * kernel or of {@code web}. Every adapter and {@code web} may use the root's {@code @StandInOnly}
-     * (ADR-147), which rules 2, 10, 11 and 13 leave open, so a root that used them back would close a
-     * cycle that no other rule sees. A module's wiring lives in its own {@code <Module>Configuration}
-     * (rule 15), never in the root.
+     * (ADR-147), which rules 2, 10, 11 and 13 leave open, so a root that used an adapter or {@code
+     * web} in return would close a cycle that no other rule sees. A module's wiring lives in its
+     * own {@code <Module>Configuration} (rule 15), never in the root.
      */
     static ArchRule theRootDependsOnNothingBelowIt(String root) {
         return classes()
@@ -1497,10 +1543,11 @@ final class ApplicationRules {
     }
 
     /**
-     * A module's {@code application.api} or {@code events}, or below one; or a class of its {@code
-     * application.spi}, or below it, published to {@code itemModule} by a dashed arrow. An
-     * interface an arrow names is published only to the module that arrow names, so an implementer
-     * of one interface can't call another module's. Every other class there, such as a record
+     * Whether a target is published to {@code itemModule}: it is in, or below, a module's {@code
+     * application.api} or {@code events}, or a dashed arrow opens its {@code application.spi} class
+     * to {@code itemModule}. An interface an arrow names is published only to the module that arrow
+     * names, so a module that implements one interface of an {@code spi} can't use an interface
+     * there that another module implements. Every other class there, such as a record
      * beside the interfaces, is published to each module an arrow names for one of that spi's
      * interfaces, because an implementation uses the records its interface takes and returns.
      */

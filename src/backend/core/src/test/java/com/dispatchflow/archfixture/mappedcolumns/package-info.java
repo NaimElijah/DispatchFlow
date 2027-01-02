@@ -1,8 +1,9 @@
 /**
- * The entities {@code MappedColumnsTest} builds a metamodel of, one for each kind of column an
- * entity or a collection can map with no attribute (ADR-183), a plain one that maps none, and one
- * whose two-column key is an {@code @IdClass} (ADR-204). No aggregate maps any of them, and the
- * persistence unit scans nothing under {@code archfixture}.
+ * The entities {@code MappedColumnsTest} builds a metamodel of. Most map a column that no attribute
+ * holds (ADR-183), and between them they cover each such kind but an embeddable's discriminator. A
+ * plain one maps none, and one has a two-column key that is an {@code @IdClass} (ADR-204). No
+ * aggregate maps such a column, and the tests' persistence unit scans nothing under {@code
+ * archfixture}.
  */
 @NullMarked
 package com.dispatchflow.archfixture.mappedcolumns;
