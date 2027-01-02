@@ -24,8 +24,8 @@ class MessageTextTest {
     /** 19 characters, the most FR-382 allows. */
     private static final CompanyName LONGEST_NAME = CompanyName.of("Northern Deliveries");
 
-    /** A mobile, whose national form is 10 characters. */
-    private static final DispatchPhone LONGEST_PHONE = DispatchPhone.of(PhoneNumber.parse("052-345-6789"));
+    /** An Israeli voicemail number, whose national form is 11 characters, the most FR-382 allows. */
+    private static final DispatchPhone LONGEST_PHONE = DispatchPhone.of(PhoneNumber.parse("+97215112340000"));
 
     static Stream<Arguments> wordings() {
         return Stream.of(
@@ -100,15 +100,13 @@ class MessageTextTest {
 
     @Test
     void GivenTheLongestNameAndAnElevenCharacterPhone_WhenTheLongestTextsAreWritten_ThenTheyFitAndOneIsExactly70() {
-        DispatchPhone eleven = DispatchPhone.of(PhoneNumber.parse("+97215112340000"));
-
         assertThat(MessageText.of(LONGEST_NAME, MessageLanguage.HEBREW, new Wording.Delivered(true, true))
                         .text())
                 .hasSize(70);
-        assertThat(MessageText.of(LONGEST_NAME, MessageLanguage.HEBREW, new Wording.MissedYou(eleven))
+        assertThat(MessageText.of(LONGEST_NAME, MessageLanguage.HEBREW, new Wording.MissedYou(LONGEST_PHONE))
                         .text())
                 .hasSize(67);
-        assertThat(MessageText.of(LONGEST_NAME, MessageLanguage.ENGLISH, new Wording.DeliveryChanged(eleven))
+        assertThat(MessageText.of(LONGEST_NAME, MessageLanguage.ENGLISH, new Wording.DeliveryChanged(LONGEST_PHONE))
                         .text())
                 .hasSize(68);
     }
