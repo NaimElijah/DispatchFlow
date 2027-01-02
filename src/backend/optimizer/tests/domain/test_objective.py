@@ -24,7 +24,8 @@ def cost_terms(problem: Problem, solution: Solution) -> tuple[float, float, floa
 def test_given_a_peak_and_a_buffer_when_costed_then_travel_is_per_bucket_without_the_buffer() -> (
     None
 ):
-    # Out at 0 in a 2x bucket, buffered to ceil(100 x 2 x 1.5) = 300, so back at 300 off-peak.
+    # Out at 0 in a 2x bucket, buffered to ceil(100 x 2 x 1.5) = 300, so it heads back at 300,
+    # off-peak.
     # The objective charges ceil(100 x 2) = 200 out and 100 back (FR-402).
     peak = TravelBucket(start=0, end=150, factor=2.0)
     day = DayBuilder(travel=TravelTimeModel(buckets=(peak,), off_peak_factor=1.0, buffer=0.5))
@@ -84,7 +85,8 @@ def test_given_a_hard_window_stop_waiting_when_costed_then_no_window_penalty() -
 
 
 def test_given_a_hard_window_stop_served_late_when_costed_then_no_window_penalty() -> None:
-    # BR-120 prices door stops only; a late hard-window stop is a violation, not a cost.
+    # BR-120 prices door stops only; in a daily solve a late hard-window stop is a violation,
+    # not a cost.
     day = DayBuilder()
     day.add_vehicle()
     day.add_order(100, window=(0, 50))
@@ -141,7 +143,7 @@ def test_given_an_excluded_stop_off_peak_at_1_2_when_costed_then_its_legs_are_sk
 
 
 def test_given_drop_penalties_in_the_problem_when_costed_then_those_are_charged() -> None:
-    # The objective reads each order's penalty as the factory wrote it, not its priority.
+    # The objective reads each order's penalty as the problem holds it, not its priority.
     day = DayBuilder()
     day.add_vehicle()
     day.add_order(100, priority=1)

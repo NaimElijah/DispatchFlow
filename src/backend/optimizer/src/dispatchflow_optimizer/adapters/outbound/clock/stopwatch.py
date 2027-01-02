@@ -21,7 +21,7 @@ class MonotonicLap:
         self._started = clock()
 
     def elapsed(self) -> float:
-        """The seconds since the lap started."""
+        """Returns the seconds since the lap started."""
         return self._clock() - self._started
 
 

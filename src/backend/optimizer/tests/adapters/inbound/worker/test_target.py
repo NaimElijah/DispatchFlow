@@ -1,4 +1,7 @@
-"""The solver worker, driven over its pipe in a process of its own (ADR-051, ADR-199)."""
+"""The solver worker, driven over its pipe in a process of its own (ADR-051, ADR-199).
+
+One test instead imports the worker's module, and checks what that loads.
+"""
 
 import multiprocessing
 import subprocess
@@ -189,7 +192,7 @@ def test_given_an_idle_worker_when_the_http_process_closes_the_pipe_then_it_ends
 def test_given_the_workers_module_when_imported_then_no_web_framework_and_no_solver_is_loaded() -> (
     None
 ):
-    # OR-Tools waits until the logging is set up, so a warning it raises as it loads is a JSON line.
+    # OR-Tools waits until the logging is set up, so a warning it raises as it loads is a log line.
     heavy = ("fastapi", "pydantic", "pydantic_settings", "starlette", "uvicorn", "ortools")
     script = (
         "import sys; import dispatchflow_optimizer.adapters.inbound.worker.target; "

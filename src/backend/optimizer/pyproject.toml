@@ -141,7 +141,7 @@ faulthandler_exit_on_timeout = true
 # and dependencies point inward only. OR-Tools installs absl-py, immutabledict, pandas and protobuf
 # (imported as `google`), pandas installs python-dateutil, and that installs tzdata, the zone data
 # `zoneinfo` reads. Each is listed too, tzdata beside `zoneinfo` in the next contract: being
-# installed, any of them would otherwise import cleanly (#371). OR-Tools also installs
+# installed, any of them would otherwise import cleanly. OR-Tools also installs
 # typing-extensions, which stays allowed: it only backports `typing`.
 [tool.importlinter]
 root_packages = ["dispatchflow_optimizer"]

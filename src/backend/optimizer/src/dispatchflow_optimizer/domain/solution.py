@@ -1,9 +1,9 @@
 """The routes and drops a solver proposes, before the validator judges them.
 
-A `Solution` checks only that its fields have the right types and that its indices are not
-negative, so a test can build any content, feasible or not (NFR-169). `Problem.validate` checks
-the indices against the problem and every rule. A solution carries no drop reasons:
-`Problem.explain_drop` gives them (ADR-044).
+A `Solution` and its routes check only their own shape, so a test can build any content, feasible
+or not (NFR-169): the fields have the right types, no index is negative, and claimed starts, where
+given, are finite numbers, one per stop. `Problem.validate` refuses an index past the problem, and
+checks every rule. A solution carries no drop reasons: `Problem.explain_drop` gives them (ADR-044).
 """
 
 import math
@@ -11,7 +11,10 @@ from dataclasses import dataclass, field
 
 
 class InvalidSolutionError(ValueError):
-    """A solution of the wrong shape: a bad type, a negative index or an index past the problem.
+    """A solution of the wrong shape.
+
+    That is a bad type, a negative index, an index past the problem, or claimed starts that are not
+    one finite number per stop.
 
     The message names the field and the offending index or value, never a whole route.
     """
@@ -43,7 +46,7 @@ class Route:
     planned_starts: tuple[float, ...] | None = None
 
     def __post_init__(self) -> None:
-        """Refuses a wrong type, a negative index or a claim that does not match the stops."""
+        """Refuses a wrong type, a negative index, or claims not one finite number per stop."""
         for name in ("vehicle", "driver", "start", "end"):
             _require_index(name, getattr(self, name))
         _require_tuple("stops", self.stops)
@@ -73,8 +76,9 @@ class Solution:
 
     Attributes:
         routes: The routes, in the order the solver gives them.
-        dropped: The orders the solver leaves unserved. Orders the problem excluded before the
-            search (no location, no road route) count as dropped whether or not they are listed.
+        dropped: The orders the solver leaves unserved. An order the problem excluded before the
+            search (no location, out of reach, or pinned to a target not sent) and that no route
+            serves counts as dropped whether or not it is listed.
 
     Raises:
         InvalidSolutionError: If a field has the wrong type or an order index is negative.

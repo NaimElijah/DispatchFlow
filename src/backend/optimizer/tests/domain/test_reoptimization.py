@@ -1,8 +1,8 @@
-"""ProblemFactory.reoptimization's six conventions (ADR-050, ADR-105), and how the problem's
-validate, cost and explain_drop apply them.
+"""ProblemFactory.reoptimization's six conventions (ADR-050, ADR-105), how the problem's
+validate, cost and explain_drop apply them, and what the factory and `Problem` refuse.
 
-The live day: a depot at point 0, vehicle 0 with driver 0 on shift 0 to 1,000, and orders at 100
-and 200 with 10 s of service. `now` is 150 unless a test says otherwise.
+Most tests start from `a_live_day`: a depot at point 0, vehicle 0 with driver 0 on shift 0 to
+1,000, and orders at 100 and 200 with 10 s of service. `now` is 150 unless a test says otherwise.
 """
 
 import math
@@ -150,7 +150,8 @@ def test_given_stops_reported_out_of_order_when_built_then_the_last_reported_pla
 
 
 def test_given_an_arrival_reported_before_a_later_outcome_when_built_then_not_in_progress() -> None:
-    # The vehicle moved on: the arrival stays locked, and the later delivery places it at now.
+    # The vehicle moved on: the arrived stop stays locked, and the vehicle starts at the later
+    # delivery's stop, at `now`.
     live = a_live_day(orders=3)
     live.set_route(0, arrived(0, 100), delivered(1, 130), 2)
 
@@ -340,7 +341,7 @@ def test_given_vehicles_with_and_without_usable_positions_when_built_then_br81_n
 
 
 def test_given_a_position_with_a_source_row_only_when_built_then_the_route_leaves_from_it() -> None:
-    # The core adds a source row for a position (ADR-050): roads leave it, and none arrive.
+    # A position is a source row of the matrices (ADR-050): roads leave it, and none arrive.
     live = a_live_day()
     where = live.move_vehicle_to(0, 150, position(NOW))
     for other in range(len(live.day.points)):
@@ -424,7 +425,8 @@ def test_given_a_withdrawn_vehicle_without_a_reported_stop_when_built_then_refus
 
 
 def test_given_orders_on_no_route_when_built_then_they_may_go_to_any_active_vehicle() -> None:
-    # New, dropped and moved orders count as new (BR-117).
+    # A dropped order, or one moved to the date, counts as new (BR-117): it may go to any active
+    # vehicle.
     live = a_live_day()
     live.day.add_vehicle(shift=SHIFT)
 
@@ -593,8 +595,9 @@ def test_given_a_window_lost_longer_ago_than_the_shift_lasts_when_built_then_l_i
 def test_given_a_vehicle_on_the_road_before_its_shift_when_built_then_k_covers_an_early_door() -> (
     None
 ):
-    # It is at its position at 100, before its 500-to-1,000 shift, so it can serve the door order
-    # at 150, 750 s before its window opens at 900: L must be 800, not the shift's 500.
+    # At time 100, before its 500-to-1,000 shift, the vehicle is already on the road at point 100.
+    # It can serve the door order at 150, 750 s before the window opens at 900: L must be 800, not
+    # the shift's 500.
     live = a_live_day(now=100, orders=0)
     live.day.drivers[0] = replace(live.day.drivers[0], shift_start=500)
     live.day.add_order(50, window=(900, 950), door=True)
@@ -888,8 +891,8 @@ def test_given_every_vehicle_out_when_explained_then_no_vehicle_available() -> N
 
 
 def test_given_a_stop_its_vehicle_cannot_reach_when_explained_then_unreachable_location() -> None:
-    # Vehicle 1 reaches order 0 by road, so the order is routable; vehicle 0, which it stays on,
-    # has no road back from it.
+    # Vehicle 1 reaches order 0 by road, so the order is routable. Its stop stays on vehicle 0,
+    # which has no road from the order back to its depot.
     live = a_live_day(orders=1)
     other = live.day.add_depot(150)
     live.day.add_vehicle(shift=SHIFT, start_depot=other, end_depot=other)
@@ -922,7 +925,8 @@ def test_given_a_vehicle_without_a_driver_when_built_then_held_as_minus_one_and_
 
 
 def test_given_a_vehicle_out_with_its_driver_now_on_another_when_built_then_accepted() -> None:
-    # FR-54 counts only the vehicles that can still take stops.
+    # The one-vehicle-per-driver check (FR-54) skips a vehicle that is out for its state
+    # (ADR-105).
     live = a_live_day()
     vehicle = live.day.add_vehicle(shift=SHIFT, driver=0)
     live.states[vehicle] = VehicleState.UNAVAILABLE

@@ -1,9 +1,10 @@
 """The crafted-violation catalogue (NFR-169) and the limit cases (NFR-168, NFR-194).
 
-Each case starts from one feasible day and breaks one rule one way, then names the exact set of
-rules the validator must report. The day: a depot at point 0, a vehicle carrying 10 kg and 10 l
-with a driver on shift 0 to 1,000, and two orders at points 100 and 200 with 10 s of service.
-Served in order, the route arrives at 100 and 210 and returns at 420.
+Each case breaks a rule one way and names the exact set of rules the validator must report,
+which holds a second rule where one cannot break without the other. Most daily cases start from one
+feasible day: a depot at point 0, a vehicle carrying 10 kg and 10 l with a driver on shift 0 to
+1,000, and two orders at points 100 and 200 with 10 s of service. Served in order, the route arrives
+at 100 and 210 and returns at 420.
 
 The re-optimization cases start from one live day instead: at 150, the vehicle has delivered the
 order at 100 and has the order at 200 left, so it is placed at the first order at 150, arrives at
@@ -13,6 +14,9 @@ The travel-model cases use one-order days: a vehicle leaves the depot at its shi
 order 1,000 s away, on the Alpha's travel model, its peaks at 1.3 (FR-321) and a 10% buffer
 (FR-227). Each breaks its rule only on that model, and two tests pin a peak's end, which a bucket
 excludes (FR-408).
+
+Further tests cover how the validator times a route, what else it accepts, and that it refuses an
+index past the problem.
 """
 
 import math
@@ -444,7 +448,8 @@ def break_reserve_missed_on_the_buffered_return(
 def back_after_depot_closes_on_the_buffered_return(
     travel: TravelTimeModel,
 ) -> tuple[Problem, Solution]:
-    # Back at 38,200 as above, past the depot's closing at 38,100; static, back at 38,000.
+    # Out 36,000 + 1,100 = 37,100, back 37,100 + 1,100 = 38,200, past the depot's closing at
+    # 38,100; static, back at 38,000.
     day = one_order_day(travel, shift=(TEN_AM, TEN_AM + LONG_SHIFT))
     day.set_depot_hours(closes=38_100)
     return day.build(), served_in_order(0)
@@ -732,8 +737,8 @@ def test_given_a_driver_not_rostered_when_validated_then_timed_on_the_rostered_s
 def test_given_a_driver_pin_on_a_mismatched_route_when_validated_then_judged_by_the_roster(
     pinned_driver: int, expected: set[RuleId]
 ) -> None:
-    # The route names driver 1 on vehicle 0, whose rostered driver is 0: the pin is judged by
-    # who the roster says drives the vehicle, as every other check is.
+    # The route names driver 1 on vehicle 0, whose rostered driver is 0. The pin, like the shift
+    # limits, is judged by the rostered driver, not the one the route names.
     day = a_day(first={"pin": Pin(driver=pinned_driver)})
     day.add_vehicle(weight=10, volume=10, shift=SHIFT)
 
@@ -769,7 +774,7 @@ def test_given_a_tenth_and_a_fifth_of_a_kilo_on_three_tenths_when_validated_then
 
 def door_at_shift_end(excess: float) -> tuple[Problem, Solution]:
     # The vehicle ends at a second depot at point 100, where the door order is, so the door stop
-    # and the return both fall at 100, the shift end less the excess.
+    # and the return both fall at time 100, `excess` past the shift's end.
     day = DayBuilder()
     end = day.add_depot(100)
     day.add_vehicle(shift=(0, 100 - excess), end_depot=end)
@@ -1116,7 +1121,7 @@ def test_given_a_hard_window_beside_door_stops_when_missed_then_still_rejected()
     assert report.broken_rules() == {RuleId.BR_03}
 
 
-# --- what the validator accepts besides routes ---
+# --- drops, routes with no stops, skipped stops and indices past the problem ---
 
 
 def test_given_a_pinned_order_dropped_when_validated_then_accepted() -> None:

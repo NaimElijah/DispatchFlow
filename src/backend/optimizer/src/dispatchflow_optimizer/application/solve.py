@@ -39,8 +39,9 @@ a developer's Windows laptop, on 200 orders and 15 vehicles:
 - OR-Tools ran past its limit by 0.09 to 0.19 s.
 
 Together that is up to about 0.48 s, so 0.5 s leaves about 0.02 s on a quiet machine, and a busy
-one can pass the limit. It must stay under 1 second, the contract's smallest time limit, or `Solve`
-would refuse a request the contract allows. #190 times the whole `Solve.run` on the realistic day.
+one can pass the limit. It must stay under 1 second, the contract's smallest time limit, or
+`Solve` would refuse a request the contract allows. Timing the whole `Solve.run` on the realistic
+day is still open (#190).
 """
 
 
@@ -51,8 +52,8 @@ class Solve:
         """Holds the ports the solve uses.
 
         Args:
-            solvers: The service's registry, which holds only FR-20's solvers, OR-Tools and the
-                DispatchFlow solver; the baseline's solver is not in it (FR-39).
+            solvers: The service's registry, which holds only FR-20's solvers: OR-Tools, and the
+                DispatchFlow solver once it is built. The baseline's is never in it (FR-39).
             stopwatch: Times the search for the stats.
         """
         self._solvers = solvers
@@ -62,11 +63,11 @@ class Solve:
         """Builds the problem with `ProblemFactory.daily`, solves it cold, and judges the result.
 
         The solver searches from no warm start under the request's budget and seed. Its solution
-        is judged by `Problem.validate` and scored by `Problem.cost`, never by the solver itself,
-        and each unserved order gets its reason from `Problem.explain_drop` (BR-09, BR-15, BR-42,
-        FR-144). The validator runs inside the request's limit (ADR-051, TS §7.2). The solver's
-        `SearchResult.reached` goes into the stats (NFR-13), and the problem's vehicle exclusions
-        into `Solved.excluded` (FR-197).
+        is judged by `Problem.validate`, never by the solver itself. An accepted one is scored by
+        `Problem.cost`, and each unserved order gets its reason from `Problem.explain_drop` (BR-09,
+        BR-15, BR-42, FR-144). The validator runs inside the request's limit (ADR-051, TS §7.2).
+        The solver's `SearchResult.reached` goes into the stats (NFR-13), and the problem's
+        vehicle exclusions into `Solved.excluded` (FR-197).
 
         It catches the `SearchFailedError` the solver raises, failing or finding no solution
         within its budget, and answers `Failed` with its kind; no other solver is tried in its

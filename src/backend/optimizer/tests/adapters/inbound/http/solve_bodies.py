@@ -1,4 +1,4 @@
-"""Request bodies for `POST /v1/solve`, as the core would send them (#156's contract).
+"""Request bodies for `POST /v1/solve`, as the core would send them (optimization-api/v1).
 
 The default day: one depot at location 0, open 06:00 to 20:00; one vehicle on driver 0, whose
 shift runs 07:00 to 16:00, with a 15-minute departure allowance; one order at location 1, 600
@@ -23,7 +23,7 @@ SEED: Final = 7
 
 
 def encode_matrix(rows: Sequence[Sequence[int]]) -> str:
-    """The contract's encoding: little-endian int32, row by row, in base64 (ADR-052)."""
+    """Returns the rows as the contract encodes them: little-endian int32 in base64 (ADR-052)."""
     return base64.b64encode(np.array(rows, dtype="<i4").tobytes()).decode("ascii")
 
 
@@ -54,7 +54,7 @@ def vehicle(**overrides: object) -> dict[str, object]:
 
 
 def with_value_at(body: dict[str, Any], path: Sequence[str | int], value: object) -> dict[str, Any]:
-    """A copy of the body with the value at `path` replaced, or added under its last key."""
+    """Returns a copy of the body with the value at `path` replaced, or added under its last key."""
     changed = copy.deepcopy(body)
     parent: Any = changed
     for step in path[:-1]:
@@ -74,7 +74,11 @@ def daily_body(
     solver: str = "ortools",
     budget: dict[str, object] | None = None,
 ) -> dict[str, Any]:
-    """A daily solve's request body, as JSON; each argument replaces the default day's part."""
+    """Returns a daily solve's request body, as JSON.
+
+    Each argument replaces the default day's part, but for an empty `depots`, which keeps the
+    default one. `drivers` is how many drivers work the default shift.
+    """
     return {
         "solver": solver,
         "seed": SEED,

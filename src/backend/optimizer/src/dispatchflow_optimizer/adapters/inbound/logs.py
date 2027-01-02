@@ -1,8 +1,9 @@
 """The optimizer's logging: one JSON object per line, in the core's ECS field names (ADR-164).
 
-Every line goes through structlog, the standard library's and uvicorn's included, so each carries
-the ``traceId`` that ``bind_trace_id`` bound to its context. A local run reads as text on the
-console and writes the JSON to a file.
+Every log record goes through structlog, the standard library's and uvicorn's included, so each
+carries whatever ``traceId`` ``bind_trace_id`` bound to its context. A local run reads as text on
+the console, and its HTTP process also writes the JSON to a file. A solver worker writes to its
+console alone.
 
 This module sits in ``inbound``, beside ``http`` and ``worker`` rather than in either, because both
 call it. It imports only the standard library and structlog: ``spawn`` re-imports a worker's modules
@@ -103,7 +104,8 @@ def configure_logging(log_format: LogFormat, file: Path | None, level: LogLevel)
 
     Args:
         log_format: how the console writes each line; the file is always JSON.
-        file: a file that also receives every line, rolled at 10 MB; ``None`` for none.
+        file: a file that also receives every line this process logs, rolled at 10 MB; ``None``
+            for none.
         level: the lowest level written, by every logger, uvicorn's included.
 
     Raises:
@@ -192,7 +194,8 @@ def bind_trace_id(trace_id: str) -> None:
     """Makes ``trace_id`` the one value bound to every line the current context logs from now on.
 
     It clears whatever the context held first, so nothing an earlier unit of work bound reaches the
-    next one's lines. The trace middleware calls it when a request starts (ADR-165).
+    next one's lines. The trace middleware calls it when a request starts, and a solver worker when
+    it takes a job (ADR-165).
 
     Args:
         trace_id: the W3C trace-id, 32 lower-case hex digits.
@@ -202,10 +205,10 @@ def bind_trace_id(trace_id: str) -> None:
 
 
 def bound_trace_id() -> str | None:
-    """The trace ID `bind_trace_id` bound to the current context, so an answer can carry it.
+    """Returns the trace ID `bind_trace_id` bound to the current context, for an answer to carry.
 
     Returns:
-        The bound trace-id, or None outside a request.
+        The bound trace-id, or None when none is bound.
     """
     trace_id = structlog.contextvars.get_contextvars().get(_TRACE_ID)
     return trace_id if isinstance(trace_id, str) else None
@@ -232,7 +235,7 @@ class _NoValidationInput(logging.Filter):
 
 
 def _hide_refused_input(value: object, holders: tuple[int, ...] = ()) -> object:
-    """``value`` with each validation error in it written by its errors' locations and types.
+    """Returns ``value``, each validation error in it written by its errors' locations and types.
 
     It looks inside lists, tuples, sets and dicts, and gives back the value itself when nothing in
     it changed, so every other value is written as before. An exception whose ``errors()`` can't
@@ -267,7 +270,7 @@ def _hide_refused_input(value: object, holders: tuple[int, ...] = ()) -> object:
 
 
 def _hide_refused_input_in_fields(_: WrappedLogger, __: str, event_dict: EventDict) -> EventDict:
-    """Every field but the line's own exception, with each validation error written by its places.
+    """Returns the fields, validation errors written by their places, the line's own error aside.
 
     The readable console writes a field by its ``repr()``, which for a validation error quotes the
     input; the line's own exception has its own formatter (ADR-165).
@@ -322,7 +325,7 @@ def _report_unwritten(record: logging.LogRecord) -> None:
 
 
 def _logged_error_type(record: logging.LogRecord, failure: BaseException | None) -> str | None:
-    """The type of the exception the record was logged with, if any."""
+    """Returns the type name of the exception the record was logged with, or None."""
     logged = record.exc_info or (
         record.msg.get(_EXC_INFO) if isinstance(record.msg, Mapping) else None
     )
@@ -366,7 +369,7 @@ def _console_formatter(foreign: list[Processor], stream: TextIO) -> logging.Form
 
 
 def _write_console_traceback(sio: TextIO, exc_info: ExcInfo) -> None:
-    """The plain traceback, without the messages when a validation error is in the chain."""
+    """Writes the plain traceback, without the messages when a validation error is in the chain."""
     chain = _exception_chain(exc_info[1])
     if _validation_errors_in(chain) is None:
         structlog.dev.plain_traceback(sio, exc_info)
@@ -375,7 +378,7 @@ def _write_console_traceback(sio: TextIO, exc_info: ExcInfo) -> None:
 
 
 def _render_json_line(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
-    """The line as one JSON object in the core's ECS fields, whatever its fields hold.
+    """Returns the line as one JSON object in the core's ECS fields, whatever its fields hold.
 
     A key that is no string is written as its text, a NaN or an infinity as a string, and any other
     value JSON can't hold as its ``repr()``. A line that still can't be written, such as one with a
@@ -397,7 +400,7 @@ def _render_json_line(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
 
 
 def _to_json_value(value: object, holders: tuple[int, ...]) -> object:
-    """``value`` with what JSON can't hold made text; ``holders`` are the containers it sits in.
+    """Returns ``value`` ready for ``json.dumps``; ``holders`` are the containers it sits in.
 
     Raises:
         ValueError: the value holds itself, so it can't be written.
@@ -432,7 +435,7 @@ def _build_line_without_values(
     failure: BaseException | None,
     message: str,
 ) -> dict[str, Any]:
-    """A line in place of one that couldn't be rendered or written, holding none of its values.
+    """Builds a line in place of one that couldn't be rendered or written, with none of its values.
 
     It keeps the type of the exception the line was logged with, a class name holding no value, so
     a search by ``error.type`` still finds it, and names what stopped the line under ``labels``.
@@ -460,12 +463,12 @@ def _to_ecs_level(level: str) -> str:
 
 
 def _to_iso_time(seconds: float) -> str:
-    """An instant as structlog's ``TimeStamper(fmt="iso", utc=True)`` writes it."""
+    """Returns an instant as structlog's ``TimeStamper(fmt="iso", utc=True)`` writes it."""
     return datetime.fromtimestamp(seconds, tz=UTC).isoformat().replace("+00:00", "Z")
 
 
 def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
-    """Renames structlog's keys to the core's ECS fields, and nests every dotted key."""
+    """Renames structlog's keys to the core's ECS fields, and nests each dotted key where it can."""
     line: dict[str, Any] = {
         "@timestamp": event_dict.pop("timestamp"),
         "log": {
@@ -494,7 +497,7 @@ def _to_ecs(event_dict: EventDict) -> dict[str, Any]:
 
 
 def _to_message(event: object) -> object:
-    """The line's message, with an exception given as the event written as text.
+    """Returns the line's message, with an exception given as the event written as text.
 
     A validation error is written by its errors' places, so its input never reaches the message.
     """
@@ -505,7 +508,7 @@ def _to_message(event: object) -> object:
 def _to_error_fields(
     exc_type: type[BaseException], exc: BaseException, exc_traceback: TracebackType | None
 ) -> dict[str, str]:
-    """An exception's ECS fields, without the messages when a validation error is in the chain.
+    """Returns an exception's ECS fields, with no messages when a validation error is in the chain.
 
     A validation error's message, Pydantic's and FastAPI's alike, quotes each input it rejected,
     which may be a customer's name or place. Its errors' locations and types say what was wrong.
@@ -526,7 +529,7 @@ def _to_error_fields(
 
 
 def _exception_chain(exc: BaseException) -> list[BaseException]:
-    """The exception and the causes and contexts the standard traceback prints, newest first."""
+    """Returns the exception with the causes and contexts a traceback prints, newest first."""
     chain: list[BaseException] = []
     seen: set[int] = set()
     current: BaseException | None = exc
@@ -543,10 +546,10 @@ def _exception_chain(exc: BaseException) -> list[BaseException]:
 
 
 def _validation_errors_in(chain: Sequence[BaseException]) -> list[Mapping[Any, Any]] | None:
-    """The errors of the first exception in the chain with an ``errors()``, as Pydantic's has.
+    """Returns the errors of the first exception in the chain with an ``errors()``, or None.
 
-    An exception group's members count too, at any depth, since the standard traceback prints
-    each member's message.
+    Pydantic's validation errors have an ``errors()``. An exception group's members count too, at
+    any depth, since the standard traceback prints each member's message.
     """
     for exc in _with_group_members(chain):
         errors = getattr(exc, "errors", None)
@@ -577,7 +580,7 @@ def _with_group_members(
 
 
 def _to_location_and_type(error: Mapping[Any, Any]) -> str:
-    """One validation error as its location and type, such as ``latitude: float_parsing``.
+    """Returns one validation error as its location and type, such as ``latitude: float_parsing``.
 
     A location also holds keys the client chose: the keys of a dict the input carried, and the
     unknown key that a model forbidding extra keys, or a validated call, refused. That unknown key,
@@ -607,7 +610,7 @@ def _to_safe_location_part(part: object) -> str:
 
 
 def _stack_trace_without_messages(chain: Sequence[BaseException]) -> str:
-    """The standard traceback's layout, oldest first, with each exception's type but no message."""
+    """Returns a traceback in the standard layout, oldest first, with types but no messages."""
     parts: list[str] = []
     for exc in reversed(chain):
         if parts:
@@ -626,7 +629,7 @@ def _type_name(exc_type: type[BaseException]) -> str:
 
 
 def _to_exc_info(value: object) -> ExcInfo | None:
-    """The exception a record or a structlog call carries, whichever way it was passed."""
+    """Returns the exception a record or a structlog call carries, however passed, or None."""
     if isinstance(value, BaseException):
         return type(value), value, value.__traceback__
     if value is True:

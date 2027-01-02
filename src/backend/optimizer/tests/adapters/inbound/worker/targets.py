@@ -1,4 +1,7 @@
-"""Worker targets that run fake solvers. `spawn` imports a target by name, so each is a function."""
+"""Worker targets for the tests, with fake solvers, OR-Tools or none.
+
+`spawn` imports a target by name, so each is a function.
+"""
 
 import os
 import signal
@@ -45,7 +48,7 @@ FAILING_LOAD = "DISPATCHFLOW_TEST_FAILING_LOAD"
 
 
 def _failing_with_the_trace_id(problem: Problem) -> Solution:
-    # The failure's message is the one text a worker sends back, so it carries what was bound.
+    # The failure's message is free text that a worker sends back, so it carries what was bound.
     raise SearchFailedError(SearchFailure.SOLVER_FAILED, str(bound_trace_id()))
 
 
@@ -65,7 +68,7 @@ def _crashing(problem: Problem) -> Solution:
 
 
 def _leaving_second_vehicle_empty(problem: Problem) -> Solution:
-    """The order on the first vehicle, and an empty route on the second."""
+    """Returns the order on the first vehicle, and an empty route on the second."""
     busy, idle = (
         Route(vehicle=vehicle, driver=vehicle, start=0, end=0, stops=stops)
         for vehicle, stops in ((0, (0,)), (1, ()))
@@ -153,14 +156,14 @@ def fake_solvers_worker(connection: WorkerPipe, log_format: LogFormat, log_level
 
 
 def every_solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
-    """The product's solver and every fake, so one worker serves a whole file of tests."""
+    """Runs the product's solver and every fake, so one worker serves a whole file of tests."""
     serve_jobs(connection, log_format, log_level, _every_solver)
 
 
 def worker_without_time_limits(
     connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel
 ) -> None:
-    """The product's solver, which searches for ten solutions where a request sets a time limit.
+    """Runs the product's solver, searching for ten solutions where a request sets a time limit.
 
     A test can then post such a request as it stands, and never wait on the clock.
     """

@@ -1,4 +1,8 @@
-"""Scalar inputs that are no number, a bool, or a whole number past a float, refused by name."""
+"""Scalar inputs of the wrong type are refused by name.
+
+Where a number belongs: no number, a bool or a whole number past a float. Where a flag belongs:
+anything but a bool.
+"""
 
 from collections.abc import Callable
 from dataclasses import replace

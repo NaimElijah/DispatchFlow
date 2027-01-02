@@ -1,11 +1,19 @@
 """The penalty scale: the drop unit K and the rates the objective charges, in seconds.
 
-K = 5L + 2T + F + 1 exceeds the most that serving one order can cost directly, so no order is
-dropped to save its detour, its window penalty or a vehicle (BR-08, BR-55, BR-121, BR-126,
-ADR-049). L is the larger of the date's longest shift and the longest a door stop can be served
-outside its window within a shift, so a door window wholly outside its driver's shift is covered
-too (ADR-100). In a re-optimization L also covers the longest a stop can be late within a shift,
-because BR-115 charges lateness at a rate per second as BR-120 charges a door stop (ADR-105).
+K is the cost of dropping an order of the lowest priority, 5. It is a rate times L, plus twice T,
+plus the fixed vehicle cost F, plus 1 second: K = rate x L + 2T + F + 1 (BR-126, ADR-049).
+
+- The rate is the larger of the door-window rate and the lateness rate, which is 0 in a daily
+  solve. Both start at 5 seconds charged per second.
+- L is the longest of three times: the date's longest shift; the longest a door stop can be served
+  outside its window within a shift, so a door window wholly outside its driver's shift is covered
+  too (ADR-100); and, in a re-optimization, the longest a stop can be late within a shift, because
+  BR-115 charges lateness per second as BR-120 charges a door stop (ADR-105).
+- T is the largest travel time between two locations at the day's highest factor, without the
+  buffer.
+
+So K exceeds the most that serving one order can cost directly, and no order is dropped to save its
+detour, its own window or lateness penalty, or a vehicle (BR-08, BR-55, BR-121).
 """
 
 import math
@@ -20,12 +28,14 @@ DEFAULT_DOOR_WINDOW_RATE: Final = 5.0
 value, tuned before the study's measured runs."""
 
 DEFAULT_LATENESS_RATE: Final = 5.0
-"""Seconds of objective per second a stop is served past its window end in a re-optimization: each
-late minute costs 5 minutes, BR-115's starting value, tuned before the study's measured runs."""
+"""Seconds of objective per second a stop with a hard window is served past its window end in a
+re-optimization: each late minute costs 5 minutes, BR-115's starting value, tuned before the
+study's measured runs."""
 
 DEFAULT_MOVED_STOP_COST: Final = 300.0
 """Seconds of objective for each stop that leaves its vehicle in a re-optimization: 5 minutes of
-travel time, BR-115's starting value, tuned before the study's measured runs."""
+travel time, BR-115's starting value, tuned before the study's measured runs. A stop that had to
+stay on its vehicle but cannot be served there pays none (ADR-105)."""
 
 HIGHEST_PRIORITY: Final = 1
 LOWEST_PRIORITY: Final = 5
@@ -35,16 +45,17 @@ _PRIORITY_CEILING: Final = LOWEST_PRIORITY + 1
 
 @dataclass(frozen=True, slots=True)
 class PenaltyScale:
-    """What a drop, a second outside a door window, a used vehicle and a moved stop cost (BR-09).
+    """What a drop, a second outside a window, a used vehicle and a moved stop cost (BR-09).
 
     Attributes:
-        drop_unit: K, in seconds (BR-126).
+        drop_unit: K, in seconds: what dropping a priority-5 order costs (BR-126).
         door_window_rate: Seconds charged per second outside a door window (BR-120).
         fixed_vehicle_cost: Seconds charged per vehicle used, 0 when disabled (FR-21).
-        lateness_rate: Seconds charged per second a stop is served past its window end; 0 in a
-            daily solve, which keeps hard windows (BR-03, BR-115).
-        moved_stop_cost: Seconds charged for each stop that leaves its vehicle; 0 in a daily solve,
-            where no stop is on a vehicle yet (BR-115, FR-37).
+        lateness_rate: Seconds charged per second a stop with a hard window is served past its
+            end; 0 in a daily solve, which keeps hard windows (BR-03, BR-115).
+        moved_stop_cost: Seconds charged for each stop that leaves its vehicle, but none for a stop
+            that had to stay on it but cannot be served there (ADR-105); 0 in a daily solve, where
+            no stop is on a vehicle yet (BR-115, FR-37).
 
     Raises:
         InvalidProblemError: If a value is no number, negative or not finite.
@@ -80,19 +91,22 @@ class PenaltyScale:
         lateness_rate: float = 0.0,
         moved_stop_cost: float = 0.0,
     ) -> PenaltyScale:
-        """Computes K for one delivery date (BR-126, ADR-049, ADR-100, ADR-105).
+        """Computes K, in seconds, for one delivery date (BR-126, ADR-049, ADR-100, ADR-105).
 
-        The 5 in 5L is the rate the order's own penalty is charged at: the door-window rate, or in
-        a re-optimization the larger of it and the lateness rate. Both start at 5, so K follows
-        either when it is tuned (ADR-049). A daily solve leaves the three re-optimization terms at
-        0, and K is BR-126's.
+        K = rate x L + 2T + F + 1. L is the largest of the three times given: the longest shift,
+        the longest door time outside a window and the longest lateness. The rate is the larger
+        of the door-window rate and the lateness rate, so K follows whichever is larger when they
+        are tuned (ADR-049); both start at 5. A daily solve leaves `longest_late`,
+        `lateness_rate` and `moved_stop_cost` at 0, and K is BR-126's. `moved_stop_cost` is not
+        part of K: the scale only holds it.
 
         Args:
             longest_shift: The longest shift on the date, in seconds.
             longest_door_outside_window: The longest a leave-at-door stop can be served outside
                 its window within a shift on the date, in seconds; 0 with no door order or no
                 usable vehicle.
-            largest_travel: T, the largest unbuffered travel time at the highest factor.
+            largest_travel: T, the largest unbuffered travel time at the highest factor, in
+                seconds.
             fixed_vehicle_cost: F, the fixed cost per vehicle used, 0 when disabled.
             door_window_rate: The door-window rate (BR-120).
             longest_late: The longest a stop with a hard window can be served past its window end
@@ -102,8 +116,7 @@ class PenaltyScale:
                 solve.
 
         Returns:
-            The scale with K = rate x L + 2T + F + 1, L being the larger of the longest shift,
-            the longest door time outside a window and the longest lateness.
+            The scale, holding K as `drop_unit`, and the rates and costs given.
 
         Raises:
             InvalidProblemError: If a term is no number, negative or not finite.
@@ -130,7 +143,10 @@ class PenaltyScale:
         )
 
     def drop_penalty(self, priority: int) -> float:
-        """What dropping an order of a priority costs: K x (6 - priority) (BR-54).
+        """What dropping an order costs, in seconds: K times 6 minus its priority (BR-54).
+
+        So a priority-1 order costs 5K and a priority-5 order costs K. A re-optimization's
+        factory adds the moved-stop cost for a stop that pays to leave its vehicle (BR-115).
 
         Args:
             priority: From 1, the highest, to 5 (BR-53).

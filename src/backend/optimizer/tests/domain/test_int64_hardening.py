@@ -1,4 +1,7 @@
-"""Whole numbers past int64 are refused by name, never formatted (CPython's 4,300-digit limit)."""
+"""Whole numbers past int64 are refused by name, never formatted (CPython's 4,300-digit limit).
+
+A removed order that is not an int, such as 0.0, is refused by name too.
+"""
 
 from dataclasses import replace
 

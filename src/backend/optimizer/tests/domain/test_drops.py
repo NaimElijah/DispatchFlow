@@ -1,7 +1,11 @@
-"""explain_drop in ADR-053's order: each case is an order that would also fail a later test, so
-the expected reason is the first that applies.
+"""What `explain_drop` answers: the reason, its fact, and ADR-053's order of tests.
 
-The day: a depot at point 0 and a vehicle carrying 10 kg and 10 l, its driver on shift 0 to 1,000.
+Several cases give an order that would also fail a later test, to show that the first test that
+fails gives the reason. Others cover the facts, orders exactly on a limit, refused calls and a
+date with no usable vehicle.
+
+The usual day (`a_day`): a depot at point 0 and a vehicle carrying 10 kg and 10 l, its driver on
+shift 0 to 1,000.
 """
 
 from collections.abc import Callable
@@ -397,9 +401,9 @@ def test_given_no_usable_vehicle_and_no_location_when_explained_then_missing_loc
     [
         pytest.param(lambda day: day.add_order(100, weight=2, volume=3), id="located"),
         pytest.param(lambda day: day.add_order(100, weight=1_000), id="heavier than any"),
-        # The factory judges no reachability on a date with no usable vehicle, so this order is
-        # routable and the case equals "located": the order between *no vehicle available* and
-        # *unreachable location* cannot be seen at this boundary.
+        # The factory judges no road on a date with no usable vehicle, so this order is routable
+        # and the case equals "located". It can't show that *no vehicle available* comes before
+        # *unreachable location*; only an order flagged outside the service area could.
         pytest.param(lambda day: day.add_order(100, reachable=False), id="no road"),
         pytest.param(lambda day: day.add_order(100, pin=Pin(vehicle=0)), id="pinned to a vehicle"),
         pytest.param(lambda day: day.add_order(100, pin=Pin(driver=0)), id="pinned to a driver"),

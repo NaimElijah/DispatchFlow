@@ -2,11 +2,12 @@
 
 `Problem` holds every order of the delivery date, including those kept out of the search with
 their reason, the vehicles, the drivers, the base matrices, the travel-time model and the penalty
-scale (DL §4.9, TS §7.1). Its methods are the validator, the objective and the drop reasons, and
-every solver, edit check, publishing re-check and research score goes through them (BR-42).
+scale (DL §4.9, TS §7.1). Its methods are the validator, the objective and the drop reasons. Every
+solver, edit check, publishing re-check and research score must go through them (BR-42).
 
 Every time is in seconds since the delivery date's local midnight in `Asia/Jerusalem` (ADR-088).
-Every array is a read-only float64 copy, or int64 for indices, where -1 means "none".
+Every array is a read-only copy: float64 for measures, int64 for indices and priorities, and bool
+for flags. In an index array, -1 means "none".
 
 `Problem`'s methods delegate to `feasibility`, `objective` and `drops`, which read it as a
 `ProblemView` and never import this module (ADR-113). Its parts live in `problem_parts`, and this
@@ -74,12 +75,12 @@ class Problem:
     """Everything one solve needs, and the rules that judge a solution (DL §4.9).
 
     Build it with `ProblemFactory`, which decides each convention once and writes it here
-    (ADR-050). A daily problem has no re-optimization context and behaves as it always has; a
-    re-optimization's context makes `validate`, `cost` and `explain_drop` apply its conventions
-    (ADR-105).
+    (ADR-050). A daily problem has no re-optimization context; a re-optimization's context makes
+    `validate`, `cost` and `explain_drop` apply its conventions (ADR-105).
 
-    A date with no usable vehicle drops every order, and `explain_drop` reports *no vehicle
-    available* for each one that has a location (ADR-100).
+    A date with no usable vehicle leaves every order unserved, but for the ones a re-optimization
+    has locked, and `explain_drop` reports *no vehicle available* for each unserved one that has a
+    location (ADR-100).
 
     Attributes:
         orders: Every order of the date, excluded ones included.
@@ -107,12 +108,20 @@ class Problem:
         reoptimization: The re-optimization's context, or None for a daily solve.
 
     Raises:
-        InvalidProblemError: If the parts contradict each other, an index points past its array,
-            a matrix has an entry other than 0 on its diagonal, `breaks_reserved` is no bool, a
-            shift lies outside the date, an exclusion or a pays-to-leave flag disagrees with the
-            matrices, a stop that pays to leave has a drop penalty below the moved-stop cost, a
-            re-optimization's state appears without its context, or the departure allowance is
-            negative, not finite, or other than 0 in a re-optimization.
+        InvalidProblemError: If the parts contradict each other or hold a bad value:
+
+            - a matrix is not square or holds a bad entry (`require_matrix`), or the two
+              disagree on their size or roads (`require_same_roads`);
+            - `day_length` is not positive and finite, or `breaks_reserved` is no bool;
+            - the departure allowance is negative, not finite, or other than 0 in a
+              re-optimization;
+            - an index points past its array, or a shift lies outside the date;
+            - `drop_penalties` is not one finite number, 0 or more, per order;
+            - an exclusion or a pays-to-leave flag disagrees with the matrices or the
+              service-area flag, or a stop that pays to leave has a drop penalty below the
+              moved-stop cost;
+            - a vehicle has a re-optimization's exclusion but the problem has no context, or the
+              context does not fit the problem, such as a `now` off the date.
     """
 
     orders: Orders
@@ -130,7 +139,7 @@ class Problem:
     reoptimization: ReoptContext | None = None
 
     def __post_init__(self) -> None:
-        """Copies every input read-only and refuses a problem that contradicts itself."""
+        """Takes read-only copies of its arrays and refuses a problem that contradicts itself."""
         durations = require_matrix("durations", self.durations)
         distances = require_matrix("distances", self.distances)
         require_same_roads(durations, distances)
@@ -209,7 +218,8 @@ class Problem:
             Each term of the objective and their total; `Cost` says what each term counts.
 
         Raises:
-            ValueError: If the timings do not belong to the solution.
+            ValueError: If the number of timings differs from the number of routes, or a timing's
+                number of stops from its route's.
         """
         return objective.cost(self, solution, timings)
 
@@ -224,8 +234,9 @@ class Problem:
             The first reason in ADR-053's order that applies.
 
         Raises:
-            ValueError: If the solution serves the order, the index is past the problem, or a
-                re-optimization holds the order's stop as locked, so its report serves it (BR-10).
+            ValueError: If the solution serves the order, the index is not one of the problem's
+                orders, or a re-optimization holds the order's stop as locked, so its report
+                serves it (BR-10).
         """
         return drops.explain_drop(self, order, solution)
 
@@ -242,9 +253,11 @@ class Problem:
         )
 
     def is_locked(self, order: int) -> bool:
-        """Says whether a re-optimization holds an order's stop as reported, done or in progress.
+        """Says whether a re-optimization has locked an order's stop; never in a daily solve.
 
-        Such a stop is a fact: its report serves the order, and no solution moves it (BR-10).
+        A stop is locked once reported delivered, failed or arrived, unless it is a failed stop
+        that a dispatcher put back (FR-75). A locked stop is a fact: its report serves the order,
+        and no solution moves it (BR-10).
         """
         return self.reoptimization is not None and bool(self.reoptimization.locked[order])
 
@@ -384,7 +397,7 @@ class Problem:
 
 
 def require_matrix(name: str, values: npt.ArrayLike) -> npt.NDArray[np.float64]:
-    """Copies a matrix read-only, refusing anything the contract cannot carry (ADR-052).
+    """Copies a matrix read-only, refusing a bad shape, diagonal or entry (ADR-052).
 
     Args:
         name: The matrix's name, for the error.
@@ -521,7 +534,8 @@ def orders_servable_where_allowed(
         durations: The base durations, NaN for no road.
 
     Returns:
-        True for each order that some allowed vehicle can serve by road.
+        False for an excluded order, and for a stop whose own vehicle has no road to and from it;
+        True otherwise.
     """
     servable = np.array([orders.is_routable(order) for order in range(len(orders))], dtype=np.bool_)
     for order in np.flatnonzero(servable & (stays_on != NO_INDEX)):

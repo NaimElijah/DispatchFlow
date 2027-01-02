@@ -1,6 +1,6 @@
 """The solver list: the names and versions `GET /v1/solvers` answers with (ADR-004, ADR-044).
 
-To Be Implemented. It comes with the core's solver choice (`PlanningSettingsQueries.solvers`).
+To Be Implemented. It comes with the core's solver choice (`PlanningSettingsQueries.listSolvers`).
 """
 
 from dispatchflow_optimizer.application.outcomes import SolverInfo
@@ -17,9 +17,9 @@ class ListSolvers:
         """Holds the registry it lists.
 
         Args:
-            solvers: The service's registry, which holds only FR-20's solvers, OR-Tools and the
-                DispatchFlow solver; the baseline's solver is not in it, so it is never listed
-                (FR-39).
+            solvers: The service's registry, which holds only FR-20's solvers: OR-Tools, and the
+                DispatchFlow solver once it is built. The baseline's is never in it, so never
+                listed (FR-39).
         """
         self._solvers = solvers
 

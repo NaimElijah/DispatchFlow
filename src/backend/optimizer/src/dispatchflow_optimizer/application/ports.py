@@ -1,13 +1,14 @@
 """The ports the use cases call: the solver, its registry and the stopwatch (ADR-004, ADR-044).
 
 Every solver implements `Solver`, and a solve picks one by name from the `SolverRegistry`, which
-has no default (ADR-004). A `Budget` ends the search: a time limit, an iteration budget or a
-solution limit, so a test never runs on the wall clock (NFR-82, NFR-175). The `Stopwatch` times
-the search for the response's stats, so the use cases read no clock of their own.
+has no default (ADR-004). A `Budget` bounds the search: a time limit, an iteration budget or a
+solution limit; the last two let a test run without the wall clock (NFR-82, NFR-175). A solver may
+stop before the budget is used up (ADR-194). The `Stopwatch` times the search for the response's
+stats, so the use cases read no clock of their own.
 
 A request the service cannot run, because it names an unknown solver, or a budget its solver cannot
 honour or too short to search in, raises `UnknownSolverError` or `UnsupportedBudgetError`, which
-propagate out of the use case. A search that ran and returned no solution raises
+propagate out of the use case. A solver that could not return a solution raises
 `SearchFailedError` with its `SearchFailure`, which the use case answers as `Failed` (ADR-004).
 """
 
@@ -56,7 +57,9 @@ class SolutionLimit:
 
 
 type Budget = TimeLimit | IterationLimit | SolutionLimit
-"""What ends a search: a time limit, an iteration budget or a solution limit (ADR-044)."""
+"""What bounds a search: a time limit, an iteration budget or a solution limit (ADR-044).
+
+A solver may stop before the budget is used up (ADR-194)."""
 
 
 class UnknownSolverError(LookupError):
@@ -85,13 +88,13 @@ class SearchFailure(StrEnum):
     """
 
     SOLVER_FAILED = "SOLVER_FAILED"
-    """The solver failed while it searched."""
+    """The solver failed, in setting up its search or while it searched."""
     NO_SOLUTION_WITHIN_BUDGET = "NO_SOLUTION_WITHIN_BUDGET"
     """The solver found no solution before its budget ended the search."""
 
 
 class SearchFailedError(Exception):
-    """A search that ran and returned no solution, which the use case answers as `Failed` (ADR-004).
+    """A solver's failure to return a solution, which the use case answers as `Failed` (ADR-004).
 
     The message names the solver, never the problem's contents.
 
@@ -138,17 +141,17 @@ class Solver(Protocol):
 
     @property
     def version(self) -> str:
-        """Its version, which the stats and `GET /v1/solvers` report."""
+        """Its version, which the stats report, as `GET /v1/solvers` will once it is built."""
 
     def solve(
         self, problem: Problem, start: Solution | None, budget: Budget, seed: int
     ) -> SearchResult:
-        """Searches for routes until the budget ends the search (ADR-044).
+        """Searches for routes within the budget (ADR-044), and may stop before it (ADR-194).
 
         Args:
             problem: The problem to solve, built by `ProblemFactory`.
             start: A warm start to search from, or None for a cold start (FR-273, FR-280).
-            budget: What ends the search.
+            budget: What bounds the search.
             seed: The seed of every random choice, so a run can be replayed (NFR-13, ADR-005).
 
         Returns:

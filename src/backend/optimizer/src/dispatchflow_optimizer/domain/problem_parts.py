@@ -42,10 +42,12 @@ held to the same magnitude in seconds (ADR-100)."""
 
 @dataclass(frozen=True, slots=True)
 class Pin:
-    """An order fixed to one vehicle or one driver before a solve (FR-91).
+    """The one vehicle or driver an order is fixed to before a solve: the order's pin (FR-91).
 
     A pin whose target the request left out, such as a driver off that day, names neither: no
-    vehicle in the problem can honour it, so the order is dropped (FR-228, ADR-121 P18).
+    vehicle in the problem can honour it, so the order is dropped (FR-228). The core sends a daily
+    solve only the vehicles rostered to an available driver, so a pinned target can be missing
+    (ADR-121).
 
     Attributes:
         vehicle: The pinned vehicle's index, or None for a driver pin.
@@ -62,7 +64,11 @@ class Pin:
     target_sent: bool = True
 
     def __post_init__(self) -> None:
-        """Refuses a pin to neither, to both, to a negative index, or past int64."""
+        """Refuses a target that is no number or past int64, and a wrong count of targets.
+
+        A pin names exactly one target, as a non-negative index, or none when its target was not
+        sent.
+        """
         for name in ("vehicle", "driver"):
             target = getattr(self, name)
             # The comparison below needs a number, so anything else is refused here. A number that
@@ -207,8 +213,9 @@ class Orders:
     def _require_exclusion_matches_flags(
         self, order: int, exclusion: OrderExclusion | None
     ) -> None:
-        # The flags rank after a missing location, and an unreachable one ranks before a pin, so
-        # only these combinations contradict; whether the roads reach the order, `Problem` judges.
+        # A missing location outranks both flags, and the outside-area flag outranks the
+        # pin-target flag, so only these combinations contradict; whether the roads reach the
+        # order, `Problem` judges.
         outside = bool(self.outside_service_area[order])
         unsent = bool(self.pin_target_not_sent[order])
         if (exclusion is None and (outside or unsent)) or (
@@ -244,15 +251,16 @@ class Orders:
 class Vehicles:
     """The date's vehicles, each with where it starts and ends and its driver, indexed by vehicle.
 
-    The roster pairs each vehicle with one driver, and no driver drives two vehicles on a date
-    (FR-54, BR-20). Depot hours are folded in: a vehicle leaves no earlier than its start depot
-    opens and returns no later than its end depot closes (BR-46).
+    The roster pairs a vehicle with at most one driver, and no driver drives two vehicles on a
+    date (FR-54, BR-39). Depot hours are folded in (BR-46): a vehicle returns no later than its end
+    depot closes, and a daily route leaves no earlier than its start depot opens.
 
-    In a re-optimization the factory writes each convention here once (ADR-050, ADR-105): a
-    vehicle starts where it is placed (BR-51), a withdrawn vehicle ends at its last reported stop
-    (BR-52), and a vehicle that is out is excluded for its state. Only such a vehicle may have no
-    driver, so a vehicle that can take a stop always has one. A vehicle that is out keeps the
-    driver it last had, who may drive another vehicle now, so FR-54 counts only the others.
+    In a re-optimization the factory writes where each vehicle starts and ends, and whether it is
+    out, here (ADR-050, ADR-105): a vehicle starts where it is placed (BR-51), a withdrawn vehicle
+    ends at its last reported stop (BR-52), and a vehicle that is out is excluded for its state.
+    Only such a vehicle may have no driver, so a vehicle that can take a stop always has one. A
+    vehicle that is out may keep the driver it last had, who may drive another vehicle now, so the
+    one-vehicle-per-driver check (FR-54) counts only the others.
 
     Attributes:
         weight_capacity_kg: Weight capacity in kilograms (BR-05).
@@ -270,7 +278,8 @@ class Vehicles:
 
     Raises:
         InvalidProblemError: If the arrays differ in length, hold a value no vehicle can have,
-            roster one driver to two vehicles, or leave a vehicle without a driver that is not out.
+            roster one driver to two vehicles, leave a vehicle without a driver that is not out,
+            or hold an exclusion that disagrees with the vehicle's locations or driver.
     """
 
     weight_capacity_kg: npt.NDArray[np.float64]
@@ -430,27 +439,30 @@ class Drivers:
 class ReoptContext:
     """What a re-optimization's problem holds beyond a daily one, decided once by the factory.
 
-    The rest of ADR-050's conventions are written into `Vehicles`: where each vehicle starts
-    (BR-51) and ends (BR-52), and the state that keeps a vehicle out (BR-106, BR-108). The
-    validator checks only what follows `now`, so a fact never fails a solution (BR-23).
+    Other conventions of ADR-050 are written into `Vehicles`: where each vehicle starts (BR-51)
+    and ends (BR-52), and the state that keeps a vehicle out (BR-106, BR-108). The moved-stop cost
+    of BR-115 is also added to the problem's drop penalties. The validator checks only what
+    follows `now`, so a fact never fails a solution (BR-23).
 
     Attributes:
         now: When the facts were gathered, in seconds since the date's local midnight.
         start_time: When each vehicle's remaining route may leave its start, indexed by vehicle;
             never before `now` (BR-23, BR-51).
         locked: Per order, whether its stop is reported delivered, failed or arrived, so the
-            report serves it and nothing moves it (BR-10, BR-91).
-        stays_on: Per order, the vehicle its stop must stay on, or -1 when it may go to any active
-            vehicle (BR-106, BR-117).
-        orphaned: Per order, whether its stop was on a vehicle that is out, so it leaves that
-            vehicle whatever the solution does (BR-106, BR-115).
+            report serves it and nothing moves it (BR-10, BR-91). A failed stop put back is not
+            locked (FR-75).
+        stays_on: Per order, the vehicle its stop must stay on, or -1 for none: the order is
+            locked, or may go to any active vehicle (BR-106, BR-117).
+        orphaned: Per order, whether its unlocked stop was on a vehicle that is out, so it leaves
+            that vehicle whatever the solution does (BR-106, BR-115).
         pays_to_leave: Per order, whether its stop stays on a vehicle that can serve it, so
             leaving that vehicle, by being dropped, costs the moved-stop cost (BR-115, FR-256). A
             stop that stays but cannot be routed there is dropped whatever the solution does, and
             pays nothing for it (ADR-105). `Problem` checks the flag against the roads.
         no_usable_position: The vehicles with no usable position, for the preview (BR-80, BR-81).
-        warm_start: The current remaining sequences with the orphans left out, for a solver to
-            start from (ADR-044, FR-280).
+        warm_start: The current remaining sequences, for a solver to start from (ADR-044,
+            FR-280). Left out are the orphans, the failed stops put back and the stops their
+            vehicle cannot serve.
 
     Raises:
         InvalidProblemError: If `now` is no number, a time is not finite, a vehicle in

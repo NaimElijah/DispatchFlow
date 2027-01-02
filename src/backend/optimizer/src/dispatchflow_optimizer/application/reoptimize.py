@@ -1,8 +1,8 @@
 """The re-optimization: rebuilds a live day's problem and repairs its routes from where they stand.
 
-`ProblemFactory.reoptimization` alone applies ADR-050's conventions, so the product and the
-disruption simulation build the same problem (BR-42). The worker process and its overrun kill live
-in the adapter (ADR-051, BR-32).
+`ProblemFactory.reoptimization` alone applies ADR-050's conventions, so the product's
+re-optimization and the disruption simulation, once they are built, get the same problem (BR-42).
+The worker process and its overrun kill live in the adapter (ADR-051, BR-32).
 
 To Be Implemented.
 """
@@ -22,8 +22,8 @@ class Reoptimize:
         """Holds the ports the re-optimization uses.
 
         Args:
-            solvers: The service's registry, which holds only FR-20's solvers, OR-Tools and the
-                DispatchFlow solver; the baseline's solver is not in it (FR-39).
+            solvers: The service's registry, which holds only FR-20's solvers: OR-Tools, and the
+                DispatchFlow solver once it is built. The baseline's is never in it (FR-39).
             stopwatch: Times the search for the stats.
         """
         self._solvers = solvers
@@ -33,12 +33,14 @@ class Reoptimize:
         """Builds the problem with `ProblemFactory.reoptimization`, and solves from its warm start.
 
         The solver starts from the problem's warm start: each active vehicle's stops not yet
-        reported, in planned order (ADR-044, FR-280). Only what follows `now` is judged, a
-        reported stop is a fact, and a stop past its window end is a late stop, flagged and not
-        refused (BR-23, BR-10, BR-107). Route stability is part of the cost (FR-37, BR-115), and
-        validation runs inside the limit (NFR-119). The solver's `SearchResult.reached` goes into
-        the stats (NFR-13), and the problem's vehicle exclusions, the withdrawn vehicles
-        included, into `Solved.excluded` (FR-197, FR-267).
+        reported, in planned order, without the orders that can't be routed and without orphans,
+        the stops of a vehicle that can't go on (ADR-044, FR-280). Only what follows `now` is
+        judged (BR-23). A reported stop stays as reported (BR-10), except a failed stop that a
+        dispatcher put back, whose order is planned again (FR-75). A stop with a hard window served
+        past its end is a late stop, flagged and not refused (BR-107). Route stability is part of
+        the cost (FR-37, BR-115), and validation runs inside the limit (NFR-119). The solver's
+        `SearchResult.reached` goes into the stats (NFR-13), and the problem's vehicle exclusions,
+        the withdrawn vehicles included, into `Solved.excluded` (FR-197, FR-267).
 
         It catches the `SearchFailedError` the solver raises, failing or finding no solution
         within its budget, and answers `Failed` with its kind as its result; no other solver is

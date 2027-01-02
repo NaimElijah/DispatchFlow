@@ -14,7 +14,8 @@ class OrderExclusion(StrEnum):
     """Its customer has no coordinates (BR-14)."""
     UNREACHABLE_LOCATION = "unreachable_location"
     """No usable vehicle has a road from its start to the order and on to its end depot (FR-66),
-    or the core flagged its location outside the service area (FR-320, ADR-139 decision 6)."""
+    or the core flagged its location outside the service area (FR-320, ADR-139 decision 6). With no
+    usable vehicle, no order is judged by its roads."""
     PIN_TARGET_NOT_SENT = "pin_target_not_sent"
     """It is pinned to a vehicle or driver the request left out, so nothing can honour its pin
     (FR-228)."""
@@ -35,10 +36,11 @@ class VehicleExclusion(StrEnum):
     """
 
     DEPOT_WITHOUT_LOCATION = "depot_without_location"
-    """Its start or end depot has no coordinates (FR-197)."""
+    """Its start or end depot has no coordinates (FR-197). In a re-optimization the start depot
+    counts only when the vehicle is placed there (BR-51)."""
     NO_ROAD_BETWEEN_DEPOTS = "no_road_between_depots"
-    """The road network has no route from its start to its end depot (FR-66, FR-197). In a
-    re-optimization its start is where the vehicle is now (BR-51)."""
+    """The road network has no route from its start to its end depot (ADR-112 point 7). In a
+    re-optimization its start is where the vehicle is placed (BR-51)."""
     UNAVAILABLE = "unavailable"
     """Marked unavailable before it made a stop (FR-07)."""
     NO_DRIVER = "no_driver"
@@ -58,13 +60,14 @@ ROAD_EXCLUSIONS: Final = frozenset(
 """The exclusions a daily solve knows: the vehicle has no depot location or no road to drive."""
 
 FINISHED_ROUTES: Final = frozenset({VehicleExclusion.FINISHED, VehicleExclusion.WITHDRAWN})
-"""The vehicles whose route counts as finished, so a re-optimization adds no stop (BR-108)."""
+"""The exclusions of a vehicle whose route counts as finished, so a re-optimization adds no stop
+to it (BR-108)."""
 
 OUT_BEFORE_A_STOP: Final = frozenset(
     {VehicleExclusion.UNAVAILABLE, VehicleExclusion.NO_DRIVER, VehicleExclusion.OUT_OF_SHIFT}
 )
-"""The vehicles that are out with no stop made: their stops are orphans, allowed only on an
-active vehicle (BR-106, ADR-050)."""
+"""The exclusions of a vehicle that is out with no stop made: its stops are orphans, allowed only
+on an active vehicle (BR-106, ADR-050)."""
 
 REOPTIMIZATION_EXCLUSIONS: Final = FINISHED_ROUTES | OUT_BEFORE_A_STOP
 """The exclusions only a re-optimization's vehicle state gives."""

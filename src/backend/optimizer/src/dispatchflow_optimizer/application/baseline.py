@@ -40,8 +40,8 @@ class Baseline:
 
         Returns:
             The validated, scored baseline with its drop reasons and excluded vehicles, the
-            validator's refusal, or the failure of the baseline solver, which the use case catches
-            from its `SearchFailedError` as `Failed` with its kind (ADR-004).
+            validator's refusal, or `Failed` with its kind when the use case catches the baseline
+            solver's `SearchFailedError` (ADR-004).
 
         Raises:
             InvalidProblemError: If an input is malformed or contradicts another.

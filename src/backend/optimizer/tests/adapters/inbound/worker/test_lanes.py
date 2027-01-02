@@ -1,7 +1,7 @@
 """A lane: one worker, one job at a time, killed and replaced past its deadline (ADR-051, ADR-199).
 
-Each test runs real worker processes on fake solvers. A lane that should kill gets a deadline of
-milliseconds; any other gets one no test reaches.
+The lane tests run real worker processes, on fake solvers or on targets that load none and
+misbehave. A lane that should kill gets a short deadline; any other gets one no test reaches.
 """
 
 import asyncio
@@ -224,7 +224,7 @@ def test_given_a_worker_that_crashes_in_a_job_when_it_dies_then_the_call_ends_at
     None
 ):
     async def scenario() -> None:
-        # No deadline is near, so only the closed pipe can end the call.
+        # No deadline is near, so only the worker's death can end the call.
         async with lane_of(fake_solvers_worker) as lane:
             await wait_until(lambda: lane.check_ready_and_replace_dead_worker())
 

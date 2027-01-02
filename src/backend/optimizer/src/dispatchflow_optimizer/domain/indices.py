@@ -11,7 +11,8 @@ NO_INDEX: Final = -1
 """An index array's entry for "none": no location, no pin, no driver."""
 
 _INT64: Final = np.iinfo(np.int64)
-"""Every index and priority is held as int64, so a whole number outside it is refused."""
+"""The index and priority arrays hold int64, so `require_int` refuses a whole number outside its
+range."""
 
 
 def require_int(name: str, value: object) -> int:

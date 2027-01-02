@@ -40,14 +40,16 @@ DAILY_LANE = "daily"
 def create_app(worker: WorkerTarget = solver_worker) -> FastAPI:
     """Builds the optimizer's HTTP application.
 
-    It configures the process's logging first, from the ``DISPATCHFLOW_LOG_*`` variables, so every
-    line the service writes is JSON carrying its request's trace ID (ADR-164).
+    It configures the process's logging first, from the ``DISPATCHFLOW_LOG_*`` variables. Every
+    line is one JSON object, but on a console set to ``console``, and a request's own lines carry
+    its trace ID (ADR-164).
 
     The app's lifespan starts and stops the daily lane's solver worker, so a solve never runs in
     this process (ADR-051). The service answers while the worker loads, and is ready after it.
 
     Args:
-        worker: What a solver worker runs. A test passes one whose solvers are fakes.
+        worker: What a solver worker runs. A test passes one of its own, such as one with fake
+            solvers.
 
     Returns:
         The FastAPI application serving the optimization API.

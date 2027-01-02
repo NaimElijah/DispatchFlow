@@ -248,7 +248,8 @@ def test_given_door_windows_and_several_shifts_when_built_then_the_largest_pair_
 
 def test_given_door_orders_and_no_usable_vehicle_when_built_then_l_is_the_longest_shift() -> None:
     # The excluded vehicle's 2-hour shift still counts as a shift on the date, but no route can
-    # serve the door order, so its window 18 h after that shift starts adds nothing: D is 0.
+    # serve the door order, so its window 18 h after that shift ends adds nothing: D, the
+    # door-window part of L, is 0.
     day = DayBuilder()
     nowhere = day.add_depot(None)
     day.add_vehicle(start_depot=nowhere, end_depot=nowhere, shift=(0, 2 * HOUR))

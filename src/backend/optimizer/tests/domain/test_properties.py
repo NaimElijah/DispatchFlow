@@ -79,7 +79,8 @@ def test_given_any_one_order_served_alone_when_costed_then_k_exceeds_the_serving
 
     cost = problem.cost(solution, report.timings)
 
-    # Its cheapest drop, priority 5, costs exactly K (BR-55, BR-121, BR-126).
+    # The order has priority 5, the cheapest to drop, at exactly K: serving it must cost less
+    # (BR-55, BR-121, BR-126).
     assert cost.travel + cost.door_window + cost.fixed_vehicles < problem.penalties.drop_unit
 
 
@@ -90,7 +91,8 @@ def any_day_and_solution(draw: st.DrawFn) -> tuple[Problem, Solution]:
         opens = draw(st.floats(min_value=0, max_value=20_000, allow_nan=False))
         closes = opens + draw(st.floats(min_value=0, max_value=60_000, allow_nan=False))
         day.set_depot_hours(opens=opens, closes=closes)
-    # Most dates have a vehicle; a few have none, so every drop is *no vehicle available*.
+    # Most dates have a vehicle. A few have none, so every order with a location drops as *no
+    # vehicle available*.
     vehicle_count = 0 if one_in_ten(draw) else draw(st.integers(min_value=1, max_value=3))
     if not vehicle_count and draw(st.booleans()):
         # A vehicle that exists but can drive no route (FR-197): the date still has none usable.
@@ -152,7 +154,8 @@ def any_day_and_solution(draw: st.DrawFn) -> tuple[Problem, Solution]:
 
 
 def serves_alone(problem: Problem, order: int) -> bool:
-    """The oracle: some usable vehicle that honours the order's pin serves it alone, validly."""
+    """Says whether some usable vehicle that honours the order's pin serves it alone, breaking no
+    rule: the oracle for *displaced*."""
     pin = problem.orders.pin(order)
     vehicles = problem.vehicles
     everything_else = frozenset(range(len(problem.orders))) - {order}
@@ -201,9 +204,12 @@ def test_given_any_solution_when_drops_explained_then_every_dropped_order_has_a_
 
 
 def reason_agrees_with_capacities(problem: Problem, order: int, reason: DropReason) -> bool:
-    """The capacity oracle, by plain arithmetic: no vehicle that can reach the order by road
-    carries it alone, and the facts are the largest capacities among those vehicles. A routable
-    order on a date with a usable vehicle is reached by at least one."""
+    """Says whether a drop reason is right about capacity, by plain arithmetic.
+
+    If a vehicle that can reach the order by road carries it alone, the reason must not be
+    *capacity*. If none does, it must be *capacity*, with the largest weight and volume capacities
+    among the vehicles that reach the order. A routable order on a date with a usable vehicle is
+    reached by at least one."""
     vehicles, orders, durations = problem.vehicles, problem.orders, problem.durations
     location = int(orders.location[order])
     reaching = [

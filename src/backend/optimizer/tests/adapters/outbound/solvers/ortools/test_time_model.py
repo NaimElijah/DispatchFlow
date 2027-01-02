@@ -1,8 +1,9 @@
-"""The OR-Tools solver plans within windows, shifts, depot hours and the break reserve (#166).
+"""The OR-Tools solver plans within windows, shifts, depot hours and the break reserve.
 
-Every search stops on a solution limit (NFR-82). The first solution is enough to show that the model
-lets through only routes the validator accepts; a test that needs every order that fits served
-searches past it, since the first may drop one (ADR-194). What doesn't fit is dropped.
+Every search is given a solution limit (NFR-82). Most take the first solution, which is enough to
+show that the model lets through only routes the validator accepts. Where the first solution may
+drop an order that fits, a test that needs that order served searches past it (ADR-194). What
+doesn't fit is dropped.
 """
 
 import math
@@ -43,7 +44,7 @@ def search_past_first_solution(problem: Problem) -> SearchResult:
     """Searches past the first solution, which may drop an order a short search serves.
 
     With every order droppable, path cheapest arc's first solution leaves out an order whose
-    next arc doesn't fit; ten solutions served every one of 2,000 planted days (#176).
+    next arc doesn't fit; ten solutions served every one of 2,000 planted days (ADR-194).
     """
     solver: Solver = OrToolsSolver()
     return solver.solve(problem, None, SEARCH, SEED)
@@ -182,7 +183,7 @@ def test_given_the_starting_buckets_and_buffer_when_solved_then_the_retimed_rout
 
 def test_given_a_vehicle_too_late_for_its_own_depot_drive_when_solved_then_another_serves() -> None:
     # The first vehicle's end depot is 2,000 s away and its shift lasts 1,000 s, so even an empty
-    # route breaks it. It stays out of the model rather than making every day infeasible.
+    # route breaks it. It stays out of the model rather than making the whole model infeasible.
     day = DayBuilder()
     far = day.add_depot(2_000)
     day.add_vehicle(shift=(0, 1_000), end_depot=far)
@@ -362,7 +363,8 @@ def test_given_a_door_order_a_vehicle_reaches_after_its_window_when_solved_then_
 
 
 def test_given_no_vehicle_with_time_for_a_route_when_solved_then_dropped_for_shift() -> None:
-    # Until drops (#176) this day failed whole. Depot to the order to the far depot is 2,000 s.
+    # Depot to the order to the far depot is 2,000 s, past the shift's end, and so is the empty
+    # route: no vehicle enters the model. The order is dropped, and the solve doesn't fail (FR-18).
     day = DayBuilder()
     far = day.add_depot(2_000)
     day.add_vehicle(shift=(0, 1_000), end_depot=far)
@@ -526,7 +528,7 @@ def test_given_any_day_with_a_timed_plan_when_solved_then_every_order_served_and
 def test_given_any_timed_day_when_solved_then_its_solution_is_accepted(
     problem: Problem,
 ) -> None:
-    # NFR-171: whatever the solver returns, the validator accepts, on any travel model.
+    # NFR-171: whatever the solver returns, the validator accepts, on every drawn travel model.
     result = solve(problem)
 
     assert_accepted(problem, result.solution)

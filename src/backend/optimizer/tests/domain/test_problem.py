@@ -1,7 +1,7 @@
 """The refusals of `Problem`, `Vehicles` and `Orders` when one part of a built problem is wrong.
 
-`ProblemFactory` never builds these; each test replaces one part of a valid problem, as a caller
-building the values directly could.
+`ProblemFactory` never builds these; each refusal case replaces one part of a valid problem, as a
+caller building the values directly could. The last tests show what is still accepted.
 """
 
 import math
@@ -238,7 +238,7 @@ def test_given_a_valid_problem_when_rebuilt_unchanged_then_accepted() -> None:
 
 
 def test_given_whole_floats_in_an_int_column_when_built_then_held_as_int64() -> None:
-    # Only a lossy conversion is refused: 3.0 is the int 3.
+    # A float that is a whole number converts without loss, so it is accepted: 3.0 is the int 3.
     problem = a_problem()
 
     rebuilt = replace(problem, orders=replace(problem.orders, priority=[1.0, 5.0]))  # type: ignore[arg-type]

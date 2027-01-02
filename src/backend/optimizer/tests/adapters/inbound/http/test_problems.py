@@ -1,4 +1,7 @@
-"""Every error `POST /v1/solve` answers, as the contract's `Problem` (#156's review, 16 and 19)."""
+"""The service's error answers 400, 404, 405, 422 and 500, each as the contract's `Problem`.
+
+`test_body_limit.py` holds the 413's cases, and `test_lanes.py` the 503's and 504's.
+"""
 
 import json
 import time
@@ -123,7 +126,7 @@ def test_given_a_matrix_of_the_wrong_length_when_posted_then_422_invalid_problem
 
     response = send(client, "POST", "/v1/solve", body)
 
-    # NFR-19: the domain's message names sizes and values, so the answer carries none of it.
+    # NFR-19: an error's message may quote the problem, so the answer carries none of it.
     assert assert_problem(response, 422, "Unprocessable Content", "INVALID_PROBLEM")["params"] == {}
 
 

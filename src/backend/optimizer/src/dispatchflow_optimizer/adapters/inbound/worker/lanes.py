@@ -1,8 +1,9 @@
 """A lane: the HTTP process's side of one solver worker (ADR-051, ADR-199).
 
 The lane starts the worker, gives it one job at a time, and kills and replaces it when a job passes
-its deadline or the worker dies. Its state changes only on the event loop, so it needs no lock; what
-blocks, starting a process and waiting on its pipe, runs in a thread.
+its deadline, the worker dies, or a job or its answer can't cross the pipe. A worker that can't load
+is started again after a pause. The lane's state changes only on the event loop, so it needs no
+lock; what blocks, starting a process and waiting on its pipe, runs in a thread.
 """
 
 import asyncio
@@ -29,7 +30,7 @@ _log = structlog.stdlib.get_logger(__name__)
 
 
 class LaneNotReadyError(Exception):
-    """The lane can't take a job now: it runs one, or its worker hasn't loaded."""
+    """The lane can't take a job now: it runs one, its worker hasn't loaded, or it is stopped."""
 
 
 class SolveOverranError(Exception):
@@ -37,11 +38,11 @@ class SolveOverranError(Exception):
 
 
 class WorkerDiedError(Exception):
-    """The worker ended before it answered the job, or its answer could not be read."""
+    """The worker ended before it answered, or the job or its answer could not cross the pipe."""
 
 
 def deadline_seconds(budget: Budget, grace_seconds: float, longest_limit_seconds: float) -> float:
-    """How long a job may run before its worker is killed (ADR-199 decision 2).
+    """Returns how long a job may run before its worker is killed (ADR-199 decision 2).
 
     Args:
         budget: The job's budget.
@@ -173,8 +174,8 @@ class Lane:
         try:
             answer = await asking
         except Exception as error:  # noqa: BLE001 -- whatever it is, the lane must not stay busy
-            # The two sides no longer understand each other, so this worker is done. Its type
-            # alone is logged: the message may quote the problem (NFR-19).
+            # The two sides no longer understand each other, so this worker is done. The error's
+            # type alone is logged: its message may quote the problem (NFR-19).
             worker.kill()
             _log.error(
                 "Solver worker and its lane could not exchange a job",
@@ -264,7 +265,11 @@ _COULD_NOT_LOAD = "Solver worker could not load; its lane tries again after a pa
 
 
 class _Worker:
-    """A worker process and this process's end of its pipe. Its methods block, but for `kill`."""
+    """A worker process and this process's end of its pipe.
+
+    The constructor, `wait_until_loaded`, `ask` and `kill_and_clean_up` block; `is_alive` and
+    `kill` don't.
+    """
 
     def __init__(
         self, lane: str, target: WorkerTarget, log_format: LogFormat, log_level: LogLevel
@@ -287,14 +292,14 @@ class _Worker:
         return self._process.is_alive()
 
     def wait_until_loaded(self) -> bool:
-        """Whether the worker reported ready, false if it ended first."""
+        """Waits for the worker to report ready; returns false if it ends first."""
         try:
             return isinstance(self._receive(), Ready)
         except EOFError, OSError:
             return False
 
     def ask(self, job: Job) -> Answer | None:
-        """The worker's answer, or None if it ended, or was killed, before giving one."""
+        """Sends a job and returns the worker's answer, or None if it ended or was killed first."""
         try:
             self._pipe.send(job)
             answer: Answer = self._receive()

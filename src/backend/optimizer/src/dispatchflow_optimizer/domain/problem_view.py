@@ -72,7 +72,7 @@ class ProblemView(Protocol):
         """The re-optimization's context, or None for a daily solve."""
 
     def is_locked(self, order: int) -> bool:
-        """Says whether a re-optimization holds an order's stop as reported."""
+        """Says whether a re-optimization has locked an order's stop; see `Problem.is_locked`."""
 
     def unserved(self, solution: Solution) -> tuple[int, ...]:
         """Every order a solution leaves on no route, locked ones excepted."""

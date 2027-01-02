@@ -17,7 +17,7 @@ src/backend/optimizer/src/dispatchflow_optimizer/adapters/inbound/http/generated
 # A .env file anywhere in the build context, not only at its root, never enters an image
 **/.env*
 **/*.env
-# Nor does a key or a certificate, which the root .gitignore keeps out of the repository too
+# Nor does a .pem, .key, .p12 or .jks file, the keys and certificates the root .gitignore names
 **/*.pem
 **/*.key
 **/*.p12

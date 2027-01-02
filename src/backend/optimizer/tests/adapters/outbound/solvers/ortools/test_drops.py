@@ -1,8 +1,9 @@
 """The OR-Tools solver drops what doesn't fit instead of failing (BR-54, BR-55, FR-18, FR-223).
 
-Each reason is checked through `Problem.explain_drop` on the solver's own solution, the path the
-product takes, and every solution must pass the validator. Every search ends on a solution limit,
-never a wall clock (NFR-82).
+The file also covers pins (FR-91), the fixed vehicle cost (FR-21) and the stall limit (ADR-194).
+Drop reasons are read through `Problem.explain_drop` on the solver's own solution, the path the
+product takes. Each solution passes the validator, but for the one test that reads only `reached`.
+Every search is given a solution limit, never a wall clock (NFR-82).
 """
 
 import pytest
@@ -103,9 +104,10 @@ def test_given_a_round_trip_past_every_shift_when_solved_then_dropped_for_shift(
 def test_given_room_for_one_of_two_orders_when_solved_then_priority_one_served_and_priority_five_dropped() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
-    # BR-54: the priority-5 order is the nearer one, so only its penalty, not the detour, keeps
-    # the priority-1 order on the route. The order with no location has no node, so every order
-    # after it has a node of another number; its priority 1 would keep the wrong one.
+    # BR-54: the priority-5 order is the nearer one, so only the priority-1 order's larger penalty,
+    # not its detour, keeps it on the route. The order with no location has no node, so every order
+    # after it has a node of another number. Read by node number, the unlocated order's priority 1
+    # would fall on the priority-5 order and keep that one instead.
     day = DayBuilder()
     day.add_vehicle(weight=100)
     unlocated = day.add_order(None, priority=1)
@@ -197,7 +199,7 @@ def test_given_an_order_pinned_to_a_vehicle_behind_one_that_is_out_when_solved_t
 def test_given_an_order_pinned_to_a_driver_whose_index_differs_from_their_vehicles_when_solved_then_it_rides_with_them() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
-    # The first driver has no vehicle, so every vehicle's driver has another number than it.
+    # The first driver has no vehicle, so each vehicle's driver has a number unlike the vehicle's.
     day = DayBuilder()
     day.add_driver()
     far = day.add_depot(5_000)
