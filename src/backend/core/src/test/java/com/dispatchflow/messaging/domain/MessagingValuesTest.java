@@ -79,6 +79,11 @@ class MessagingValuesTest {
         assertThatThrownBy(() -> DispatchPhone.ofStored("035551234")).isInstanceOf(StoredStateInvalid.class);
     }
 
+    @Test
+    void GivenAStoredDispatchPhoneThatIsOnlyACountryCode_WhenRestored_ThenItIsStoredStateInvalid() {
+        assertThatThrownBy(() -> DispatchPhone.ofStored("+972")).isInstanceOf(StoredStateInvalid.class);
+    }
+
     // --- quarter hours (FR-351, ADR-108)
 
     @Test
