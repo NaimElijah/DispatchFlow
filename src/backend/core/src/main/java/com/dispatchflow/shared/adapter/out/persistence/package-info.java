@@ -1,9 +1,17 @@
 /**
- * The persistence adapter every module shares (ADR-126): the auto-applied converters that store
- * the kernel's single-value types in one column each, and the instantiators that rebuild its
- * multi-column {@code @Embeddable} values. It is an adapter, not part of the kernel, so the
- * kernel's purity rules leave it out, and the kernel never names one of its classes. It will also
- * implement {@code ProcessedEvents}, which no class implements yet (ADR-130 decision 5).
+ * The persistence adapter every module shares (ADR-126). It holds:
+ *
+ * <ul>
+ *   <li>the auto-applied converters that store a kernel value, such as {@code Weight}, or a {@code
+ *       Duration} in one column; those of the typed IDs are in the {@code id} package;
+ *   <li>the instantiators that rebuild the kernel's multi-column {@code @Embeddable} values;
+ *   <li>{@code VersionedSave}, through which a save moves a root's version;
+ *   <li>{@code OpenTransaction}, the check that a read-write transaction is open.
+ * </ul>
+ *
+ * <p>It is an adapter, not part of the kernel, so the kernel's purity rules leave it out, and the
+ * kernel never names one of its classes. The class that implements {@code ProcessedEvents} goes
+ * here once a listener that records its deliveries there is built (ADR-130 decision 5).
  *
  * <p>Hibernate reads the registrations below when it scans this package, so {@code TimeWindow},
  * {@code GeoPoint} and {@code DaySeconds} are rebuilt through {@code

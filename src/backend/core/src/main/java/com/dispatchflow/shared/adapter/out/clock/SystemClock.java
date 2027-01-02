@@ -16,7 +16,7 @@ public final class SystemClock implements com.dispatchflow.shared.application.Cl
 
     private final java.time.Clock source;
 
-    /** Creates the clock over the system's UTC clock; the one Spring calls. */
+    /** Creates the clock over the system's UTC clock. Spring calls this constructor. */
     public SystemClock() {
         this(java.time.Clock.systemUTC());
     }

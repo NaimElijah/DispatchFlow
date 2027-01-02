@@ -83,10 +83,11 @@ class DispatchFlowApplicationIT {
     }
 
     /**
-     * These loggers write SQL, bind values, values read or the server's error detail, all of which
-     * hold personal data, at DEBUG Spring MVC's exceptions and bodies whole (NFR-19, ADR-170), or below
-     * INFO what a request carries to Tomcat, such as every whole cookie header (ADR-171). An explicit
-     * level keeps them quiet when the root level, or Boot's {@code trace=true}, is raised.
+     * These loggers can quote personal data, so each has a level of its own. Below INFO, some at
+     * DEBUG and others only at TRACE, they write SQL, bind values, values read, the server's error
+     * detail, Spring MVC's exceptions and bodies whole (NFR-19, ADR-170), or what a request carries
+     * to Tomcat, such as every whole cookie header (ADR-171). The explicit level keeps them quiet
+     * when the root level, or Boot's {@code trace=true}, is raised.
      */
     @ParameterizedTest
     @ValueSource(
@@ -106,10 +107,10 @@ class DispatchFlowApplicationIT {
     }
 
     /**
-     * These Spring loggers write a refused request's details at WARN: the client's method for a 405,
-     * an exception Spring's default resolver answers whole, which it does only once the contract's
-     * handler has failed, a failure Spring logs at WARN itself (NFR-19, ADR-170), and a path the
-     * handler of static files refuses or can't place (ADR-171).
+     * These Spring loggers write a refused request's details at WARN (NFR-19, ADR-170, ADR-171):
+     * the client's method for a 405; the whole of an exception that Spring's default resolver
+     * answers, which happens only once the contract's handler has failed, itself a failure that
+     * Spring logs at WARN; and a path that the handler of static files refuses or can't place.
      */
     @ParameterizedTest
     @ValueSource(

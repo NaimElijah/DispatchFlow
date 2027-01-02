@@ -22,22 +22,22 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * The stand-in session: until sign-in is built, every request that presents no credential is
- * signed in as the entry of the shared list of seeded accounts that {@value #ACCOUNT} names, the
- * Dispatcher wherever a run sets it, with the fixed session {@link #SESSION} (ADR-121 decision 5,
- * ADR-140 decision 4, ADR-147, ADR-148). So the calls built before sign-in, which take an {@code
- * Actor}, run, and their audit records name an account and a session (NFR-93).
+ * The stand-in session: until sign-in is built, it signs a request in as the entry of the shared
+ * list of seeded accounts that {@value #ACCOUNT} names, with the fixed session {@link #SESSION}
+ * (ADR-121 decision 5, ADR-140 decision 4, ADR-147, ADR-148). The tests and {@code just core-run}
+ * name the Dispatcher, and so does the Compose core by default. It signs in only a request that
+ * presents no credential, that names a loopback host, and that no browser sent from another
+ * origin's page. So the calls built before sign-in, which take an {@code Actor}, run, and their
+ * audit records name an account and a session (NFR-93).
  *
  * <p>It fails closed. It exists only when the active profiles are exactly {@code dev} or exactly
  * {@code test} ({@link StandInOnly}), and {@link StandInGuard} refuses to boot with its
  * configuration otherwise, or in a deployed environment. A request that presents a credential, an
  * {@code Authorization} header or the refresh cookie {@value #REFRESH_COOKIE}, is left without a
- * principal, so a presented token that fails answers 401 under every profile; until #199 builds the
- * token filter, every presented token fails. A request to another host than the loopback names, or
- * one a browser sent from another origin's page, is left without a principal too. The main
- * classpath's {@code dev} file names no account, so a deployment that runs {@code dev} by mistake
- * refuses to boot. Building sign-in deletes this class, but not the guard, which every other
- * stand-in still needs (ADR-148).
+ * principal, so a call under {@code /api} with a token that fails answers 401 under every profile;
+ * until #199 builds the token filter, every presented token fails. The main classpath's {@code dev}
+ * file names no account, so a deployment that runs {@code dev} by mistake refuses to boot. Building
+ * sign-in deletes this class, but not the guard, which every other stand-in still needs (ADR-148).
  */
 @Component
 @StandInOnly
@@ -48,9 +48,10 @@ class StandInSession extends OncePerRequestFilter {
     static final String ACCOUNT = StandInProfiles.STAND_IN + ".account";
 
     /**
-     * The refresh token's cookie (ADR-069): a {@code __Host-} cookie, sent on every request to the
-     * host, which only the refresh and sign-out endpoints read. #199 sets and reads it under this
-     * name.
+     * The refresh token's cookie (ADR-069): a {@code __Host-} cookie, which a browser sends on
+     * every request to the host. Sign-in (#199), once built, sets it under this name, and only the
+     * refresh and sign-out endpoints will read its value. This filter only checks whether a request
+     * has it.
      */
     static final String REFRESH_COOKIE = "__Host-refresh";
 
@@ -66,8 +67,9 @@ class StandInSession extends OncePerRequestFilter {
     // The loopback names a Host header carries, in lower case; an IPv6 literal comes bracketed.
     private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
     private static final String SEC_FETCH_SITE = "Sec-Fetch-Site";
-    // A browser sends same-origin from the core's own origin, which the web app reaches it through,
-    // and none for a request the user made, such as a typed address (Fetch Metadata).
+    // A browser sends same-origin for a request to the page's own origin, which is how the web app
+    // reaches the core, through its server's proxy, and none for a request the user made, such as a
+    // typed address (Fetch Metadata).
     private static final Set<String> OWN_PAGES = Set.of("same-origin", "none");
 
     private final SignedInCaller standIn;
@@ -124,9 +126,9 @@ class StandInSession extends OncePerRequestFilter {
      * ForwardedHeaderFilter}, rewrites the server name from {@code X-Forwarded-Host} or {@code
      * Forwarded}, which any client may send. A host name is case-insensitive (RFC 9110). A request
      * with no {@code Host} header falls back to the server name: MockMvc's requests carry none, so
-     * every {@code @IntegrationTest} reaches the stand-in this way. It is no browser's, since every
-     * browser sends one and Tomcat refuses an HTTP/1.1 request without it, and a client that omits it
-     * could as well send {@code Host: localhost}.
+     * every {@code @IntegrationTest} reaches the stand-in this way. No browser's request lacks the
+     * header, since every browser sends it and Tomcat refuses an HTTP/1.1 request without it, and a
+     * client that omits it could as well send {@code Host: localhost}.
      */
     private static String hostNameOf(HttpServletRequest request) {
         String host = request.getHeader(HttpHeaders.HOST);

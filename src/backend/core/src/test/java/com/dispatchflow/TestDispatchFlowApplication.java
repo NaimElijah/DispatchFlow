@@ -17,17 +17,18 @@ import org.springframework.context.annotation.PropertySource;
  * that account itself ({@link CoreRun}). It turns Flyway on here, never in {@code
  * application-dev.properties}: the Compose core reads that file too, and connects as {@code app},
  * which may not migrate (ADR-146 decision 4). And it pins the loopback address here, so that no
- * exported {@code SERVER_ADDRESS} lets another machine reach a core that signs every call in
- * (ADR-140 decision 4, ADR-148).
+ * exported {@code SERVER_ADDRESS} lets another machine reach a core that signs callers in without a
+ * credential (ADR-140 decision 4, ADR-148).
  *
  * <p>It runs in Israel's zone, as the tests ({@code argLine}) and the core's image ({@code
  * ENTRYPOINT}) do, so a bug around a clock change shows the same in each (ADR-088, #250). It sets
  * the zone itself, so a run started from the IDE gets it too, and the Maven plugin is left a
  * developer's own JVM options, such as a debugger's (ADR-152).
  *
- * <p>Its console is readable text, each line carrying the request's trace ID, and the deployed
- * services' JSON goes to the file that {@code LOGGING_FILE_NAME} names: {@code just core-run} sets
- * it to the repository's {@code logs/core.log}, and a run from the IDE writes no file (ADR-164).
+ * <p>Its console is readable text, each line carrying the request's trace ID. The file that {@code
+ * LOGGING_FILE_NAME} names gets the JSON lines that other runs write to their console: {@code just
+ * core-run} sets it to the repository's {@code logs/core.log}, and a run from the IDE writes no
+ * file (ADR-164).
  * The tests and the Compose core never start here, so their console stays JSON. The text console
  * prints no key-value pairs, since the JSON scrubber never sees it: they are read in the file.
  */
@@ -58,8 +59,8 @@ public class TestDispatchFlowApplication {
     }
 
     /**
-     * The stand-in's account for this run, from {@code core-run.properties}, which the main
-     * classpath's {@code dev} file leaves out (ADR-147). A {@code @PropertySource} ranks below the
+     * The stand-in's account for this run, read from {@code core-run.properties}, since the main
+     * classpath's {@code dev} file names none (ADR-147). A {@code @PropertySource} ranks below the
      * environment, so a variable set for one run picks another entry.
      */
     @TestConfiguration(proxyBeanMethods = false)

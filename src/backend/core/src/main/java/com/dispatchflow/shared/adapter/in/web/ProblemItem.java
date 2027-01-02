@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  *     parameter or none; one longer than {@link Problems#MAX_POINTER_LENGTH} code points is cut to
  *     its deepest ancestor within that length
  * @param parameter the failing parameter, or {@code null} when the item names a pointer or none
- * @param params the values the code's text needs, never the refused value
+ * @param params the values the code's text needs. A 400's item never holds the refused value; a
+ *     422's refusal may name it, such as {@code DATE_IN_PAST}'s date
  */
 public record ProblemItem(
         String code, @Nullable String pointer, @Nullable Parameter parameter, Map<String, Object> params) {

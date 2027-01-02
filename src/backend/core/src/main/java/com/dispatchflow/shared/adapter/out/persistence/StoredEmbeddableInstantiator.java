@@ -11,8 +11,8 @@ import org.jspecify.annotations.Nullable;
  * Rebuilds a multi-column value from its stored columns through {@link
  * StoredStateInvalid#restoreOrThrow} (ADR-126), so a stored value its type refuses is an incident,
  * not a refusal. All columns null is a null value; some of them null is a damaged row. The kernel's
- * instantiators extend it, and so does a module's own when its value's constructor checks a rule
- * (ADR-127); a value whose parts may be null on their own needs another instantiator.
+ * instantiators extend it, and so does a module's own when its value's constructor checks a rule; a
+ * value whose parts may be null on their own needs another instantiator.
  *
  * <p>Hibernate hands an embeddable's values in the alphabetical order of its attributes' names, so
  * each subclass reads them by that order, not the record's.

@@ -92,9 +92,10 @@ import org.springframework.web.servlet.function.ServerResponse;
 
 /**
  * The caller of a call under {@code /api/v1}, end to end in Spring Boot's own MVC configuration
- * with every bean of {@code web} and no database: the stand-in session sets the principal, the
- * access interceptor builds the caller or answers 401, and the call wrapper binds the two holders
- * that a test-only controller reads (ADR-140 decisions 3, 4 and 7, ADR-147).
+ * with every bean of {@code web} and no database: the stand-in session sets the principal, but
+ * where a test runs without it, the access interceptor builds the caller or answers 401, and the
+ * call wrapper binds the two holders that a test-only controller reads (ADR-140 decisions 3, 4 and
+ * 7, ADR-147).
  */
 class AccessInterceptorTest {
 
@@ -456,7 +457,7 @@ class AccessInterceptorTest {
     @Test
     void GivenASignedInChangingCallOverTheBodyLimit_WhenTheContractRefusesIt_Then413AndOneRecordWithItsCode() {
         runUnderProfile(StandInProfiles.TEST, fixture -> {
-            // One byte over BodySizeLimit.MAX_BODY_BYTES, which is package-private to web.
+            // Over BodySizeLimit.MAX_BODY_BYTES, which is package-private to web.
             String overTheLimit = "{\"text\":\"" + "a".repeat(1_048_576) + "\"}";
 
             MvcTestResult result = fixture.mvc()

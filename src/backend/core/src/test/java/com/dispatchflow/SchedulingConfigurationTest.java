@@ -228,7 +228,7 @@ class SchedulingConfigurationTest {
                 change);
     }
 
-    /** The import previews' sweep over no import, which never runs here: its first hour is far off. */
+    /** The import previews' sweep over no import, harmless if the hour turns during the test. */
     private static ExpireImportPreviews idleSweep() {
         return new ExpireImportPreviews(new ExpireImportPreviewsChange(
                 new InMemoryImportBatchRepository(),

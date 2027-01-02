@@ -23,7 +23,9 @@ import org.springframework.web.util.pattern.PathPatternParser;
  * rewrites an answer or its {@code ETag} (ADR-157).
  *
  * <p>It sets the header before the rest of the chain runs, so a refusal carries it too, whichever
- * filter, interceptor or handler writes it, and the error page Tomcat dispatches to keeps it.
+ * filter, interceptor or handler writes it, and the error page Tomcat dispatches to keeps it. Only
+ * Tomcat's own refusal of a request it can't read, such as a {@code [} in the path, comes before
+ * any filter and goes without it.
  *
  * <p>It reads the path as the handler mapping and the access interceptor do, each segment decoded
  * as UTF-8 with its path parameters taken off, so every path they serve under {@code /api} gets the

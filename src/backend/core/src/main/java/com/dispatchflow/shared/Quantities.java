@@ -30,8 +30,9 @@ final class Quantities {
      * @param maxIntegerDigits the integer digits its column holds
      * @param measure what the quantity measures, for the error
      * @return the normalized quantity
-     * @throws RuleViolation with {@link QuantityOutOfRange} when the column can't hold it, or with
-     *     {@link NonPositiveQuantity} when it is zero or negative
+     * @throws RuleViolation with {@link QuantityOutOfRange} when the column can't hold it, or when
+     *     it is written with more than {@link #MAX_INPUT_SCALE} decimals, trailing zeros included;
+     *     or with {@link NonPositiveQuantity} when it is zero or negative
      */
     static BigDecimal normalizeOrRefuse(BigDecimal value, int maxIntegerDigits, Measure measure) {
         Objects.requireNonNull(value, "value");

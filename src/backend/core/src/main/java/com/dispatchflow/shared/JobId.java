@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Names one queued or running solve job (DL §4.4).
+ * Names one solve job (DL §4.4).
  *
  * <p>A typed ID, so one kind of ID can't be passed for another (DL §3.3). The UUID's version is not
  * checked: {@code IdGenerator} makes version 7, and the domain only carries it.

@@ -81,8 +81,8 @@ final class ContractBreaks {
     }
 
     /**
-     * Whether a body over its limit caused this, at any depth: the one place causes are walked, for
-     * {@code web}'s own marker, which a converter wraps.
+     * Whether a body over its limit caused this, at any depth of the cause chain, since a converter
+     * wraps {@code web}'s own marker of it.
      *
      * @param thrown the exception
      * @return {@code true} when {@link BodySizeLimit.BodyTooLarge} is in its cause chain
@@ -118,7 +118,8 @@ final class ContractBreaks {
     }
 
     /**
-     * Every failing parameter of a validated method, at once, each with its place.
+     * Every failing parameter and body of a validated method, at once: a parameter with its name
+     * and place, and a body's field or element at its pointer.
      *
      * @param invalid Spring's method validation result
      * @return one item per error
@@ -208,7 +209,8 @@ final class ContractBreaks {
      * The item of a parameter that doesn't convert to its type.
      *
      * @param mismatch Spring's exception
-     * @return a wrong-type item, with the parameter's name and the place its annotation names
+     * @return a wrong-type item, with the parameter's name and the place its annotation names; a
+     *     mismatch that is no handler argument's is taken as a query parameter
      */
     static ProblemItem toWrongTypeItem(TypeMismatchException mismatch) {
         if (mismatch instanceof MethodArgumentTypeMismatchException argument) {

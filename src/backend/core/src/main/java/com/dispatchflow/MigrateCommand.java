@@ -18,9 +18,10 @@ import org.springframework.core.env.MapPropertySource;
  *
  * <p>Its context starts the data source and Flyway and nothing else, so the owner's credential never
  * reaches the application's own beans: no web server, job or adapter. Flyway runs on the same pool
- * settings as the core, from {@code application.properties}: UTC, no server error detail, the
- * 2-second lock timeout a migration waits at most, and READ COMMITTED (ADR-136, ADR-145, ADR-162).
- * The class is no {@code @Configuration}, so the core's component scan never picks it up.
+ * settings as the core, from {@code application.properties}: UTC, no server error detail, READ
+ * COMMITTED, and the 2-second lock timeout, which is the longest a migration waits for a lock
+ * unless it sets its own limit (ADR-136, ADR-145, ADR-162). The class is no {@code @Configuration},
+ * so the core's component scan never picks it up.
  */
 @ImportAutoConfiguration({DataSourceAutoConfiguration.class, FlywayAutoConfiguration.class})
 public final class MigrateCommand {
@@ -29,9 +30,10 @@ public final class MigrateCommand {
     public static final String NAME = "migrate";
 
     /**
-     * Turns Flyway on in the command's context alone, above every property file, which keep it off.
-     * No profile or property file does it, so no run of the whole core, a Compose service given the
-     * owner's credential but not this command among them, can turn Flyway on by naming one.
+     * Turns Flyway on in the command's context alone, above every property file; those in the jar
+     * keep it off. No profile or property file there does it, so no run of the whole core, a
+     * Compose service given the owner's credential but not this command among them, can turn Flyway
+     * on by naming one.
      */
     static final ApplicationContextInitializer<ConfigurableApplicationContext> FLYWAY_ON =
             context -> context.getEnvironment()

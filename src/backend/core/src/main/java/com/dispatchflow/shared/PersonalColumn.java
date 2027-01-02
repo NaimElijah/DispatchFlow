@@ -8,10 +8,12 @@ import java.lang.annotation.Target;
 
 /**
  * Marks an entity attribute whose columns hold personal data, so the data inventory's list of them
- * can be checked against the mapping (NFR-72, NFR-261, ADR-075, ADR-181). The command that exports,
- * corrects or anonymizes a person's rows on request finds them through that list (NFR-49), so a
- * personal column left unmarked would be missed. Retention doesn't read it: each aggregate's own
- * anonymize or erase method clears its personal columns, and must clear a new one too (NFR-260).
+ * can be checked against the mapping (NFR-72, NFR-261, ADR-075, ADR-181).
+ *
+ * <p>Once the command that exports, corrects or anonymizes a person's data on request (NFR-49) is
+ * built, it finds that person's columns through the list, so a personal column left unmarked
+ * would be missed. Retention doesn't read the list: where an aggregate is anonymized or erased in
+ * place, its own method clears its personal columns, and must clear a new one too (NFR-260).
  *
  * <p>It goes on the field that maps the columns, in a domain class or a persistence adapter's
  * stored class alike. A mark on an embedded value covers each of its columns. A mark on a

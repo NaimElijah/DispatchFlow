@@ -19,9 +19,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * The table from an aggregate's name to the record a race's refused record names (NFR-93, ADR-162).
  * Its completeness check enumerates the aggregate roots themselves, the concrete {@code @Entity}
- * subclasses of {@code AggregateRoot}, and spells each name as the JPA metamodel does, since {@code
- * VersionedSave} throws for every root it saves under that name, and each hand-written check spells
- * it as the class's simple name, which is the same name.
+ * subclasses of {@code AggregateRoot}, and spells each name as the JPA metamodel does: that is the
+ * kind {@code VersionedSave} puts in the {@code StaleVersion} it throws for a root, and each
+ * hand-written check spells the class's simple name, which is the same name.
  */
 class AggregateRecordsTest {
 

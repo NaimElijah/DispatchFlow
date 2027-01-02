@@ -25,13 +25,16 @@ import org.springframework.core.Ordered;
  */
 public final class HandlerOrder {
 
-    /** Each module's handler of its own application exceptions, in its {@code adapter.in.web}. */
+    /** A module's handler of its own application exceptions, in its {@code adapter.in.web}. */
     public static final int MODULE = Ordered.LOWEST_PRECEDENCE - 3;
 
     /** {@code web}'s handler of requests that break the contract, and of Spring MVC's own errors. */
     public static final int CONTRACT = Ordered.LOWEST_PRECEDENCE - 2;
 
-    /** {@code web}'s handler of the kernel's errors. */
+    /**
+     * {@code web}'s handler of the kernel's errors, and {@code web.security}'s handler of a call
+     * with no signed-in caller.
+     */
     public static final int KERNEL = Ordered.LOWEST_PRECEDENCE - 1;
 
     /** {@code web}'s handler of any other exception thrown by a handler. */

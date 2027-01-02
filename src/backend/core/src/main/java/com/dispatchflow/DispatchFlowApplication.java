@@ -27,11 +27,12 @@ public class DispatchFlowApplication {
      * SchemaDraftCommand#NAME}, writes the schema draft and returns ({@link SchemaDraftCommand}).
      *
      * @param args command-line arguments, passed on to Spring Boot, the command's name left out
-     * @throws IllegalArgumentException when an argument isn't a {@code --} option, but for a first
-     *     {@value MigrateCommand#NAME} or {@value SchemaDraftCommand#NAME}, or is either command
-     *     written as an option, such as {@code --migrate}:
-     *     Spring Boot would ignore it, so a misplaced or misspelt command would start the whole core in
-     *     the migrate step's place, holding the owner's credential, and never exit (ADR-146)
+     * @throws IllegalArgumentException when the first argument is neither {@value
+     *     MigrateCommand#NAME} nor {@value SchemaDraftCommand#NAME}, and some argument isn't a
+     *     {@code --} option or is either command written as an option, such as {@code --migrate}.
+     *     Spring Boot would ignore it, so a misplaced or misspelt command would start the whole
+     *     core in the migrate step's place, holding the owner's credential, and never exit
+     *     (ADR-146)
      */
     public static void main(String[] args) {
         if (args.length > 0 && MigrateCommand.NAME.equals(args[0])) {

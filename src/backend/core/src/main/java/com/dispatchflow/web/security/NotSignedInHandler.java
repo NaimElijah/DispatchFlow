@@ -15,8 +15,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * Answers a call with no principal: 401 {@value Problems#ACCESS_TOKEN_REFUSED}, with empty {@code
  * params} and exactly {@code WWW-Authenticate: Bearer}, so a missing, an expired, a malformed and a
  * revoked token look the same (ADR-140 decision 7). Spring MVC hands it the exception the access
- * interceptor throws, through the served JSON converter, as every other problem. It logs the
- * refusal at INFO with its status and code, as the kernel's handler does.
+ * interceptor throws, and writes its answer through the served JSON converter, as it does every
+ * other problem. It logs the refusal at INFO with its status and code, as the kernel's handler
+ * does.
  */
 @RestControllerAdvice
 @Order(HandlerOrder.KERNEL)

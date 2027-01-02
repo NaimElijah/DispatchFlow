@@ -35,10 +35,10 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A test-only aggregate that {@link VersionedSaveIT} saves, mapped as ADR-126 asks a lane to map
- * its own: a private {@code UUID} key, a child entity in an ordered list, an enum stored as text,
- * kernel values in its columns, and a {@code @PostLoad} check. Its tables come from {@code
- * db/fixture}, in the {@code persistence_fixture} schema.
+ * A test-only aggregate that {@link VersionedSaveIT} and {@code EventPublicationRegistryIT} save,
+ * mapped as ADR-126 asks a module to map its own: a private {@code UUID} key, a child entity in an
+ * ordered list, an enum stored as text, kernel values in its columns, and a {@code @PostLoad}
+ * check. Its tables come from {@code db/fixture}, in the {@code persistence_fixture} schema.
  */
 @Entity
 @Table(schema = "persistence_fixture", name = "ledger")

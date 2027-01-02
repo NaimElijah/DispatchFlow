@@ -29,15 +29,15 @@ import tools.jackson.databind.type.LogicalType;
 /**
  * Makes the JSON converter of the API the core serves strict (ADR-140 decision 9): a request
  * body's property its schema doesn't declare, at any depth, and a key given twice in one object
- * both answer 400. Only the served converter is: the shared {@code JsonMapper} bean, and so the
- * optimizer client, keeps tolerating unknown properties, because an optional field added to a
- * response isn't a breaking change.
+ * both answer 400. Only the served converter is: the shared {@code JsonMapper} bean keeps
+ * tolerating unknown properties, and so does the optimizer client, which has a mapper of its own
+ * ({@code OptimizerJson}), because an optional field added to a response isn't a breaking change.
  *
  * <p>It reads each value only in the contract's form, and answers 400 at the field to any other
- * (ADR-212). Jackson's own readers turn a number into a text, the first ten characters of a date and a
- * time into a date, a Base64 text into an ID, and a blank text into no number. {@code
- * application.properties} refuses the other lenient forms of a number and a boolean, for every mapper
- * of the core.
+ * (ADR-212). Jackson's own readers turn a number into a text, a date-time into a date by keeping
+ * its first ten characters, a Base64 text into an ID, and a blank text into no number. {@code
+ * application.properties} refuses the other lenient forms of a number and a boolean, for the shared
+ * mapper and so for this converter's copy of it.
  *
  * <p>The same converter leaves an optional field with no value out of every answer, as the client
  * API's contract promises, rather than writing {@code null} (ADR-160). The generated models mark

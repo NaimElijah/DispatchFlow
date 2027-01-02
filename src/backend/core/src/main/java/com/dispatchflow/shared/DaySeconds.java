@@ -56,6 +56,8 @@ public record DaySeconds(DeliveryDate date, long seconds) {
      *
      * @param time the Israel time
      * @return the seconds since its date's local midnight
+     * @throws RuleViolation with {@link SharedKernelError.DateOutOfRange} when the time's year is
+     *     outside 1 to 9999
      */
     public static DaySeconds at(IsraelDateTime time) {
         DeliveryDate date = time.date();
@@ -72,9 +74,10 @@ public record DaySeconds(DeliveryDate date, long seconds) {
      * date's length, which is still within the day.
      *
      * @param date the date to count from
-     * @param instant the instant, on that date
+     * @param instant an instant on that date, or less than a second past its end
      * @return the whole seconds since the date's local midnight
-     * @throws RuleViolation with {@link OutsideTheDay} when the instant is not on the date
+     * @throws RuleViolation with {@link OutsideTheDay} when those whole seconds are negative or
+     *     more than the date's length
      */
     public static DaySeconds at(DeliveryDate date, Instant instant) {
         return new DaySeconds(

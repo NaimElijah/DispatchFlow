@@ -6,9 +6,10 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * The one form in which a request writes each type that the libraries reading it take in several
- * (ADR-212). {@link ServedJson} reads a body's values through it and {@link ServedParameters} those of
- * a path, a query and a header, so the two can't come to accept different forms.
+ * Reads a request's dates, IDs and whole numbers in one form each, the contract's, where the
+ * libraries that read them would take several (ADR-212). {@link ServedJson} reads a body's dates
+ * and IDs through it, and {@link ServedParameters} the dates, IDs and whole numbers of a path, a
+ * query and a header, so the two can't come to accept different forms of a date or an ID.
  */
 final class ContractForms {
 

@@ -1,6 +1,7 @@
 /**
  * The clock adapter every module shares (ADR-130): implements {@code Clock} with the system clock.
- * A clock a test can set comes with the end-to-end profile (NFR-175).
+ * A clock that the end-to-end tests can set goes here once the end-to-end profile is built
+ * (NFR-175).
  */
 @NullMarked
 @NamedInterface("adapter.out.clock")

@@ -17,8 +17,11 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A child entity of the test-only {@link Ledger}: it has its own ID, and no version of its own. It
- * carries the kernel values the root doesn't, so that every converter and embeddable is stored and
- * read back through Hibernate; its {@code slot} keeps {@code TimeWindow}'s default column names.
+ * carries kernel values the root doesn't, such as {@code Weight} and {@code DaySeconds}. Between
+ * them the ledger and its entries store every kernel value that has a converter or an instantiator,
+ * with {@code PlanId} as the one typed ID and {@code IsraelDateTime} only as the two ends of a
+ * {@code TimeWindow}, and read each back through Hibernate. Its {@code slot} keeps {@code
+ * TimeWindow}'s default column names.
  */
 @Entity
 @Table(schema = "persistence_fixture", name = "ledger_entry")

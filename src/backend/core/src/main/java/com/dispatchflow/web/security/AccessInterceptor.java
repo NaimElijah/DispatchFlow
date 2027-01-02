@@ -48,12 +48,14 @@ class AccessInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * Lets a signed-in call through, with its caller kept when its handler is an annotated handler
-     * method, and refuses any other.
+     * Lets a CORS preflight and a signed-in call through, keeping the caller of a signed-in call to
+     * an annotated handler method, and refuses any other.
      *
      * @throws NotSignedIn when the call has no principal
-     * @throws IllegalStateException when the MDC holds no trace ID, which means the trace filter
-     *     didn't run
+     * @throws IllegalStateException when the handler is a handler method and the MDC holds no trace
+     *     ID, which means the trace filter didn't run
+     * @throws RuntimeException what the audit log throws when a refused changing call's record
+     *     can't be written, so the call answers 500 instead of 401
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {

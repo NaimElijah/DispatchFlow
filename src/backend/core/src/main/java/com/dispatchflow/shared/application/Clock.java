@@ -4,10 +4,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 /**
- * The time, as the application layer reads it (TS §2.1 rule 3, TS §6.4, NFR-13, NFR-175). The
- * domain never reads the clock (DL §3.9 rule 2): a use case asks this port and passes {@code now}
- * and {@code today} in. The system clock's adapter serves production; a clock a test can set comes
- * with the end-to-end profile (NFR-175).
+ * The time, as the application layer reads it (TS §2.1 rule 3, TS §6.4, NFR-175). The domain never
+ * reads the clock (DL §3.9 rule 2): a use case asks this port and passes {@code now} and {@code
+ * today} in. {@code SystemClock} serves production. A clock that the end-to-end tests can set comes
+ * once the end-to-end profile is built (NFR-175).
  */
 public interface Clock {
 

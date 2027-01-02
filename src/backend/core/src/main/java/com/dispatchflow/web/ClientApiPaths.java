@@ -10,8 +10,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * Serves the generated operations under {@code /api/v1}, the contract's {@code servers} entry, as
  * one literal prefix (ADR-160). The generated interfaces map each operation by its path within
  * the contract, such as {@code /plans}, so every controller that implements one gets the prefix,
- * and no other handler does: the error endpoint, the health probes and the {@code e2e} endpoints
- * keep their own paths.
+ * and no other handler does: the error endpoint, the health probes and, once they are built, the
+ * {@code e2e} control endpoints keep their own paths.
  *
  * <p>The prefix is literal, not Spring Framework 7's API versioning, whose parser reads {@code 1},
  * {@code V1} and {@code v1.0} as {@code v1}, so those paths reached the controllers past the access
@@ -30,7 +30,8 @@ class ClientApiPaths implements WebMvcConfigurer {
 
     /**
      * Whether a handler class serves the contract: it implements one of the interfaces generated
-     * from it, directly or through a superclass, as a proxy of the controller does.
+     * from it, directly or through a superclass, so that a class proxy of a controller still
+     * counts.
      */
     static boolean implementsAGeneratedInterface(Class<?> handlerType) {
         return ClassUtils.getAllInterfacesForClassAsSet(handlerType).stream()

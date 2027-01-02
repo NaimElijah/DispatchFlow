@@ -8,16 +8,17 @@ import org.testcontainers.utility.MountableFile;
 
 /**
  * DispatchFlow's two database roles in a test's PostgreSQL container (ADR-041, ADR-145): {@value
- * #OWNER}, which runs Flyway and owns every schema and table, and {@value #APP}, which the core
- * connects as. The container creates them with the init scripts development runs, the whole folder,
- * which the pom copies onto the test classpath, so the tests prove those scripts too.
+ * #OWNER}, which runs Flyway and owns every schema and table the migrations create, and {@value
+ * #APP}, which the core connects as. The container creates them with the init scripts development
+ * runs, the whole folder, which the pom copies onto the test classpath, so the tests prove those
+ * scripts too.
  *
- * <p>Each instance makes its own random passwords, so no password is written anywhere, and none is
- * the same between two runs. Its {@code toString} shows neither.
+ * <p>Each instance makes its own random passwords, so none is written in the code, and none is the
+ * same between two runs. Its {@code toString} shows neither.
  */
 public final class DatabaseRoles {
 
-    /** The role Flyway runs as, which owns every schema and table. */
+    /** The role Flyway runs as, which owns every schema and table the migrations create. */
     public static final String OWNER = "dispatchflow_owner";
 
     /** The role the core connects as, which owns nothing. */

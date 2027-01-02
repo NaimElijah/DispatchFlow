@@ -6,8 +6,8 @@ import jakarta.persistence.Converter;
 import java.util.UUID;
 
 /**
- * Stores a {@link RouteId} that points to another aggregate as its {@code uuid}. A root's own
- * key is a plain {@code UUID} field, which no converter touches (ADR-126).
+ * Stores a {@link RouteId} attribute, which refers to a route, as its {@code uuid}. An
+ * entity's own key is a plain {@code UUID} field, which no converter touches (ADR-126).
  */
 @Converter(autoApply = true)
 public final class RouteIdConverter extends StoredValueConverter<RouteId, UUID> {

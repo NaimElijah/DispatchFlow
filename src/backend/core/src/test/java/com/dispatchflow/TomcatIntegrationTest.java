@@ -12,11 +12,12 @@ import org.springframework.test.context.ActiveProfiles;
 /**
  * Marks an integration test that needs a real Tomcat: the whole application on a random port,
  * against the same PostgreSQL container setup and with the scheduled jobs off, as {@link
- * IntegrationTest} has it. It starts a Spring context of its own, so use it only for what MockMvc
- * can't show, such as Tomcat's refusal of a request's parameters or its error dispatch; everything
- * else takes {@link IntegrationTest}. It activates the {@code test} profile alone, as that one
- * does, and pins its server to the loopback interface, {@link #LOOPBACK}, since the stand-in signs
- * in every call it serves.
+ * IntegrationTest} has it, but on the system's clock, not a {@code SettableClock}. It starts a
+ * Spring context of its own, so use it only for what MockMvc can't show, such as Tomcat's refusal
+ * of a request's parameters or its error dispatch; everything else takes {@link IntegrationTest}.
+ * It activates the {@code test} profile alone, as that one does, and pins its server to the
+ * loopback interface, {@link #LOOPBACK}, since the stand-in signs in a call that presents no
+ * credential.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)

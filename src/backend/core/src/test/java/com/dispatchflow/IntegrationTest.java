@@ -14,12 +14,14 @@ import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.TestExecutionListeners.MergeMode;
 
 /**
- * Marks an integration test: the whole application against a real PostgreSQL container, driven
- * through {@code MockMvcTester}. Every {@code *IT} uses this one annotation, so they share one
- * cached Spring context and one container instead of starting their own, but for one that needs a
- * real Tomcat, which takes {@link TomcatIntegrationTest} and its context, and {@code
- * RunSolveJobDefectIT}, whose {@code @MockitoBean} override changes the cache key and so gets a
- * context and container of its own.
+ * Marks an integration test: the whole application against a real PostgreSQL container, with a
+ * {@code MockMvcTester} for its web layer. The {@code *IT}s that start the application take this
+ * annotation, so they share one cached Spring context and one container instead of starting their
+ * own. There are two exceptions. {@code WebOverTomcatIT} needs a real Tomcat, so it takes {@link
+ * TomcatIntegrationTest} instead, with a context of its own. {@code RunSolveJobDefectIT} takes this
+ * annotation, but its {@code @MockitoBean} override changes the cache key, so it gets a context and
+ * a container of its own. The {@code *IT}s of the OSRM travel times and route shapes start no
+ * application: they run against an OSRM of their own.
  *
  * <p>The core connects as {@code app}, so every adapter call runs on the grants the migrations give
  * it, and Flyway runs as the owner ({@link TestcontainersConfiguration}, ADR-145). A test that must
@@ -28,12 +30,13 @@ import org.springframework.test.context.TestExecutionListeners.MergeMode;
  * <p>It activates the {@code test} profile alone, whose {@code application-test.properties} turns
  * Flyway on, turns the scheduled jobs off, so none runs against the shared database mid-test, and
  * lets the stand-in session act as the seeded Dispatcher (ADR-140 decision 4, ADR-146 decision 4).
- * So every call under {@code /api/v1} is signed in as that Dispatcher, which {@link
- * #STAND_IN_DISPATCHER} pins against an exported variable. A test that needs another
- * role calls its use case with {@link TestActors}. Should several {@code *IT}s need the stand-in to
- * act as another entry, they share one meta-annotation that sets {@code
- * dispatchflow.stand-in.account}, never a {@code @TestPropertySource} each, which would start a
- * context and a container per class.
+ * So a call under {@code /api/v1} that presents no credential is signed in as that Dispatcher,
+ * whom {@link #STAND_IN_DISPATCHER} pins against an exported variable. The stand-in signs in no
+ * call that names a host other than loopback, or that a browser sent from another origin's page. A
+ * test that needs another role calls its use case with {@link TestActors}. Should several {@code
+ * *IT}s need the stand-in to act as another entry, they share one meta-annotation that sets {@code
+ * dispatchflow.stand-in.account}, never a {@code @TestPropertySource} each: every different set of
+ * properties starts a context and a container of its own.
  *
  * <p>Every such test runs on the {@link SettableClock}, a {@code @Primary} {@code Clock} that stands
  * at {@link SettableClock#START} and moves only when a test advances it; {@link SettableClockReset}
@@ -75,7 +78,7 @@ public @interface IntegrationTest {
     /**
      * The optimizer's address, a closed loopback port, set where it outranks the environment, so a
      * {@code DISPATCHFLOW_OPTIMIZER_BASEURL} exported for {@code just core-run} never sends a test's
-     * solve to a running optimizer: it ends as <em>optimizer unavailable</em> (#198).
+     * solve to a running optimizer: the solve ends as <em>optimizer unavailable</em>.
      */
     String NO_OPTIMIZER = "dispatchflow.optimizer.base-url=http://127.0.0.1:1";
 
@@ -98,7 +101,8 @@ public @interface IntegrationTest {
      * OSRM's address, a closed loopback port, set where it outranks the environment, so a {@code
      * DISPATCHFLOW_OSRM_BASEURL} exported for {@code just core-run} never sends a test's point to a
      * running OSRM: a snap there ends as the road network being unavailable. The tests' travel times
-     * are made up, and the OSRM adapter's own test starts its own OSRM.
+     * are made up, and the {@code *IT}s of the OSRM travel times and route shapes start their own
+     * OSRM.
      */
     String NO_OSRM = "dispatchflow.osrm.base-url=http://127.0.0.1:1";
 }

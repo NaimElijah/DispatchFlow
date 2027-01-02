@@ -11,32 +11,33 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 /**
  * The condition of everything that stands in for what isn't built yet: the stand-in session that
  * acts for a seeded account until sign-in exists, and each {@code <Port>StandIn} adapter (ADR-121
- * decision 5, ADR-140 decisions 4 and 10, ADR-147). A bean exists under it only when the active
- * profiles are exactly {@link #DEV} or exactly {@link #TEST}, so a profile active only as the
- * default doesn't count, and a deployment that still lacks a real adapter fails at startup instead
- * of running on a stand-in. Mark such a bean {@link StandInOnly}, never {@code @Profile({"dev",
- * "test"})}, which also holds beside any other profile.
+ * decision 5, ADR-140 decisions 4 and 10, ADR-147). The storing of the seeded accounts at startup
+ * is under it too (ADR-133). A bean exists under it only when the active profiles are exactly
+ * {@link #DEV} or exactly {@link #TEST}, so a profile active only as the default doesn't count, and
+ * a deployment that still lacks a real adapter fails at startup instead of running on a stand-in.
+ * Mark such a bean {@link StandInOnly}, never {@code @Profile({"dev", "test"})}, which also holds
+ * beside any other profile.
  *
  * <p>It sits in the root package, the configuration layer, so {@code web} and every module's
  * adapters may use it, and no application or domain class can ({@code ApplicationRules} rule 1,
  * {@code DomainPurityRules}). The root package depends on nothing below it ({@code ApplicationRules}
  * rule 19), so an adapter that uses this class closes no cycle.
  *
- * <p>It also names the keys every stand-in reads: the shared list of seeded accounts, under {@link
- * #SEEDED_ACCOUNTS}, which the stand-in session and Access's seed both read, and the stand-in's own
- * settings, under {@link #STAND_IN}. And it names what marks a deployed environment, in which the
- * core refuses to boot with a stand-in ({@code web.security}'s guard): {@link #DEPLOYED_MARKER},
- * which every deployed environment sets, and the provider credentials {@link #SMS_CREDENTIAL},
- * {@link #EMAIL_CREDENTIAL} and {@link #PUSH_CREDENTIAL}. Each provider adapter reads its secret
- * from its key, through the constant, so that a credential set by mistake on a developer's machine
- * refuses the stand-in too.
+ * <p>It also names the keys the stand-ins read: the shared list of seeded accounts, under {@link
+ * #SEEDED_ACCOUNTS}, which the stand-in session and Access's seed both read, and the stand-in
+ * session's own settings, under {@link #STAND_IN}. And it names what marks a deployed environment,
+ * in which the core refuses to boot with a stand-in ({@code web.security}'s guard): {@link
+ * #DEPLOYED_MARKER}, which every deployed environment sets, and the provider credentials {@link
+ * #SMS_CREDENTIAL}, {@link #EMAIL_CREDENTIAL} and {@link #PUSH_CREDENTIAL}. Once SMS, email and
+ * push are built, each provider adapter reads its secret from its key, through the constant, so
+ * that a credential set by mistake on a developer's machine refuses the stand-in too.
  */
 public final class StandInProfiles implements Condition {
 
     /** The profile of {@code just core-run} and of the Compose core. */
     public static final String DEV = "dev";
 
-    /** The profile of every integration test. */
+    /** The profile that {@code @IntegrationTest} and {@code @TomcatIntegrationTest} activate. */
     public static final String TEST = "test";
 
     /**
@@ -88,11 +89,11 @@ public final class StandInProfiles implements Condition {
 
     /**
      * The keys that mark a deployed environment and are present, by name: never their values,
-     * which are secrets.
+     * since a credential's value is a secret.
      *
      * @param environment the environment, its environment variables included
      * @return {@link #DEPLOYED_MARKER} and each of {@link #PROVIDER_CREDENTIALS} that is set, in that
-     *     order; empty on a developer's machine
+     *     order; empty when none is set
      */
     public static List<String> deployedKeysPresent(Environment environment) {
         return Stream.concat(Stream.of(DEPLOYED_MARKER), PROVIDER_CREDENTIALS.stream())

@@ -53,8 +53,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * ADR-041's two database roles as ADR-145 sets them up: {@code dispatchflow_owner} runs Flyway and
- * owns every schema and table, the core connects as {@code app}, which owns nothing and holds only
- * what the migrations grant it, and the {@code migrate} command alone runs Flyway outside the tests.
+ * owns every schema and table the migrations create, the core connects as {@code app}, which owns
+ * nothing and holds only what the migrations grant it, and outside the tests and {@code just
+ * core-run} the {@code migrate} command alone runs Flyway (ADR-146 decision 4).
  * Every {@code *PersistenceIT} running its adapter calls as {@code app} proves the grants are enough;
  * these tests prove the roles, the migrate command and that the grants go no further.
  *
@@ -204,7 +205,8 @@ class DatabaseRolesIT {
      * function the owner owns, in whichever schema, the fixture's and public's too, so a module added
      * later is covered without editing this test. A grant on one column counts as one on the table. A
      * partition answers through its parent, so it needs no grant of its own, but may hold no more than
-     * one; Flyway's history may grant app nothing at all. A temporary table is a session's own.
+     * any other table may; Flyway's history may grant app nothing at all. A temporary table is a
+     * session's own.
      */
     @Test
     void GivenEveryTableTheOwnerOwns_WhenAppsPrivilegesAreRead_ThenEachGrantsSomeAndNoneMoreThanItsRows() {
@@ -287,7 +289,7 @@ class DatabaseRolesIT {
     /**
      * The tests above try the eight module schemas one by one; this reads every schema, so one a
      * module adds later is covered too: app may use each schema the owner owns, and may create in
-     * none.
+     * no schema at all.
      */
     @Test
     void GivenEverySchema_WhenAppsPrivilegesOnItAreRead_ThenAppMayUseTheOwnersAndCreateInNone() {
@@ -430,10 +432,10 @@ class DatabaseRolesIT {
     /**
      * The core's own property files, with the auto-configuration that would run Flyway, connected
      * as app. If the files weren't read, Flyway would run, because Spring Boot turns it on unless a
-     * property turns it off. A profile named like the command turns nothing on: only the command
-     * itself does, so a run of the whole core given that profile and the owner's credential still
-     * migrates nothing. The {@code dev} profile, which the Compose core runs as app, turns nothing on
-     * either (ADR-146 decision 4).
+     * property turns it off. A profile named like the command turns nothing on: of what the jar
+     * holds, only the command itself turns Flyway on, so a run of the whole core given that profile
+     * and the owner's credential still migrates nothing. The {@code dev} profile, which the Compose
+     * core runs as app, turns nothing on either (ADR-146 decision 4).
      */
     @ParameterizedTest
     @ValueSource(strings = {"default", StandInProfiles.DEV, MigrateCommand.NAME})
@@ -566,7 +568,7 @@ class DatabaseRolesIT {
     /**
      * The script already ran when the container started, so this run would fail on the existing
      * roles if the check let it through; the message is what tells the two apart. An empty value is
-     * what Compose passes for a key copied from {@code .env.example} unfilled.
+     * what a key copied from {@code .env.example} and left unfilled holds.
      */
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({
@@ -598,8 +600,9 @@ class DatabaseRolesIT {
      * with all of them on. The script stops at its first {@code CREATE ROLE}, because the roles exist,
      * and a failed statement is the one PostgreSQL logs by default: it writes that statement to its
      * own log alone, never to psql, so the test reads the server's log, up to a line it logs after the
-     * script, and psql's own output, which the image's log carries too. Neither statement may show in
-     * any form, a parse tree's included, and a failure names no password.
+     * script, and psql's own output, which the image's log carries too. No statement that carries a
+     * password may show in any form, a parse tree's included, and a failing assertion prints no
+     * password.
      */
     @Test
     void GivenASessionThatLogsEveryStatement_WhenTheInitScriptRuns_ThenTheServerLogsNoPasswordNotEvenForAFailure()
@@ -690,9 +693,9 @@ class DatabaseRolesIT {
     }
 
     /**
-     * ADR-041 and ADR-075 give app {@code EXECUTE} on one function, the audit trail's purge, and
-     * nothing else on Audit, and ADR-149 grants the purge's cutoff to nobody. So of every function
-     * the owner owns, in whichever schema, app may execute that one alone.
+     * ADR-041 and ADR-075 let app execute one function of Audit's, the audit trail's purge, and no
+     * other of them, and ADR-149 grants the purge's cutoff to nobody. So of every function the
+     * owner owns, in whichever schema, app may execute that one alone.
      */
     @Test
     void GivenEveryFunctionTheOwnerOwns_WhenAppsPrivilegesAreRead_ThenAppMayExecuteTheAuditPurgeAlone() {

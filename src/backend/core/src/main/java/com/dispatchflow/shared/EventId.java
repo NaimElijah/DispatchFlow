@@ -7,8 +7,11 @@ import java.util.regex.Pattern;
 /**
  * A domain event's ID (DL §7.3): the event type, the raising aggregate, the version the change is
  * saved at, and the event's ordinal within that change. Optimistic locking lets one change commit
- * per aggregate and version, so the four together are unique without a random part. Repeated
- * deliveries are stopped by the listener's idempotency record, not by this ID.
+ * per aggregate and version, so the four together are unique without a random part.
+ *
+ * <p>A unique ID doesn't by itself stop an event that is delivered twice. A listener either does
+ * nothing the second time by nature, or records the ID as handled, once that record is built
+ * (ADR-064).
  *
  * <p>Its canonical text form is {@code <eventType>:<aggregateId>:<version>:<ordinal>}, for example
  * {@code PlanPublished:0190a5e2-…:4:0}.

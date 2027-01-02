@@ -38,13 +38,19 @@ final class WebCodes {
     /** 413: the body is over its operation's size limit. */
     static final String BODY_TOO_LARGE = "BODY_TOO_LARGE";
 
-    /** 503, with {@code Retry-After}: the call lost every try to a race or a lock wait. */
+    /**
+     * 503, with {@code Retry-After}: try again later. The call lost every try to a race or a lock
+     * wait, or an asynchronous request timed out.
+     */
     static final String TRY_AGAIN_LATER = "TRY_AGAIN_LATER";
 
     /** 500: the server failed. */
     static final String UNEXPECTED_ERROR = "UNEXPECTED_ERROR";
 
-    /** A 400 item: the body is no JSON, or is missing. */
+    /**
+     * A 400 item: the body can't be read. It is no JSON, is missing, or is a multipart body that
+     * can't be parsed.
+     */
     static final String UNREADABLE_BODY = "UNREADABLE_BODY";
 
     /** A 400 item: the body has a property its schema doesn't declare. */
@@ -74,7 +80,7 @@ final class WebCodes {
     /** A 400 item: a text doesn't match its pattern or format. */
     static final String WRONG_FORMAT = "WRONG_FORMAT";
 
-    /** A 400 item: any other refused value. */
+    /** A 400 item: any other refused value, or a request refused as a whole. */
     static final String INVALID_VALUE = "INVALID_VALUE";
 
     /** Every code above. */

@@ -5,7 +5,7 @@
  * {@code @NullMarked}, as the generator's {@code useJspecify} expects, and publishes it as the
  * kernel's named interface {@code adapter.in.web.api}, which the kernel's {@code adapter.in.web}
  * interface doesn't cover, since a named interface covers no subpackage (ADR-166 decision 6). Only
- * the modules' {@code in/web} controllers and {@code web} use it ({@code ApplicationRules} rule
+ * {@code web} and the modules' {@code in/web} adapters may use it ({@code ApplicationRules} rule
  * 22).
  */
 @NullMarked

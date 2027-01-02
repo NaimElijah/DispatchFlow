@@ -31,10 +31,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@code just core-run}'s pinned options outrank what a developer exported, as Spring Boot ranks
- * the command line above the environment: no {@code SERVER_ADDRESS} widens a core that signs every
- * call in, and none turns Flyway off (ADR-146 decision 4, ADR-148 decision 3). It runs in Israel's
- * zone, however it is started (ADR-152). And its console is readable text carrying the trace ID,
- * while the file it is given gets the deployed services' JSON (ADR-164).
+ * the command line above the environment: no {@code SERVER_ADDRESS} widens a core that signs
+ * callers in without a credential, and none turns Flyway off (ADR-146 decision 4, ADR-148 decision
+ * 3). The local run uses Israel's zone, however it is started (ADR-152). And its console is
+ * readable text carrying the trace ID, while the file it is given gets the JSON lines that other
+ * runs write to their console (ADR-164).
  */
 @ExtendWith(OutputCaptureExtension.class)
 class TestDispatchFlowApplicationTest {

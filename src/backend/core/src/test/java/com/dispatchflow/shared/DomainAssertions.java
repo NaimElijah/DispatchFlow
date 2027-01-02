@@ -7,8 +7,8 @@ import java.util.List;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 
 /**
- * The one way every domain test asserts a refusal, so a refusal test reads the same in every
- * module and always compares the whole named error, fields included.
+ * Asserts that a call is refused, comparing the whole named error, fields included. Domain tests of
+ * every module share these methods, so their refusal tests read the same.
  */
 public final class DomainAssertions {
 

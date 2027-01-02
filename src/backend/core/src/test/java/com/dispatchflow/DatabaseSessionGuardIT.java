@@ -25,9 +25,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * The guard reads a real PostgreSQL session right, and runs when the core starts: a superuser, a
- * role with an attribute that passes the grants, a member of another role, an owner of any object,
- * a login that switched role and a server that translates its messages are each refused (ADR-145,
- * ADR-151, ADR-152).
+ * role with an attribute that ADR-145's roles leave off, a member of another role, an owner of any
+ * object, a login that switched role and a server that translates its messages are each refused
+ * (ADR-145, ADR-151, ADR-152).
  */
 @IntegrationTest
 class DatabaseSessionGuardIT {
@@ -78,7 +78,7 @@ class DatabaseSessionGuardIT {
                 .hasMessageContaining("SUPERUSER");
     }
 
-    /** Each attribute that ADR-145's roles leave off, and that lets a role pass the grants. */
+    /** ADR-145's roles leave each of these off, as they do {@code SUPERUSER}, tested above. */
     @ParameterizedTest
     @ValueSource(strings = {"CREATEDB", "CREATEROLE", "REPLICATION", "BYPASSRLS"})
     void GivenARoleWithAnAttributeThatPassesTheGrants_WhenTheGuardChecksItsSession_ThenItRefusesNamingIt(
@@ -271,7 +271,7 @@ class DatabaseSessionGuardIT {
                 });
     }
 
-    /** A server step runs the core's context with no web server (ADR-131), and is guarded too. */
+    /** Once server steps are built, they run the core with no web server (ADR-151), guarded. */
     @Test
     void GivenAContextWithNoWebServer_WhenItStarts_ThenItHoldsTheGuard() {
         new ApplicationContextRunner()
@@ -361,7 +361,7 @@ class DatabaseSessionGuardIT {
     }
 
     /**
-     * A login role made for one test and dropped after it, with the database it owns. Roles are
+     * A login role made for one test and dropped after it, with any database made for it. Roles are
      * shared by the whole server, so one never outlives its test.
      */
     private final class TemporaryRole implements AutoCloseable {

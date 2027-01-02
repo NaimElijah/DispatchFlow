@@ -325,7 +325,7 @@ class KernelErrorHandlerTest {
     }
 
     // Spring matches a handler by the thrown type and then by each of its causes, so a refusal that
-    // is only the cause of the thrown exception reached the refusal's handler and answered 422.
+    // is only the cause of another exception would reach the refusal's handler and get its status.
     @ParameterizedTest
     @CsvSource({
         "wrapped-rule-violation, com.dispatchflow.shared.RuleViolation",

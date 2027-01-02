@@ -4,9 +4,10 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * A use case was asked about a record that doesn't exist. It is not a domain refusal, so it is no
- * {@code DomainError}: the web adapter answers it with 404 and {@link #code()}. The message names
- * the kind and the ID only, never personal data (NFR-19).
+ * A use case was asked about a record that doesn't exist, or one its caller may not see, which
+ * gets the same answer. It is not a domain refusal, so it is no {@code DomainError}: {@code web}'s
+ * handler answers it with 404 and {@link #code()}. The message names the kind and the ID only,
+ * never personal data (NFR-19).
  */
 public final class NotFound extends RuntimeException implements ApplicationRefusal {
 
@@ -20,7 +21,7 @@ public final class NotFound extends RuntimeException implements ApplicationRefus
      * Creates the error.
      *
      * @param kind what was looked for, such as {@code Plan}
-     * @param id the ID that names no record
+     * @param id the ID that names no record the caller may see
      */
     public NotFound(String kind, UUID id) {
         super(Objects.requireNonNull(kind, "kind") + " " + Objects.requireNonNull(id, "id") + " does not exist");

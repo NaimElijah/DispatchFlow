@@ -4,8 +4,8 @@
  * this package. This hand-written file marks it {@code @NullMarked}, as the generator's {@code
  * useJspecify} expects, and publishes it as the kernel's named interface {@code
  * adapter.in.web.model}, which the kernel's {@code adapter.in.web} interface doesn't cover, since a
- * named interface covers no subpackage (ADR-166 decision 6). Only the modules' {@code in/web}
- * controllers and {@code web} use it ({@code ApplicationRules} rule 22).
+ * named interface covers no subpackage (ADR-166 decision 6). Only {@code web} and the modules'
+ * {@code in/web} adapters may use it ({@code ApplicationRules} rule 22).
  */
 @NullMarked
 @NamedInterface("adapter.in.web.model")

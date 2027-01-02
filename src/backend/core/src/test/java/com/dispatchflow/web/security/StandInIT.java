@@ -8,9 +8,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 
 /**
- * The whole core, under the {@code test} profile, holds the stand-in session and the guard that
- * refuses it elsewhere, so neither can drop out of the scan unseen: {@code StandInGuardTest} names
- * both classes itself, and would pass without them (ADR-140 decision 4, ADR-147).
+ * The whole core, under the {@code test} profile, holds the stand-in session, the guard that
+ * refuses it elsewhere and the access check, so none can drop out of the component scan unseen.
+ * {@code StandInGuardTest} names the session and the guard itself, and would pass without the scan
+ * (ADR-140 decision 4, ADR-147).
  */
 @IntegrationTest
 class StandInIT {

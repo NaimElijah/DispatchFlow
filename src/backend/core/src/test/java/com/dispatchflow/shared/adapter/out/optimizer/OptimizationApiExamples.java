@@ -127,7 +127,10 @@ public final class OptimizationApiExamples {
         return (T) value;
     }
 
-    /** Written by a mapper of its own, never the client's, which the tests check against it. */
+    /**
+     * Writes a value read from the YAML as JSON, with a plain mapper rather than the client's,
+     * because the tests check the client's mapper against this JSON.
+     */
     private static String toJson(Object yamlValue) {
         return PLAIN_MAPPER.writeValueAsString(yamlValue);
     }
