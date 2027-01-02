@@ -1,1 +1,4 @@
-"""The benchmark harness: every solver on the same instances, budget and hardware (ADR-005)."""
+"""Holds the benchmark harness once it is built (ADR-005).
+
+The harness runs every solver on the same instances, budget and hardware.
+"""

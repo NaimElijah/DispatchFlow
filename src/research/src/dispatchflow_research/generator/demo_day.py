@@ -1,64 +1,65 @@
-r"""The Alpha demo's day: about 60 orders and 5 vehicles in Be'er Sheva (ARD §5.2, #179).
+r"""The Alpha demo's day: about 60 orders and 5 vehicles in Be'er Sheva (ARD §5.2).
 
 The day lives in `src/research/demo/`, committed for a reference date, in five files:
 
 - `orders.csv`, the orders as Table A.1's CSV, which the web app's import screen takes (FR-10), with
-  one row the import rejects: `BAD_ORDER`, its priority written as `BAD_PRIORITY` (BR-53, #222);
+  one row the import rejects: `BAD_ORDER`, its priority written as `BAD_PRIORITY` (BR-53);
 - `orders-fix.csv`, the same header and that one row fixed, which the presenter uploads next. Not a
   whole fixed twin: uploading the other 59 rows again would reject each as a duplicate reference
   (FR-211, ADR-172). The row keeps its reference, which a rejected row never claims (BR-137);
 - `fleet.json`, the fleet as values to type into the forms, one entry per field: the depot, the
-  vehicles, the drivers with the seeded Driver accounts (#181), and the date's roster (FR-04 to
+  vehicles, the drivers with the seeded Driver accounts, and the date's roster (FR-04 to
   FR-06, FR-54); and `typedIn`, the customer typed into the form on demo day with the doubtful
-  address and where it really stands, for the drag (FR-63, FR-14), and the order typed for them
-  (#212);
+  address and where it really stands, for the drag (FR-63, FR-14), and the order typed for them;
 - `locations.json`, where each order's address stands, from which the fake Esri's stubs are written
-  (#165), and the one doubtful address #222 picked. The CSV holds no position, as Table A.1
-  has none;
-- `matrix.json`, the day's OSRM matrix, which `demo_solve` writes and reads (#222).
+  (ADR-219), and the one doubtful address picked for the demo. The CSV holds no position, as
+  Table A.1 has none;
+- `matrix.json`, the day's OSRM matrix, which `demo_solve` writes and reads.
 
-By default the command re-dates the committed day: it copies the files, changing only the CSVs'
-date column and the roster's date, so the addresses #222 checked stay the same whatever the
-extract holds now. Run from `src/research`::
+By default the command re-dates the committed day into the root `data/demo/`: it copies the files,
+changing only the CSVs' date column and the roster's date, so the addresses checked for the demo
+stay the same whatever the extract holds now. Run from `src/research`::
 
     uv run --locked python -m dispatchflow_research.generator.demo_day [--date YYYY-MM-DD]
 
 The date is tomorrow in Israel when none is given. A date before today is refused, since an order's
 date can't be in the past (BR-116) and a plan for a past date isn't solved (BR-118), and so is one
-more than a year ahead, which the import refuses (BR-141). Either way the command writes one stub
-per address into the fake Esri's mappings, the same for any date. With `--generate --extract <the
+more than a year ahead, which the import refuses (BR-141). Every run writes one stub per address
+into the fake Esri's mappings, the same for any date. With `--generate --extract <the
 country's .osm.pbf>` it draws a new day from the extract instead, for tuning only, into `demo/` by
 default. It checks everything before it writes anything.
 
 **The doubtful address** belongs to the customer typed into the form on demo day, so it is in no
-CSV row (#222). `--doubtful <address> --doubtful-at <lat,lon> --doubtful-place <lat,lon>` writes it
+CSV row. `--doubtful <address> --doubtful-at <lat,lon> --doubtful-place <lat,lon>` writes it
 into the written day's `locations.json`, as an entry with `"doubtful": true` and no reference, at
 the point where Esri would put it, and into `fleet.json`'s `typedIn`, with the place it really
-stands at. Every later run, of any mode, keeps it, so its stub stays partial. To commit a pick,
-re-date the committed day in place: `--out demo --date <its date>`.
+stands at. A later run that reads that folder as `--day` keeps it, until a new `--doubtful`
+replaces it, so its stub stays partial. To commit a pick, re-date the committed day in place:
+`--out demo --date <its date>`.
 
-**A replaced address** is one real Esri doesn't match exactly (#550): `--replace <reference>...
+**Replacing an address** is for one that real Esri doesn't match exactly: `--replace <reference>...
 --extract <the country's .osm.pbf>` gives each named row the nearest free house on a street that a
 row left unnamed stands on, which may be in another town. It writes `orders.csv`, `orders-fix.csv`
-for the bad row, and `locations.json`, in the day's own folder, and keeps every other cell, the date
-and the fleet. Name every row to replace in one call, so none lends its street to another. The day
-keeps to streets and towns it already uses, so a town outside the service area never comes in. No
-record is kept of a house that was replaced (ADR-200), so a later round names it with `--avoid`, or
-it may come back. The matrix is then stale, and `demo_solve` refuses it until it is written again.
+for the bad row, and `locations.json`, in the day's own folder, and rewrites the stubs. It keeps
+every other cell, the date and the fleet. Name every row to replace in one call, so none lends its
+street to another. The day keeps to streets and towns it already uses, so a town outside the
+service area never comes in. No record is kept of a house that was replaced (ADR-200), so a later
+round names it with `--avoid`, or it may come back. The matrix is then stale, and `demo_solve`
+refuses it until it is written again.
 
-The fixed parameters, beyond #159's own distributions:
+The fixed parameters, beyond the generator's own distributions (`day`):
 
 - the seed, `DEMO_SEED`, and the counts, `DEMO_ORDERS` and `DEMO_VEHICLES`;
 - each vehicle carries the day's weight and volume times `FLEET_HEADROOM`, shared by the vehicles
-  and rounded up to `CAPACITY_STEP`, so four of them can't carry the day and five can. The day's
-  load is the typed-in order's and every row's but `HEAVY_ORDER`'s;
+  and rounded up to `CAPACITY_STEP`, so that on the committed day four of them can't carry it and
+  five can. The day's load is the typed-in order's and every row's but `HEAVY_ORDER`'s;
 - `HEAVY_ORDER` weighs `HEAVY_EXCESS_KG` more than a vehicle carries, so the solve drops it for
   capacity whatever the search does (FR-144);
 - the typed-in order is `TYPED_ORDER`; its customer's name and phone are drawn after the plates;
 - `BLANK_PRIORITIES` orders of priority 3 have the cell blank, which means 3 (BR-53);
-- the windows and the drivers' shift are #159's, so each window lies inside the shift; the depot
-  opens for that shift;
-- `door` is `no` on every row, as #159 writes it;
+- the windows and the drivers' shift are the generator's, so each window lies inside the shift;
+  the depot opens for that shift;
+- `door` is `no` on every row, as `write_csv` writes it;
 - no address the core cuts a door detail from, and no two sent as one text, so each has its stub.
 """
 
@@ -118,8 +119,8 @@ FLEET_HEADROOM: Final = Decimal("1.18")
 """How much more than the day's load the fleet carries, before the round up to `CAPACITY_STEP`.
 
 On the committed day, after it, four vehicles carry 97 % of the weight and 95 % of the volume, and
-five carry 122 % and 118 %. At 1.15 a search of 10 solutions displaced two morning orders
-(#222). At 1.20 the round up can let four vehicles carry a day's weight, so that only the
+five carry 122 % and 118 %. At 1.15 a search of 10 solutions displaced two morning orders.
+At 1.20 the round up can let four vehicles carry a day's weight, so that only the
 volume needs the fifth.
 """
 CAPACITY_STEP: Final = Decimal("10")
@@ -127,16 +128,17 @@ BLANK_PRIORITIES: Final = 4
 BAD_ORDER: Final = "SYN-179-0014"
 """The row the import rejects on demo day: spreadsheet row 15, the first order being row 2 (FR-412).
 
-Its priority, 2, is not 3, so the blank priorities and every later draw are those of #179's day.
+In the committed day its priority is 2, so the draw of blank priorities, made from the orders of
+priority 3, can't pick it.
 """
 BAD_PRIORITY: Final = 7
-"""Past BR-53's 1 to 5: one cell, read and fixed at a glance (#222)."""
+"""Past BR-53's 1 to 5: one cell, read and fixed at a glance."""
 HEAVY_ORDER: Final = "SYN-179-0030"
 HEAVY_EXCESS_KG: Final = Decimal("20")
 """How much more than a vehicle carries the heavy order weighs, so no rounding hides the drop."""
 DEPOT_NAME: Final = "מחסן באר שבע"
 DRIVER_ACCOUNTS: Final = tuple(f"driver-{n}@dispatchflow.test" for n in range(1, 6))
-"""The seeded Driver accounts the driver form picks, one per driver, in its order (#181).
+"""The seeded Driver accounts, one per driver of the day, in the order the driver form lists them.
 
 The core's `seeded-accounts.properties` holds them, and a test checks this copy against it.
 """
@@ -160,19 +162,22 @@ DEFAULT_MAPPINGS: Final = Path("../../infra/deploy/wiremock/mappings/demo-day")
 MATRIX_FILE: Final = "matrix.json"
 """The day's OSRM matrix, which `demo_solve` writes over the day's points and reads back."""
 LF: Final = "\n"
-"""Every text file is written with LF, as `.gitattributes` keeps them, on Windows too."""
+"""The line end of the JSON files, on Windows too, as `.gitattributes` keeps them.
+
+The CSVs keep CSV's CRLF.
+"""
 ADDRESS_COLUMN: Final = TABLE_A1_COLUMNS.index("address")
 REFERENCE_COLUMN: Final = TABLE_A1_COLUMNS.index("ref")
 HOUSE_NUMBER: Final = re.compile(r"\s+\d\S*$")
 """A house number at the end of an address's first part, with any letter after it, such as `12א`."""
 
 type Entry = dict[str, Any]
-"""One entry of `locations.json`."""
+"""A JSON object of the day: a `locations.json` entry, or the typed-in address and place."""
 
 
 @dataclass(frozen=True)
 class TypedOrder:
-    """The order typed into #212's form on demo day, for the customer with the doubtful address."""
+    """The order the demo types into the order form, for the customer with the doubtful address."""
 
     reference: str
     window_start: time
@@ -207,7 +212,7 @@ class TypedIn:
 class Pick:
     """The doubtful address at its stub's point, and where it really stands, for the drag.
 
-    The two points differ: if they were the same, the demo would have nothing to drag (#222).
+    The two points differ: if they were the same, the demo would have nothing to drag.
     """
 
     esri: Place
@@ -217,7 +222,7 @@ class Pick:
 
 @dataclass(frozen=True)
 class DemoDay:
-    """A demo day: #159's day tuned for #222, with its fleet, plates, blank priorities and typed-in.
+    """A generated day tuned for the demo, with its plates, blank priorities and typed-in customer.
 
     Raises:
         ValueError: When the plates aren't one per vehicle.
@@ -309,7 +314,7 @@ def to_location_entries(demo: DemoDay) -> list[Entry]:
 
 
 def with_doubtful_place(entries: Sequence[Entry], doubtful: Place | None) -> list[Entry]:
-    """The entries with the doubtful address given in place of any they hold; unchanged for None."""
+    """The entries with the doubtful address in place of any doubtful one; unchanged for None."""
     if doubtful is None:
         return list(entries)
     kept = [entry for entry in entries if not entry.get(DOUBTFUL, False)]
@@ -345,7 +350,7 @@ def read_location_entries(folder: Path) -> list[Entry]:
 
 
 def read_places(folder: Path) -> list[Place]:
-    """The day's addresses and where each stands, in the CSV's order, then the doubtful one.
+    """The day's addresses and where each stands: in the CSV's order, then the doubtful one, if any.
 
     Raises:
         OSError: When the locations file can't be read.
@@ -369,7 +374,8 @@ def write_demo_day(
 
     Raises:
         OSError: When a file can't be written.
-        ValueError: When `BAD_ORDER` is no order of the day, or is one of its blank priorities.
+        ValueError: When `BAD_ORDER` is no order of the day or is one of its blank priorities, or a
+            blank priority's reference is no priority-3 order of the day, from `write_csv`.
     """
     bad = [order for order in demo.day.orders if order.reference == BAD_ORDER]
     if len(bad) != 1 or BAD_ORDER in demo.blank_priorities:
@@ -396,7 +402,7 @@ def copy_with_new_date(
     entries: Sequence[Entry] | None = None,
     placed: Entry | None = None,
 ) -> None:
-    """Copies a day's files, changing only the CSVs' date column and the roster's date.
+    """Copies a day's files, changing the date, and the locations and typed-in customer when given.
 
     The target may be the source, which re-dates the day in place. The matrix, which holds no date,
     is copied as it is when the source has one.
@@ -412,8 +418,7 @@ def copy_with_new_date(
 
     Raises:
         OSError: When a file can't be read or written.
-        KeyError: When the fleet file holds no roster date, or, given `placed`, no typed-in
-            customer.
+        KeyError: When the fleet file holds no roster, or, given `placed`, no typed-in customer.
     """
     written = day_date.strftime(DATE_FORMAT)
     tables = {name: _read_csv_with_date(source / name, written) for name in (ORDERS_FILE, FIX_FILE)}
@@ -453,10 +458,10 @@ def replace_addresses(
     addresses: Sequence[Address],
     avoided: Sequence[str] = (),
 ) -> list[Entry]:
-    """The entries with each named row moved to the nearest free house on a known street (#550).
+    """The entries with each named row moved to the nearest free house on a known street.
 
     A known street is one that a row the call doesn't name stands on, matched with its town, which
-    need not be the moved row's. Each replacement is drawn in the references' order, so a later one
+    need not be the moved row's. Rows move one at a time, in the references' order, so a later one
     never takes a house an earlier one took. Usable houses are those `generate_demo_day` would use:
     no door detail, and no text sent like one the day already holds.
 
@@ -544,10 +549,15 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
 
     Raises:
         SystemExit: When an argument is missing, malformed or out of range, the arguments don't go
-            together, or the day's places can't each have a stub.
+            together, or the day's places can't each have a stub. With `--replace`, also when a
+            row or an avoided address is unknown, a row is named twice, no free house is left, or
+            a house's outline has no position.
         RuntimeError: When the extract is missing or isn't an OSM file, from pyosmium.
         NotEnoughAddressesError: When the extract holds too few addresses in the box.
         OSError: When a file can't be read or written.
+        ValueError: With `--generate`, when a house's outline has no position, or the day drawn
+            has no `BAD_ORDER` with its priority written.
+        KeyError: When the day's locations or fleet file lacks a key the run reads.
     """
     parser = _parser()
     parsed = parser.parse_args(arguments)
@@ -598,7 +608,7 @@ def main(arguments: Sequence[str] | None = None, now: Callable[[], datetime] | N
 
 
 def _run_replace_command(parser: argparse.ArgumentParser, parsed: argparse.Namespace) -> None:
-    """Moves the named rows to new houses in the day's folder, then its stubs; exits on refusal.
+    """Moves the named rows to new houses and rewrites the stubs; exits on refusal.
 
     It prints each row's old and new address: a later round's `--avoid` needs them, and no file
     keeps them.
@@ -704,7 +714,7 @@ def _to_plate(number: int) -> str:
 
 
 def _to_fleet_json(demo: DemoDay, placed: Entry | None) -> dict[str, Any]:
-    """The fleet as its forms take it, one entry per field, the date's roster, and the typed-in."""
+    """The content of `fleet.json`: form values, the roster, and the typed-in customer and order."""
     day = demo.day
     opens, closes = (moment.strftime(TIME_FORMAT) for moment in SHIFT)
     vehicles = [
@@ -752,7 +762,7 @@ def _to_fleet_json(demo: DemoDay, placed: Entry | None) -> dict[str, Any]:
 
 
 def _to_typed_in_json(typed_in: TypedIn, placed: Entry | None) -> dict[str, Any]:
-    """The typed-in customer and order, as #212's and the customer form take them."""
+    """The typed-in customer and order, as the customer form and the order form take them."""
     order = typed_in.order
     return {
         "customer": {

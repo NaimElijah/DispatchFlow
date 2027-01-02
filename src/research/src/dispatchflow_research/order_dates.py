@@ -1,8 +1,8 @@
 """The delivery dates the core takes an order on, as its `Order` has them: today to a year ahead.
 
-A command that writes a day of orders checks its date here before it writes anything, so a day the
-core would refuse is refused first, with the reason. Every date is a calendar day in Israel
-(ADR-088), so today depends on Israel's clock, not the laptop's.
+`demo_day` and `just seed` check the date they are given here before they write anything, so a
+date the core would refuse is refused first, with the reason. Every date is a calendar day in
+Israel (ADR-088), so today depends on Israel's clock, not the laptop's.
 """
 
 from datetime import UTC, date, datetime, timedelta

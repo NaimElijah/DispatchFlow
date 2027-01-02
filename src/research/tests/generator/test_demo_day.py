@@ -297,7 +297,7 @@ def test_given_the_committed_csv_when_read_then_its_header_is_table_a1s_headers(
     assert header == list(TABLE_A1_COLUMNS)
 
 
-# The names #179 gives its tests run past the line length; they are kept as the issue states them.
+# Two test names here run past the line length. Each states its whole case, so neither is cut.
 def test_given_the_committed_csv_when_read_then_every_window_priority_weight_and_volume_is_valid() -> None:  # noqa: E501  # fmt: skip
     rows = committed_rows()
     fleet = committed_fleet()
@@ -452,7 +452,7 @@ def test_given_a_day_re_dated_in_its_own_folder_when_read_then_only_its_dates_ch
     assert (folder / LOCATIONS_FILE).read_bytes() == (COMMITTED / LOCATIONS_FILE).read_bytes()
 
 
-def test_given_two_dates_when_the_day_is_re_dated_then_only_the_date_column_and_the_roster_date_differ(  # noqa: E501 (#179's name)
+def test_given_two_dates_when_the_day_is_re_dated_then_only_the_date_column_and_the_roster_date_differ(  # noqa: E501 (the name states the whole case)
     tmp_path: Path,
 ) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
@@ -755,7 +755,7 @@ def test_given_the_demo_parameters_when_generated_then_the_fleet_has_a_tenth_to_
 
 def test_given_a_picked_day_when_generated_again_without_a_pick_then_the_typed_in_customer_stays(
     extract: Path,
-    tmp_path: Path,  # noqa: F811
+    tmp_path: Path,
 ) -> None:
     folder = tmp_path / "day"
     folder.mkdir()
@@ -813,7 +813,7 @@ def test_given_the_bad_row_with_a_blank_priority_when_written_then_refused_and_n
     assert not (tmp_path / "day").exists()
 
 
-# --replace (#550): a row whose address real Esri doesn't match exactly gets another house.
+# --replace: a row whose address real Esri doesn't match exactly gets another house.
 
 NEAR_STREET = "הזית"
 

@@ -1,4 +1,4 @@
-"""#222's tuning of the committed demo day: the bad row, the doubtful address and the one drop."""
+"""The committed demo day's tuning: five routes, one drop, the bad row, the doubtful address."""
 
 import csv
 import json
@@ -29,7 +29,7 @@ from tests.generator.test_demo_day import COMMITTED, COMMITTED_MAPPINGS, read_ma
 
 SOLUTIONS = 10
 """A small budget with no clock in it, stricter than the demo's 60 seconds: a fleet too tight for
-the day fails here first (ADR-184, #176)."""
+the day fails here first (ADR-184)."""
 VALID_PRIORITIES = {"", "1", "2", "3", "4", "5"}
 """BR-53's priorities, and the blank cell that means 3."""
 
@@ -46,7 +46,7 @@ def committed_fleet() -> dict[str, Any]:
     return value
 
 
-def test_given_the_demo_day_under_a_solution_budget_when_solved_then_5_routes_and_one_order_dropped_for_capacity() -> (  # noqa: E501 (#222's name)
+def test_given_the_demo_day_under_a_solution_budget_when_solved_then_5_routes_and_one_order_dropped_for_capacity() -> (  # noqa: E501 (the name states the whole case)
     None
 ):
     request = build_daily_request(COMMITTED, SolutionLimit(SOLUTIONS), DEMO_SEED)
@@ -61,7 +61,7 @@ def test_given_the_demo_day_under_a_solution_budget_when_solved_then_5_routes_an
     assert isinstance(reasons[0], Capacity)
 
 
-def test_given_the_bad_csv_and_the_fix_file_when_compared_then_the_fix_file_holds_only_the_bad_row_fixed() -> (  # noqa: E501 (#222's name)
+def test_given_the_bad_csv_and_the_fix_file_when_compared_then_the_fix_file_holds_only_the_bad_row_fixed() -> (  # noqa: E501 (the name states the whole case)
     None
 ):
     bad_header, bad_rows = read_header_and_rows(COMMITTED / ORDERS_FILE)
@@ -80,7 +80,7 @@ def test_given_the_bad_csv_and_the_fix_file_when_compared_then_the_fix_file_hold
     }
 
 
-def test_given_the_demo_day_when_its_heaviest_order_is_read_then_it_exceeds_every_vehicles_capacity() -> (  # noqa: E501 (#222's name)
+def test_given_the_demo_day_when_its_heaviest_order_is_read_then_it_exceeds_every_vehicles_capacity() -> (  # noqa: E501 (the name states the whole case)
     None
 ):
     _, rows = read_header_and_rows(COMMITTED / ORDERS_FILE)
@@ -92,7 +92,7 @@ def test_given_the_demo_day_when_its_heaviest_order_is_read_then_it_exceeds_ever
     assert weights[1] <= largest
 
 
-def test_given_the_doubtful_address_when_the_mappings_are_written_then_it_alone_is_a_partial_match() -> (  # noqa: E501 (#222's name)
+def test_given_the_doubtful_address_when_the_mappings_are_written_then_it_alone_is_a_partial_match() -> (  # noqa: E501 (the name states the whole case)
     None
 ):
     doubtful = committed_fleet()["typedIn"]["customer"]["address"]

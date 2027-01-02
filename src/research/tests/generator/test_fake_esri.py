@@ -16,9 +16,9 @@ HERZL = Place("הרצל 5, באר שבע", 34.79, 31.24)
 RINGER = Place("שד' רגר 12, באר שבע", 34.80, 31.25)
 PREFIX = "demo-day"
 
-# The core's NormalizedAddressTest, case for case, so the two copies of FR-398 can't drift
-# apart on a step: its steps, the abbreviations it leaves out, its pairs typed two ways, and those
-# that differ.
+# Cases copied from the core's NormalizedAddressTest, so both copies of FR-398 pass the same ones:
+# its steps, the abbreviations it leaves out, its pairs typed two ways, and those that differ.
+# Nothing compares the two lists, so a case changed there must be changed here too.
 CORE_STEPS = [
     ("cafe\u0301", "caf\u00e9"),
     ("cafe\u200c\u0301", "caf\u00e9"),
@@ -143,7 +143,7 @@ def test_given_a_typed_address_when_normalized_then_it_is_the_cores_normalized_t
     assert normalize_address(typed) == sent
 
 
-# #179 names these two tests; their names run past the line length.
+# The names of the next two tests run past the line length: each states its whole case.
 def test_given_an_address_with_an_apostrophe_when_its_mapping_is_written_then_the_stub_matches_its_normalized_form(  # noqa: E501
     tmp_path: Path,
 ) -> None:
