@@ -64,7 +64,10 @@ class UserAccountTest {
     private static final TokenHash OWN_EMAIL_TOKEN = new TokenHash("own-email-token");
     private static final EmailAddress THIRD_EMAIL = EmailAddress.parse("d.cohen@example.com");
     private static final PasswordHash NEW_PASSWORD = new PasswordHash("new-hash");
-    /** A year and a day after {@link #SENT}, so an account deactivated then may be anonymized. */
+    /**
+     * Exactly a year after {@link AccountBuilder#SENT}, which is 366 days because 2028 is a leap
+     * year. So an account deactivated then may just be anonymized.
+     */
     private static final Instant A_YEAR_AFTER_SENT = SENT.plus(Duration.ofDays(366));
 
     /** Asserts the refusal through the shared helper, and that it changed nothing. */

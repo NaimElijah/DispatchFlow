@@ -4,8 +4,9 @@ import java.time.LocalDate;
 
 /**
  * NFR-215's daily cap of 100 recovery emails, counted on the send path: only a recovery link that
- * is about to be sent takes from it, so a request for an address no account holds, or a refused
- * one, uses none of it. Other emails never take from it, so they are never held back.
+ * is about to be sent takes from it, so a request for an address no account holds, or for an
+ * account that is refused a link, uses none of it. Other emails never take from it, so they are
+ * never held back.
  *
  * <p>The adapter counts the recovery links issued in the Israel calendar day (ADR-088), between
  * bounds computed in {@code Asia/Jerusalem}, because the database session runs in UTC. It counts

@@ -5,9 +5,9 @@ import com.dispatchflow.shared.AccountId;
 import java.util.List;
 
 /**
- * The push addresses of live sessions, which Access keeps (placement P1): Live Operations' {@code
- * PushNotifier} adapter sends a driver's notice to an account's addresses, and an alert to the
- * staff's (FR-405, ADR-026, ADR-083). Sign-out and revocation remove an address, and so does the
+ * The push addresses of live sessions, which Access keeps: Live Operations' {@code PushNotifier}
+ * adapter sends a driver's notice to an account's addresses, and an alert to the staff's (FR-405,
+ * ADR-026, ADR-083). Sign-out and revocation remove an address, and so does the
  * adapter through {@link #removeAddress} when the push service reports the device gone (NFR-263).
  *
  * <p>To Be Implemented.

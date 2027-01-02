@@ -9,16 +9,18 @@ import com.dispatchflow.shared.application.NotFound;
 import com.dispatchflow.shared.application.StaleVersion;
 
 /**
- * An Admin reactivates a deactivated user, whose history stays intact (FR-297); a deactivated Admin
- * counts toward BR-19 again (FR-174). Its sessions stay ended and its links voided: the person
- * signs in again, or recovers. Every active Admin is emailed when it is an Admin account (FR-389):
- * the use case reads them through {@code UserAccountRepository.listActiveAdminRecipients} and sends
- * {@code EmailSender.sendAdminNotice}.
+ * An Admin reactivates a deactivated user, whose history stays intact (FR-297); a reactivated Admin
+ * counts toward the minimum of two active Admins again (FR-174, BR-19). The user's sessions stay
+ * ended and their links voided: they sign in again, or ask for a recovery link. Every active Admin
+ * is emailed when it is an Admin account (FR-389): the transaction reads them through {@code
+ * UserAccountRepository.listActiveAdminRecipients}, and after the commit the use case sends {@code
+ * EmailSender.sendAdminNotice}.
  *
  * <p>The operation is Admin-only in the permission matrix, so the acting session must have given
  * its password in the last 5 minutes, which {@code Session.requireFreshStepUp} checks (NFR-214,
  * NFR-227). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead
+ * (ADR-140).
  *
  * <p><b>The transaction.</b> {@link ReactivateAccountChange} holds it: the step-up check, the
  * reactivation, its save, the Admins' addresses and the audit record. After its commit, the use

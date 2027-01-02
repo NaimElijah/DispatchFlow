@@ -15,7 +15,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Audit's converters: each value's column, its null, and the stored values its type refuses. */
+/**
+ * Audit's converters: each value's column, its null, the stored values its type refuses, and that
+ * each is applied automatically.
+ */
 class AuditConvertersTest {
 
     private static final String TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";

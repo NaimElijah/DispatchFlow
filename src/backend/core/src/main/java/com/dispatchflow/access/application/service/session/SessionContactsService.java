@@ -9,8 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Access's implementation of {@code SessionContacts}: the contact times of an account's sessions
- * within a span, which Live Operations' {@code HoldCheck} reads (BR-132, BR-133, ADR-107, placement
- * P8).
+ * within a span, which Live Operations' {@code HoldCheck} reads (BR-132, BR-133, ADR-107).
  *
  * <p>It reads {@code SessionRepository.listContactTimes}, which covers every session of the
  * account, revoked ones included.

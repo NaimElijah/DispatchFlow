@@ -3,7 +3,7 @@
  * TokenSigner} that signs access tokens, with the {@code AccessClaims} it signs and the {@code
  * SignedToken} it gives back (ADR-045, ADR-069), and the {@code PushTokens} of signed-in phones
  * (ADR-083). Adapters implement them. A signed token is a secret: it prints redacted and is never
- * logged (NFR-19).
+ * logged (NFR-03).
  */
 @NullMarked
 package com.dispatchflow.access.application.port.out.session;

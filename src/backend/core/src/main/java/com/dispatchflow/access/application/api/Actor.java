@@ -10,22 +10,24 @@ import java.util.Set;
 
 /**
  * The signed-in user a web call acts for, which a module's controller passes first to every
- * web-called use case (DL §2.1). The controller gets it from {@code CurrentActor}, which {@code
- * web} binds around the call (ADR-140). The handler was already authorized by role from its
- * operation's {@code x-capability}; a check that depends on the data, such as a driver's own
+ * web-called use case that acts for a signed-in user (DL §2.1). The controller gets it from {@code
+ * CurrentActor}, which {@code web} binds around the call (ADR-140). Checking the caller's role
+ * against the operation's {@code x-capability} is not built yet, so until it is, a call reaches its
+ * use case whatever roles the actor holds. A check that depends on the data, such as a driver's own
  * route, is the use case's (ADR-068).
  *
- * <p>Only {@code web.security} builds one ({@code ApplicationRules} rule 17), from the request's
- * principal and the chosen handler, and a test builds one through {@code TestActors}. Sign-in is
- * not built yet. Until it is, the principal is a stand-in session of a seeded account (ADR-121,
- * ADR-140, ADR-147). The stand-in fails closed: it exists only when the active profiles are exactly
- * {@code dev} or exactly {@code test}, and the core refuses to boot with its configuration under
- * any other profiles or in a deployed environment, which {@code StandInGuardTest} proves. Building
- * sign-in deletes the stand-in. So the calls built before sign-in, which take an actor, run before
- * sign-in exists.
+ * <p>In production code only {@code web.security} builds one ({@code ApplicationRules} rule 17),
+ * from the request's principal and the chosen handler. Tests build their own, mostly through {@code
+ * TestActors}. Sign-in is not built yet. Until it is, the principal is a stand-in session of a
+ * seeded account (ADR-121, ADR-140, ADR-147). The stand-in fails closed: it exists only when the
+ * active profiles are exactly {@code dev} or exactly {@code test}, and the core refuses to boot
+ * with its configuration under any other profiles or in a deployed environment, which {@code
+ * StandInGuardTest} proves. Through the stand-in, calls that take an actor work before sign-in
+ * exists. Building sign-in deletes it.
  *
  * @param account the acting user's account
- * @param roles the roles the account held when its access token was issued
+ * @param roles the roles the account held when its access token was issued; until sign-in is built,
+ *     the roles of the stand-in's seeded account
  * @param callContext the call's audit context, which the use case writes its audit record with
  */
 public record Actor(AccountId account, Set<ActorRole> roles, CallContext callContext) {
@@ -48,9 +50,9 @@ public record Actor(AccountId account, Set<ActorRole> roles, CallContext callCon
     }
 
     /**
-     * Whether the actor holds a role that sees the whole company's work. A query answers one that
-     * doesn't, because it only drives or holds no role, with nothing but that driver's own route
-     * (BR-02, BR-41), whatever the role check on the operation let through (ADR-068).
+     * Whether the actor holds a role that sees the whole company's work. A query that keeps a
+     * driver to their own work asks this: to an actor without such a role it shows at most that
+     * actor's own route (BR-02, BR-41, ADR-068).
      *
      * @return {@code true} for an Admin or a Dispatcher, who may also drive
      */

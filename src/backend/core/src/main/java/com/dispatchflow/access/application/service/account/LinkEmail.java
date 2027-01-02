@@ -10,7 +10,7 @@ import java.util.Objects;
 /**
  * A credential link's email, which a use case's transaction issues and the use case hands to {@code
  * EmailSender.sendLink} only after the commit, so a change that rolls back sends nothing (ADR-129).
- * The token is a secret, never logged (NFR-19, NFR-211), so it prints redacted.
+ * The token is a secret, never logged (NFR-03, NFR-211), so it prints redacted.
  *
  * <p>To Be Implemented.
  *

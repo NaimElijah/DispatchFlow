@@ -6,12 +6,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Access's answer on whether accounts may drive (DL §2.2): Fleet asks before it registers,
- * rosters or assigns a driver, and turns the answer into its {@code ActiveState}; Planning asks
- * before it publishes a plan or accepts a proposal, for BR-20's Driver role in its {@code
- * RouteStaffing} and {@code VehicleAsSolved} (FR-06, FR-54, BR-20, BR-64). A hand-over reads it
- * through Fleet's {@code AssignabilityFact} instead (FR-302, ADR-062). It also lists the accounts
- * that may drive, which Fleet's driver form picks from (FR-06).
+ * Access's answer on whether accounts may drive (DL §2.2). Fleet asks before it registers, rosters
+ * or assigns a driver, and turns the answer into its {@code ActiveState}; it asks again each time
+ * it reads a date's roster (FR-06, FR-54). Once publishing a plan and accepting a proposal are
+ * built, Planning asks before either, for BR-20's Driver role in its {@code RouteStaffing} and
+ * {@code VehicleAsSolved} (BR-20, BR-64). Once hand-overs are built, a hand-over reads the answer
+ * through Fleet's {@code AssignabilityFact} instead (FR-302, ADR-062). Access also lists the
+ * accounts that may drive, which Fleet's driver form picks from (FR-06).
  */
 public interface Accounts {
 

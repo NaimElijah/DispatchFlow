@@ -34,7 +34,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link CompanyProfileRepository} against a real PostgreSQL (ADR-126, ADR-127): the one row of the
- * company's profile the migration creates (#182), its version, the save another Admin wins, and the
+ * company's profile the migration creates, its version, the save another Admin wins, and the
  * stored values its converters and instantiator refuse.
  *
  * <p>There is one row for the whole database, which the migration inserts (V16). A non-static

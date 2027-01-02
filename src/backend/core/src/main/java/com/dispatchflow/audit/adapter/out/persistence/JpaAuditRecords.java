@@ -46,9 +46,9 @@ class JpaAuditRecords implements AuditRecords {
     /**
      * {@inheritDoc}
      *
-     * <p>Built with the nightly retention run that calls it (ADR-121 decision 9, ADR-149 decision
-     * 7). The function it will call, {@code audit.purge_expired_records()}, is migration {@code
-     * V12}'s.
+     * <p>To Be Implemented. It comes with the nightly retention run that calls it (ADR-121 decision
+     * 9, ADR-149 decision 7). The function it will call, {@code audit.purge_expired_records()}, is
+     * migration {@code V12}'s.
      */
     @Override
     public int purgeExpired() {

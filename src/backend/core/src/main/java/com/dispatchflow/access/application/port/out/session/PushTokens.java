@@ -6,9 +6,9 @@ import com.dispatchflow.shared.SessionId;
 import java.util.List;
 
 /**
- * The push addresses of signed-in phones, one per session, which Access keeps (placement P1,
- * ADR-026, ADR-083). An address is removed at sign-out, at revocation and when the push service
- * reports the device gone (NFR-263).
+ * The push addresses of signed-in phones, one per session, which Access keeps (ADR-026,
+ * ADR-083). An address is removed at sign-out, at revocation and when the push service reports the
+ * device gone (NFR-263).
  *
  * <p>To Be Implemented.
  */

@@ -20,10 +20,11 @@ import org.jspecify.annotations.Nullable;
  * The company's settings that Access owns, kept in one place for the Admins (FR-125, DL §4.1): its
  * name, its default interface language, and the time window and service duration a new customer
  * starts with (FR-184; ADR-104). The other settings of FR-183 belong to the contexts whose rules
- * use them (DL §16). There is one, with no ID, which the migration creates (#182).
+ * use them (DL §16). There is one, with no ID, which the migration creates (ADR-190).
  *
- * <p>No change raises an event: Customers & Orders reads the defaults through Access's API when it
- * creates a customer, and each change is audited by its use case (FR-186).
+ * <p>No change raises an event: Customers &amp; Orders reads the defaults through Access's API when
+ * it creates a customer. The use case that changes a setting, once built, audits the change
+ * (FR-186).
  *
  * <p>It is mapped for JPA (ADR-126). Having no ID, it is stored under the constant {@link #KEY}
  * (ADR-127 decision 5).
@@ -64,7 +65,7 @@ public class CompanyProfile extends AggregateRoot {
     }
 
     /**
-     * Builds a profile in memory. The migration creates the one production profile (#182), so no
+     * Builds a profile in memory. The migration creates the one production profile, so no
      * production code calls this; tests use it to build a profile of their own. A default service
      * duration is set later, where FR-89 is built (FR-184).
      *
@@ -126,7 +127,7 @@ public class CompanyProfile extends AggregateRoot {
     }
 
     /**
-     * The company's name, which starts every message to a recipient (FR-382).
+     * The company's name, which starts every message to a recipient (FR-349).
      *
      * @return the name
      */

@@ -21,7 +21,8 @@ import java.util.UUID;
 /**
  * One of the records an audited operation names (NFR-93): its kind and its ID. A use case builds it
  * from the kernel's typed ID with an {@code of} factory, which keeps the kind matched to the ID
- * (ADR-110).
+ * (ADR-110). The canonical constructor doesn't check that the kind matches the ID: {@code web}
+ * builds through it the record that a lost race names.
  *
  * @param kind what the ID names
  * @param id the named thing's UUID

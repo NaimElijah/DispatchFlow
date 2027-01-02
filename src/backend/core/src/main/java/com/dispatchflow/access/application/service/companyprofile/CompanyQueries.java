@@ -9,9 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The company settings page's query (FR-125, FR-184).
  *
- * <p>A Driver whose other roles allow no more reads only the company's name (the permission matrix,
- * "Read the company's settings"); how the view leaves out the rest is decided when the company
- * settings page is built.
+ * <p>A Driver whose other roles allow no more reads only the company's name and dispatch phone (the
+ * permission matrix, "Read the company's settings"); how the view leaves out the rest is decided
+ * when the company settings page is built.
  *
  * <p>To Be Implemented.
  */
@@ -30,16 +30,16 @@ public class CompanyQueries {
     }
 
     /**
-     * The company's details, with the version the next change sends as {@code If-Match} (BR-76). The
-     * migration creates the one profile (#182), so the settings page opens with the company's
-     * current values for the Admin to change: the screen changes the profile, it does not create
-     * it, and every change sends {@code If-Match} with the version this query returns.
+     * Returns the company's details, with the version the next change sends as {@code If-Match}
+     * (BR-76). The migration creates the one profile (ADR-190), so the settings page opens with the
+     * company's current values for the Admin to change: the screen changes the profile, it does not
+     * create it, and every change sends {@code If-Match} with the version this query returns.
      *
      * <p>To Be Implemented.
      *
      * @param actor the signed-in user acting
-     * @return the company's details; the migration creates the profile, so a built query always
-     *     answers it
+     * @return the company's details; there is always a profile to read, since the migration creates
+     *     it
      */
     public CompanyView getDetails(Actor actor) {
         throw new UnsupportedOperationException("To Be Implemented.");

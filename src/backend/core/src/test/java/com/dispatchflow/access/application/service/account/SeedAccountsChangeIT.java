@@ -28,9 +28,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * One seeded entry stored by two cores that start at once on one database, such as {@code just
  * dev}'s core and one run from the IDE: the second waits for the first's transaction, then finds the
  * account and skips it, instead of failing its start on the primary key (ADR-133 guard 2). It runs
- * on one thread of its own per core and waits on the database's own lock table, never a sleep. The
- * second core's wait would end at the pool's 2-second {@code lock_timeout} (ADR-136), so its
- * transaction lifts it to the test's own bound, and a slow runner can't fail the test for nothing.
+ * on one thread of its own per core and polls {@code pg_stat_activity} until the database shows the
+ * second waiting for the lock, never a sleep. The second core's wait would end at the pool's
+ * 2-second {@code lock_timeout} (ADR-136), so its transaction lifts it to the test's own bound, and
+ * a slow runner can't fail the test for nothing.
  */
 @IntegrationTest
 class SeedAccountsChangeIT {
@@ -107,7 +108,7 @@ class SeedAccountsChangeIT {
         }
     }
 
-    /** Each statement runs in a transaction of its own, so it reads the lock table afresh. */
+    /** Each statement runs in a transaction of its own, so it reads the sessions' waits afresh. */
     private int countSessionsWaitingOnAdvisoryLock() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity

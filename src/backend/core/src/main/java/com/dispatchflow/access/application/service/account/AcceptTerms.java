@@ -12,7 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The signed-in user accepts the terms and the privacy notice, which is recorded (FR-77). The first
  * acceptance is kept, and the apps never ask for it during a route. Like every changing call it
- * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). The web
+ * layer's call wrapper records a stale version instead (ADR-140).
  *
  * <p>To Be Implemented.
  */

@@ -10,11 +10,12 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Keeps the time of a request from the acting session, which BR-133's contact window reads when
  * Live Operations judges a late report (BR-132, NFR-280). The endpoint calls it for every request
- * of an account with the Driver role other than a token refresh or an outbox send, which it decides
- * itself, never from a header the client sets (BR-133).
+ * of an account with the Driver role other than a token refresh or an outbox send. The endpoint
+ * decides which requests those are, never a header the client sets (BR-133).
  *
  * <p>{@code Session.recordContact} keeps at most one time a minute and moves no version (DL §4.1).
- * It writes no audit record: NFR-23 audits the request's own operation.
+ * It writes no audit record: NFR-23 audits the request's own operation, when that changes
+ * something.
  *
  * <p>To Be Implemented.
  */

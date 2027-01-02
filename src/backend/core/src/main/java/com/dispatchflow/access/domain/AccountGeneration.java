@@ -3,8 +3,8 @@ package com.dispatchflow.access.domain;
 import com.dispatchflow.shared.StoredStateInvalid;
 
 /**
- * An account's revocation counter: every revocation of its sessions moves it, and every token
- * and session issued before is refused (NFR-90, NFR-177).
+ * An account's revocation counter: each revocation of all its sessions at once moves it, and every
+ * token and session issued before is refused (NFR-90, NFR-177).
  *
  * <p>It only grows, and a token carrying an older one is refused at once, by an exact integer
  * comparison (NFR-177; DL §4.1, §16). It is its own type, so a session's generation can't be passed for it.

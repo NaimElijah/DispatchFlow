@@ -27,7 +27,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The audit record (NFR-23, NFR-93, NFR-94, ADR-110): exactly NFR-93's fields, each an ID, a code,
- * an enum, a number or an instant, and its one-year retention (NFR-258, ADR-110 point 2).
+ * an enum, a number or an instant, at most 500 named records (ADR-114), and its one-year retention
+ * (NFR-258, ADR-110 point 2).
  */
 class AuditRecordTest {
 
@@ -271,7 +272,7 @@ class AuditRecordTest {
         // Made at 01:30 summer time on 25 October 2026, the first pass of the repeated hour, and
         // asked at 01:00 summer time on 25 October 2027, half an hour before its year is up.
         "2026-10-24T22:30:00Z, 2027-10-24T22:00:00Z",
-        // Made at exactly that local time, and asked as its year is up.
+        // The same record, asked as its year is up: one exactly a year old is still kept.
         "2026-10-24T22:30:00Z, 2027-10-24T22:30:00Z",
         // Made at 03:15 on 27 March 2026, just after the clocks skipped an hour, and asked at 02:30
         // on 27 March 2027, which reads back into the skipped hour.

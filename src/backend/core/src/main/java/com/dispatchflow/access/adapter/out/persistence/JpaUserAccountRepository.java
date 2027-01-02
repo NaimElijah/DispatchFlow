@@ -97,8 +97,8 @@ class JpaUserAccountRepository implements UserAccountRepository {
     }
 
     /**
-     * The holder as the port answers it. The query builds no aggregate, so no load check runs: it
-     * checks the one invariant its columns can break itself, as the load check would.
+     * The holder as the port answers it. The query builds no aggregate, so no load check runs. This
+     * method checks the one invariant the query's columns can break, as the load check would.
      */
     private static AccountAddress toAccountAddress(UserAccounts.ActiveHolder holder) {
         EmailAddress address = holder.email();
@@ -128,8 +128,8 @@ class JpaUserAccountRepository implements UserAccountRepository {
     /**
      * {@inheritDoc}
      *
-     * <p>The advisory lock comes first, so two first-Admin steps that both find no active Admin
-     * still run one after the other (FR-291).
+     * <p>The advisory lock comes first, so two first-Admin steps run one after the other even when
+     * there is no active Admin row to lock (FR-291).
      */
     @Override
     public ActiveAdmins readActiveAdminsUnderLock() {

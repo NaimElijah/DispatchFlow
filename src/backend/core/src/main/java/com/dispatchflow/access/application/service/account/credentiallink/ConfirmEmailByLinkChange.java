@@ -19,11 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link ConfirmEmailByLink} (ADR-129): it finds the account by the link's token
- * hash, confirms the new address through {@code UserAccount.confirmEmailByLink}, answering the
- * refusals {@code ConfirmEmailByLink} names as a voided link, saves the account, reads the Admins'
- * addresses through {@code UserAccountRepository.listActiveAdminRecipients} when it is an Admin's
- * new email (FR-389), and writes the audit record (NFR-23). The use case evicts the account and
- * sends the emails after the commit.
+ * hash, confirms the new address through {@code UserAccount.confirmEmailByLink}, saves the account,
+ * reads the Admins' addresses through {@code UserAccountRepository.listActiveAdminRecipients} when
+ * it is an Admin's new email (FR-389), and writes the audit record (NFR-23). The use case evicts
+ * the account and sends the emails after the commit.
+ *
+ * <p>Every refusal leaves it with the domain's own code. The use case records it after the
+ * rollback, and then answers the ones {@code ConfirmEmailByLink} names as a voided link (ADR-149
+ * decision 1).
  *
  * <p>To Be Implemented.
  */
@@ -60,10 +63,11 @@ public class ConfirmEmailByLinkChange {
      * @param call the call's context: no user or session, the client and the trace (ADR-110)
      * @return what the use case sends and evicts after the commit
      * @throws RuleViolation with Access's {@code UnknownLink} when no email-change link has the
-     *     token; {@code LinkAlreadyUsed} or {@code LinkExpired} when the link no longer works;
-     *     {@code LinkVoided} when it was voided, and in place of {@code EmailOfAnotherAdmin}, {@code
-     *     AccountDeactivated} or {@code AccountAnonymized}, each audited by its own code first;
-     *     {@code EmailInUse} when another account holds the address (FR-392)
+     *     token; {@code LinkAlreadyUsed}, {@code LinkVoided} or {@code LinkExpired} when the link
+     *     no longer works; {@code EmailOfAnotherAdmin} when the account holds the Admin role and
+     *     another account asked, and {@code AccountDeactivated} or {@code AccountAnonymized} when
+     *     it is not active, all three of which the use case records and answers as {@code
+     *     LinkVoided}; {@code EmailInUse} when another account holds the address (FR-392)
      * @throws StaleVersion when the account changed between its read and its save (BR-76)
      */
     public Confirmed apply(PresentedToken token, CallContext call) {

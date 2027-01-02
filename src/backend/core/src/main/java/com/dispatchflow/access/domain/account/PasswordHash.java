@@ -4,10 +4,11 @@ import com.dispatchflow.shared.PersonalData;
 import java.util.Objects;
 
 /**
- * A password as the hashing adapter stored it: salted, from a function built for passwords, and
- * opaque to the domain, which never hashes or compares a password (NFR-36, DL §3.9).
+ * A password's hash, encoded by the hashing adapter once that adapter is built: salted, from a
+ * function built for passwords, and opaque to the domain, which never hashes or compares a
+ * password (NFR-36, DL §3.9).
  *
- * <p>{@link #toString()} hides it, so it can't reach a log (NFR-03).
+ * <p>{@link #toString()} hides it, so printing or logging this object never shows it (NFR-03).
  *
  * <p>It is a credential, not personal data, but it is marked {@link PersonalData} so the shape
  * rules keep it out of every error and event field, as they do personal values (ADR-106).

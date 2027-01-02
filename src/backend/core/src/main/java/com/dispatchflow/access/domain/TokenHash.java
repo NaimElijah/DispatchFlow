@@ -5,9 +5,10 @@ import java.util.Objects;
 
 /**
  * The hash of a refresh token or a credential link's token, which is all that is stored of either
- * (NFR-91, NFR-211). The hashing adapter makes it; the domain only compares it.
+ * (NFR-91, NFR-211). Once the hashing adapter is built, it makes these; the domain only compares
+ * them.
  *
- * <p>{@link #toString()} hides it, so it can't reach a log (NFR-211).
+ * <p>{@link #toString()} hides it, so printing or logging this object never shows it (NFR-03).
  *
  * <p>It is a credential, not personal data, but it is marked {@link PersonalData} so the shape
  * rules keep it out of every error and event field, as they do personal values (ADR-106).

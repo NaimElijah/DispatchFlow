@@ -14,10 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transactions of {@link SecureAfterRestore} (ADR-129): {@link #listLiveSessionIds} and {@link
- * #listAccountIdsWithOpenLinks} list the items, read-only; {@link #revoke} revokes one session,
- * removes its push address through {@code PushTokens.removeFor} (NFR-263) and writes its audit
- * record; {@link #voidLinks} voids one account's open credential links (NFR-275) and writes its
- * audit record (NFR-23).
+ * #listAccountIdsWithOpenLinks} list the live sessions and the accounts with open links, each in a
+ * read-only transaction; {@link #revoke} revokes one session, removes its push address through
+ * {@code PushTokens.removeFor} (NFR-263) and writes its audit record; {@link #voidLinks} voids one
+ * account's open credential links (NFR-275) and writes its audit record (NFR-23).
  *
  * <p>To Be Implemented.
  */
@@ -53,7 +53,7 @@ public class SecureAfterRestoreChange {
     }
 
     /**
-     * The live sessions, through {@code SessionRepository.listLiveIds}.
+     * Lists the IDs of the live sessions, through {@code SessionRepository.listLiveIds}.
      *
      * <p>To Be Implemented.
      *
@@ -65,7 +65,7 @@ public class SecureAfterRestoreChange {
     }
 
     /**
-     * The accounts that hold an open credential link, through {@code
+     * Lists the IDs of the accounts that hold an open credential link, through {@code
      * UserAccountRepository.listIdsWithOpenLinks}.
      *
      * <p>To Be Implemented.

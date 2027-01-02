@@ -4,7 +4,10 @@ import com.dispatchflow.access.domain.session.SessionGeneration;
 import com.dispatchflow.shared.adapter.out.persistence.StoredValueConverter;
 import jakarta.persistence.Converter;
 
-/** Stores a {@link SessionGeneration} as its count, which the token check compares (NFR-227). */
+/**
+ * Stores a {@link SessionGeneration} as its count. The token check compares it once {@code
+ * SessionValidity} is built, which comes after sign-in (NFR-227).
+ */
 @Converter(autoApply = true)
 public final class SessionGenerationConverter extends StoredValueConverter<SessionGeneration, Long> {
 

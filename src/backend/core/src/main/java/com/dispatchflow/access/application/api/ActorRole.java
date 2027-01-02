@@ -5,7 +5,7 @@ package com.dispatchflow.access.application.api;
  * keeps its own copy, {@code Role}.
  */
 public enum ActorRole {
-    /** Manages accounts and the company's settings. */
+    /** Manages accounts and the company's settings, and does all a Dispatcher does (FR-03). */
     ADMIN,
     /** Plans and runs the day. */
     DISPATCHER,

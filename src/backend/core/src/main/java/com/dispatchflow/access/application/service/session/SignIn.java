@@ -32,21 +32,21 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Domain gap: {@code AccessError} has no code for an address no account holds or for a wrong
  * password, which {@code AuditLog.recordRefusal} needs; building sign-in adds both.
  *
- * <p>The attempt limits of NFR-35, NFR-216 and NFR-226 belong to the rate-limit adapter (ADR-071),
- * which counts typed addresses whether or not an account holds them (NFR-225). FR-299's warning is
- * read from {@code AccountQueries.getMyAccount} after sign-in.
+ * <p>The attempt limits of NFR-35 and NFR-216, which never lock an account (NFR-226), belong to the
+ * rate-limit adapter (ADR-071), which counts typed addresses whether or not an account holds them
+ * (NFR-225). FR-299's warning is read from {@code AccountQueries.getMyAccount} after sign-in.
  *
- * <p>The access token's lifetime is configuration: NFR-86's 15 minutes. Until refresh is
- * built, the {@code dev} profile alone may set a longer lifetime, so a session outlasts 15
- * minutes (ADR-121). Unless {@code dev} is the only active profile, the core refuses to boot with a
- * lifetime other than NFR-86's 15 minutes, which sign-in's tests check. Building refresh deletes
- * the dev allowance.
+ * <p>Once sign-in is built, the access token's lifetime is configuration, NFR-86's 15 minutes.
+ * Until refresh is built too, the {@code dev} profile alone may set a longer lifetime, so a session
+ * outlasts 15 minutes (ADR-121). Unless {@code dev} is the only active profile, the core then
+ * refuses to boot with any other lifetime, a refusal that sign-in's tests check. Building refresh
+ * deletes the dev allowance.
  *
  * <p>This use case replaces the stand-in session from which {@code web.security} builds the
  * caller's {@code Actor} before sign-in is built (ADR-140). The stand-in exists only when the
  * active profiles are exactly {@code dev} or exactly {@code test}, and the core refuses to boot with
- * its configuration otherwise, which {@code StandInGuardTest} proves. Building sign-in deletes the
- * stand-in (ADR-121, ADR-147).
+ * its configuration otherwise, or in a deployed environment, which {@code StandInGuardTest} proves.
+ * Building sign-in deletes the stand-in (ADR-121, ADR-147).
  *
  * <p>To Be Implemented.
  */

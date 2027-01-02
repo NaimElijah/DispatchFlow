@@ -24,8 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>It writes the audit record (NFR-23).
  * </ol>
  * <p>A managed account changed in memory would be flushed at the commit whether or not it is saved.
- * So a refused take must find the account still unchanged, and the earlier link still valid. Every refusal {@code RequestPasswordRecovery} answers alike is audited here, and none
- * leaves as a {@code RuleViolation}. The use case sends the link after the commit.
+ * So a refused take must find the account still unchanged, and the earlier link still valid.
+ *
+ * <p>Every refusal that {@code RequestPasswordRecovery} answers alike is audited here, except the
+ * version conflict, which the use case records itself after the rollback. No refusal leaves as a
+ * {@code RuleViolation}. The use case sends the link after the commit.
  *
  * <p>To Be Implemented.
  */
@@ -74,8 +77,8 @@ public class RequestPasswordRecoveryChange {
      * @param call the call's context: no user or session, the client and the trace (ADR-110)
      * @return the link's email, to the address stored on the account (BR-125); empty when nothing is
      *     to be sent
-     * @throws StaleVersion when a concurrent request for the same account won the save (BR-76); the
-     *     use case answers it as a request that sent nothing
+     * @throws StaleVersion when another change to the account, such as a second recovery request,
+     *     was saved first (BR-76); the use case answers it as a request that sent nothing
      */
     public Optional<LinkEmail> apply(EmailAddress email, CallContext call) {
         throw new UnsupportedOperationException("To Be Implemented.");

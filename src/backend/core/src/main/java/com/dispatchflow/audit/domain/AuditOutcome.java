@@ -29,7 +29,8 @@ public sealed interface AuditOutcome {
     }
 
     /**
-     * The attempt was refused with a code from outside the domain, such as {@code STALE_VERSION}.
+     * The attempt was refused with this code: a domain error's, or one from outside the domain,
+     * such as {@code STALE_VERSION}.
      *
      * @param code the refusal's code
      * @return the refusal outcome

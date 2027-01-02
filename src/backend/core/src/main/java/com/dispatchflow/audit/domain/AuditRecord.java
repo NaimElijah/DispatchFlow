@@ -15,25 +15,26 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The one record every API call that changes something, and every sign-in, refresh and sign-out,
- * leaves, whether it succeeded or was refused (NFR-23, ADR-110). It holds exactly NFR-93's fields,
- * each an ID, a code, an enum, a number or an instant, so it never carries personal data or a
- * secret (NFR-94).
+ * The record of one attempt, whether it succeeded or was refused: every API call that changes
+ * something, and every sign-in, refresh and sign-out, leaves one (NFR-23), and a server step writes
+ * them too (ADR-110). It holds exactly NFR-93's fields, each an ID, a code, an enum, a number or an
+ * instant, so it never carries personal data or a secret (NFR-94).
  *
  * <p>It is a record, not an aggregate (DL §3.2): immutable, with no version and no event, and
  * appended through the {@code AuditLog} port: a success in the transaction of the change it
- * describes, a refusal once that transaction has rolled back (DL §4.8, ADR-149). Writing a refused
- * attempt so that its rollback doesn't lose it is the application layer's job (ADR-110).
+ * describes, a refusal once that transaction has rolled back, so the rollback doesn't lose it (DL
+ * §4.8, ADR-110, ADR-149).
  *
  * @param at when the attempt was made
  * @param user the acting user's account, when known
  * @param session the acting session, when known; recorded whether or not the user is
- * @param app the app and its version as the client declared them, when a client made the call
+ * @param app the app and its version as the client declared them; empty for a step no client made,
+ *     and for a call whose headers can't be read (ADR-110)
  * @param operation the operation attempted
  * @param records the records the operation names, in the order given; possibly none, and at most
  *     {@link #MAX_RECORDS}
  * @param outcome whether it succeeded, or the code it was refused with
- * @param traceId the request's trace ID
+ * @param traceId the trace ID of the request or the server step
  */
 public record AuditRecord(
         Instant at,

@@ -10,10 +10,9 @@ import java.util.Optional;
 
 /**
  * The company's details as the settings page shows them (FR-125, FR-184): its name, its default
- * language, and what a new customer starts with. The dispatch phone is Messaging's setting
- * (placement P7).
+ * language, and what a new customer starts with. The dispatch phone is Messaging's setting.
  *
- * <p>The migration creates the one profile (#182), so there is always a view to show. Every save
+ * <p>The migration creates the one profile, so there is always a view to show. Every save
  * sends {@code If-Match} with this view's version; the screen changes the profile, it does not
  * create it.
  *

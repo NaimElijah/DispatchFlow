@@ -6,8 +6,9 @@ import com.dispatchflow.shared.application.NotFound;
 
 /**
  * Access's side of retiring a driver: Fleet's listener on {@code DriverRetired} calls it to take
- * the Driver role off the driver's account, keeping its other roles (FR-307, ADR-104). Like every
- * role change it revokes the account's sessions (NFR-90).
+ * the Driver role off the driver's account, keeping its other roles (FR-307, ADR-104). Removing the
+ * role revokes the account's sessions, as every role change does (NFR-90); an account without the
+ * role is left unchanged.
  *
  * <p>To Be Implemented.
  */
@@ -23,8 +24,8 @@ public interface RemoveDriverRole {
      * @param call the listener's server step
      * @throws NotFound when no account has the ID
      * @throws com.dispatchflow.shared.application.StaleVersion when the account changed between its
-     *     read and its save (BR-76); the caller's listener or job adapter retries at once, up to
-     *     three times (DL §11)
+     *     read and its save (BR-76); Fleet's listener adapter retries at once, up to three times
+     *     (DL §11)
      */
     void remove(AccountId driver, CallContext call);
 }

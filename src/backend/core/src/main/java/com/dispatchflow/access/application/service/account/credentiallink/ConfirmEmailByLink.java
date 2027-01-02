@@ -13,9 +13,9 @@ import com.dispatchflow.shared.application.StaleVersion;
  * address is told, without naming the new one (FR-388). The change moves the account's generation
  * and raises {@code SessionsRevoked}, so every token issued before is refused at once (NFR-90,
  * NFR-177); the use case evicts the account from the revocation cache after its commit (ADR-045).
- * Every active Admin is emailed when it is an Admin's new email (FR-389): the use case reads them
- * through {@code UserAccountRepository.listActiveAdminRecipients} and sends {@code
- * EmailSender.sendAdminNotice}.
+ * Every active Admin is emailed when it is an Admin's new email (FR-389): its transaction reads
+ * them through {@code UserAccountRepository.listActiveAdminRecipients}, and after the commit the
+ * use case sends {@code EmailSender.sendAdminNotice}.
  *
  * <p><b>Refusals answered as a voided link.</b> The holder of the new mailbox may not be the
  * account's user, so three of {@code UserAccount.confirmEmailByLink}'s refusals must not tell them
@@ -32,12 +32,14 @@ import com.dispatchflow.shared.application.StaleVersion;
  * </ul>
  *
  * <p><b>Gap until the email links are built.</b> {@code UserAccount} checks the account's state
- * before the link's, so a spent link would tell an active account from a deactivated one. The email
- * links check the link's state first, so a spent link answers alike in every state (NFR-145).
+ * before the link's, so a spent link would tell an active account from a deactivated one. Once the
+ * email links are built, the link's state is checked first, and a spent link answers alike on both
+ * (NFR-145).
  *
- * <p>{@code EmailInUse} is answered as itself: FR-392 refuses an address another account holds at
- * this step, and only here. Like every changing call it writes its audit record, a refused
- * attempt's in its own transaction (NFR-23, ADR-110).
+ * <p>{@code EmailInUse} is answered as itself: in a change of email, FR-392 refuses an address that
+ * another account holds only at this step, not when the change is asked for. Like every changing
+ * call it writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * The web layer's call wrapper records a stale version instead (ADR-140).
  *
  * <p><b>The transaction.</b> {@link ConfirmEmailByLinkChange} holds it: the link's lookup, the
  * confirmation with the refusals above, its save, the Admins' addresses and the audit record. After

@@ -48,7 +48,7 @@ public interface AccessViews {
      * <p>To Be Implemented.
      *
      * @return the details with the profile's version, which every save sends as {@code If-Match};
-     *     the migration creates the profile (#182), so a built view always answers it
+     *     the migration creates the profile, so a built view always answers it
      */
     CompanyView getCompany();
 

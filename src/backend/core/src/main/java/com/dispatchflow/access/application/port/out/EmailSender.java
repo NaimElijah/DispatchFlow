@@ -24,7 +24,7 @@ import com.dispatchflow.access.domain.account.LinkKind;
  *   <li>the Admin notice, to every active Admin's address (FR-389).
  * </ul>
  *
- * <p>No email carries a secret but a link's token, which never enters a log (NFR-19, NFR-211).
+ * <p>No email carries a secret but a link's token, which never enters a log (NFR-03, NFR-211).
  *
  * <p>To Be Implemented.
  */

@@ -24,13 +24,13 @@ import java.util.UUID;
 /**
  * One of the records an audited operation names (NFR-93): its kind and its ID. An Admin filters
  * audit records by it (FR-126). Build one from the kernel's typed ID with an {@code of} factory,
- * which keeps the kind matched to the ID. The canonical constructor is for the persistence adapter,
- * which rebuilds a stored one, and it doesn't check that the kind matches the ID (ADR-110).
+ * which keeps the kind matched to the ID. The canonical constructor doesn't check that the kind
+ * matches the ID (ADR-110): Audit's log service copies an {@code AuditedRecord} through it, and
+ * Hibernate rebuilds a stored one through it.
  *
- * <p>An audit record's stored row keeps each one in a row of its own, an element of its ordered
- * collection (ADR-127 decision 6). The constructor only checks that both parts are present, which
- * the table's {@code NOT NULL} columns keep, so Hibernate builds it through the canonical
- * constructor and no instantiator is registered for it.
+ * <p>In the database each one is a row of its own, in its audit record's ordered collection
+ * (ADR-127 decision 6). The constructor only checks that both parts are present, which the table's
+ * {@code NOT NULL} columns keep, so no instantiator is registered for it.
  *
  * @param kind what the ID names
  * @param id the named thing's UUID

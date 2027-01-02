@@ -37,9 +37,10 @@ public sealed interface LinkPurpose {
      * Confirms a new email address, which takes effect only when the link is used (FR-388). It holds
      * a person's address, so it is {@link PersonalData} and prints redacted (ADR-106).
      *
-     * <p>It keeps who asked, because only an Admin changes their own email (FR-387, ADR-116): the
-     * account refuses another account's request when it sends the link and again when the link is
-     * used, in case the account became an Admin in between.
+     * <p>It keeps who asked, because an Admin's email changes only at that Admin's own request
+     * (FR-387, ADR-116): an account that holds the Admin role refuses another account's request,
+     * both when it sends the link and when the link is used, since it may have become an Admin in
+     * between.
      *
      * @param newEmail the address the link was sent to
      * @param requestedBy the account that asked for the change: the account itself, or an Admin

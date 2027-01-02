@@ -9,9 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The acting phone registers the push service's token for its device, so notices reach it (ADR-026,
- * ADR-083, placement P1). It replaces the session's earlier address, and is removed at sign-out and
- * revocation (NFR-263). Like every changing call it writes its audit record, a refused attempt's in
- * its own transaction (NFR-23, ADR-110).
+ * ADR-083). The new token replaces the session's earlier address. The address is removed at
+ * sign-out and revocation (NFR-263). Like every changing call it writes its audit record, a refused
+ * attempt's in its own transaction (NFR-23, ADR-110).
  *
  * <p>To Be Implemented.
  */

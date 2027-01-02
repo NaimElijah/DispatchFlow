@@ -20,11 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transaction of {@link SetPasswordByLink} (ADR-129): it finds the account by the link's token
- * hash, sets the password through {@code UserAccount.setPasswordByLink}, answering the refusals
- * {@code SetPasswordByLink} names as a voided link, saves the account, reads the Admins' addresses
- * through {@code UserAccountRepository.listActiveAdminRecipients} when it is an Admin's password
- * (FR-389), and writes the audit record (NFR-23). The use case evicts the account and sends the
- * notice after the commit.
+ * hash, sets the password through {@code UserAccount.setPasswordByLink}, saves the account, reads
+ * the Admins' addresses through {@code UserAccountRepository.listActiveAdminRecipients} when it is
+ * an Admin's password (FR-389), and writes the audit record (NFR-23). The use case evicts the
+ * account and sends the notice after the commit.
+ *
+ * <p>Every refusal leaves it with the domain's own code. The use case records it after the
+ * rollback, and then answers the ones {@code SetPasswordByLink} names as a voided link (ADR-149
+ * decision 1).
  *
  * <p>To Be Implemented.
  */
@@ -74,10 +77,10 @@ public class SetPasswordByLinkChange {
      * @return what the use case evicts and sends after the commit
      * @throws RuleViolation with Access's {@code UnknownLink} when no set-password or recovery link
      *     has the token; {@code LinkAlreadyUsed}, {@code LinkVoided} or {@code LinkExpired} when
-     *     the link no longer works (NFR-211, NFR-224); {@code LinkVoided} also in place of {@code
-     *     AccountDeactivated} or {@code AccountAnonymized}, each audited by its own code first
-     *     (NFR-145); {@code PasswordHasUnpairedSurrogate}, {@code PasswordTooShort} or {@code
-     *     PasswordTooCommon} for a password the policy refuses (NFR-95)
+     *     the link no longer works (FR-294, FR-345, NFR-224); {@code AccountDeactivated} or {@code
+     *     AccountAnonymized} when the account is not active, which the use case records and answers
+     *     as {@code LinkVoided} (NFR-145); {@code PasswordHasUnpairedSurrogate}, {@code
+     *     PasswordTooShort} or {@code PasswordTooCommon} for a password the policy refuses (NFR-95)
      * @throws StaleVersion when the account changed between its read and its save (BR-76)
      */
     public PasswordSet apply(PresentedToken token, PresentedPassword password, CallContext call) {

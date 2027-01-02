@@ -6,8 +6,8 @@
  * {@code session} (ADR-125); this root imports none of them. Adapters implement them.
  *
  * <p>The records here that carry a secret or personal data, the presented password and token, an
- * issued token, a notice's recipients and the views, print redacted and are never logged
- * (NFR-19).
+ * issued token, an account's address, a notice's recipients and the views of accounts, print
+ * redacted and are never logged (NFR-19, NFR-03).
  */
 @NullMarked
 package com.dispatchflow.access.application.port.out;

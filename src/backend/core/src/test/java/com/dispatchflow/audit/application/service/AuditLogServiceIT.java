@@ -31,13 +31,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The wired {@link AuditLog} against a real PostgreSQL (NFR-23, ADR-110, ADR-129 decision 5,
- * ADR-149): a success commits with its change or not at all, and a refusal recorded once its change
- * has rolled back stays. The rows are read back with SQL, as {@code app}, because the core never
- * reads audit records.
+ * ADR-149): a success commits with its change or not at all, a refusal recorded once its change
+ * has rolled back stays, and inside a read-only transaction either call fails. The rows are read
+ * back with SQL, as {@code app}, because the core never reads audit records.
  *
- * <p>The database is shared and never cleaned, so test {@code n} finds its rows by its own trace ID,
- * {@code traceId(n)}, and reads them back in the test that wrote them, before another test's purge
- * could run.
+ * <p>This class never cleans the database it shares, so test {@code n} finds its rows by its own
+ * trace ID, {@code traceId(n)}.
  */
 @IntegrationTest
 class AuditLogServiceIT {

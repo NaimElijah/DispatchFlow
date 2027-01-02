@@ -6,9 +6,9 @@ import com.dispatchflow.audit.application.api.CallContext;
  * The nightly retention job's link step: it drops every credential link that no longer works and
  * was sent more than {@code UserAccount.LINK_KEPT_FOR} ago, the longest any link works (ADR-104).
  * {@code UserAccount.issueLink} drops such links only when the account is sent a new one, so
- * without this step an account sent no further link would keep them, and an email-change link
- * would keep its unconfirmed new address with no deadline. A link sent that long ago has
- * outlived its lifetime, so the step never drops a link that still works.
+ * without this step an account sent no further link would keep them until it is anonymized, if
+ * ever, and an email-change link would keep its unconfirmed new address that long. A link sent
+ * that long ago has outlived its lifetime, so the step never drops a link that still works.
  *
  * <p>It finds the accounts through {@code UserAccountRepository.listIdsWithOldLinks}, with the
  * cutoff {@code LINK_KEPT_FOR} before the clock's instant. Each account is loaded, changed and

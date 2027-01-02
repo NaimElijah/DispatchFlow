@@ -9,7 +9,7 @@ import com.dispatchflow.shared.StoredStateInvalid;
  * <p>It only grows, and a token carrying an older one is refused at once, by an exact integer
  * comparison (NFR-227; DL §4.1, §16). It is its own type, so an account's generation can't be passed for it.
  *
- * @param value the count of revocations, zero before the first
+ * @param value how many step-ups the session has had, zero before the first
  */
 public record SessionGeneration(long value) {
 
@@ -19,7 +19,7 @@ public record SessionGeneration(long value) {
     /**
      * Checks a stored or signed generation.
      *
-     * @throws StoredStateInvalid when {@code value} is negative, which no revocation produces
+     * @throws StoredStateInvalid when {@code value} is negative, which no step-up produces
      */
     public SessionGeneration {
         if (value < 0) {
@@ -39,7 +39,7 @@ public record SessionGeneration(long value) {
     }
 
     /**
-     * The generation after one more revocation.
+     * The generation after one more step-up.
      *
      * @return this generation plus one
      */

@@ -10,7 +10,7 @@ import java.util.Objects;
  */
 public sealed interface AccountState {
 
-    /** The account may sign in, if it holds a role (BR-123). */
+    /** The account may sign in, once it holds a role and has a password (BR-123, FR-294). */
     record Active() implements AccountState {}
 
     /**

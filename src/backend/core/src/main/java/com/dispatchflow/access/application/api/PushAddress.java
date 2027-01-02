@@ -5,8 +5,8 @@ import java.util.Objects;
 
 /**
  * Where a push notification reaches one signed-in phone: the push service's token for the device
- * (ADR-026, ADR-083, placement P1). It identifies a person's device and never enters a log, so it
- * prints redacted (NFR-19).
+ * (ADR-026, ADR-083). It identifies a person's device and never enters a log, so it prints
+ * redacted (NFR-19).
  *
  * <p>To Be Implemented.
  *

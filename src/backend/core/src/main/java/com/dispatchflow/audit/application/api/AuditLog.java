@@ -5,15 +5,16 @@ import java.util.List;
 
 /**
  * The audit trail every changing API call, sign-in, refresh and sign-out writes to, whether it
- * succeeded or was refused (NFR-23, NFR-93, ADR-110). Every module but Audit depends on it (DL
- * §2.1). It holds only IDs, codes, enums and instants, so no personal data or secret reaches a
- * record (NFR-94).
+ * succeeded or was refused (NFR-23, NFR-93, ADR-110). Server steps, such as the seeding of
+ * accounts, write to it too. Every module but Audit depends on it (DL §2.1). It holds only IDs,
+ * codes, enums, numbers and instants, so no personal data or secret reaches a record (NFR-94).
  *
  * <p>A success is recorded inside its change's transaction, and a refusal after the refused
  * transaction has rolled back. The use case records the refusal that leaves its {@code Change}
- * through {@link Refusals}, and a conflict it answers itself directly. The adapter that refused a
- * call no use case saw records that one: a 401, a lost race, or a changing call that breaks the
- * contract (ADR-129 decision 5, ADR-149, ADR-150).
+ * through {@link Refusals}, and a conflict it answers itself directly. An adapter records a
+ * refused changing call that no use case records: one answered 401, one that lost a race, or one
+ * it refused before any use case ran, such as one that breaks the contract (ADR-129 decision 5,
+ * ADR-149, ADR-150). A refused read leaves no record.
  */
 public interface AuditLog {
 
@@ -49,8 +50,9 @@ public interface AuditLog {
      * @param call who made the attempt, through which client, as which operation
      * @param at when the attempt was made
      * @param records the records the operation names, in order; possibly none, and at most 500
-     * @param errorCode the refusal's stable code: a domain error's code, or one the adapters answer
-     *     with, such as {@code STALE_VERSION}; never its parameters
+     * @param errorCode the refusal's stable code: a domain error's, an application refusal's, such
+     *     as {@code NOT_FOUND}, or one the adapters answer with, such as {@code STALE_VERSION};
+     *     never its parameters
      * @throws IllegalStateException when a part is malformed: a server's bug, so its cause is
      *     Audit's {@code RuleViolation}, with {@code MalformedOperationName}, {@code InvalidTraceId},
      *     {@code TooManyNamedRecords} or {@code MalformedErrorCode} (ADR-149)

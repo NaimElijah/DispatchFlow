@@ -20,20 +20,21 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * An Admin changes the company's settings in one place: its name, its default language, and the
  * time window and service duration a new customer starts with (FR-125, FR-182, FR-184). The name
- * keeps every message to one SMS (FR-382). Existing users and customers keep their own values. Each
- * change is audited (FR-186, NFR-23).
+ * is at most 19 characters, so that with a dispatch phone of up to 11 every message fits one SMS
+ * (FR-382). Existing users and customers keep their own values. Each change is audited (FR-186,
+ * NFR-23).
  *
  * <p>The operation is Admin-only in the permission matrix, so the acting session must have given
  * its password in the last 5 minutes, which {@code Session.requireFreshStepUp} checks (NFR-214,
- * NFR-227). The step-up check is not built yet.
+ * NFR-227). Step-up, which is how a session gives its password again, is not built yet.
  *
- * <p><b>It changes the stored profile.</b> The migration creates the one profile (#182), so this
+ * <p><b>It changes the stored profile.</b> The migration creates the one profile (ADR-190), so this
  * use case only changes it: it reads the stored profile and applies the command's name, language and
- * window, sets the service time when one is given, and saves it. Each save sends {@code If-Match}
- * with the version the caller read (#182).
+ * window, sets the service time when one is given, and saves it. The caller sends the version it
+ * read as {@code If-Match} (ADR-190).
  *
- * <p>{@code CompanyProfile} can't clear the default service time yet, so an empty one leaves the
- * current value; the clearing method is not added yet.
+ * <p>{@code CompanyProfile} has no method that clears the default service time yet, so a command
+ * without one leaves the current value.
  *
  * <p>To Be Implemented.
  */
@@ -76,7 +77,8 @@ public class ChangeCompanyProfile {
      * @param actor the signed-in user acting
      * @param command the settings
      * @param expected the version of the profile the caller last read, from {@code If-Match}; the
-     *     migration creates the profile, so the caller always has a version to send (BR-76, #182)
+     *     migration creates the profile, so the caller always has a version to send (BR-76,
+     *     ADR-190)
      * @throws RuleViolation once the step-up is built, with {@code StepUpRequired} when the
      *     acting session gave its password more than 5 minutes ago, or {@code SessionRevoked} when
      *     it is revoked (NFR-214)
@@ -95,8 +97,8 @@ public class ChangeCompanyProfile {
      * @param name the company's name (FR-382)
      * @param language the language a new user starts with (FR-182)
      * @param defaultWindow the time window a new customer starts with
-     * @param defaultServiceTime the service duration a new customer starts with, or empty to leave
-     *     none (FR-184)
+     * @param defaultServiceTime the service duration a new customer starts with, or empty to keep
+     *     the current one, since nothing clears it yet (FR-184)
      */
     public record Command(
             CompanyName name,

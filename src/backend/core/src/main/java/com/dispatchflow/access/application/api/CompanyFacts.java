@@ -7,9 +7,9 @@ import java.util.Optional;
 
 /**
  * The company's profile, as other modules read it (FR-125, FR-184, ADR-104). Customers &amp;
- * Orders makes a new customer's {@code OrderDefaults} from the window and the service time, and
- * Messaging makes its {@code CompanyName} and {@code MessageLanguage} from the name and the
- * language.
+ * Orders makes a new customer's {@code OrderDefaults} from the window and the service time. Once
+ * messages are built, Messaging makes its {@code CompanyName} and {@code MessageLanguage} from the
+ * name and the language.
  *
  * @param name the company's name, normalized, at most 19 UTF-16 units (FR-382)
  * @param language the default interface language (FR-182)

@@ -13,14 +13,13 @@ import java.util.function.Supplier;
  * 1 and 2). When a domain refusal, a {@code RuleViolation} or {@code RuleViolations}, or an {@link
  * ApplicationRefusal}, such as a {@code NotFound}, leaves the attempt, it writes {@link
  * AuditLog#recordRefusal} with the refusal's code and the records the attempt names, then rethrows
- * the refusal. The use case then answers the refusal, with its record stored: it throws the
- * substitute it answers with, such as {@code SignInRefused}, or runs a step of its own and rethrows
- * it.
+ * the refusal, with its record stored. A use case that catches it does so to throw the answer it
+ * gives instead, such as {@code SignInRefused}, or to run a step of its own before it rethrows it.
  *
  * <p>The use case calls it with no transaction open, around its own checks and its own {@code
  * <UseCase>Change}: never around another use case, which records its own refusals, nor around a
  * step after the commit, whose failure leaves the success standing. By the time a refusal leaves
- * the attempt, it has rolled the change's transaction back, so the record is written in a
+ * the attempt, the change's transaction has rolled back, so the record is written in a
  * transaction of its own (ADR-129 decision 5, ADR-149 decision 1). Called inside a transaction, the
  * refusal it rethrows would roll the record back with it, so no transactional class calls it
  * ({@code TransactionRules} rule 10).
@@ -32,10 +31,11 @@ import java.util.function.Supplier;
  * append would find no transaction and be refused.
  *
  * <p>It records no race: a {@code StaleVersion} or a failed lock wait passes through untouched, for
- * the call wrapper, which records the one race it answers once its retries are spent (ADR-140
- * decision 6). A use case that answers a conflict itself records it with {@code
- * AuditLog.recordRefusal} (ADR-150 decision 3). Nor does it record a success: the {@code Change}
- * records that in its own transaction ({@code TransactionRules} rule 9).
+ * the web layer's call wrapper. The wrapper retries some of them, and records the one it finally
+ * answers, for a call that may change something (ADR-140 decision 6). A use case that answers a
+ * conflict itself records it with {@code AuditLog.recordRefusal} (ADR-150 decision 3). Nor does
+ * this helper record a success: the {@code Change} records that in its own transaction ({@code
+ * TransactionRules} rule 9).
  */
 public final class Refusals {
 

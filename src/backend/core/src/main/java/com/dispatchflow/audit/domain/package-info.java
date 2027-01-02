@@ -8,7 +8,8 @@
  * raises no event, so the context has no {@code events} package. Every field is an ID, a code, an
  * enum, a number or an instant, so no personal data or secret can reach one (NFR-94).
  *
- * <p>It is pure (DL §3.9): it imports only the JDK, JSpecify and the shared kernel.
+ * <p>It is pure (DL §3.9): it imports only the JDK, JSpecify, the shared kernel and the
+ * persistence annotations ADR-126 allows.
  */
 @NullMarked
 package com.dispatchflow.audit.domain;

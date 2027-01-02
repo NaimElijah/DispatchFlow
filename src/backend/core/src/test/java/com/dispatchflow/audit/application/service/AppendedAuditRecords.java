@@ -8,9 +8,9 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Audit's store, in memory: what was appended, in order. The tests of the audit log and of its web
- * callers run the real {@link AuditLogService} over it, so a record Audit would refuse fails there
- * as it would against the database.
+ * Audit's store, in memory: what was appended, in order. Tests of the audit log and of the code
+ * that writes to it run the real {@link AuditLogService} over it, so a record Audit would refuse
+ * fails there as it would against the database.
  */
 public final class AppendedAuditRecords implements AuditRecords {
 

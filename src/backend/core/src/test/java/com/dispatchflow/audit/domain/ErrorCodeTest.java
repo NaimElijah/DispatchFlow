@@ -9,7 +9,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** ADR-110: a refused attempt is audited with its refusal's error code, and nothing else. */
+/**
+ * ADR-110: a refused attempt is audited with its error code alone, never the error's parameters.
+ */
 class ErrorCodeTest {
 
     @ParameterizedTest

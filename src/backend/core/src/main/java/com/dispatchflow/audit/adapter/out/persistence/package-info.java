@@ -7,7 +7,7 @@
  *
  * <p>The core only appends audit records, and reads none back, so no lookup is declared here.
  * Deleting expired records is ADR-041's database function, {@code audit.purge_expired_records()}
- * (migration {@code V12}, ADR-149), which the nightly retention run will call.
+ * (migration {@code V12}, ADR-149), which the nightly retention run calls once it is built.
  */
 @NullMarked
 package com.dispatchflow.audit.adapter.out.persistence;

@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
 /**
  * Stores the shared list's seeded accounts each time the core starts, under exactly {@code dev} or
  * exactly {@code test} ({@link StandInOnly}, ADR-133). Under any other mix of profiles that imports
- * the list, {@code web.security}'s guard refuses to boot first (guard 1).
+ * the list, {@code web.security}'s guard refuses to boot first (ADR-133 guard 1).
  *
  * <p>It is an {@link ApplicationRunner} because that is where Spring Boot runs a startup task:
  * once the context has started, when the web server already listens, and before the core reports
@@ -79,10 +79,11 @@ class SeedAccountsAtStartup implements ApplicationRunner {
      *
      * @param arguments the core's arguments, which the seed doesn't read
      * @throws IllegalStateException naming the step's trace ID, with what stopped the seed as its
-     *     cause: a {@code BindException} for an entry that lacks a part or names an unknown role or
-     *     language; an {@code IllegalStateException} when no entry is listed, though the profile
-     *     imports the list, or when an entry's address doesn't parse, naming the entry and its ID;
-     *     or what {@link SeedAccounts#seed} throws, a refusal after its record is stored
+     *     cause: a {@code BindException} for an entry that lacks a part, or has an ID that is no
+     *     UUID or an unknown role or language; an {@code IllegalStateException} when no entry is
+     *     listed, though the profile imports the list, or when an entry's address doesn't parse,
+     *     naming the entry and its ID; or what {@link SeedAccounts#seed} throws, a refusal after
+     *     its record is stored
      */
     @Override
     public void run(ApplicationArguments arguments) {

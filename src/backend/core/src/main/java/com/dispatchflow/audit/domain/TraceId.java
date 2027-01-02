@@ -6,9 +6,9 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * The trace ID of the request an audit record describes, the same ID as in its log lines and
- * client error reports (NFR-93, NFR-20, NFR-74). It is a W3C trace-context trace-id (TS §16,
- * Correlation): 32 lower-case hex digits, which the W3C format forbids to be all zero.
+ * The trace ID of the request or server step an audit record describes, the same ID as in its log
+ * lines and client error reports (NFR-93, NFR-20, NFR-74). It is a W3C trace-context trace-id (TS
+ * §16, Correlation): 32 lower-case hex digits, which the W3C format forbids to be all zero.
  *
  * @param value the trace-id
  */

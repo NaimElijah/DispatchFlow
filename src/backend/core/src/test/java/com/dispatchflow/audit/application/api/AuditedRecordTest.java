@@ -28,7 +28,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * What an audited operation names (NFR-93, ADR-110): each {@code of} factory keeps the kind matched
- * to the kernel ID it is given.
+ * to the kernel ID it is given, every kind has a factory, and a missing kind or ID is refused.
  */
 class AuditedRecordTest {
 

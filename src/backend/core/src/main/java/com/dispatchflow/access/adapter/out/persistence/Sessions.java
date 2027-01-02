@@ -14,8 +14,8 @@ import org.springframework.data.repository.Repository;
 
 /**
  * The Spring Data interface behind {@link JpaSessionRepository}: {@code save}, and the lookups and
- * native statements the port needs. The lookups that find a session answer its key alone, so that
- * {@link #findById} loads it whole.
+ * native statements the port needs. The lookups that find a session answer its key alone. The
+ * adapter then loads it whole, with {@link #findById} and {@link #fetchContactTimes}.
  */
 interface Sessions extends Repository<Session, UUID> {
 
@@ -124,7 +124,8 @@ interface Sessions extends Repository<Session, UUID> {
      * it ({@code ON DELETE CASCADE}). Its end is {@code Session.endedAt}: the earlier of its
      * revocation and its current token's expiry, which PostgreSQL's {@code least} takes over
      * whichever of the two exists. A stored session holds one current token at most; the {@code
-     * min} keeps a damaged one, which its load check refuses, from failing the whole statement.
+     * min} keeps a damaged session with more, which its load check refuses, from failing the whole
+     * statement.
      *
      * <p>It has no {@code @Modifying}: a modifying query may answer only a count, and this one
      * answers the deleted sessions' IDs through {@code DELETE … RETURNING}.

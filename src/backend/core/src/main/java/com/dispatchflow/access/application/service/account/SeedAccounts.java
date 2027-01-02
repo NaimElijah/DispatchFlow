@@ -26,9 +26,10 @@ import java.util.Set;
  * <p>It only adds (ADR-133 guard 2): an entry whose ID an account has already is skipped, and that
  * account keeps its state, roles and hash, so the seed is safe at every start. Each entry is stored
  * in a transaction of its own ({@link SeedAccountsChange}, ADR-063), and a refusal of one is
- * recorded naming the entry's account once that transaction has rolled back, as every use case's is
- * whoever runs it (ADR-149, ADR-150); the entries stored before it stay stored. A list that names
- * one ID or one address twice is wrong, and the seed stops before storing any of it.
+ * recorded naming the entry's account once that transaction has rolled back, as a use case's
+ * refusal usually is, whoever runs it (ADR-149, ADR-150); the entries stored before it stay
+ * stored. A list that names one ID or one address twice is wrong, and the seed stops before
+ * storing any of it.
  */
 public final class SeedAccounts {
 

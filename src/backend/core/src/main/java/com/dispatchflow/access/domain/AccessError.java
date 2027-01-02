@@ -5,7 +5,7 @@ import java.time.LocalTime;
 
 /**
  * The Access context's refusals (DL §4.1). Their fields become a response's parameters, so none
- * carries an email address, a password, a hash or a token (NFR-94, ADR-043).
+ * carries an email address, a password, a hash or a token (ADR-043).
  */
 public sealed interface AccessError extends DomainError {
 
@@ -18,7 +18,7 @@ public sealed interface AccessError extends DomainError {
     /**
      * Another account asked to change an Admin's email, which only that Admin may do (FR-387,
      * ADR-116). It is refused when the link would be sent, and when it is used if the account became
-     * an Admin in between. When the link is used, the link page answers it as it answers {@link
+     * an Admin in between. When the link is used, the link page must answer it as it answers {@link
      * LinkVoided}, so the holder of the new mailbox learns nothing about the account's roles.
      */
     record EmailOfAnotherAdmin() implements AccessError {}
@@ -35,7 +35,8 @@ public sealed interface AccessError extends DomainError {
     record NoRoleGiven() implements AccessError {}
 
     /**
-     * The change would take the Admin role from one of the last two active Admins (BR-19, FR-174).
+     * The change would take the Admin role from one of the last two active Admins, or deactivate
+     * one of them (BR-19, FR-174).
      *
      * @param activeAdmins how many active Admins the company has
      */
@@ -66,7 +67,8 @@ public sealed interface AccessError extends DomainError {
 
     /**
      * The account has no password yet: its user has set none through a link, so it can't sign in
-     * (FR-294, FR-426). The sign-in endpoint answers it as it answers a wrong password (NFR-145).
+     * (FR-294, FR-426). The sign-in endpoint must answer it as it answers a wrong password
+     * (NFR-145).
      */
     record PasswordNotSet() implements AccessError {}
 
@@ -82,7 +84,10 @@ public sealed interface AccessError extends DomainError {
     /** Only a deactivated account is reactivated or anonymized (FR-297, NFR-258). */
     record AccountNotDeactivated() implements AccessError {}
 
-    /** The account was anonymized, so it is a record only and nothing changes it (NFR-260). */
+    /**
+     * The account was anonymized, so it is a record only, and nothing changes it but removing its
+     * Driver role (NFR-260, FR-307).
+     */
     record AccountAnonymized() implements AccessError {}
 
     /** An account is anonymized only a year after its deactivation (NFR-258, ADR-075). */
@@ -94,16 +99,22 @@ public sealed interface AccessError extends DomainError {
      */
     record PasswordAlreadySet() implements AccessError {}
 
-    /** The account holds no link of the kind needed with the presented token (FR-294). */
+    /**
+     * The account holds no link of the kind needed with the presented token (FR-294, FR-345,
+     * FR-388).
+     */
     record UnknownLink() implements AccessError {}
 
     /** The link's time ran out before it was used (FR-294, FR-345, FR-388). */
     record LinkExpired() implements AccessError {}
 
-    /** The link was already used, and works once (NFR-211, NFR-224). */
+    /** The link was already used, and works once (NFR-224). */
     record LinkAlreadyUsed() implements AccessError {}
 
-    /** A newer link, or a change of email or password, voided the link (NFR-224). */
+    /**
+     * A newer link of its kind, a change of email or password, a deactivation, or an Admin ending
+     * the account's sessions voided the link (NFR-224).
+     */
     record LinkVoided() implements AccessError {}
 
     /** A refresh token is refused; every refusal looks the same (NFR-92). */
@@ -112,7 +123,11 @@ public sealed interface AccessError extends DomainError {
     /** An Admin-only operation needs the password given in the last 5 minutes (NFR-214). */
     record StepUpRequired() implements AccessError {}
 
-    /** The session was revoked, so nothing changes it any more (NFR-89). */
+    /**
+     * The session was revoked, or its account's sessions were revoked after it began, so it can't
+     * confirm a password or pass a step-up check. A revoked session records no contact either
+     * (NFR-89, NFR-177).
+     */
     record SessionRevoked() implements AccessError {}
 
     /** A company name that is empty once trimmed (FR-125). */

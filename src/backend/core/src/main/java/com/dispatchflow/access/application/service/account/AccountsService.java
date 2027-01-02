@@ -20,9 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Access's implementation of {@code Accounts}: whether accounts are active and hold the Driver
- * role, which Fleet and Planning combine with their own records, and the list of the accounts
- * that are active drivers now (DL §2.2, FR-06, FR-175, FR-302, BR-20). A deactivated or anonymized
- * account is no active driver, whatever roles it keeps.
+ * role, and the list of the accounts that are active drivers now (DL §2.2, FR-06, FR-175, FR-302,
+ * BR-20). Fleet combines these answers with its own records, as Planning does once publishing a
+ * plan and accepting a proposal are built. A deactivated or anonymized account is no active driver,
+ * whatever roles it keeps.
  */
 @Transactional(readOnly = true)
 public class AccountsService implements Accounts {
@@ -53,8 +54,8 @@ public class AccountsService implements Accounts {
     /**
      * {@inheritDoc}
      *
-     * <p>It reads every account at once, then checks them in the order asked, so an unknown ID is
-     * named before a later one.
+     * <p>It reads the asked accounts together, then checks them in the order asked, so the error
+     * names the first unknown ID in that order.
      */
     @Override
     public Set<AccountId> activeDriversAmong(List<AccountId> asked) {

@@ -14,6 +14,9 @@ import java.util.Optional;
 /**
  * Where sessions are kept, whole, with their contact times and refresh-token chains (DL §3.6,
  * §4.1).
+ *
+ * <p>No built code calls it yet. The callers its methods name come once sign-in, the session use
+ * cases, the nightly retention run and the restore steps are built.
  */
 public interface SessionRepository {
 
@@ -28,9 +31,9 @@ public interface SessionRepository {
     /**
      * A session's state and generation in one answer, which the token check compares with a token's
      * {@code sgen} on every request and the stream's heartbeat reads (ADR-045, NFR-177, NFR-267).
-     * It reads no aggregate. The adapter answers it through the revocation cache's atomic loader,
-     * so the cache sits in the adapter and {@code SessionValidity} keeps one implementation; {@link
-     * RevocationCache#evict(SessionId)} drops the entry after a change.
+     * It reads no aggregate. Once the revocation cache is built, the adapter answers it through the
+     * cache's atomic loader, so the cache sits in the adapter and {@code SessionValidity} keeps one
+     * implementation, and {@link RevocationCache#evict(SessionId)} drops the entry after a change.
      *
      * @param session the token's session
      * @return the session's generation while it is live, or empty when no session has the ID or it
@@ -94,9 +97,10 @@ public interface SessionRepository {
      * version check, and a contact never makes a refresh fail (DL §4.1).
      *
      * @param session the changed session
-     * @throws StaleVersion when the stored session is no longer at the version it was loaded at, or
-     *     when another call stored one of the contact times it keeps since it was loaded; a retry
-     *     finds that time kept
+     * @throws StaleVersion when the stored session is no longer at the version it was loaded at;
+     *     when a save with a version check deadlocks or times out waiting for another writer's
+     *     lock; or when another call stored one of the contact times it keeps since it was loaded,
+     *     which a retry finds kept
      */
     void save(Session session);
 
@@ -124,7 +128,7 @@ public interface SessionRepository {
      * Deletes every session that ended at or before an instant, by {@code Session.endedAt}:
      * sessions are deleted 30 days after they end (NFR-258). A session that ended by its token's
      * expiry was never revoked, so it may still hold a push address, which the caller removes by
-     * the IDs answered.
+     * the IDs answered. It is refused when no read-write transaction is open.
      *
      * @param cutoff the latest end that is due
      * @return the IDs of the sessions deleted, each once, in any order

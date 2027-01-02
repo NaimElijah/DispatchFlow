@@ -10,14 +10,14 @@ import com.dispatchflow.shared.application.StaleVersion;
 /**
  * Access's implementation of {@code RemoveDriverRole}: it takes the Driver role off a retired
  * driver's account through {@code UserAccount.removeDriverRole}, keeping its other roles, in any
- * state (FR-307, ADR-104). The change moves the account's generation and raises {@code
+ * state (FR-307, ADR-104). Removing the role moves the account's generation and raises {@code
  * SessionsRevoked}, so every token issued before is refused at once (NFR-90, NFR-177); the use case
- * evicts the account from the revocation cache after its commit (ADR-045). It writes its audit
- * record with the listener's server step (NFR-23, ADR-110).
+ * evicts the account from the revocation cache after its commit (ADR-045). An account without the
+ * Driver role, as when the event is delivered again, is left unchanged and raises no event. The use
+ * case writes its audit record with the listener's server step (NFR-23, ADR-110).
  *
- * <p>When it is built, it changes the account and writes the audit record; the eviction from
- * {@link RevocationCache} comes with the revocation cache, which is not built yet. Until then the
- * token check has no cache to evict.
+ * <p>Until the revocation cache ({@link RevocationCache}) is built, the use case only changes the
+ * account and writes the audit record: the token check has no cache to evict.
  *
  * <p><b>The transaction.</b> {@link RemoveDriverRoleServiceChange} holds it: the change, its save
  * and the audit record. The eviction runs after its commit (ADR-129).

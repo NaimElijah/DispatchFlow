@@ -13,7 +13,7 @@ public enum Grant {
     NONE,
     /** A cell that starts "Only": the role may, within the limit the cell names. */
     LIMITED,
-    /** A tick: the role may, without a limit of its own beyond the rows the cell cites. */
+    /** A tick: the role may, and the cell names no limit beyond the requirements it cites. */
     FULL;
 
     /**

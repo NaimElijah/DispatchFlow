@@ -18,6 +18,10 @@ import java.util.Optional;
 /**
  * Where user accounts are kept, whole, with their credential links (DL §3.6, §4.1). The unique
  * index on the canonical email backs BR-45 when two requests race (DL §5).
+ *
+ * <p>Today only the seed and {@code Accounts} call it. The other callers its methods name come
+ * once sign-in, the account and session use cases, the nightly retention run and the restore steps
+ * are built.
  */
 public interface UserAccountRepository {
 
@@ -52,10 +56,10 @@ public interface UserAccountRepository {
 
     /**
      * An active account's generation alone, which the token check compares with a token's {@code
-     * ugen} on every request (ADR-045, NFR-177). It reads no aggregate. The adapter answers it
-     * through the revocation cache's atomic loader, so the cache sits in the adapter and {@code
-     * SessionValidity} keeps one implementation; {@link RevocationCache#evict(AccountId)} drops the
-     * entry after a change.
+     * ugen} on every request (ADR-045, NFR-177). It reads no aggregate. Once the revocation cache
+     * is built, the adapter answers it through the cache's atomic loader, so the cache sits in the
+     * adapter and {@code SessionValidity} keeps one implementation, and {@link
+     * RevocationCache#evict(AccountId)} drops the entry after a change.
      *
      * @param account the token's account
      * @return the account's generation, or empty when no account has the ID or it is not active
@@ -83,8 +87,8 @@ public interface UserAccountRepository {
      * The active Admin accounts, read under lock, which BR-19's and FR-291's checks require (DL
      * §5). It takes a transaction-scoped advisory lock and then {@code FOR UPDATE} on the active
      * Admin rows, so a read that finds none still excludes a concurrent first-Admin step. It runs
-     * in the transaction that saves the change, and is refused when no transaction is open, because
-     * a lock taken and released within the call would guard nothing.
+     * in the transaction that saves the change, and is refused when no read-write transaction is
+     * open, because a lock taken and released within the call would guard nothing.
      *
      * @return the snapshot, the only way one is built (DL §3.9 rule 6)
      */
@@ -106,8 +110,8 @@ public interface UserAccountRepository {
      * Takes the seed's lock for the caller's transaction, waiting for it, so two cores that start at
      * once on one database store each seeded entry one after the other: the second then finds the
      * first's account and skips it (ADR-133 guard 2) instead of failing its start on the primary key.
-     * It is refused when no transaction is open, because a lock taken and released within the call
-     * would guard nothing.
+     * It is refused when no read-write transaction is open, because a lock taken and released
+     * within the call would guard nothing.
      */
     void lockSeed();
 
@@ -131,9 +135,9 @@ public interface UserAccountRepository {
     List<AccountId> listIdsDeactivatedUpTo(Instant cutoff);
 
     /**
-     * The accounts that hold an open credential link, of any kind, which the restore's server step
-     * voids (ADR-045, NFR-252). It answers IDs, so each account is loaded, changed and saved in its
-     * own transaction.
+     * The accounts that hold an open credential link, of any kind. The restore's server step voids
+     * those links (ADR-045, NFR-275). It answers IDs, so each account is loaded, changed and saved
+     * in its own transaction.
      *
      * @return their IDs, in any order
      */
@@ -141,9 +145,9 @@ public interface UserAccountRepository {
 
     /**
      * The accounts holding a credential link sent at or before an instant, of any kind or status,
-     * whose old links the retention job drops (ADR-104). A link sent more than {@code
-     * UserAccount.LINK_KEPT_FOR} ago no longer works, so the job's cutoff finds none that does. It
-     * answers IDs, so each account is loaded, changed and saved in its own transaction.
+     * whose old links the retention job drops (ADR-104). A link sent {@code
+     * UserAccount.LINK_KEPT_FOR} ago or longer no longer works, so the job's cutoff finds none that
+     * does. It answers IDs, so each account is loaded, changed and saved in its own transaction.
      *
      * @param cutoff the latest sending that is due
      * @return their IDs, in any order
@@ -165,7 +169,8 @@ public interface UserAccountRepository {
      * transaction (DL §3.6, BR-76).
      *
      * @param account the changed account
-     * @throws StaleVersion when the stored account is no longer at the version it was loaded at
+     * @throws StaleVersion when the stored account is no longer at the version it was loaded at, or
+     *     the save deadlocks or times out waiting for another writer's lock
      * @throws RuleViolation with Access's {@code EmailInUse} when a confirmed address was taken by
      *     another account after {@link #findEmailHolder} read it (BR-45, FR-392). The unique index
      *     refuses the write itself, so the caller's transaction can't go on, and rolls back
