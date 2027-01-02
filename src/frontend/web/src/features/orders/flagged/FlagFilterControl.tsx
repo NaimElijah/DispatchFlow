@@ -10,7 +10,8 @@ export interface FlagFilterControlProps {
 
 /**
  * The choice of which flagged customers a list shows, with a button that shows every one, offered
- * until every one shows. Each choice is a flag's reason in words (NFR-46).
+ * unless *For any reason* is already chosen. The choices are in words: two broad ones, any reason
+ * but an import and any reason, then one for each flag's reason (NFR-46).
  */
 export function FlagFilterControl({ value, onChange }: FlagFilterControlProps) {
   const { t } = useTranslation('orders')

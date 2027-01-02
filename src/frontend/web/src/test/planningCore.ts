@@ -48,8 +48,8 @@ export function shapePath(routeId: string): string {
 }
 
 /**
- * The line the fake core answers for a route it has no `shapes` entry for: two invented points near
- * the depot, so a test that isn't about the line still gets one.
+ * The line the fake core answers for a route with stops that it has no `shapes` entry for: two
+ * invented points near the depot, so a test that isn't about the line still gets one.
  */
 export const SOME_LINE: readonly Schemas['GeoPoint'][] = [
   { latitude: 31.244, longitude: 34.812 },
@@ -90,7 +90,10 @@ export function problem(
   )
 }
 
-/** Holds back the next answer of a read until the returned function is called. */
+/**
+ * Takes over the answers of a read: each request of the path from now on waits until the returned
+ * function is called, and is answered `body()`. Its `wasAsked()` says whether a request has come.
+ */
 export function holdTheAnswerOf(path: string, body: () => JsonBodyType) {
   let release = () => {}
   let asked = false
@@ -318,24 +321,28 @@ export interface PlanningCore {
   drivers: readonly Schemas['DriverView'][]
   /**
    * Each route's line along the roads by its ID, or `'unavailable'` for one whose read answers 503
-   * `ROAD_NETWORK_UNAVAILABLE`. A route with no entry answers {@link SOME_LINE}.
+   * `ROAD_NETWORK_UNAVAILABLE`. A route with no entry answers {@link SOME_LINE}, or an empty line
+   * when it has no stops.
    */
   shapes: Record<string, readonly Schemas['GeoPoint'][] | 'unavailable'>
   /** The job's progress, as the next read answers it. */
   progress: FakeProgress
-  /** The job's limit: what the last solve asked for, or the default when it asked for none. */
+  /**
+   * The job's limit. Before any solve request it is that of a job already running; after one, what
+   * it asked for, or the default when it asked for none.
+   */
   limitSeconds: number
-  /** Every request the screen sent, in order. */
+  /** Every request the fake core's own handlers answered, in order. */
   readonly requests: readonly Request[]
-  /** How many requests of a method went to a path. */
+  /** How many of those requests had this method and went to this path. */
   readonly countRequests: (method: string, path: string) => number
 }
 
 /**
  * Starts a fake core over the planning operations, for one test. As in the real one, opening the
- * date's plan and requesting its solve change what its reads answer, each change moves the plan's
- * version, and it refuses a second plan for the date, a solve sent with another version, and a solve
- * of a plan in another state. Its answers are typed by the contract.
+ * date's plan and requesting its solve change what its reads answer, a solve request moves the
+ * plan's version, and it refuses a second plan for the date, a solve sent with another version, and
+ * a solve of a plan in another state. Its answers are typed by the contract.
  *
  * @param status the state of the date's plan, left out for a date with no plan
  */

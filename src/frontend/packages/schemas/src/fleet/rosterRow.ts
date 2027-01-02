@@ -11,7 +11,7 @@ export const addShiftSchema = z.object({ shift: requiredWindow('INVALID_SHIFT') 
 /** What the form that puts a driver on a date holds while it is filled in. */
 export type AddShiftFormValues = z.input<typeof addShiftSchema>
 
-/** The vehicles a roster row may hold, by ID, as the lists on the screen have them now. */
+/** What decides which vehicles a roster row may take, by ID, from the screen's current lists. */
 export interface RowVehicles {
   /** The one the driver has on the date, which the row may keep whatever became of it. */
   readonly own: string | undefined

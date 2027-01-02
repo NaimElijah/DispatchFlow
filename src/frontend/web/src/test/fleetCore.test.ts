@@ -42,7 +42,7 @@ async function sendAndGetRefusal(
   return { status: response.status, error }
 }
 
-// The forms' tests stand on this fake, so it refuses what the contract says the core refuses.
+// The forms' tests stand on this fake, so these tests pin what it refuses, as the contract has it.
 test.for([
   ['AnAddWithBothHeaders', 'POST', DEPOTS, { ...CURRENT, ...FIRST }, 'INVALID_VALUE'],
   ['AnAddWithNeitherHeader', 'POST', DEPOTS, {}, 'MISSING_PARAMETER'],

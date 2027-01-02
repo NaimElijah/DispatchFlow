@@ -43,8 +43,8 @@ export function FleetRecordForm<TValues extends FieldValues, TParsed>({
 }: FleetRecordFormProps<TValues, TParsed>) {
   const reloading = useFormReload(save, async () => (await onReload?.()) ?? true)
   const { setFocus } = form
-  // Once it is drawn, and not as the reload ends: React Hook Form finds no field to focus between a
-  // reset and the next render.
+  // Once the form is drawn, and not as the reload ends: React Hook Form finds no field to focus
+  // between a reset and the next render.
   useEffect(() => {
     setFocus(firstField)
   }, [setFocus, firstField, reloading.count])

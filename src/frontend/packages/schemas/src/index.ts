@@ -1,9 +1,11 @@
 /**
- * The Zod 4 schemas of both apps' forms (TS §10, TS §12): the building blocks every form's schema is
- * made of, and each form's own schema beside them, the fleet's in `fleet/`. A schema checks shape for
- * quick feedback and raises the server's codes, never a message, so the app translates every refusal
- * from `@dispatchflow/i18n`; the server stays the authority on every rule. It also gives `z`, Zod set
- * never to compile code at run time, which ADR-069's policy refuses: an app takes Zod from here.
+ * The Zod 4 schemas of the apps' forms (TS §10, TS §12): the building blocks every form's schema is
+ * made of, and each form's own schema beside them, the fleet's in `fleet/`. The web app uses them;
+ * the phone app takes them once it joins the workspace. A schema checks shape for quick feedback
+ * and raises a code, the server's or the app's own, never a message, so the app translates every
+ * refusal from `@dispatchflow/i18n`; the server stays the authority on every rule. It also gives
+ * `z`, Zod set never to compile code at run time, which ADR-069's policy refuses: an app takes Zod
+ * from here.
  *
  * @module @dispatchflow/schemas
  */

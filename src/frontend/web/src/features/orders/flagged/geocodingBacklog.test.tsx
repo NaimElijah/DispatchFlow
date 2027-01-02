@@ -145,7 +145,7 @@ async function advanceClock(milliseconds: number): Promise<void> {
 /** Moves the clock to the next read of the backlog while a lookup may end. */
 const advanceClockByOneInterval = () => advanceClock(BACKLOG_READ_INTERVAL_MS)
 
-/** Hides the browser's tab from TanStack Query, or shows it again. */
+/** Tells TanStack Query that the browser's tab is hidden, or shown again. */
 function setTabShown(isShown: boolean): void {
   onTestFinished(() => focusManager.setFocused(undefined))
   act(() => focusManager.setFocused(isShown))
@@ -176,7 +176,7 @@ async function openPageRecordingAnnouncements(core: ReturnType<typeof startCore>
   return { announced, queryClient }
 }
 
-/** Waits until every read sent so far has its answer, however slow. */
+/** Waits until every read sent so far has its answer. */
 const waitUntilReadsAnswered = (queryClient: QueryClient) =>
   waitFor(() => expect(queryClient.isFetching()).toBe(0))
 
@@ -194,8 +194,9 @@ describe('the line of lookups waiting', () => {
 
     const notice = await screen.findByRole('note')
     expect(notice.textContent).toBe(FOUR_UNTIL_TOMORROW)
-    // The words are the line's own, so its colour is what makes it stand out. jsdom loads no
-    // stylesheet, so the variable Mantine's alert hands its own is as near as a test gets.
+    // The notice says what the plain line would, so its colour is what makes it stand out. jsdom
+    // loads no stylesheet, so the CSS variable Mantine's alert sets for its background is as near
+    // as a test gets.
     expect(notice.style.getPropertyValue('--alert-bg')).toBe('var(--mantine-color-yellow-light)')
   })
 
@@ -309,7 +310,7 @@ describe('what a screen reader hears', () => {
     core.backlog = { waiting: 4, capReached: true }
     await advanceClockByOneInterval()
     await screen.findByText(FOUR_UNTIL_TOMORROW)
-    // Another customer is registered at the limit: the notice counts it, and nothing is said.
+    // Two more customers are registered at the limit: the notice counts them, and nothing is said.
     core.backlog = { waiting: 6, capReached: true }
     await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS)
     await screen.findByText(/^6 address lookups waiting\..*until tomorrow/)
@@ -494,7 +495,7 @@ describe('the line and the list together', () => {
     await screen.findByText(/^4 address lookups waiting\..*until tomorrow/)
 
     core.backlog = { waiting: 4, capReached: false }
-    // No lookup can end before the next day, so the reads are a minute apart.
+    // No more lookups start before the next day, so the reads are a minute apart.
     await advanceClockByOneInterval()
     expect(core.backlogReads).toBe(1)
     await advanceClock(IDLE_BACKLOG_READ_INTERVAL_MS - BACKLOG_READ_INTERVAL_MS)

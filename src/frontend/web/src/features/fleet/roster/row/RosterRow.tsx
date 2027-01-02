@@ -39,9 +39,12 @@ import { RowForm } from './RowForm.tsx'
 /** What a row's values are compared with, and the version a save of them sends. */
 interface Basis extends RowChoices {
   readonly etag: string | null
-  /** The read it comes from or, after a save, the one from before it, which is behind it. */
+  /**
+   * The read of the roster it comes from. After a save, the latest read as the change was stored,
+   * which may not have the change yet.
+   */
   readonly read: Answer<DayRoster> | undefined
-  /** Whether it was read, so the fields take its values; a save's are in them already. */
+  /** Whether the values come from a read, so the fields must take them; a save's are in already. */
   readonly isRead: boolean
 }
 
@@ -67,7 +70,10 @@ const findFieldForRefusal: FieldFor<RosterRowFormValues> = (code) => {
   }
 }
 
-/** What a row's vehicle can be: none, the driver's own, or one in use that nobody else has. */
+/**
+ * What a row's vehicle can be: none, the driver's own, or one in use that nobody else has. A driver
+ * who can't be planned gets only the first two.
+ */
 function vehicleOptionsOf(
   t: TFunction<'fleet'>,
   { vehicles }: FleetRegister,
@@ -115,9 +121,12 @@ export interface RosterRowProps {
   readonly editing: RosterEditing
   /** The register's vehicles with their depots, by the vehicle's ID. */
   readonly vehiclesById: ReadonlyMap<string, RosterVehicle>
-  /** Whether focus comes to the row's vehicle, as it does once its driver was added. */
+  /** Whether its driver was added last with the focus still in their row: the vehicle takes it. */
   readonly takesFocus: boolean
-  /** Called when a save left the row nothing to change, so its fields and their focus are gone. */
+  /**
+   * Called when a save left the row nothing to change, so its fields and their focus are gone,
+   * unless the focus had moved elsewhere by then.
+   */
   readonly onNothingLeft: () => void
   readonly columnCount: number
   /** The table's row, whose cells read this one's state with `useRosterRow`. */
@@ -130,10 +139,11 @@ export interface RosterRowProps {
  * One save sends what changed, one request after the other, each at the version the last one
  * answered. When a later one fails the row says what was stored: a vehicle that was taken off is off.
  *
- * A row that holds no edit follows each read of the roster, values and version together. While it
- * holds one it keeps both, until a save or its own Reload (ADR-227), so nobody's change is overwritten
- * unseen; an edit that is undone lets it follow again. A driver who can't be planned (ADR-062) can only be freed of their vehicle, and a past
- * date's row shows what is stored (BR-142).
+ * A row follows each read of the roster that the page shows, values and version together, while it
+ * holds no edit, no save or Reload of it is on its way and its last save didn't fail. Otherwise it
+ * keeps both (ADR-227), so nobody's change is overwritten unseen. A driver who can't be planned
+ * (ADR-062) can only be freed of their vehicle, and a past date's row shows what is stored
+ * (BR-142).
  */
 export function RosterRow({
   rostered,
@@ -180,7 +190,7 @@ export function RosterRow({
   const save = useSaveRosterRow(editing)
   const [storedKinds, setStoredKinds] = useState<readonly RosterChange['kind'][]>([])
   const [lastSave, setLastSave] = useState<'stored' | 'nothingToSend'>()
-  // Whether a save since the last known values may be stored, though its answer never came.
+  // Whether a save since the last known values may be stored, though no answer said so.
   const [hasLostAnswer, setHasLostAnswer] = useState(false)
   const reloading = useFormReload(save, async () => {
     const fresh = await reread()
@@ -194,7 +204,7 @@ export function RosterRow({
       // Here, and not once the row is drawn: a field that is reset then can't take the focus yet.
       form.reset(toFormValues(current))
       setStoredKinds([])
-      // What an earlier save did is not what became of the one that was refused.
+      // What an earlier save did is not what became of the one that failed.
       setLastSave(undefined)
       setHasLostAnswer(false)
     }
@@ -206,7 +216,7 @@ export function RosterRow({
   if (!isHeld && basis.read !== read) {
     setBasis(buildBasis(entry, read))
     if (findChanges(toFormValues(entry), basis).length > 0) {
-      // Someone else's values take the place of the ones this row saved.
+      // A fill or someone else changed the values, so what the row said of its last save is over.
       setLastSave(undefined)
     }
   }
@@ -240,12 +250,13 @@ export function RosterRow({
           await reloading.reload()
           return
         }
-        // After a save that failed, the driver may no longer be what the row compares with: its answer
-        // may be all that was lost. The shift is sent all the same, so the core refuses it as stale
-        // if they no longer are.
+        // After a save that failed, what is stored for the driver may no longer be what the row
+        // compares with, since the save's answer may be all that was lost. The shift is sent all
+        // the same, so the core refuses it as stale if the roster has moved on.
         changes = [{ kind: 'SHIFT', shift: values.shift }]
       }
-      // A vehicle that an earlier try took off is still off; whether its shift was stored is over.
+      // A vehicle that an earlier try took off is still off, but the row no longer says that the
+      // earlier try stored the shift.
       setStoredKinds((kinds) => kinds.filter((kind) => kind === 'TAKE_VEHICLE_OFF'))
       try {
         await save.mutateAsync({
@@ -254,7 +265,7 @@ export function RosterRow({
           etag: basis.etag,
           onStored: (change, etag, latestRead) => {
             setStoredKinds((kinds) => [...kinds, change.kind])
-            // Stored at the version the row knew, so no earlier save had been.
+            // Stored at the version the row knew, so no save whose answer was lost had been stored.
             setHasLostAnswer(false)
             setBasis((before) => ({
               ...applyChange(before, change),
@@ -324,9 +335,10 @@ export function RosterRow({
     return lastSave === 'stored' ? t('roster.saved') : t('roster.nothingToSave')
   }
   const warning = partlySavedWarning(t, storedKinds, sending.failure, isUnsure)
-  // A driver left with no vehicle matters more than why the new one was refused.
+  // That the old vehicle was taken off matters more than why the new one wasn't saved.
   const isVehicleOff = storedKinds.includes('TAKE_VEHICLE_OFF')
-  // The page says that the date has passed, so only what became of the vehicle is left to say.
+  // The page says that the date has passed, so only what the save stored before it failed is left
+  // to say.
   const pastNotice = warning !== undefined && (
     <Alert color="yellow" role="status">
       {warning}

@@ -96,7 +96,8 @@ describe('the import screen', () => {
         exact: false,
       }),
     ).toBeDefined()
-    // A row's own reason may say otherwise than to fix it, such as to add its order in New order.
+    // A row's own words may ask for something other than a fix in the file, such as adding its
+    // order in New order.
     expect(summary.textContent).toContain(
       'Each one says what to do. If you fix this file, upload all of it again instead of confirming.',
     )

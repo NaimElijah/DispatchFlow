@@ -17,8 +17,9 @@ export interface QueryClientOptions {
  *
  * A read runs whether or not the browser thinks it is online, as a versioned save does, so a lost
  * connection shows on the screen. TanStack Query would otherwise hold it back and report nothing: a
- * solve would look as if it still ran, and a page would load for ever. What was read is read again
- * once the connection is back.
+ * solve would look as if it still ran, and a page would load for ever. What a screen shows is read
+ * again once the connection is back, but for a read that holds its answer on purpose, such as an
+ * ended solve job's or an import's preview.
  *
  * @param options what a test changes, such as no wait between a read's tries
  */

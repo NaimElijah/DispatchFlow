@@ -11,15 +11,21 @@ export const ADDRESS_FLAGS = [
 ] as const satisfies readonly AddressFlag[]
 
 /**
- * Which flagged customers a list shows: those flagged for any reason but an import, the lists'
- * opening choice, those flagged for any reason, or those with one flag.
+ * Which flagged customers a list shows:
+ *
+ * - `withoutImport`, the lists' opening choice: those flagged for any reason but an import
+ * - `any`: every flagged customer
+ * - a flag: those who carry it
  */
 export type FlagFilter = 'withoutImport' | 'any' | AddressFlag
 
 /** The filter every list of flagged customers opens with: the doubtful addresses alone. */
 export const OPENING_FILTER = 'withoutImport' satisfies FlagFilter
 
-/** The flag every customer an import creates carries until its location is placed (FR-311). */
+/**
+ * The flag every customer an import creates carries (FR-311). It stays through geocoding, until a
+ * dispatcher places the location by hand (FR-217) or the address changes (BR-104).
+ */
 const IMPORT_FLAG = 'CREATED_BY_IMPORT' satisfies AddressFlag
 
 /** Whether a select's value is one of the filter's choices. */

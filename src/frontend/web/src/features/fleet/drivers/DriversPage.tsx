@@ -100,9 +100,10 @@ function columnsFor(
 
 /**
  * The company's drivers (FR-06): the list, with their phone and defaults, and the form that adds one
- * or changes one in a card above it. A retired or anonymized driver stays on the list, and can't be
- * changed (FR-193, BR-98). The names and phones are personal data: they stay in TanStack Query's
- * memory (NFR-230), and no title or address holds one (ADR-076).
+ * or changes one in a card above it. A retired or anonymized driver stays on the list (BR-43,
+ * BR-98), and can't be changed: the core changes only an active driver. The names and phones are
+ * personal data: they stay in TanStack Query's memory (NFR-230), and no title or address holds one
+ * (ADR-076).
  */
 export function DriversPage() {
   const { t } = useTranslation('fleet')

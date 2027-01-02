@@ -112,8 +112,9 @@ export interface Answer<TData> {
 /**
  * Reads a call's answer, the one way every screen does, a read or a write: a success gives its data
  * and `ETag`, and anything else throws how the call failed, for TanStack Query to hand the screen.
- * A query keeps the whole answer, `queryFn: async () => requireAnswer(await client.GET(...))`, so the
- * screen has the view's `ETag` for its next save.
+ * A query of a view that a screen saves keeps the view's `ETag` with its data, as
+ * `queryFn: async () => requireAnswer(await client.GET(...))` does, so the screen has it for its
+ * next save.
  *
  * @param result what the call sent back, as openapi-fetch gives it
  * @throws RequestError when the answer was no success

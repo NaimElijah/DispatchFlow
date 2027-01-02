@@ -256,7 +256,7 @@ describe('the preview table', () => {
   })
 
   test('GivenACleanRowWithNoWindow_WhenShown_ThenItsWindowCellIsEmpty', () => {
-    // A row with no window takes its customer's default when confirmed (FR-205).
+    // A row with no window takes its customer's default when confirmed (BR-49).
     renderComponent(<PreviewTable rows={[cleanRow(2, { window: undefined })]} />)
 
     expect(within(rowNumbered(2)).getAllByRole('cell')[4].textContent).toBe('')

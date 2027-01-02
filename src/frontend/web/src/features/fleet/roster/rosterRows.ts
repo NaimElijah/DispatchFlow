@@ -32,7 +32,7 @@ export interface UnrosteredDriver {
 export interface JoinedRoster {
   /** Every rostered driver, whatever their status, in the order they were rostered. */
   readonly rows: readonly RosteredDriver[]
-  /** The active drivers who aren't on the date yet, in the order they were registered. */
+  /** The drivers whose record is active and who aren't on the date yet, in registration order. */
   readonly unrostered: readonly UnrosteredDriver[]
 }
 
@@ -54,7 +54,10 @@ export function joinVehiclesWithDepots({
   )
 }
 
-/** Joins a date's roster with the drivers and the fleet register, which it names by ID alone. */
+/**
+ * Joins a date's roster with the drivers and the fleet register, which the roster names by ID
+ * alone.
+ */
 export function joinRoster(
   { entries }: DayRoster,
   { drivers }: Drivers,
@@ -79,7 +82,10 @@ export function joinRoster(
   }
 }
 
-/** Whether a joined roster names a driver or a vehicle that the reads it was joined from don't have. */
+/**
+ * Whether the reads a roster was joined from lack a rostered driver, a rostered driver's vehicle,
+ * or the default vehicle of a driver who isn't on the roster.
+ */
 export function hasUnknownDriverOrVehicle({ rows, unrostered }: JoinedRoster): boolean {
   return (
     rows.some(
@@ -100,7 +106,10 @@ export interface RosterFigures {
   readonly depots: readonly Depot[]
 }
 
-/** Whether a solve could use a vehicle: it is in use, and both its depots have a location (FR-197). */
+/**
+ * Whether the figures count a vehicle: it is in use, and both its depots have a location, without
+ * which a solve can't use it (FR-197).
+ */
 function isUsable({ vehicle, startDepot, endDepot }: RosterVehicle): boolean {
   return vehicle.active && startDepot?.location !== undefined && endDepot?.location !== undefined
 }

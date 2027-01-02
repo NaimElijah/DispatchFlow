@@ -25,8 +25,9 @@ import { usePlaceOrder } from './placeOrder.ts'
 import classes from './OrderForm.module.css'
 
 /**
- * The form for an order of this customer on this date: everything else empty, and the priority at
- * its default, 3 (BR-53). The weight and volume are left out, so their boxes start empty.
+ * Returns what the form starts with for an order of this customer on this date: everything else
+ * empty, and the priority at its default, 3 (BR-53). The weight and volume are left out, so their
+ * boxes start empty.
  */
 function emptyOrder(customerId: string, date: string): DefaultValues<PlaceOrderFormValues> {
   return {
@@ -61,7 +62,7 @@ export interface OrderFormProps {
   readonly today: DeliveryDate
   /**
    * A link to the customer form, which the picker offers once a search found nobody: the page that
-   * holds the form gives it, since only a page sits in the router.
+   * holds the form gives it, so the form itself needs no router.
    */
   readonly addCustomer?: ReactNode
 }
@@ -70,15 +71,15 @@ export interface OrderFormProps {
  * The order form (FR-09): a customer found by search, a delivery date from today to a year after
  * it, a window or the customer's, the weight and volume, a service time or the customer's, a
  * priority from 1, the most important, to 5, and the optional delivery details, saved through
- * `placeOrder`. A refusal, the schema's or the core's, shows on its field, and one that names no
- * field, such as a full date, in the summary at the top, in the interface language with its next
+ * `placeOrder`. A refusal, the schema's or the core's, shows on its field, and one that belongs to
+ * no field, such as a full date, in the summary at the top, in the interface language with its next
  * step (ADR-043, NFR-69).
  *
  * The date starts at tomorrow, the day a dispatcher plans. Once an order is saved, the customer and
- * the date stay and the rest starts empty again, with the customer in view and focus on the weight,
- * ready for the customer's next order: a second press of Save would otherwise place the same order
- * twice, since a new order has no version to guard it. For the same reason, a failure that may have
- * stored the order says so, and offers no way to send it again (ADR-222).
+ * the date stay and the rest starts over, empty but for the priority, 3, with the customer in view
+ * and focus on the weight, ready for the customer's next order: a second press of Save would
+ * otherwise place the same order twice, since a new order has no version to guard it. For the same
+ * reason, a failure that may have stored the order says so, and offers no Try again (ADR-222).
  */
 export function OrderForm({ today, addCustomer }: OrderFormProps) {
   const { t } = useTranslation('orders')

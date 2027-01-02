@@ -38,7 +38,10 @@ export interface RouteStopProperties {
   readonly routeId: string
   readonly index: number
   readonly sequence: number
-  /** Its place among the stops, one of its own: where stops overlap, the highest is on top. */
+  /**
+   * Its place among the stops, one of its own: where stops overlap, the highest is on top, but the
+   * chosen route's go above all the others.
+   */
   readonly drawOrder: number
 }
 
@@ -58,7 +61,7 @@ type LineString = {
 }
 type Point = { readonly type: 'Point'; readonly coordinates: LongitudeLatitude }
 
-/** The one place a point turns longitude first, as GeoJSON writes it. */
+/** Turns a point longitude first, as GeoJSON writes it. */
 function toLongitudeLatitude({ latitude, longitude }: GeoPoint): LongitudeLatitude {
   return [longitude, latitude]
 }

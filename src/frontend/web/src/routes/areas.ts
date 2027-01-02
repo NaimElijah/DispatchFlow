@@ -78,7 +78,7 @@ export interface MenuPlace {
 
 /**
  * Finds where an address stands in the menu. The page is the one with the longest address the open
- * one lies under, so `/orders/import` is the import and not the orders.
+ * one lies under, so an address under a page's, such as a date's roster, keeps that page current.
  */
 export function menuPlaceOf(address: string): MenuPlace {
   const area = areas.find(({ path }) => isUnder(address, path))

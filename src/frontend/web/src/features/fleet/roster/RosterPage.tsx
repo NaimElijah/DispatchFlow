@@ -13,6 +13,6 @@ export function RosterPage() {
   const { t } = useTranslation('fleet')
   usePageTitle(t('roster.title', { date: formatLocalDate(date) }))
 
-  // A new one for each date, so what one date's fill did never shows on another's.
+  // A new component for each date, so what one date's fill did never shows on another's.
   return <RosterOnDate key={date} date={date} />
 }

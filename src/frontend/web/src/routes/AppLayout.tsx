@@ -26,7 +26,10 @@ function useMenuPlace(): MenuPlace {
 }
 
 interface MenuAnchorProps extends ComponentPropsWithRef<'a'> {
-  /** `page` on the open page's own item, `true` on its area's, and nothing on every other. */
+  /**
+   * `page` on an item that opens the open page, `true` on the top bar's item of the open area when
+   * that item opens another page, and nothing on the rest.
+   */
   readonly current: 'page' | 'true' | undefined
 }
 

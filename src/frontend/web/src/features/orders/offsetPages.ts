@@ -5,9 +5,9 @@ export interface OffsetPage {
 }
 
 /**
- * The offset of the page after the ones already read, while the last says more follow. It counts
- * every row the core has answered, a row answered twice counted twice, so the next page starts
- * after the last one read, whatever the list did in between (ADR-235 decision 4).
+ * Returns the offset of the page after the ones already read, while the last says more follow: the
+ * number of rows the core has answered, a row answered twice counted twice. A row added or moved in
+ * between shifts those after it, so a page may repeat or skip one (ADR-235 decision 4).
  *
  * @param last the page read last
  * @param pages every page read so far, the last included
@@ -23,9 +23,10 @@ export function nextOffset<P extends OffsetPage>(
 }
 
 /**
- * The rows of the pages read so far, each once, in the order they were first answered. A row added
- * between two reads pushes the last one of a page onto the next page too, and two rows of one ID
- * would confuse React's keys (ADR-235 decision 4).
+ * Returns the rows of the pages read so far, one for each ID, in the order the IDs were first
+ * answered, each as it was answered last. A row added between two reads pushes the last one of a
+ * page onto the next page too, and two rows of one ID would confuse React's keys
+ * (ADR-235 decision 4).
  *
  * @param rows the pages' rows, in order
  * @param idOf a row's ID

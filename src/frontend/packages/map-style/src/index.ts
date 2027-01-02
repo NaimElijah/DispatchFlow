@@ -4,6 +4,9 @@
  * each route is drawn in, on the map and beside it (FR-148, FR-240), and the basemap's colours
  * what is drawn on it must stand out from (NFR-46).
  *
+ * Only the web app draws a map so far: the phone app takes the package once it joins the pnpm
+ * workspace.
+ *
  * @module @dispatchflow/map-style
  */
 export { buildMapStyle, type MapStyleOptions } from './buildMapStyle.ts'

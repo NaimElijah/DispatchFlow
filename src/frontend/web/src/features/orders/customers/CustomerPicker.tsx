@@ -14,7 +14,10 @@ import { SEARCH_DELAY_MS, toSearchText } from '../searchText.ts'
 import { useCustomerSearch, type CustomerSummary } from './searchCustomers.ts'
 import classes from './CustomerPicker.module.css'
 
-/** One customer as the list shows it: name, phone and address, each isolated (NFR-136). */
+/**
+ * One customer as the list shows it: name, phone and address, each isolated (NFR-136), and that it
+ * is retired, when it is.
+ */
 function CustomerOption({ customer }: { readonly customer: CustomerSummary }) {
   const { t } = useTranslation('orders')
   return (
@@ -79,20 +82,23 @@ const REQUIRED = 'REQUIRED'
  *
  * Each customer shows its name, phone and address, each in `<bdi>`, since they mix Hebrew with
  * digits (NFR-136). A retired customer shows as retired and can't be chosen: it gets no new order
- * (BR-43, FR-193), which the server refuses as `CUSTOMER_RETIRED` all the same. When more matched
- * than the list holds, it says so, so the dispatcher types more.
+ * (FR-193), which the server refuses as `CUSTOMER_RETIRED` all the same. When more matched than the
+ * list holds, it says so, so the dispatcher types more.
  *
  * Enter chooses the highlighted customer and nobody else, and never sends the form while the box
- * holds a text with no choice. A search that failed or found nobody shows under the box, with the
- * list closed: the list would cover what it offers, and closes as the box is left, so neither the
- * mouse nor the keyboard could reach it there.
+ * holds a text to search for with no customer chosen.
  *
- * A search is read again as the dispatcher comes back to the tab, such as from adding the customer in
- * another one. When `noMatch` or a failure's *Try again* goes away then with the focus in it, the focus
- * returns to the box, and the list opens on the customers found, with nobody highlighted (NFR-46). A
- * failed search that had no earlier answer goes as it is read again, so its list opens at once, says
- * that it is searching, and closes if it finds nobody or fails. Focus anywhere else stays there, with
- * the list closed.
+ * A search that failed or found nobody shows under the box, with the list closed, together with
+ * what it offers: `noMatch`, or a failure's *Try again*. Neither could stand in the list, which
+ * closes as the box is left, so the mouse and the keyboard couldn't reach it there. An open list
+ * would also cover what stands under the box.
+ *
+ * A search is read again as the dispatcher comes back to the tab, such as from adding the customer
+ * in another one. When `noMatch` or a failure's *Try again* goes away then with the focus in it,
+ * the focus returns to the box (NFR-46), and the list opens if the search found customers, with
+ * nobody highlighted. A failed search that had no earlier answer goes as it is read again, so its
+ * list opens at once, says that it is searching, and closes if it finds nobody or fails. Focus
+ * anywhere else stays there, with the list closed.
  *
  * Like every field, it is read-only while the form's save is on its way: it neither takes a key nor
  * opens its list.
@@ -124,7 +130,7 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
   const failure = search.error instanceof RequestError ? search.error.failure : undefined
   const isNobodyFound = failure === undefined && listed?.customers.length === 0
 
-  // No text is also what a choice leaves, since its customer's name stands in the box.
+  // `text` is empty after a choice too, when the box holds the chosen customer's name.
   const isListHidden = pending || text === '' || failure !== undefined || isNobodyFound
   const [isOpen, setIsOpen] = useState(false)
   // Hidden is closed to Mantine too, so the box never tells a screen reader of a list nobody sees.
@@ -252,7 +258,8 @@ export function CustomerPicker<TValues extends FieldValues, TParsed = TValues>({
         </UnderTheBox>
       )}
       {failure !== undefined && (
-        // A refusal has no Try again, so it takes a new part, or the button would go unnoticed.
+        // A refusal has no Try again, so it gets a new part: the old one goes, and focus that was
+        // on its button returns to the box.
         <UnderTheBox
           key={failure.kind === 'refused' ? 'refused' : 'retryable'}
           onFocusLost={returnToBox}

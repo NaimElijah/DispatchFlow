@@ -3,7 +3,7 @@
  * out. Logical properties only, so the page mirrors in Hebrew with no rule of its own (NFR-27).
  *
  * The box is two parts of the grid, one above the other, because the map comes between them in the
- * page's order: the Tab key goes from the box's text to the map, and from there to Save (#227).
+ * page's order: the Tab key goes from the box's text to the map, and from there to Save.
  */
 .page {
   display: grid;

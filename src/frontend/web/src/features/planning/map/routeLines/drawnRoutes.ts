@@ -3,7 +3,7 @@ import type { RouteLine } from './toRouteLinesGeoJson.ts'
 /**
  * The name of the global under which a development or test build lists the routes the map draws.
  * The lines are on MapLibre's canvas, so the page holds no element to count: the demo's browser
- * script (#259) reads this through `page.evaluate` instead.
+ * script, once written (#259), reads this through `page.evaluate` instead.
  */
 export const DRAWN_ROUTES_HOOK = 'dispatchflowDrawnRoutes'
 

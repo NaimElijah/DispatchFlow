@@ -268,7 +268,7 @@ describe('all customers', () => {
 
     await screen.findByText('Customers found: 1')
     expect((await shownRows()).map(([name]) => name)).toEqual(['משה כהן'])
-    // The text goes in the body, never in the address (ADR-223).
+    // The text goes in the body, never in the URL (ADR-223).
     expect(searched).toEqual([{ text: 'משה', limit: 20 }])
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
   })
@@ -290,7 +290,7 @@ describe('all customers', () => {
 
     expect(screen.getByRole('status').textContent).toBe('Searching…')
     releaseAnswer()
-    // Said once, and never that only twenty were found.
+    // The cut is said once, with no "Customers found: 20" beside it to read as all there are.
     const cut = await screen.findByText(
       'Only the first 20 matches are shown. Type more to narrow the list.',
     )

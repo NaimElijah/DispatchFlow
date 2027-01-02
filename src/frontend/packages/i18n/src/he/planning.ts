@@ -1,7 +1,7 @@
 import type { planning as english } from '../en/planning.ts'
 import type { Strings } from '../strings.ts'
 
-/** A failure that trying again may pass, and the administrator hears of if it doesn't. */
+/** The next step for a solve failure that a retry may fix, and who to tell if it keeps failing. */
 const solveAgain = 'יש לחשב שוב. אם זה חוזר, יש לפנות למנהל המערכת.'
 
 /** The Hebrew strings of the Planning area, key for key with `en/planning.ts`. */

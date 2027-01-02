@@ -93,7 +93,7 @@ describe('the vehicles page', () => {
       'Active',
       'Change',
     ])
-    // A retired vehicle can be read, and not changed (FR-193), and doesn't count (FR-307).
+    // A retired vehicle can be read (BR-43) and not changed, and doesn't count (FR-307).
     expect((await cellsOf('V02')).slice(-2)).toEqual(['Retired', ''])
     expect(screen.getByText('Active vehicles: 1 of 15')).toBeDefined()
     expect(screen.queryByText(FULL)).toBeNull()

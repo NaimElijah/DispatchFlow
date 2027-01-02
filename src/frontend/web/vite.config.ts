@@ -36,7 +36,7 @@ const FONT_FILE = /\.(woff2?|ttf|otf)$/
 const CORE_URL = process.env.DISPATCHFLOW_CORE_URL || 'http://127.0.0.1:8080'
 
 /**
- * The tiles service, which serves the map's files that `just data` builds (#152). The dev server
+ * The tiles service, which serves the map's files that `just data` builds. The dev server
  * and `vite preview` proxy `/map/` to it with the prefix removed, so the browser loads
  * `/map/israel.pmtiles`, `/map/fonts/…` and `/map/sprites/…` from the app's own origin and the
  * policy's `'self'` covers them. The service publishes this default on the laptop; the Compose web
@@ -46,8 +46,9 @@ const TILES_URL = process.env.DISPATCHFLOW_TILES_URL || 'http://127.0.0.1:8090'
 const MAP_PREFIX = /^\/map/
 
 /**
- * The web app's release, its `package.json` version, which every call sends as `X-App-Version`
- * (ADR-082, ADR-161): read when the app is built, so the bundle carries one constant.
+ * The web app's release, its `package.json` version, which every call to the core sends as
+ * `X-App-Version` (ADR-082, ADR-161): read when the app is built, so the bundle carries one
+ * constant.
  */
 const APP_VERSION: string = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
@@ -55,7 +56,7 @@ const APP_VERSION: string = JSON.parse(
 
 /**
  * How long one test may run before Vitest fails it as hung. Vitest's default of 5 s failed the
- * form tests on a slower laptop when the whole suite ran at once (#305): they type key by key into
+ * form tests on a slower laptop when the whole suite ran at once: they type key by key into
  * Mantine fields and take up to about 3 s on a fast machine. A hung test still fails, by name.
  */
 const TEST_TIMEOUT_MS = 10_000
@@ -83,7 +84,8 @@ export default defineConfig({
   },
   build: {
     // Vite would inline a file under 4 KB as a data: URI, and the browser would refuse it as a
-    // font. No Heebo subset is that small today (the smallest is 12 KB); this keeps it so.
+    // font. No Heebo subset is that small today (the smallest is 12 KB); this keeps a smaller one a
+    // file.
     assetsInlineLimit: (filePath) => (FONT_FILE.test(filePath) ? false : undefined),
   },
   preview: {

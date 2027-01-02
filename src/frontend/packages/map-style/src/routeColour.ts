@@ -41,8 +41,8 @@ const ROUTE_COLOURS = [
 export const MAX_ROUTE_INDEX = ROUTE_COLOURS.length
 
 /**
- * The one colour a route is drawn in everywhere: on the map, in lists and on charts (FR-148). Show
- * the route's label beside it, never the colour alone (FR-240, NFR-46).
+ * The one colour a route is drawn in everywhere: on the map, the timeline, lists and printouts
+ * (FR-148). Show the route's label beside it, never the colour alone (FR-240, NFR-46).
  *
  * @param index the route's stable index, 1 to {@link MAX_ROUTE_INDEX}, as the plan read gives it
  * @returns the colour as `#RRGGBB`

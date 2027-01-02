@@ -4,7 +4,10 @@ import { createPortal } from 'react-dom'
 import { expect, test } from 'vitest'
 import { useKeptFocus } from './useKeptFocus.ts'
 
-/** A part with a button that can go, one that stays, and a dialog of its own outside its element. */
+/**
+ * A part with a button that can go and a dialog of its own outside its element, beside a button
+ * that stays.
+ */
 function Part() {
   const keptFocus = useKeptFocus<HTMLDivElement>()
   const [steps, setSteps] = useState(0)

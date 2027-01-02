@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { LINT_TIMEOUT, lintAs } from './lintAs.ts'
 
-// Only @dispatchflow/api-client talks to the server (TS §10, ADR-161): each way below that a file
-// of the app could send a request is refused, but in the one fetch the client sends through and in
+// Only @dispatchflow/api-client calls the core (TS §10, ADR-161): each way below that a file of
+// the app could send a request is refused, but in the one fetch the client sends through and in
 // tests, which call fetch to try MSW itself. ESLint doesn't check import() expressions (ADR-144).
 
 const SERVER_RULES = new Set(['no-restricted-globals', 'no-restricted-properties'])

@@ -1,7 +1,7 @@
 /*
  * Hands its limited height to the box DataTable scrolls in, which then scrolls both ways under the
  * map. A second scrolling box here would leave the heading stuck to the one that doesn't move down.
- * The table's buttons take the keyboard, and scroll with it.
+ * The keyboard scrolls the box too: a button of the table that takes the focus is scrolled to.
  */
 .table {
   position: relative;

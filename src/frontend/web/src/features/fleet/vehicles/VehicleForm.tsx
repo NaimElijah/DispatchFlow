@@ -31,7 +31,9 @@ function toFormValues(vehicle: Vehicle): VehicleFormValues {
   return { name, plate, capacityKg, capacityLitres, startDepotId, endDepotId }
 }
 
-/** Whether the values are the stored vehicle's own, so there is nothing to save. */
+/**
+ * Whether the values are the stored vehicle's own, so nothing needs saving unless a save failed.
+ */
 function isUnchanged(vehicle: Vehicle, values: ParsedVehicle): boolean {
   return (
     values.name === vehicle.name &&
@@ -50,8 +52,9 @@ const FIELD_OF_MEASURE = new Map<unknown, 'capacityKg' | 'capacityLitres'>([
 ])
 
 /**
- * The fields of the refusals the core names no field for. A refused name or plate names its own
- * (ADR-215), so it needs no entry; one that another vehicle has names none.
+ * Returns what finds the field of a refusal the core names no field for. A name or plate that can't
+ * be accepted as written names its own field (ADR-215), so it needs no entry here. A refusal of one
+ * that another vehicle already has names none.
  *
  * @param sent the vehicle as the refused save sent it: a refused depot is told apart by its ID, and
  *   the form may have changed since
@@ -66,7 +69,8 @@ function buildFieldFinder(sent: VehicleDetails | undefined): FieldFor<VehicleFor
       case 'QUANTITY_OUT_OF_RANGE':
         return FIELD_OF_MEASURE.get(params.measure)
       case 'UNKNOWN_DEPOT':
-        // The core checks the start depot first, so a depot chosen for both is the start one's.
+        // The core checks the start depot first, so a refused depot that was chosen for both goes
+        // on the start field.
         if (params.depot === sent?.startDepotId) {
           return 'startDepotId'
         }
@@ -86,7 +90,10 @@ interface VehicleFormProps {
    * read itself.
    */
   readonly onReread: () => Promise<VersionedFleetRegister | undefined>
-  /** Called when the form is done with: the vehicle is saved, or the dispatcher cancelled. */
+  /**
+   * Called when the form is done with: the vehicle is saved, the dispatcher cancelled or saved no
+   * change, or a Reload found the vehicle no longer in use.
+   */
   readonly onClose: () => void
 }
 
@@ -98,11 +105,11 @@ export interface AddVehicleFormProps extends VehicleFormProps {
 
 /**
  * The form that adds a vehicle (FR-05, FR-131). It sends the register's version as it was when the
- * form opened, so a second save of a vehicle whose answer was lost is refused as stale (BR-76). As
- * every form that creates a record, it doesn't offer to send again after a failure that may have
- * stored it (ADR-222). Reload takes the register's new version and keeps what was typed. A save after
- * it can't store the vehicle twice: one stored already is refused for its name, which no two active
- * vehicles share (BR-48). When the company has one depot in use, the form starts with it as both
+ * form opened, so if a save was stored and only its answer was lost, saving again is refused as
+ * stale (BR-76). As every form that creates a record, it doesn't offer to send again after a
+ * failure that may have stored it (ADR-222). Reload takes the register's new version and keeps what
+ * was typed. A save after it can't store the vehicle twice, since no two active vehicles share a
+ * name or a plate (BR-48). When the company has one depot in use, the form starts with it as both
  * depots.
  */
 export function AddVehicleForm({ depots, etag, onReread, onClose }: AddVehicleFormProps) {
@@ -158,9 +165,11 @@ interface Basis {
 
 /**
  * The form that changes a vehicle (FR-05, FR-131). It sends every detail at the version the form
- * opened with, so someone else's change in between is refused rather than overwritten (BR-76), and
- * nothing when nothing changed and no save failed. A read of the register in the background changes
- * neither. Reload does: it shows the vehicle as it is now, for the dispatcher to change again, and
+ * opened with or was last reloaded at, so someone else's change in between is refused rather than
+ * overwritten (BR-76). When nothing changed and no save failed, it sends nothing and closes.
+ *
+ * A read of the register in the background changes neither the values it compares with nor its
+ * version. Reload does: it shows the vehicle as it is now, for the dispatcher to change again, and
  * closes the form when the vehicle is no longer in use.
  */
 export function ChangeVehicleForm({
@@ -193,9 +202,9 @@ export function ChangeVehicleForm({
       sent={save.variables?.body.details}
       operation="write"
       onSubmit={async (details) => {
-        // After a save that failed, the vehicle may no longer be what the form compares with: its
-        // answer may be all that was lost. Values that match it are sent all the same, so the core
-        // refuses them as stale if they no longer do.
+        // After a save that failed, the vehicle may no longer be what the form compares with, since
+        // the save's answer may be all that was lost. Values that match what the form compares with
+        // are sent all the same, so the core refuses them as stale if the register has moved on.
         if (save.error === null && isUnchanged(basis.vehicle, details)) {
           onClose()
           return
@@ -244,7 +253,10 @@ function VehicleFields({
   readonly sent: VehicleDetails | undefined
   readonly operation: 'create' | 'write'
   readonly onSubmit: (vehicle: ParsedVehicle) => Promise<void>
-  /** Reads the vehicle again, and says whether it could. */
+  /**
+   * Reads the register again, and takes from it what the next save needs or closes the form. Says
+   * whether it could read.
+   */
   readonly onReload: () => Promise<boolean>
   readonly onCancel: () => void
 }) {

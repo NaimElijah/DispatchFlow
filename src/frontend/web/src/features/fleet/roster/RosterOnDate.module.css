@@ -9,8 +9,9 @@
 }
 
 /*
- * As high and as wide whatever it says, or the save buttons would move under the pointer: the longest
- * of the texts that show with no message under the row, "No changes to save", fits on its one line.
+ * As wide whatever it says, and one line high even when empty, or the save buttons would move under
+ * the pointer: the longest of the texts that show with no message under the row, "No changes to
+ * save", fits on its one line.
  */
 .saveOutcome {
   inline-size: 7.5rem;

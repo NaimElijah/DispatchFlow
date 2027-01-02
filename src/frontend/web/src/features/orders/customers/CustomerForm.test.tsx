@@ -29,7 +29,10 @@ type User = ReturnType<typeof userEvent.setup>
  */
 const containing = (text: string) => (description: string) => description.includes(text)
 
-/** Records each registration the core receives, and answers each with these answers in turn. */
+/**
+ * Records each registration the core receives, and answers each with these answers in turn, then
+ * with the last one again. With none given, each succeeds.
+ */
 function answerRegistrations(...answers: (() => Response)[]): Request[] {
   const requests: Request[] = []
   server.use(
@@ -168,7 +171,7 @@ describe('the customer form', () => {
     expect(name).toHaveProperty('value', '')
     expect(screen.getByRole('textbox', { name: 'Phone' })).toHaveProperty('value', '')
     expect(screen.getByRole('textbox', { name: 'Address' })).toHaveProperty('value', '')
-    // Saving the emptied form sends nothing: the same customer can't be registered twice.
+    // Saving the emptied form sends nothing, so a second press can't register the customer twice.
     await pressSave(user)
     expect(
       await screen.findByRole('textbox', { name: 'Customer name', description: REQUIRED }),
@@ -360,7 +363,8 @@ describe('the customer form', () => {
     expect(requests).toHaveLength(0)
   })
 
-  // Fast typing presses the next key before it lets go of the last one, which then lands elsewhere.
+  // Fast typing presses the next key before it lets go of the last one, whose release then lands
+  // elsewhere.
   test.each([
     { next: 'Tab, then Save', keys: '{8>}{Tab}{/8}', pressesSave: true },
     { next: 'Enter', keys: '{8>}{Enter}{/8}', pressesSave: false },
@@ -690,7 +694,10 @@ const SAME_PHONE: LikelyDuplicate = {
   sameAddress: false,
 }
 
-/** Records each duplicate check the core receives, and answers each with these answers in turn. */
+/**
+ * Records each duplicate check the core receives, and answers each with these answers in turn, then
+ * with the last one again. With none given, each finds nobody.
+ */
 function answerChecks(...answers: (() => Response | Promise<Response>)[]): Request[] {
   const requests: Request[] = []
   server.use(
@@ -763,7 +770,7 @@ const SAME_ADDRESS: LikelyDuplicate = {
   sameAddress: true,
 }
 
-/** Fills in the form and saves it, so that it warns of these customers; a later check finds none. */
+/** Fills in the form and presses Save, which warns of these customers; later checks find none. */
 async function showDuplicateWarning(user: User, ...duplicates: LikelyDuplicate[]) {
   const checks = answerChecks(duplicatesFound(...duplicates), none)
   const { queryClient } = renderComponent(<CustomerForm />)
@@ -785,7 +792,7 @@ describe('the likely-duplicate warning', () => {
 
     expect(await screen.findByText('The customer is saved.')).toBeDefined()
     expect(checks).toHaveLength(1)
-    // The phone and the address travel in the body, never in the address bar (ADR-223).
+    // The phone and the address travel in the body, never in the URL (ADR-223).
     expect(new URL(checks[0].url).search).toBe('')
     expect(await checks[0].json()).toEqual({ phone: '0500012345', address: 'Herzl 5, Be’er Sheva' })
     expect(registrations).toHaveLength(1)
@@ -1063,7 +1070,7 @@ describe('the likely-duplicate warning', () => {
   )
 
   test('GivenManyLikelyDuplicates_WhenLaidOut_ThenTheListScrollsAndTheButtonBelowHasItsRoom', () => {
-    // jsdom lays nothing out, so the stylesheet itself says it: the browser scrolls to the warning
+    // jsdom lays nothing out, so the test reads the stylesheet: the browser scrolls to the warning
     // as it takes the focus, and only this room brings Save anyway, under it, into sight as well.
     const rules = stylesheet.replaceAll(/\/\*.*?\*\//gs, '')
     const room =

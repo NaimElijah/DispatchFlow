@@ -2,8 +2,9 @@ import type { AnyHandler } from 'msw'
 import { http, HttpResponse } from 'msw/http'
 
 /**
- * The API answers every test starts with, one happy path per operation. The ticket that builds a
- * screen adds the handlers its operations need.
+ * The API answers every test starts with, one happy path for each operation listed here; a test
+ * answers any other with `server.use()`. The ticket that builds a screen adds the handlers its
+ * operations need.
  */
 export const handlers: readonly AnyHandler[] = [
   // A register with no depot yet, which has no version, and so no `ETag`.

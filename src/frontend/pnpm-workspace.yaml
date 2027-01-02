@@ -1,9 +1,10 @@
 # The web app and the shared @dispatchflow/* packages, with one lockfile (ADR-039).
 #
-# The phone app stays on npm, outside the workspace, until M10: Metro under pnpm is unchecked
-# (ADR-039, Hard). Never widen these patterns to cover mobile/, `*` included, or Expo takes this
-# folder as the phone app's workspace root. A packages/ folder joins once the ticket that fills it
-# adds its package.json; until then pnpm skips it.
+# The phone app stays on npm, outside the workspace, until it joins: Metro, its bundler, may not
+# work with pnpm's strict layout, and nobody has checked (ADR-039, Consequences). Never widen these
+# patterns to cover mobile/, `*` included, or Expo takes this folder as the phone app's workspace
+# root. A packages/ folder joins once the ticket that fills it adds its package.json; until then
+# pnpm skips it.
 packages:
   - web
   - packages/*

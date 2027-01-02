@@ -16,7 +16,7 @@ export interface VersionedFleetRegister {
 /** The register's place in the query cache, for a save to have it read again. */
 export const fleetRegisterQueryKey = ['fleet', 'register'] as const
 
-/** The one read of the register. The cache holds the whole answer, as every query does (`requireAnswer`). */
+/** The one read of the register. The cache holds the whole answer, as `requireAnswer` gives it. */
 const registerQuery = queryOptions({
   queryKey: fleetRegisterQueryKey,
   queryFn: async ({ signal }): Promise<Answer<FleetRegister>> =>
@@ -25,8 +25,9 @@ const registerQuery = queryOptions({
 })
 
 /**
- * Reads the fleet register, for the names of the vehicles and depots a plan gives by ID alone
- * (FR-56). It lists retired ones too, so an earlier plan's vehicles keep their names.
+ * Reads the fleet register, for the screens that name or choose its vehicles and depots without
+ * changing them, such as a plan's, which gives them by ID alone (FR-56). It lists retired ones too,
+ * so an earlier plan's vehicles keep their names.
  *
  * @param options `enabled: false` waits, and sends nothing
  */
@@ -41,8 +42,8 @@ const withVersion = (answer: Answer<FleetRegister>): VersionedFleetRegister => (
 
 /**
  * Reads the fleet register with its version, for the screens that change it: each depot's and
- * vehicle's save sends the version its form was opened with (BR-76). It is the same read, and the
- * same cache entry, as {@link useFleetRegister}.
+ * vehicle's save sends the register's version that its form holds (BR-76, ADR-227). It is the same
+ * read, and the same cache entry, as {@link useFleetRegister}.
  */
 export function useVersionedFleetRegister() {
   return useQuery({ ...registerQuery, select: withVersion })

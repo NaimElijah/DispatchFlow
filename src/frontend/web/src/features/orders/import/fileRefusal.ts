@@ -31,8 +31,8 @@ const REQUIRED_COLUMNS: readonly ImportColumn[] = [
 const UNWORDED_CODE = 'UNWORDED_IMPORT_FILE_REFUSAL'
 
 /**
- * A header as the user must type it: the core's own name for the column, its key in lower case
- * (`ImportColumn.columnName()`), which it accepts in either language's file. A label such as
+ * Returns a header the user can type for a column: the core's own name for it, its key in lower
+ * case (`ImportColumn.columnName()`), which it accepts in either language's file. A label such as
  * "Window start" reads well, but is refused as a header.
  */
 const headerOf = (column: ImportColumn) => column.toLowerCase()
@@ -46,8 +46,8 @@ const isolateLeftToRight = (text: string) => `\u2066${text}\u2069`
 /**
  * A refused file's failure, its params as the refusal's text shows them: a column by its label, with
  * the header to type beside it (`header`) and, for an unknown column, every header a file needs
- * (`columns`); and a limit with its thousands grouped, as the step's hint writes it. Any other
- * failure is unchanged.
+ * (`columns`); and a limit with its thousands grouped, as the step's hint writes it. A refusal that
+ * names a column with no label here gets {@link UNWORDED_CODE}. Any other failure is unchanged.
  *
  * @param failure how the upload failed
  * @param t the `orders` namespace's translator, for the column's label

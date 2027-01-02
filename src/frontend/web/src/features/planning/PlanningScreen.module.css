@@ -6,7 +6,7 @@
   display: grid;
   flex: 1;
   /* The heading may be higher than the bar beside it, as while a solve runs: the map starts under the
-     bar all the same, so it never moves. */
+     bar all the same, so a higher heading never moves it. */
   grid-template-areas:
     'heading bar'
     'heading map'
@@ -76,7 +76,7 @@
   flex-shrink: 0;
 }
 
-/* The panel's own line stands between it and what is beside it. */
+/* A line parts the heading and the panel from what is beside them. */
 .heading,
 .panel {
   border-inline-end: 1px solid var(--app-color-line);

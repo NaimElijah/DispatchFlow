@@ -16,11 +16,12 @@ export interface GeocodingBacklogLineProps {
 
 /**
  * How many geocoding lookups still wait, above the flagged addresses: an address whose lookup waits
- * may yet be flagged, so the list is complete only once none does (FR-64). Once today's limit is
- * reached, a yellow notice in the line's place says that they wait for tomorrow (NFR-135), since a
- * wait that long may call for a change to the day's plan. A count that was never read, or that the
- * core refuses, shows why in the line's place. A later read that fails is tried again by itself, so
- * the line only says so, and the table below stays shown.
+ * may yet be flagged, so the list is complete only once none does (FR-64). Once lookups wait at
+ * today's limit, a yellow notice in the line's place says that they wait for tomorrow (NFR-135),
+ * since a wait that long may call for a change to the day's plan. Until the first answer, the line
+ * says that it is checking. When that first read fails, or the core refuses any read, why shows in
+ * the line's place. A later read that fails otherwise is tried again by itself, so the line only
+ * says so, and the table below stays shown.
  *
  * A screen reader hears of a change from `GeocodingBacklogAnnouncement`, so nothing here but the
  * message of a failed read announces itself.
@@ -52,14 +53,14 @@ export function GeocodingBacklogLine({ backlog }: GeocodingBacklogLineProps) {
 /** What the announcement tells of. */
 export interface GeocodingBacklogAnnouncementProps {
   readonly backlog: BacklogRead
-  /** Whether the page shows the line, beside a list that is up to date with the count. */
+  /** Whether the page shows the line, which it does while the list's last read succeeded. */
   readonly isLineShown: boolean
 }
 
 /**
- * Tells a screen reader of the backlog's state, unseen, in words that hold no count: it speaks
- * whenever the state changes, and again once a failed read recovers, and stays silent while the
- * number alone changes, which the line shows.
+ * Tells a screen reader of the backlog's state, unseen, in words that hold no count: while the line
+ * shows, it speaks whenever the state changes, and again once a failed read recovers, and stays
+ * silent while the number alone changes, which the line shows.
  *
  * Keep it in the page from the first render, whatever else shows: a screen reader may miss a region
  * that arrives together with its text.
@@ -80,8 +81,9 @@ function announcedText(t: TFunction<'orders'>, backlog: BacklogRead): string {
     return t('flagged.backlog.unread')
   }
   if (data === undefined) {
-    // The page's first count is soon there to announce. One read again after a failure was asked for
-    // with *Try again*, whose button is gone, so silence would sound as if nothing happened.
+    // The page's first count is soon there to announce. One read again after a failure may have
+    // been asked for with *Try again*, whose button is gone, so silence would sound as if nothing
+    // happened.
     return errorUpdateCount === 0 ? '' : t('flagged.backlog.checking')
   }
   if (error !== null) {
@@ -95,7 +97,7 @@ function announcedText(t: TFunction<'orders'>, backlog: BacklogRead): string {
     : t('flagged.backlog.announced.waiting')
 }
 
-/** Why there is no count to show and no read will mend it by itself, if that is so. */
+/** Why there is no count to show and no timer will read it again, if that is so. */
 function findLastingReadFailure({ data, error }: BacklogRead): RequestFailure | undefined {
   return error instanceof RequestError && (data === undefined || isRefused(error))
     ? error.failure

@@ -306,7 +306,8 @@ test('GivenAFailureOfTheCore_WhenReloadIsPressed_ThenTheMessageGoesAndThePlanIsR
   expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Plan routes' }))
 })
 
-// Of a page's buttons only its main action is filled (ADR-216): once solved, that is publishing.
+// Of a page's buttons only its main action is filled (ADR-216). A solved plan's is publishing,
+// which is not built yet.
 test('GivenAPlanNotSolvedYetOrSolved_WhenShown_ThenOnlyTheFirstSolveIsTheMainAction', async () => {
   startPlanningCore({ kind: 'DRAFT' })
   const { unmount } = renderApp({ path: PLAN_PATH })

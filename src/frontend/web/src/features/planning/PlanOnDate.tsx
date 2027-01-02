@@ -16,14 +16,15 @@ import { PlanHeading } from './summary/PlanHeading.tsx'
 import { useKeptFocus } from './useKeptFocus.ts'
 
 /**
- * The parts of the planning screen that act on a date's plan, as three areas of its grid: the heading,
- * the bar above the map with the solve button, and the panel beside the map. The date's one plan that
- * isn't cancelled (BR-34) decides what they hold:
+ * The parts of the planning screen that act on a date's plan, as three areas of its grid: the
+ * heading, the bar above the map with the chosen route's name and the solve button, and the panel
+ * beside the map. The date's one plan that isn't cancelled (BR-34) decides what they hold:
  *
  * - no plan: the offer to open one (FR-15);
  * - draft or ready: the button that requests a solve (FR-15);
  * - solving: how far the solve is, in place of the plan's figures (FR-142, FR-222);
- * - once solved: what the solve gave, beside why the last one failed, if it did (FR-65).
+ * - once solved: what the solve gave;
+ * - after a solve the screen followed ends: that the plan is ready, or why it failed (FR-65).
  */
 export function PlanOnDate({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('planning')

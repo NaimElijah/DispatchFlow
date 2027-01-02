@@ -85,7 +85,7 @@ describe('the drivers page', () => {
     ])
     expect((await cellsOf('Omer Katz'))[3]).toBe('V02 (retired)')
     expect((await cellsOf('Noa Bar'))[3]).toBe('Not in the fleet')
-    // A retired driver can be read, and not changed (FR-193).
+    // A retired driver stays on the list, but can't be changed: the core changes only active ones.
     expect((await cellsOf('Gil Paz')).slice(-2)).toEqual(['Retired', ''])
     expect((await cellsOf('Personal details removed')).slice(0, 2)).toEqual([
       'Personal details removed',

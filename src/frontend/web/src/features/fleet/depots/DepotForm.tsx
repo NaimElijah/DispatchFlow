@@ -42,7 +42,7 @@ const COORDINATE_DECIMALS = 7
 const COPIED_LOCATION =
   /^\s*\(?(\d{1,2}\.\d+)°?\s*N?(?:\s*[,;]\s*|\s+)(\d{1,3}\.\d+)°?\s*E?\)?\s*$/i
 
-/** The form for a new depot. */
+/** What the form for a new depot holds as it opens. */
 const EMPTY: DepotFormValues = {
   name: '',
   location: { latitude: null, longitude: null },
@@ -59,8 +59,8 @@ function toFormValues({ name, location, hours }: Depot): DepotFormValues {
 }
 
 /**
- * The refusal the core names no field for, which belongs on one all the same. A refused name names
- * its own field (ADR-215), so it needs no entry.
+ * Puts a refusal of a depot's hours on that field, since the core names no field for it. A refused
+ * name names its own field (ADR-215), so it needs no entry.
  */
 const findFieldForRefusal: FieldFor<DepotFormValues> = (code) =>
   code === 'INVALID_DEPOT_HOURS' ? 'hours' : undefined
@@ -72,7 +72,11 @@ interface DepotFormProps {
    * read itself.
    */
   readonly onReread: () => Promise<VersionedFleetRegister | undefined>
-  /** Called when the form is done with: the depot is saved, or the dispatcher cancelled. */
+  /**
+   * Called when the form is done with: the depot is saved, or the dispatcher cancels. The change
+   * form also calls it when there is nothing to save, and when Reload finds the depot no longer in
+   * use.
+   */
   readonly onClose: () => void
 }
 
@@ -84,11 +88,11 @@ export interface AddDepotFormProps extends DepotFormProps {
 
 /**
  * The form that adds a depot (FR-04, FR-129). It sends the register's version as it was when the
- * form opened, so a second save of a depot whose answer was lost is refused as stale (BR-76). As
- * every form that creates a record, it doesn't offer to send again after a failure that may have
- * stored it (ADR-222). Reload takes the register's new version and keeps what was typed, so a save
- * after it stores the depot, even one stored already: the refusal asks the dispatcher to look for it
- * in the list first.
+ * form opened, so if a save was stored and only its answer was lost, saving again is refused as
+ * stale (BR-76). As every form that creates a record, it doesn't offer to send again after a
+ * failure that may have stored it (ADR-222). Reload takes the register's new version and keeps what
+ * was typed, so a save after it stores the depot, even one stored already: the refusal asks the
+ * dispatcher to look for it in the list first.
  */
 export function AddDepotForm({ etag, onReread, onClose }: AddDepotFormProps) {
   const { t } = useTranslation('fleet')
@@ -132,16 +136,22 @@ export interface ChangeDepotFormProps extends DepotFormProps {
 interface Basis {
   readonly depot: Depot
   readonly etag: string
-  /** Whether the last save stored the name and location, and then failed on the hours. */
+  /**
+   * Whether a save has stored the name and location while the hours may still be unsaved. Once a
+   * save has failed, the form says so.
+   */
   readonly isPartlySaved: boolean
 }
 
 /**
  * The form that changes a depot's name, location and opening hours (FR-04, FR-129, FR-130). It
- * sends only what differs from the depot as the form opened on it, at the version it opened with,
- * so someone else's change in between is refused rather than overwritten (BR-76). A read of the
- * register in the background changes neither. Reload does: it shows the depot as it is now, for the
- * dispatcher to change again, and closes the form when the depot is no longer in use.
+ * sends only the parts that differ from the depot as the form last knew it (the name and location,
+ * the hours, or both), at the register's version from the same moment, so someone else's change in
+ * between is refused rather than overwritten (BR-76). After a failed save, when nothing differs, it
+ * sends the name and location all the same. A save that stores the name and location but not the
+ * hours moves both what the form compares with and that version. A read of the register in the
+ * background changes neither. Reload does: it shows the depot as it is now, for the dispatcher to
+ * change again, and closes the form when the depot is no longer in use.
  */
 export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotFormProps) {
   const { t } = useTranslation('fleet')
@@ -171,9 +181,10 @@ export function ChangeDepotForm({ depot, etag, onReread, onClose }: ChangeDepotF
       save={save}
       operation="write"
       onSubmit={async (values) => {
-        // After a save that failed, the depot may no longer be what the form compares with: its answer
-        // may be all that was lost. Values that match it are sent all the same, so the core refuses
-        // them as stale if they no longer do, rather than the form closing as if they were stored.
+        // After a save that failed, the depot may no longer be what the form compares with: its
+        // answer may be all that was lost. So when nothing differs, the name and location are sent
+        // all the same: the core refuses the save as stale if the register has changed since,
+        // rather than the form closing as if the values were stored.
         const change =
           findChanges(basis.depot, values) ??
           (save.error === null
@@ -263,7 +274,10 @@ function DepotFields({
   readonly save: FormSave
   readonly operation: 'create' | 'write'
   readonly onSubmit: (depot: ParsedDepot) => Promise<void>
-  /** Reads the depot again, and says whether it could. */
+  /**
+   * Reads the register again, and takes from it what the next save needs or closes the form. Says
+   * whether it could read.
+   */
   readonly onReload: () => Promise<boolean>
   readonly onCancel: () => void
   /** What the form says above its fields. */
@@ -355,7 +369,7 @@ function LocationFields({ form }: { readonly form: SchemaFormApi<typeof depotSch
         rechecks="location.latitude"
       />
       {(latitude ?? longitude ?? null) === null && (
-        // A depot may be saved so (FR-197): it warns, and refuses nothing.
+        // A depot may be saved with no location (FR-197), so this warns and refuses nothing.
         <Alert color="yellow" role="status">
           {t('depotForm.withoutLocation')}
         </Alert>

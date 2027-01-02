@@ -11,7 +11,7 @@ import { assertNoStyleElements, removeStyleElements, watchForStyleElements } fro
 const realSetTimeout = globalThis.setTimeout
 
 // How long `findBy…` and `waitFor` wait. Testing Library's 1 s failed the first whole-app test of a
-// file on a busy computer, where the first render alone can take that long (#225). What never shows
+// file on a busy computer, where the first render alone can take that long. What never shows
 // still fails, by name, before the test's own 10 s run out (vite.config.ts).
 configure({ asyncUtilTimeout: 5_000 })
 
@@ -43,7 +43,8 @@ window.ResizeObserver = class {
 }
 
 // jsdom has no WebGL, so no map draws in a test: every test sees react-map-gl's stand-in, and a
-// MapLibre that only records its setup, so no test loads the real library (#187 draws it).
+// MapLibre that only records its setup, so no test loads the real library. A browser test in
+// `tests/e2e/` draws it.
 vi.mock('react-map-gl/maplibre', async () => ({
   ...(await import('./mapLibreStub.tsx')),
   ...(await import('./useMapStub.ts')),

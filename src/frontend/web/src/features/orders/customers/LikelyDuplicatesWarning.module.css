@@ -8,7 +8,7 @@
 
 /*
  * About five customers show at once, so the warning and the button fit a short window however many
- * share an address. DataTable's own box does the scrolling.
+ * match. DataTable's own box does the scrolling.
  */
 .list {
   display: flex;

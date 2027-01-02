@@ -28,7 +28,10 @@ type Vehicle = FleetRegister['vehicles'][number]
 
 type DriverSchema = ReturnType<typeof driverSchemaFor>
 
-/** The driver form's schema, which refuses a vehicle that goes out of use while the form is open. */
+/**
+ * The driver form's schema, which refuses a default vehicle that is not in use, such as one that
+ * goes out of use while the form is open.
+ */
 function useDriverSchema(vehicles: readonly Vehicle[]): DriverSchema {
   return useMemo(
     () => driverSchemaFor(new Set(vehicles.map(({ vehicleId }) => vehicleId))),
@@ -36,7 +39,7 @@ function useDriverSchema(vehicles: readonly Vehicle[]): DriverSchema {
   )
 }
 
-/** The form for a new driver. */
+/** What the form for a new driver holds as it opens. */
 const EMPTY: DriverFormValues = {
   accountId: '',
   name: '',
@@ -76,7 +79,9 @@ function toFormValues(driver: Driver, vehicles: readonly Vehicle[]): DriverFormV
   }
 }
 
-/** Whether the values are the stored driver's own, so there is nothing to save. */
+/**
+ * Whether the values are the stored driver's own, so nothing needs saving unless a save failed.
+ */
 function isUnchanged(driver: Driver, values: ParsedDriver): boolean {
   return (
     values.name === driver.name &&
@@ -88,8 +93,8 @@ function isUnchanged(driver: Driver, values: ParsedDriver): boolean {
 }
 
 /**
- * The fields of the refusals the core names no field for. A refused name or phone names its own
- * (ADR-215), so it needs no entry.
+ * Puts a refused shift on its field, since the core names no field for it. A refused name or phone
+ * names its own (ADR-215), so it needs no entry.
  */
 const findFieldForChangeRefusal: FieldFor<DriverFormValues> = (code) =>
   code === 'INVALID_SHIFT' ? 'defaultShift' : undefined
@@ -111,7 +116,11 @@ const findFieldForRegistrationRefusal: FieldFor<DriverFormValues> = (code, param
 interface DriverFormProps {
   /** The vehicles a driver may have by default: the active ones, as the register has them now. */
   readonly vehicles: readonly Vehicle[]
-  /** Called when the form is done with: the driver is saved, or the dispatcher cancelled. */
+  /**
+   * Called when the form is done with: the driver is saved, or the dispatcher cancels. The change
+   * form also calls it when there is nothing to save, and when Reload finds the driver no longer
+   * active.
+   */
   readonly onClose: () => void
 }
 
@@ -190,12 +199,13 @@ export interface ChangeDriverFormProps extends DriverFormProps {
 }
 
 /**
- * The form that changes a driver (FR-06, FR-56, FR-132, FR-189). It sends every detail at the
- * driver's own version, as the form opened with it, so someone else's change in between is refused
- * rather than overwritten (BR-76, ADR-227), and nothing when nothing changed and no save failed. A
- * read of the drivers in the background changes neither. Reload does: it shows the driver as they
- * are now, for the dispatcher to change again, and closes the form when they are no longer active.
- * The account never changes, so the form has no field for it.
+ * The form that changes a driver (FR-06, FR-56, FR-132, FR-189). It sends every detail, at the
+ * driver's own version as the form opened with it, so someone else's change in between is refused
+ * rather than overwritten (BR-76, ADR-227). It sends nothing when no value changed and no save has
+ * failed. A read of the drivers in the background changes neither the driver the form compares with
+ * nor that version. Reload does: it shows the driver as they are now, for the dispatcher to change
+ * again, and closes the form when they are no longer active. The account never changes, so the form
+ * has no field for it.
  */
 export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: ChangeDriverFormProps) {
   const { t } = useTranslation('fleet')
@@ -204,7 +214,7 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
   const schema = useDriverSchema(vehicles)
   const form = useSchemaForm(schema, { defaultValues: toFormValues(driver, vehicles) })
   const chosenVehicleId = useWatch({ control: form.control, name: 'defaultVehicleId' })
-  // Nothing chosen yet in its place: once another vehicle is, the hint would speak of the wrong one.
+  // Only while no other vehicle is chosen: after that the hint would speak of the wrong one.
   const isVehicleNotInUse =
     !hasVehicleInUse(basis, vehicles) &&
     (chosenVehicleId === '' || chosenVehicleId === basis.defaultVehicleId)
@@ -225,7 +235,7 @@ export function ChangeDriverForm({ vehicles, driver, onReread, onClose }: Change
       onSubmit={async (values) => {
         // After a save that failed, the driver may no longer be what the form compares with: its
         // answer may be all that was lost. Values that match are sent all the same, so the core
-        // refuses them as stale if they no longer do.
+        // refuses them as stale if the driver has changed since.
         if (save.error === null && isUnchanged(basis, values)) {
           onClose()
           return
@@ -282,7 +292,10 @@ function DriverFields({
   readonly operation: 'create' | 'write'
   readonly firstField: 'accountId' | 'name'
   readonly onSubmit: (driver: ParsedDriver) => Promise<void>
-  /** Reads the driver again, and says whether it could. */
+  /**
+   * Reads the driver again, and takes from the answer what the next save needs or closes the form.
+   * Says whether it could read.
+   */
   readonly onReload?: () => Promise<boolean>
   readonly onCancel: () => void
   /** The fields that come before a driver's own details. */

@@ -1,7 +1,10 @@
 import type { problems as english } from '../en/problems.ts'
 import type { Strings } from '../strings.ts'
 
-/** A request the server could not read: the app and the server disagree on the contract. */
+/**
+ * What to say when the app and the server disagree on the contract: the server could not take a
+ * request, or refused a field that the form doesn't have.
+ */
 const appMismatch = {
   text: 'האפליקציה והשרת אינם תואמים.',
   nextStep: 'יש לטעון את הדף מחדש כדי לקבל את הגרסה העדכנית של האפליקציה, ולנסות שוב.',

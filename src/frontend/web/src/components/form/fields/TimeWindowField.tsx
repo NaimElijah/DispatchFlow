@@ -14,7 +14,10 @@ import { useFieldErrorText } from './useFieldErrorText.ts'
 import cellError from './cellError.module.css'
 import classes from './TimeWindowField.module.css'
 
-/** A time window as the form holds it: its two ends, `HH:mm` each, or empty for none. */
+/**
+ * A time window as the form holds it: its two ends. Each is `HH:mm`, empty for none, or half typed,
+ * such as `08:--` (see `TimeField`).
+ */
 export interface TimeWindowValue {
   readonly start: string
   readonly end: string

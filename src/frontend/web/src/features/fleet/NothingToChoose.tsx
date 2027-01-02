@@ -13,9 +13,10 @@ export interface NothingToChooseProps {
 }
 
 /**
- * What stands in the place of a form, one that adds or one that changes, while a choice it requires has nothing to offer, such as a
- * vehicle's depot (BR-40). It says so, and focus goes to the link that leads to where one is added,
- * or to the cancel button when no page adds one.
+ * What stands in the place of a form, one that adds or one that changes, while a choice it requires
+ * has nothing to offer, such as a vehicle's depot (BR-40). It says what is missing, and focus goes
+ * to the link to the page where that record is added, or to the cancel button when no page adds
+ * one.
  */
 export function NothingToChoose({ text, link, onClose }: NothingToChooseProps) {
   const { t } = useTranslation('fleet')

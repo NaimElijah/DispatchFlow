@@ -18,8 +18,9 @@ export const MINUTES_IN_A_DAY = 1440
 const isFilled = (text: string) => text !== ''
 
 /**
- * A text's length as the server counts it: in code points, after NFC (ADR-106), so an emoji counts
- * once, as the server's `PlainText` counts it, and the app never refuses what the server takes.
+ * A text's length as the server counts it: in code points, after NFC (ADR-106). So U+1F600, which
+ * `length` counts as 2, counts once, as the server's `PlainText` counts it, and the app never
+ * refuses what the server takes.
  */
 const countCharacters = (text: string) => [...text.normalize('NFC')].length
 
@@ -29,7 +30,7 @@ const noneWhenEmpty = (text: string) => (isFilled(text) ? text : undefined)
 /**
  * A required text, trimmed, of at most `maxLength` characters after trimming.
  *
- * @param maxLength the most characters the server's row allows, such as 100 for a name
+ * @param maxLength the most characters the server takes for this value, such as 100 for a name
  */
 export function requiredText(maxLength: number) {
   return z
@@ -43,7 +44,7 @@ export function requiredText(maxLength: number) {
  * An optional text, trimmed, of at most `maxLength` characters. Empty means none, and leaves the
  * field out of the request body.
  *
- * @param maxLength the most characters the server's row allows, such as 500 for a note
+ * @param maxLength the most characters the server takes for this value, such as 500 for a note
  */
 export function optionalText(maxLength: number) {
   return z
@@ -100,8 +101,8 @@ const endsAfterStart = ({ start, end }: WindowEnds) =>
   secondsSinceMidnight(end) > secondsSinceMidnight(start)
 
 /**
- * A required time window: both ends, and the end after the start. The order check's refusal sits on
- * the window itself, so the field shows it once for the pair.
+ * A required time window: both ends, and the end after the start. When the end isn't after the
+ * start, the refusal sits on the window itself, so the field shows it once for the pair.
  *
  * @param endsTooEarly the refusal of a window that doesn't end after it starts: the server's own code
  *   for this kind of window, so its text says what the two times are
@@ -199,7 +200,7 @@ export const serviceTimeMinutes = z
  * An optional number made from one of the blocks above, such as `optionalNumber(serviceTimeMinutes)`
  * for a service time the customer's default may stand in for. Empty means none, and leaves the
  * field out of the request body: the number field holds `null` once its box is emptied, and
- * `undefined` before anyone typed in it. A filled-in number passes the block's own checks.
+ * `undefined` before anyone typed in it. A filled-in number goes through the block's own checks.
  *
  * @param block the number block whose checks a filled-in value must pass
  */
@@ -210,9 +211,9 @@ export function optionalNumber<TBlock extends z.ZodType<number, number>>(block: 
 const isPhoneNumber = (text: string) => isValidPhoneNumber(text, PHONE_REGION)
 
 /**
- * A required phone number, as typed but for invisible direction marks (see
- * {@link withoutDirectionMarks}): a local Israeli number or an international one. The server
- * parses it again and stores it as E.164 (FR-377).
+ * A required phone number, a local Israeli one or an international one, trimmed and without
+ * invisible direction marks (see {@link withoutDirectionMarks}). The server parses it again and
+ * stores it as E.164 (FR-377).
  */
 export const phoneNumber = z
   .string()

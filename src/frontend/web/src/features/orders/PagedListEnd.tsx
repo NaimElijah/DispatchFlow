@@ -19,9 +19,9 @@ export interface PagedQuery {
   readonly fetchNextPage: () => Promise<unknown>
 }
 
-/** What stands under a paged list. */
+/** What the end of a paged list takes. */
 export interface PagedListEndProps {
-  /** The pages read so far, which this reads on from. */
+  /** The paged query, which this reads on from. */
   readonly pages: PagedQuery
   /** How many rows the list shows, in words, already translated: it takes the focus at the end. */
   readonly countText: string
@@ -29,8 +29,8 @@ export interface PagedListEndProps {
 
 /**
  * The end of a list read a page at a time (ADR-235): how many rows it shows, and *Show more* while
- * more follow. A page that couldn't be read says so here, where the dispatcher asked for it, and is
- * asked for again.
+ * more follow. A page that couldn't be read says so here, where the dispatcher asked for it, and
+ * *Show more* asks for it again.
  *
  * The button stays focusable while a page loads, as `SaveButton` does. After the last page it goes,
  * and the count takes the focus it would leave on nothing (WCAG 2.4.3, NFR-46), without scrolling
@@ -49,7 +49,7 @@ export function PagedListEnd({ pages, countText }: PagedListEndProps) {
   }, [hasNextPage])
 
   useDidUpdate(() => {
-    // The message pushes the button down, off the screen when it stood at its end.
+    // The message pushes the button down, and off the screen if it stood at the screen's bottom.
     if (isFetchNextPageError && document.activeElement === showMore.current) {
       showMore.current?.scrollIntoView({ block: 'center' })
     }

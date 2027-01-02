@@ -1,9 +1,10 @@
 /*
  * What MantineProvider would otherwise inject at run time as <style> elements, which ADR-069's
  * Content Security Policy blocks (ADR-143). AppProviders.tsx turns both off: `withCssVariables` and
- * `withGlobalClasses`. Mantine's own styles.css already holds the default theme, so only what
- * differs from it is here, and a theme change goes here as a CSS variable: a `createTheme` override
- * would reach no CSS. This file loads after styles.css, so its :root wins.
+ * `withGlobalClasses`. Mantine's own styles.css already holds the default theme's variables, so of
+ * the variables only what differs is here; the classes behind `hiddenFrom` and `visibleFrom`, which
+ * styles.css lacks, are copied below. A theme change goes here as a CSS variable: a `createTheme`
+ * override would reach no CSS. This file loads after styles.css, so its :root wins.
  */
 
 /* The interface font, self-hosted through Fontsource (NFR-209), then Mantine's default stack. */

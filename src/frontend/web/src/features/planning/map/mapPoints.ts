@@ -32,7 +32,9 @@ export function depotsOf(
   })
 }
 
-/** Where the customers of some orders are. An order with no place, or that nobody knows, gives none. */
+/**
+ * Where the customers of some orders are. An order with no place, or not in `orders`, gives none.
+ */
 export function placesOf(
   ordered: readonly { readonly orderId: string }[],
   orders: ReadonlyMap<string, DateOrder>,

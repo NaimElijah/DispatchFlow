@@ -56,7 +56,8 @@ function isSchemaCode(value: unknown): value is SchemaCode {
 /**
  * Reads the refusal an issue stands for, for an error map to translate. A check of this package
  * names its code in its `params`; Zod's own checks, which a feature's schema may also use, map onto
- * the same codes: a missing value, a string under one character and an empty choice are `REQUIRED`.
+ * the same codes. A string under one character is `REQUIRED`, and so is `undefined` or `null` where
+ * another type is wanted, such as the value of a cleared field.
  *
  * @param issue an issue as Zod hands it to an error map
  * @throws Error when a custom check names no {@link SchemaCode}: it was written without `refusal()`

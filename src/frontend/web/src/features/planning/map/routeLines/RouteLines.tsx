@@ -48,7 +48,7 @@ const STOP_ROOM = 'route-stop-room'
  */
 function colourByIndex(fallback: string): ExpressionSpecification {
   const cases = Array.from({ length: MAX_ROUTE_INDEX }, (_, at) => [at + 1, routeColour(at + 1)])
-  // MapLibre's type spells out a match of a fixed length; this one has thirty cases.
+  // MapLibre's type spells out a match's first case, which TypeScript can't find in a spread list.
   return [
     'match',
     ['get', 'index'],

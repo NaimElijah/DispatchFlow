@@ -10,7 +10,7 @@ const servedFromPublic = Object.keys(import.meta.glob('/public/**/*')).map((file
 )
 
 // The browser asks for `/favicon.ico` when the page names no icon, which answered 404 on every
-// load (#532): the page names its icons, and each must be a file the build serves.
+// load: so the page names its icons, and each must be a file the build serves.
 test('GivenTheIndexPage_WhenItsIconsAreRead_ThenEachLinksAFileThePublicFolderHolds', () => {
   const page = new DOMParser().parseFromString(indexPage, 'text/html')
   const icons = [...page.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')].map((link) => ({

@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs'
 import { htmlSinks, reactVite, typeChecked } from '@dispatchflow/eslint-config'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
-/** The modules directly under `src/` that assemble the app: nothing below them imports them. */
+/** The modules directly under `src/` that assemble the app: no app code below them imports them. */
 const APP_MODULES = [
   'main',
   'App',
@@ -39,9 +39,9 @@ const toDayjs = {
 }
 
 /**
- * Zod, whose setting that keeps it from compiling code at run time (ADR-069's policy) is set where
- * @dispatchflow/schemas takes it, before any schema is built (ADR-154). Its types may still come
- * from Zod itself.
+ * Refuses a value import of Zod itself: @dispatchflow/schemas turns off Zod's run-time compiling
+ * (ADR-069's policy) where it takes Zod, before any schema is built (ADR-154). Types may still come
+ * from Zod.
  */
 const toZod = {
   regex: '^zod(/|$)',
@@ -78,9 +78,11 @@ const SERVER_MESSAGE =
   "Call the core through lib/coreClient.ts's coreClient, which @dispatchflow/api-client builds (ADR-161)."
 
 /**
- * What the browser sends a request with, or loads a script from that can send one, but for
- * `navigator.sendBeacon`, a method. What a lint can't see, such as `Reflect.get(window, 'fetch')`,
- * a computed property or `import()`, is the Content Security Policy's to refuse (ADR-162).
+ * The browser's globals that send a request, or load a script that can send one.
+ * `navigator.sendBeacon` sends too, but is no global, so the property rule below adds it. The lint
+ * can't see some ways round it, such as `Reflect.get(window, 'fetch')`, a computed property or
+ * `import()`: there only the Content Security Policy's `connect-src` limits where a request goes
+ * (ADR-162).
  */
 const SENDERS = [
   'fetch',
@@ -95,8 +97,8 @@ const SENDERS = [
 ]
 
 /**
- * A call of the one client whose path isn't the contract's, written out: one built from input,
- * or cast from another string, can reach another operation under `/api/v1`, such as
+ * Refuses a call of the one client whose path isn't written out as a string literal: one built from
+ * input, or cast from another string, can reach another operation under `/api/v1`, such as
  * `/plans/../orders/1/cancel`, which the client's URL check can't tell from its own (ADR-162).
  */
 const literalCorePath = {
@@ -147,7 +149,7 @@ function toFolders(folders) {
 
 /**
  * Refuses the given import patterns in the given non-test files. ESLint checks static imports and
- * re-exports, type-only ones included, and not `import()` expressions.
+ * re-exports, type-only ones included unless a pattern allows them, and not `import()` expressions.
  *
  * @param {string[]} files the files the patterns apply to
  * @param {object[]} patterns `no-restricted-imports` patterns; a later block replaces, not merges
@@ -165,7 +167,7 @@ export default defineConfig([
   globalIgnores(['dist']),
   reactVite,
   typeChecked(import.meta.dirname),
-  // Only @dispatchflow/api-client talks to the server (TS §10, ADR-161): the app's one client sends
+  // Only @dispatchflow/api-client calls the core (TS §10, ADR-161): the app's one client sends
   // through coreCalls.ts's fetchFromCore, and the tests call fetch to try MSW itself.
   {
     files: ['src/**/*.{ts,tsx}'],
@@ -183,8 +185,8 @@ export default defineConfig([
       ],
     },
   },
-  // Every other file of the app, such as one in a folder that doesn't exist yet. Each block below
-  // replaces it for the files it names.
+  // Every other file of the app, such as one in a folder that doesn't exist yet. Each
+  // `forbidImports` block below replaces it for the files it names.
   forbidImports(
     ['src/**/*.{ts,tsx}'],
     [toAppModules, toTestCode, toDayjs, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps],
@@ -287,6 +289,6 @@ export default defineConfig([
     [DAYJS_LOCALE_FILE],
     [toTestCode, toZod, toStoreMiddleware, toFetchFromCore, ...toMaps],
   ),
-  // The tests' own helpers, which no other block covers; the test files themselves stay free.
+  // The tests' own helpers, which no other `forbidImports` block covers; test files stay free.
   forbidImports(['src/test/**'], [toDayjs, toZod, toStoreMiddleware, ...toMaps]),
 ])

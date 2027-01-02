@@ -23,10 +23,11 @@ const NOTE_LENGTH = 500
 const PRIORITY = { min: 1, max: 5 } as const
 
 /**
- * A form that uses every building block once, for the web app's example-form test, which shows that
- * a form is a schema, a few fields and one save call. No screen uses it and nothing saves with it:
- * copy its shape, not the schema. A real form's schema sits beside it, named for what it saves. Its
- * keys are the request body's, so a 400's pointer names the field it refused.
+ * A form that shows how the building blocks go together, for the web app's tests of its forms,
+ * which show that a form is a schema, a few fields and one save call. No screen uses it, and only
+ * tests save with it: copy its shape, not the schema. A real form's schema sits beside it, named
+ * for what it saves. Its keys are the request body's, so a 400's pointer names the field it
+ * refused.
  */
 export const exampleSchema = z.object({
   name: requiredText(NAME_LENGTH),

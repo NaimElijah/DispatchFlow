@@ -97,7 +97,7 @@ function toLongitudeLatitudePairs(
   return line.map(({ latitude, longitude }) => [longitude, latitude])
 }
 
-/** How many times the map asked for each route's shape. */
+/** How many times each route's shape has been asked for. */
 function countShapeReads(core: PlanningCore) {
   return {
     'route 1': core.countRequests('GET', shapePath('route 1')),
@@ -147,7 +147,7 @@ async function placeRoughAtEntrance(router: ReturnType<typeof renderApp>['router
   await userEvent.click(screen.getByRole('button', { name: 'Save location' }))
 }
 
-/** What the routes' test hook holds now, as #259's browser script reads it. */
+/** What the routes' test hook holds now, as #259's browser script will read it. */
 function routesInTestHook(): readonly DrawnRoute[] | undefined {
   return (window as unknown as Record<string, readonly DrawnRoute[] | undefined>)[DRAWN_ROUTES_HOOK]
 }
@@ -562,7 +562,7 @@ describe('the plan’s route lines', () => {
   })
 
   test('GivenALocationPlacedSince_WhenThePlanIsShownAgain_ThenTheShapesAreFetchedAgain', async () => {
-    // A corrected location changes a line, though the plan's version stays the same (#228).
+    // A corrected location changes a line, though the plan's version stays the same.
     answerFlaggedListReads([ROUGH], [])
     answerPlacings(locationStored('"2"'))
     const { router } = renderApp({ path: PLAN_PATH })

@@ -2,14 +2,17 @@ import type { TFunction } from 'i18next'
 import { RequestError, type RequestFailure } from '../../../../lib/problems.ts'
 import type { ProblemText } from '../../../../lib/problemText.ts'
 
-/** Whether a save that failed so may be stored all the same: nothing said that it was refused. */
+/**
+ * Whether a save that failed with this error may be stored all the same: it got no answer, or an
+ * unexpected one. A stale, refused or busy save is taken to have stored nothing.
+ */
 export const mayBeStored = (error: unknown) =>
   error instanceof RequestError && ['network', 'unexpected'].includes(error.failure.kind)
 
 /**
  * A roster row's own words for a failure, where the general ones don't fit: they blame someone else
- * for the dispatcher's own fill, send them to a choice a row doesn't have, or have them load the whole
- * page again, which would lose what the other rows hold.
+ * for the dispatcher's own fill, send the dispatcher to a choice a row doesn't have, or ask for the
+ * whole page to be loaded again, which would lose what the other rows hold.
  *
  * @param t the `fleet` namespace's translator
  * @param failure how the row's save failed, or nothing

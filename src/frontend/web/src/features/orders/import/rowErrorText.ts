@@ -48,7 +48,7 @@ const isRowErrorCode = (code: string): code is RowErrorCode => CODES.has(code)
 const isFieldRefusal = (value: unknown): value is FieldRefusal =>
   typeof value === 'string' && REFUSALS.has(value)
 
-/** What a row's error says: what is wrong, and what to fix in the file (NFR-144). */
+/** What a row's error says: what is wrong, and what to do about it (NFR-144). */
 export interface RowErrorText {
   readonly text: string
   readonly nextStep: string

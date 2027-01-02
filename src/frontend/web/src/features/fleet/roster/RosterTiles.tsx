@@ -5,8 +5,9 @@ import { useLanguage } from '../../../components/useLanguage.ts'
 import type { RosterFigures } from './rosterRows.ts'
 
 /**
- * What a date's roster adds up to: each depot its vehicles use, with its opening hours, how much they
- * can carry together, and when the first shift starts.
+ * What a date's roster adds up to: each depot that the counted vehicles use, with its opening
+ * hours, how much weight those vehicles carry together, and when the first shift starts. Which
+ * drivers and vehicles are counted is up to `calculateRosterFigures`.
  */
 export function RosterTiles({ figures }: { readonly figures: RosterFigures }) {
   const { t } = useTranslation('fleet')

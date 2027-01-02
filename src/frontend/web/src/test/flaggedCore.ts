@@ -6,8 +6,8 @@ import theme from '../styles/theme.css?raw'
 import { server } from './server.ts'
 
 /**
- * The customers the location page's tests place, and the core's answers to its two calls: the read of
- * the flagged list and the placing of a location.
+ * The customers that tests place on the location page, and the core's answers to its two calls: the
+ * read of the flagged list and the placing of a location.
  */
 
 /** The read of the flagged list, for a test that answers it in a way `answerFlaggedListReads` doesn't. */

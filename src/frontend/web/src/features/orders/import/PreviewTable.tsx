@@ -98,10 +98,9 @@ function columnsFor(t: TFunction<'orders'>, language: Language, isConfirmed: boo
       header: t(`importScreen.table.columns.${cell}`),
       cell: ({ row: { original: row } }) => {
         const { fields } = row
-        // A value the core read keeps to one line; a cell's own text may be long, so it wraps.
         const shown = fields === undefined ? cellText(row, cell) : value(fields)
-        // A value the core read never breaks; a cell's own text stays whole while it is short, such
-        // as a date the reader refused, and wraps only past the column's width.
+        // In a ONE_LINE cell, a value the core read never breaks, and a cell's own text stays whole
+        // while short, such as a date the reader refused. A name or an address wraps.
         const shape = ONE_LINE.has(cell)
           ? fields === undefined
             ? classes.shortText
@@ -157,20 +156,21 @@ export interface PreviewTableProps {
   /** Every row of the preview, in row order. */
   readonly rows: readonly OrderImportRow[]
   /**
-   * Whether the rows' errors are a confirmation's, so a row with none was imported and the others
-   * were left out, rather than should import or rejected by the preview's check.
+   * Whether a confirmation imported the rows, so a row with no error was imported and the others
+   * were left out, rather than should import or be rejected.
    */
   readonly isConfirmed?: boolean
 }
 
 /**
  * A preview's rows (FR-203, FR-412): each by its spreadsheet row, the first order being row 2, with
- * its customer, address, date, window, weight and volume, whether it should import or is rejected,
- * in words, and why, with what to fix: the card above lists only the first rejected rows. A
- * rejected row is tinted and the cell an error names is marked; neither is said by colour alone
- * (NFR-46). A row the reader couldn't read whole has no fields: its cells show
- * their text as the file has it, unchecked, in `<bdi>` (FR-420, NFR-136), and a row whose cells
- * don't line up with the header has none, so only its number and its reasons show.
+ * its customer, address, date, window, weight and volume, whether it should import or is rejected
+ * (once confirmed, was imported or left out), in words, and why, with what to fix: the card above
+ * lists only the first rejected rows. A rejected row is tinted and the cell an error names is
+ * marked; neither is said by colour alone (NFR-46). A row the reader couldn't read whole has no
+ * fields: its cells show their text as the file has it, unchecked, in `<bdi>` (FR-420, NFR-136),
+ * and a row whose cells don't line up with the header has none, so only its number and its reasons
+ * show.
  *
  * A filter shows the rejected rows only, on to begin with when any row is rejected. Give the table
  * a `key` of the import's ID and its stage, so a new upload or a confirmation starts it again.

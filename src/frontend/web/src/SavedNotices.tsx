@@ -4,8 +4,9 @@ import { Notifications } from '@mantine/notifications'
 import classes from './SavedNotices.module.css'
 
 /**
- * Shows the notices `useNotifySaved` raises, away from a form's save button, so that a record can
- * be saved right after another (#480). A save button stands at its form's start side.
+ * Shows the app's notices, those `useNotifySaved` raises and those that say a change failed after
+ * its page was left, away from a form's save button, so that a record can be saved right after
+ * another. A save button stands at its form's start side.
  *
  * On a wide window a notice is at the bottom of the end side: the right in English, the left in
  * Hebrew. It follows the page's direction, so a change of language moves it at once. Below Mantine's

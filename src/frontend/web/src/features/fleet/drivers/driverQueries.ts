@@ -40,8 +40,8 @@ export function useDriverAccounts() {
 
 /**
  * Registers a driver for an account (FR-06, FR-132, FR-189). It is a new record, so it sends no
- * version; its account keys it, so the core refuses a second one. As a versioned save, it is never
- * sent twice on its own, and a lost connection fails at once.
+ * version; its account keys it, so the core refuses a second one. Like a versioned save, it is
+ * never sent twice on its own, and a lost connection fails at once.
  *
  * The body is personal data: it is never logged (NFR-19), and the mutation keeps it only until the
  * form goes away.

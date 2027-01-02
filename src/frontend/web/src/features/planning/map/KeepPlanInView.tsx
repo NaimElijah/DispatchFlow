@@ -18,7 +18,7 @@ export function KeepPlanInView({
     if (map === undefined) {
       return
     }
-    // MapLibre says what the user did only for a move of theirs, by hand, key or button.
+    // Only a move the user made, by hand, key or button, carries the event that caused it.
     const onMoveStart = ({ originalEvent }: { readonly originalEvent?: unknown }) => {
       if (originalEvent !== undefined && lastFitRef.current !== undefined) {
         lastFitRef.current = { ...lastFitRef.current, isMovedByUser: true }

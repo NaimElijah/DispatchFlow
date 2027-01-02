@@ -17,8 +17,8 @@ export const driversQueryKey = ['fleet', 'drivers'] as const
  * Names and phones are personal data, so they stay in TanStack Query's memory only (NFR-230) and are
  * never logged (NFR-19). A screen that only names drivers reads them once it has one to name.
  *
- * The cache holds the whole answer, as every query does (`requireAnswer`). Its `etag` is `null`: each
- * driver carries their own, which a change of their details sends back (BR-76).
+ * The cache holds the whole answer, as `requireAnswer` gives it. Its `etag` is `null`: each driver
+ * carries their own, which a change of their details sends back (BR-76).
  *
  * @param options `enabled: false` waits, and sends nothing
  */

@@ -32,8 +32,9 @@ const EMPTY: RegisterCustomerFormValues = {
 }
 
 /**
- * The refusals the core names no field for, which belong on one all the same. A refused text or
- * phone names its own field (ADR-215), so the name, phone, address and note need no entry.
+ * Returns the field a refusal belongs on when the core names none: the default window for
+ * `INVALID_DAILY_WINDOW`, and no field for any other code. A refused text or phone names its own
+ * field (ADR-215), so the name, phone, address and note need no entry.
  */
 const findFieldForRefusal: FieldFor<RegisterCustomerFormValues> = (code) =>
   code === 'INVALID_DAILY_WINDOW' ? 'defaults.window' : undefined
@@ -41,14 +42,14 @@ const findFieldForRefusal: FieldFor<RegisterCustomerFormValues> = (code) =>
 /**
  * The customer form (FR-08, FR-59, FR-125): a customer's name, phone, address, notes for drivers,
  * and a default window with an optional service time, saved through `registerCustomer`. A refusal,
- * the schema's or the core's, shows on its field, and one that names no field in the summary at
- * the top, in the interface language with its next step (ADR-043, NFR-69).
+ * the schema's or the core's, shows on its field, and one that belongs to no field in the summary
+ * at the top, in the interface language with its next step (ADR-043, NFR-69).
  *
  * Once a customer is saved, the form starts empty again with focus on the name, ready for the next
  * one: a second press of Save would otherwise register the same customer twice, since a new
  * customer has no version to guard it. A short notice says the customer is saved, naming no one.
- * For the same reason, a failure that may have stored the customer says so, and offers no way to
- * send it again (ADR-222). A busy core stored nothing, so it keeps Try again.
+ * For the same reason, a failure that may have stored the customer says so, and offers no Try
+ * again (ADR-222). A busy core stored nothing, so it keeps Try again.
  * The customer's location is placed by geocoding after the save, and a doubtful one is fixed from
  * the flagged addresses, so the form shows none of it.
  *
@@ -56,8 +57,9 @@ const findFieldForRefusal: FieldFor<RegisterCustomerFormValues> = (code) =>
  * (FR-212). If there are any, it saves nothing and shows them in a warning, and Save reads *Save
  * anyway*, which registers the customer as typed. The warning stays only while the phone and the
  * address are the ones it was found for: a change to either takes it away, and the next Save checks
- * again. A failed check saved nothing, so it shows as a read's failure, with Try again. After a Save
- * anyway that may have stored the customer, the next Save checks again too, and would find it.
+ * again. A failed check saved nothing, so it shows as a read's failure does: with Try again, unless
+ * the core refused the check. After a Save anyway that may have stored the customer, the next Save
+ * checks again too, and would find it.
  *
  * If the dispatcher leaves the form while the check runs, nothing is registered, since they never saw
  * what it found, and a notice that names no one says so.

@@ -29,8 +29,9 @@ export interface AddShiftRowProps {
   /** Called when the dispatcher cancels. */
   readonly onCancel: () => void
   /**
-   * Called once the driver is on the date, whoever added them, with whether the focus was still in this
-   * row: the dispatcher may be typing in another by then.
+   * Called once this row's save has put the driver on the date, or its Reload found them there
+   * already. `hadFocus` says whether the focus was still here: the dispatcher may be typing in
+   * another row by then.
    */
   readonly onRostered: (hadFocus: boolean) => void
   readonly columnCount: number
@@ -39,10 +40,10 @@ export interface AddShiftRowProps {
 
 /**
  * The row that puts a driver on a date, with their shift alone: a vehicle can be given only to a
- * driver who has one (FR-54). It opens with the driver's default hours, and sends the version it
- * opened with, moved on by this screen's own saves. Its Reload takes the new version and keeps what
- * was typed (ADR-227), unless someone else added the driver meanwhile, whose own row then shows their
- * shift.
+ * driver who has a shift (FR-54). It opens with the driver's default hours, and sends the version
+ * it opened with, moved on by this screen's own saves. Its Reload takes the new version and keeps
+ * what was typed (ADR-227). If it finds the driver on the date already, this row goes, and their
+ * row on the roster shows their shift.
  */
 export function AddShiftRow({
   open,
@@ -57,7 +58,7 @@ export function AddShiftRow({
   const { driver } = open
   const { accountId, defaultShift } = driver
   const [etag, setEtag] = useState(open.etag)
-  // Whether a save since that version may be stored, though its answer never came.
+  // Whether a save since that version may be stored, though no answer said so.
   const [hasLostAnswer, setHasLostAnswer] = useState(false)
   const form = useSchemaForm(addShiftSchema, {
     defaultValues: { shift: { start: defaultShift.start, end: defaultShift.end } },

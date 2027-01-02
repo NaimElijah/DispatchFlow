@@ -39,28 +39,30 @@ const CUSTOMER_ZOOM = 17
 
 /**
  * The refusals after which saving again can't succeed: the customer can no longer change, or is
- * gone. The screen offers only the way back to the list.
+ * gone. While such a refusal shows, the screen offers the way back to the list, and holds the
+ * marker and *Save location*.
  */
 const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMIZED', 'NOT_FOUND']
 
 /**
- * Where a dispatcher puts a flagged customer's location in its place (FR-14, FR-218), as
+ * The page where a dispatcher places a flagged customer's location by hand (FR-14, FR-218), as
  * `docs/design/address-fix.png` draws it: the flagged customers as cards beside a map, the chosen
- * one outlined, and its location as a marker. It moves by a drag or, once *Choose on the map* is on,
- * by a click on the map or to the map's middle, which the keyboard can move (WCAG 2.2 SC 2.5.7 and
- * 2.1.1, ADR-070). Wherever it goes is only a candidate until *Save location* sends it, at the version
- * the flagged list gave (BR-76); the stored location is hand-placed, wins over every later geocoding
- * answer (BR-13), and clears the flags, so the customer leaves the list (FR-217).
+ * one outlined, and its location as a marker. The marker moves by a drag or, once *Choose on the
+ * map* is on, by a click on the map, or by *Use the map's centre*, with which the keyboard alone
+ * can place it (WCAG 2.2 SC 2.5.7 and 2.1.1, ADR-070). Wherever it goes is only a candidate until
+ * *Save location* sends it, at the version the flagged list gave (BR-76); the stored location is
+ * hand-placed, wins over every later geocoding answer (BR-13), and clears the flags, so the
+ * customer leaves the list (FR-217).
  *
  * A save someone else's change made stale (412) reads the list again and keeps the candidate, so the
  * dispatcher saves it again at the new version: the geocoding job may save a customer moments after
  * it was registered, which moves its version. A refusal for the point leaves the marker where it
  * was dropped; one after which no save can succeed offers the way back instead.
  *
- * The customer is read from the flagged list, under its own cache key: the Alpha has no read of one
- * customer. One who isn't on it, placed or retired since, gets a message and the way back. Names,
- * addresses and points are personal data, held only in memory and never logged (NFR-19, NFR-269);
- * the address bar carries the customer's ID alone (ADR-076).
+ * The customer is read from the flagged list, under the list's cache key: the Alpha has no read of
+ * one customer. One who isn't on it, placed or retired since, gets a message and the way back.
+ * Names, addresses and points are personal data, held only in memory and never logged (NFR-19,
+ * NFR-230); the address bar carries the customer's ID alone (ADR-076).
  */
 export function PlaceLocationPage() {
   const { customerId } = routeApi.useParams()
@@ -82,7 +84,8 @@ export function PlaceLocationPage() {
   }
   // State, not a ref, so the centre button waits for the map to load.
   const [map, setMap] = useState<MapRef | null>(null)
-  // Said and read again even when the answer comes once the dispatcher has left: it is stored.
+  // The notice shows, and the list is read again, even when the answer comes once the dispatcher
+  // has left: the location is stored.
   const save = usePlaceLocation(() => {
     notifySaved({ text: t('placeLocation.saved') })
     // The placed customer has no flag left, so the list reads again without it.
@@ -225,8 +228,8 @@ export function PlaceLocationPage() {
             />
           </h2>
           {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
-          {/* One text at a time, and none beside a refusal, or the box would leave the cards no room on
-              a laptop's screen. */}
+          {/* One how-to text at a time, this one or the toggle's hint, and neither beside a
+              refusal, or the box would leave the cards no room on a laptop's screen. */}
           {!isChoosing && failure === undefined && (
             <Text size="sm">{t('placeLocation.instructions')}</Text>
           )}
@@ -318,7 +321,7 @@ export function PlaceLocationPage() {
               moveCandidate(toPlacement(lngLat))
             }
           }}
-          // A double click places the location, as a click does, and leaves the map as it is.
+          // While choosing, a double click places the location, as a click does, and doesn't zoom.
           doubleClickZoom={!isChoosing}
           cursor={isChoosing ? 'crosshair' : undefined}
           initialView={{
@@ -434,7 +437,7 @@ function CustomerCards({
                       to="/customers/$customerId/location"
                       params={{ customerId: customer.customerId }}
                       aria-current={isChosen ? 'page' : undefined}
-                      // In a window so low that the page scrolls, it stays where it was.
+                      // In a low window, where the page scrolls, choosing a card keeps the scroll.
                       resetScroll={false}
                       className={`${classes.name} ${classes.cardLink}`}
                     >

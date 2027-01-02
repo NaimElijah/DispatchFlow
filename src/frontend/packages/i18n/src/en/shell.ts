@@ -1,5 +1,5 @@
 /**
- * The English strings of an app's shell: its top bar, its navigation and the pages no area
+ * The English strings of the web app's shell: its top bar, its navigation and the pages no area
  * owns. The source of the namespace's shape, which `he/shell.ts` must match key for key.
  *
  * `navigation` names each area and each of its pages. `deliveryDate.shown` names the bar's date

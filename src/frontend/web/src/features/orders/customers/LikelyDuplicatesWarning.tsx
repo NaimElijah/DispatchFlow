@@ -59,10 +59,11 @@ export interface LikelyDuplicatesWarningProps {
 
 /**
  * The warning the customer form shows when the customer about to be saved likely exists already
- * (FR-212): each customer with the same phone or address, by name, phone and address, and which of
- * the two it shares, in words. It never refuses the save: it says what to do if it is the same
- * customer, and how to save if it isn't. It takes the focus as it appears, so a keyboard or
- * screen-reader user meets it before pressing Save again, and a screen reader reads out what to do.
+ * (FR-212). It shows each active customer with the same phone or address: its name, phone and
+ * address, and in words which of the two it shares. The warning never refuses the save: it says
+ * what to do if it is the same customer, and how to save if it isn't. It takes the focus as it
+ * appears, so a keyboard or screen-reader user meets it before pressing Save again, and a screen
+ * reader reads out what to do.
  */
 export function LikelyDuplicatesWarning({ duplicates }: LikelyDuplicatesWarningProps) {
   const { t } = useTranslation('orders')

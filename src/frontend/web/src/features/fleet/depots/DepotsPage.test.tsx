@@ -76,7 +76,7 @@ describe('the depots page', () => {
       'Active',
       'Change',
     ])
-    // A retired depot can be read, and not changed (FR-193).
+    // A retired depot stays on the list, and can't be changed: the core changes only an active one.
     expect(await cellsOf('Old depot')).toEqual([
       'Old depot',
       '31.2586832, 34.7976453',

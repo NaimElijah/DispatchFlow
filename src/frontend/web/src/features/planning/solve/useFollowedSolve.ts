@@ -11,11 +11,12 @@ interface SeenEnd {
  * Follows a plan and its solves: the plan's own state, as the core last gave it, the progress of the
  * solve that runs, and what there is to say of the last one.
  *
- * The plan doesn't keep why its last solve failed, so this remembers the last job it followed. Each
- * thing it says is true of one version of the plan, and goes once the plan is read at another, so a
- * reason to solve again doesn't stay beside a plan that another dispatcher has solved since. One case
- * escapes it: when both happened before this screen read the plan again, as in a hidden tab, the API
- * doesn't say which version the failed solve left.
+ * The plan doesn't keep why its last solve failed, so this remembers the last job it followed.
+ * `lastEnd` and `planChanged` are each true of one version of the plan, and go once the plan is
+ * read at another, so a failed solve's reason doesn't stay beside a plan that another dispatcher
+ * has solved since. One case escapes it: a solve fails, and another dispatcher solves the plan
+ * before this screen reads it again, as in a hidden tab. The API doesn't say which version the
+ * failed solve left, so its reason shows beside the newer plan.
  *
  * @param planId the plan to follow, or `undefined` while the date has none
  */

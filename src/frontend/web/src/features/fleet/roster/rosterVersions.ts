@@ -10,7 +10,7 @@ export interface RosterVersions {
   readonly recordNextVersion: (sent: string | null, next: string) => void
 }
 
-/** The versions of one date's roster, with nothing changed yet. */
+/** Creates an empty record of the versions of one date's roster. */
 export function createRosterVersions(): RosterVersions {
   const nextOf = new Map<string | null, string>()
   return {

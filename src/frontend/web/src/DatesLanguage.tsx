@@ -1,6 +1,6 @@
 // Mantine's date pickers name months and days through Day.js, which needs each language's names
 // loaded once. This is the one file that imports Day.js: the app's own dates go through Intl and
-// @dispatchflow/formatters (TS §10, ADR-153), and eslint.config.js refuses it anywhere else.
+// @dispatchflow/formatters (TS §10, ADR-153). eslint.config.js refuses it elsewhere, tests aside.
 import 'dayjs/locale/he'
 import { DatesProvider } from '@mantine/dates'
 import type { ReactNode } from 'react'

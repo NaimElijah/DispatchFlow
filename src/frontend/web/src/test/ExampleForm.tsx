@@ -18,10 +18,9 @@ import { sendJson } from './sendJson.ts'
 
 /**
  * A form built from the shared pieces alone: its schema, its fields and its strings, and one save
- * call. It shows that a real form, such as the depot form, needs nothing more (#173). It saves at the
- * version its values were read with, then at the one its last save returned, and takes no other: a
- * view read again in the background hands it a new `etag`, but the form still shows the old values
- * (BR-76, ADR-227).
+ * call. It shows that those pieces are enough for a whole form. It saves at the version its values
+ * were read with, then at the one its last save returned, and takes no other: a view read again in
+ * the background hands it a new `etag`, but the form still shows the old values (BR-76, ADR-227).
  *
  * @param etag the `ETag` the view had when the form opened, or `null` for a view with no version yet;
  *     a later one is ignored

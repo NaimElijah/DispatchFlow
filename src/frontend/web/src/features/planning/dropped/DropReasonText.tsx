@@ -8,7 +8,10 @@ import { dropReasonWords, type DropReason } from './dropReasonWords.ts'
 export interface DropReasonTextProps {
   readonly reason: DropReason
   readonly date: DeliveryDate
-  /** Whether the plan's solve left vehicles out, which the words then point to. */
+  /**
+   * Whether the plan's solve left vehicles out, which the words of a `NO_VEHICLE_AVAILABLE` drop
+   * then point to.
+   */
   readonly hasExcludedVehicles: boolean
   /** The vehicles' names by their IDs, empty until the fleet register is read. */
   readonly vehicleNames: ReadonlyMap<string, string>

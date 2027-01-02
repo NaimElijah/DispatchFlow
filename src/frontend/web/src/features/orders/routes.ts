@@ -35,7 +35,10 @@ export const orderImportRoute = createRoute({
   component: ImportScreen,
 })
 
-/** `/customers/all`: every customer, by name, and a search over them (FR-56, FR-134). */
+/**
+ * `/customers/all`: every customer but the anonymized, by name, and a search over them (FR-56,
+ * FR-134).
+ */
 export const customersRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: 'customers/all',
@@ -60,8 +63,8 @@ export const newCustomerRoute = createRoute({
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * `/customers/$customerId/location`: where a dispatcher puts a flagged customer's location into
- * place (FR-14, FR-218). An ID that is no UUID matches no route, so it shows the not-found page. The
+ * `/customers/$customerId/location`: where a dispatcher places a flagged customer's location by
+ * hand (FR-14, FR-218). An ID that is no UUID matches no route, so it shows the not-found page. The
  * ID is kept in lower case, the core's own form, so it finds the customer in the flagged list.
  */
 export const placeLocationRoute = createRoute({
@@ -75,7 +78,7 @@ export const placeLocationRoute = createRoute({
   component: PlaceLocationPage,
 })
 
-/** The Orders area's routes, which `src/routeTree.ts` gathers. */
+/** The routes of the menu's Orders and Customers areas, which `src/routeTree.ts` gathers. */
 export const ordersRoutes = [
   allOrdersRoute,
   newOrderRoute,

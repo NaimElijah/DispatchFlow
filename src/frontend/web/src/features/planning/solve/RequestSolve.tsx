@@ -12,7 +12,7 @@ export interface RequestSolveProps {
   readonly etag: string
   /** Whether the plan holds a solve's result, which another solve replaces. */
   readonly isSolved: boolean
-  /** Called as a request is sent, with the last one's message out of date. */
+  /** Called as a request is sent: what the screen says of the last one is then out of date. */
   readonly onSubmitted: () => void
   /** Called with the solve job's ID once the solve is queued. */
   readonly onRequested: (jobId: string) => void
@@ -25,10 +25,11 @@ export interface RequestSolveProps {
 /**
  * The button that requests a solve of a draft or ready plan (FR-15). It sends no limit, so the
  * search takes the planning settings' default (FR-19). The core decides whether the plan can be
- * solved now, so its refusals show here, and take the focus.
+ * solved now. A request that fails shows why here, and that message takes the focus.
  *
- * A plan that changed since it was read (412) is read again by itself, as ADR-057 asks, so that
- * refusal offers no reload, as a form's would: there is nothing of the user's to lose.
+ * One failure shows no message here. A plan that changed since it was read (412) is read again by
+ * itself, for the dispatcher to decide again (ADR-057). So that refusal offers no reload, as a
+ * form's would: there is nothing of the user's to lose.
  */
 export function RequestSolve({
   planId,

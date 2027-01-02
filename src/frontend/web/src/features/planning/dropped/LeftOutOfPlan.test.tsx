@@ -140,7 +140,8 @@ describe('what a plan leaves out', () => {
     expect(await screen.findByText('V2')).toBeDefined()
   })
 
-  // Read again as the browser's tab comes back, with an order the date no longer has among them.
+  // The orders are read again as the browser's tab comes back. One drop's order isn't among the
+  // date's orders, so it stays unnamed meanwhile.
   test('GivenAnOrderThatCannotBeNamed_WhenTheOrdersAreReadAgain_ThenEveryReasonStays', async () => {
     core.dropped = [
       dropOf(ORDER_ID, TOO_HEAVY),

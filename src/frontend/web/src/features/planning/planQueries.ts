@@ -16,7 +16,10 @@ import type { DeliveryDate } from '../../lib/deliveryDate.ts'
 
 type Schemas = components['schemas']
 
-/** A plan as the planning screen reads it: its state, routes, drops and excluded vehicles. */
+/**
+ * A plan as the planning screen reads it: its state, routes, drops, excluded vehicles, and what the
+ * validator says of its routes.
+ */
 export type PlanWorkspace = Schemas['PlanWorkspace']
 
 /** One vehicle's route in a plan, with its stops in planned order. */
@@ -39,8 +42,8 @@ export interface VersionedPlan {
 
 /**
  * The wait between two reads of a running solve, and of a plan about to take a solve's result:
- * short enough to follow a search of 5 to 60 seconds. The event stream (#193) ends the polling
- * (ADR-202).
+ * short enough to follow a search of 5 to 60 seconds. Once the event stream is built (#193), it
+ * replaces the polling (ADR-202).
  */
 export const SOLVE_READ_INTERVAL_MS = 2000
 
@@ -90,6 +93,8 @@ export function useReadPlansAgain(date: DeliveryDate): () => Promise<void> {
 /**
  * Opens a date's plan (FR-15), and then reads the date's plans again, so the screen shows it. When
  * another dispatcher opened one first, the core refuses a second, and the same read shows theirs.
+ * The plans are also read again after a failure that may have stored this one: the core failed, or
+ * the connection was lost.
  *
  * @param date the delivery date
  */
@@ -115,8 +120,9 @@ export function useOpenPlan(date: DeliveryDate) {
 }
 
 /**
- * Whether a write that failed may have been stored all the same: the core failed, or the connection
- * was lost, which can happen after the request arrived. What it would have changed is then read again.
+ * Whether a write that failed may have been stored all the same: no answer came, which can happen
+ * after the request arrived, or an unexpected one, such as when the core failed. What it would have
+ * changed is then read again.
  */
 function mayBeStored(error: Error): boolean {
   return (
@@ -129,7 +135,8 @@ function mayBeStored(error: Error): boolean {
  * Reads a plan with its version.
  *
  * A plan takes its solve's result a moment after the job ends, so one read then can still find it
- * solving. While that lasts, the plan is read again at every interval.
+ * solving. While that lasts, the plan is read again at every interval, unless the core refuses the
+ * read.
  *
  * @param planId the plan's ID, or `undefined` for none, which reads nothing
  * @param endedJobId the solve job the screen knows has ended, if any
@@ -170,12 +177,14 @@ export function hasEnded({ phase }: SolveProgress): boolean {
 }
 
 /**
- * Follows a solve job: reads its progress at every interval until it ends (FR-222, ADR-202), and
- * then has its plan read again, so the screen shows what the solve left. TanStack Query pauses the
- * reads while the browser's tab is hidden, and reads at once when it shows again.
+ * Follows a solve job: reads its progress at every interval until it ends or the core refuses the
+ * read (FR-222, ADR-202), and once it ends has its plan read again, so the screen shows what the
+ * solve left. TanStack Query pauses the reads while the browser's tab is hidden, and reads at once
+ * when it shows again.
  *
- * Until a first answer there is nothing to follow, so a first read that failed waits for the
- * dispatcher to try again: each new try would take its message away and bring it back.
+ * Until a first answer it isn't read at intervals: each try would take the failure's message away
+ * and bring it back. A first read that failed is sent again when the dispatcher tries again, comes
+ * back to the tab, or is online again.
  *
  * @param jobId the job to follow, or `undefined` for none
  */

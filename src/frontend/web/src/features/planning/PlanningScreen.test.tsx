@@ -199,7 +199,7 @@ describe('each state of the plan', () => {
     expect(screen.queryByRole('list', { name: 'Map legend' })).toBeNull()
   })
 
-  // A plan being solved again still holds its last routes, which the solve is about to replace.
+  // A plan being solved again still holds its last routes, which a successful solve replaces.
   test('GivenASolvingPlan_WhenTheScreenOpens_ThenTheProgressShowsAndNoRouteIsListed', async () => {
     core.status = { kind: 'SOLVING', jobId: JOB_ID }
     core.progress = searchingFor(10)
