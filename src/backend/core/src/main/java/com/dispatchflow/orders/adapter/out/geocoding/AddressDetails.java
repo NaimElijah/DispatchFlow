@@ -13,7 +13,8 @@ import java.util.Optional;
  * {@code הרצל 30 אופקים}, and one building shares one cache entry. The cut is there so that a door
  * code never leaves Israel, but it finds a code by the marker before it: a code written with no
  * code marker (a word such as {@code קוד}) can still be sent, and so can one whose first digit
- * comes more than {@value #CODE_WINDOW} words after its marker.
+ * comes more than {@value #CODE_WINDOW} words after its marker, and a second code after a joining
+ * word, as in {@code קוד 1234 או 5678} (#595).
  *
  * <ul>
  *   <li>An apartment, floor or entrance marker goes together with the one word after it: a number or
@@ -81,12 +82,22 @@ final class AddressDetails {
             Marker.place("דירה", "מספר"),
             Marker.place("קומה", "מספר"),
             Marker.place("כניסה", "מספר"),
+            Marker.place("דירה", "מס"),
+            Marker.place("קומה", "מס"),
+            Marker.place("כניסה", "מס"),
             Marker.place("דירה"),
             Marker.place("קומה"),
             Marker.place("כניסה"),
             Marker.place("apartment", "no"),
             Marker.place("apt", "no"),
+            Marker.place("flat", "no"),
             Marker.place("floor", "no"),
+            Marker.place("entrance", "no"),
+            Marker.place("apartment", "number"),
+            Marker.place("apt", "number"),
+            Marker.place("flat", "number"),
+            Marker.place("floor", "number"),
+            Marker.place("entrance", "number"),
             Marker.place("apartment"),
             Marker.place("apt"),
             Marker.place("flat"),

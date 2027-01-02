@@ -972,6 +972,7 @@ course, add a new ADR and mark the old one `Superseded by ADR-NNN`. How to write
 > commit hook can lint several packages' files in one run. It amends ADR-161.
 >
 > ADR-244, on 2027-01-02, cuts a door marker alone when another marker follows it, since the code in
-> `כניסה קוד 1234` still reached the geocoder (NFR-288). It amends ADR-205.
+> `כניסה קוד 1234` still reached the geocoder (NFR-288), and adds markers such as `flat no`. It amends
+> ADR-205; #595 holds the forms still to decide.
 >
 > The tech stack's [§22](../architecture/tech_stack.md#22-open-decisions) lists what is still open.
