@@ -33,8 +33,8 @@ class SystemClockTest {
 
     @Test
     void GivenAClockInTokyo_WhenTodayIsAsked_ThenTheIsraeliDateNotTokyos() {
-        // 23:30 UTC is 08:30 on 16 March in Tokyo, but 01:30 on 15 March in Israel.
-        Instant instant = Instant.parse("2026-03-14T23:30:00Z");
+        // 16:00 UTC on 15 March is 01:00 on 16 March in Tokyo, but 18:00 on 15 March in Israel.
+        Instant instant = Instant.parse("2026-03-15T16:00:00Z");
         SystemClock clock = new SystemClock(Clock.fixed(instant, ZoneId.of("Asia/Tokyo")));
 
         assertThat(clock.today()).isEqualTo(ISRAELI_DATE);
