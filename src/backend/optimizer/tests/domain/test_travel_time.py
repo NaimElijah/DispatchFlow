@@ -1,3 +1,5 @@
+"""`TravelTimeModel` and `TravelBucket`: bucket edges, times, rounding, refusals and held values."""
+
 import math
 
 import pytest

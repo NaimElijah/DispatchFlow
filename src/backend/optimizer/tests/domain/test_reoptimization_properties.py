@@ -18,9 +18,10 @@ from tests.domain.properties import PROPERTY_SEED, PROPERTY_SETTINGS, points, tr
 
 @st.composite
 def published_plans(draw: st.DrawFn) -> tuple[DayBuilder, Solution, float]:
-    # A plan the validator accepts: every limit is set to what its routes reach, as in the daily
-    # properties, from shifts and depot hours that open at different times. `now` lies before any
-    # route leaves, so nothing has happened yet.
+    # A published plan. On each route with stops, every hard window ends when its stop's service
+    # starts, and the shift ends at the route's return, or at noon (DAY / 2) if that is later. Each
+    # shift's start is drawn on its own, and the depot may open late. The test skips a case the
+    # validator rejects. `now` is no later than any departure, so nothing has happened yet.
     day = DayBuilder(travel=draw(travel_models()), breaks_reserved=draw(st.booleans()))
     if draw(st.booleans()):
         day.set_depot_hours(opens=draw(st.floats(min_value=0, max_value=20_000, allow_nan=False)))
@@ -101,10 +102,10 @@ def test_given_a_published_plan_and_no_new_facts_when_reoptimized_then_it_is_the
 
 @st.composite
 def one_order_served_alone_mid_day(draw: st.DrawFn) -> tuple[Problem, Solution]:
-    # A hard window that ended before the vehicle can reach it, which BR-107 serves late at the
-    # lateness rate, or a door window wholly before or after the shift. Half the vehicles are
-    # already on the road at their position, perhaps before their shift starts. K must still
-    # exceed what serving the order costs (ADR-105).
+    # A hard window that ends by the time the shift starts, or a door window wholly before or after
+    # the shift. A vehicle at the depot serves the hard one late, which BR-107 allows at the
+    # lateness rate. In half the cases the vehicle is instead already on the road, perhaps before
+    # its shift starts. K must still exceed what serving the order costs (ADR-105).
     shift_start = draw(st.floats(min_value=0, max_value=46_000, allow_nan=False))
     shift_end = shift_start + draw(st.floats(min_value=10_000, max_value=40_000, allow_nan=False))
     placement = draw(st.sampled_from(["late", "door before", "door after"]))
@@ -161,14 +162,15 @@ def test_given_any_one_order_served_alone_mid_day_when_costed_then_k_exceeds_the
 
     cost = problem.cost(solution, report.timings)
 
-    # Its cheapest drop, priority 5, costs K plus the moved-stop cost (BR-55, BR-115, BR-121).
+    # Dropping this order, priority 5, costs K plus the moved-stop cost. Serving it must cost less
+    # than K alone (BR-55, BR-115, BR-121).
     serving = cost.travel + cost.lateness + cost.door_window + cost.fixed_vehicles
     assert serving < problem.penalties.drop_unit
 
 
 REPORTS = [None, None, Report.ARRIVED, Report.DELIVERED, Report.FAILED]
-# Most vehicles are active, so the per-vehicle reasons are reached, not only the date's: about
-# one date in eight has none.
+# Most vehicles are active, so drops also reach the per-vehicle reasons, not only *no vehicle
+# available*: only about one date in eight has no active vehicle.
 STATES = [VehicleState.ACTIVE] * 12 + list(VehicleState)
 CONVENTION_RULES = frozenset(
     {RuleId.BR_10, RuleId.BR_51, RuleId.BR_52, RuleId.BR_106, RuleId.BR_108}
@@ -286,5 +288,5 @@ def test_given_any_live_day_when_drops_explained_then_every_dropped_order_has_a_
         event(type(reason).__name__)
 
         assert isinstance(reason, DropReason.__value__)
-        # A late stop is kept, never dropped for its window (BR-107).
+        # A re-optimization may serve a stop late, so *time window* is never the reason (BR-107).
         assert not isinstance(reason, TimeWindow)

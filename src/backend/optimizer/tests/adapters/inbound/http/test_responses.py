@@ -1,4 +1,4 @@
-"""`to_contract_outcome`'s answer for what no small day posts.
+"""`to_contract_outcome`'s answer for outcomes that the tests set up by hand.
 
 Each value is distinct, so a swap shows.
 """

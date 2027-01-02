@@ -1,3 +1,5 @@
+"""`Route` and `Solution` refuse a wrong shape only, never a broken rule (NFR-169)."""
+
 import math
 
 import pytest

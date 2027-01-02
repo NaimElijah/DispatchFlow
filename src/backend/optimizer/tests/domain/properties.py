@@ -1,3 +1,5 @@
+"""The Hypothesis settings and strategies that the optimizer's property tests share (NFR-82)."""
+
 from typing import Final
 
 from hypothesis import settings
@@ -5,8 +7,8 @@ from hypothesis import strategies as st
 
 from dispatchflow_optimizer.domain.travel_time import TravelBucket, TravelTimeModel
 
-# NFR-82: property tests replay from a recorded seed, keep no example database between runs and
-# have no time limit per example, so a slow machine never fails them.
+# Property tests replay from a recorded seed (NFR-82). They keep no example database between runs,
+# and have no time limit per example, so a slow example does not fail them.
 PROPERTY_SEED: Final = 20261114
 PROPERTY_SETTINGS: Final = settings(deadline=None, database=None, max_examples=200)
 

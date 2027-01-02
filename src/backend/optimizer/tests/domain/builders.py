@@ -1,8 +1,9 @@
 """Test builders for small daily problems and re-optimizations on a line.
 
 Every location sits at a point on a line, and a leg's base duration is the distance between its
-two points, in seconds; its metres are ten times that. With the static travel model, every time in
-a test is plain arithmetic.
+two points, in seconds; its metres are ten times that. A test may cut a location off or remove one
+road, which leaves no duration there (NaN). With the static travel model, every time in a test is
+plain arithmetic.
 """
 
 import math

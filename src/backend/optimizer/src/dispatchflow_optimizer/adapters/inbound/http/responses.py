@@ -1,9 +1,9 @@
-"""Turns a solve's outcome into the solve contract's answer, in the shapes #156's review decided.
+"""Turns a solve's outcome into the solve contract's answer (contracts/optimization-api/v1).
 
-Every time goes out as whole seconds of the date (item 6). A product solve's times are whole by
-construction: every time the core sends is, and every buffered leg is rounded up (ADR-048), so a
-time that isn't is a defect, refused here rather than rounded. A route with no stops goes out with
-its times null (item 13), so no NaN or infinity reaches the body.
+Every time of day goes out as whole seconds of the date (ADR-088). A product solve's times are
+whole by construction: every time the core sends is, and every buffered leg is rounded up
+(ADR-048), so a time that isn't is a defect, refused here rather than rounded. A route with no
+stops goes out with its times null (ADR-112 point 6), so no NaN or infinity reaches the body.
 
 The answer is built under the contract's own keys and validated once against the generated model.
 The models declare those keys as aliases inside `Annotated`, which mypy can't read, so building
@@ -60,7 +60,7 @@ CORE_CAUSES: Final[Mapping[VehicleExclusion, str]] = {
     VehicleExclusion.FINISHED: "ROUTE_FINISHED",
     VehicleExclusion.WITHDRAWN: "WITHDRAWN",
 }
-"""Each vehicle exclusion under the name the core gives its cause (#156's review, item 7)."""
+"""Each vehicle exclusion under the name the core's `ExclusionCause` gives it (FR-197)."""
 
 
 class NotWholeError(ValueError):
@@ -90,7 +90,8 @@ def to_contract_outcome(outcome: SolveOutcome) -> api.SolveOutcome:
         case Solved():
             answer = _to_solved_json(outcome)
         case Rejected(report=report, stats=stats):
-            # The route's index is the solution's own, which the core can't read (item 15).
+            # A violation's route index is left out: it is the solution's own, which the core
+            # can't read.
             answer = {
                 "kind": "REJECTED",
                 "violations": [_to_violation_json(violation) for violation in report.violations],
@@ -109,7 +110,7 @@ def to_contract_outcome(outcome: SolveOutcome) -> api.SolveOutcome:
 
 
 def to_core_cause(exclusion: VehicleExclusion) -> str:
-    """Names a vehicle's exclusion as the core names its cause (#156's review, item 7).
+    """Names a vehicle's exclusion as the core names its cause.
 
     Args:
         exclusion: Why the vehicle drives no route.
@@ -171,7 +172,7 @@ def _to_leg_json(timing: RouteTiming, position: int) -> Json:
 
 
 def _to_drop_reason_json(reason: DropReason) -> Json:
-    # The client API's kind names (#156's review, item 5).
+    # The kind names are the client API's.
     match reason:
         case MissingLocation():
             return {"kind": "MISSING_LOCATION"}

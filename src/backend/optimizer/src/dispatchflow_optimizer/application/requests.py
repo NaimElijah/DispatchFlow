@@ -1,17 +1,19 @@
-"""What each use case is asked to do: the problem's inputs, with the solver, budget and seed.
+"""What the use cases are asked to do: a problem's inputs, and what solving or judging it takes.
 
-The HTTP adapter builds these from the contract, so no transport type reaches a use case (TS §2.1,
-rule 4). The inputs are `ProblemFactory`'s keyword arguments, which the use case hands it
-unchanged, so the factory alone decides each convention (ADR-050).
+The HTTP adapter builds each request from the contract (today only `DailyRequest`), so no
+transport type reaches a use case (TS §2.1, rule 4). The inputs are `ProblemFactory`'s keyword
+arguments, which the use case hands it unchanged, so the factory alone decides each convention
+(ADR-050).
 
 The rates and the break flag come from the core's configuration, fixed values no one changes on
 screen (ADR-029, ADR-121).
 
 Domain gap: the optimizer applies the departure allowance (FR-67) and a handed-over route's
 confirmed return (FR-394), and the core sends both as they are, never folded into the shift times
-(ADR-050, ADR-121). `ProblemFactory.daily` takes the allowance; `reoptimization` has no input for
-either yet, and re-optimization adds both, the return per driver. The core doesn't send its route
-locks until the domain has a lock rule (ADR-112, ADR-121).
+(ADR-050, ADR-121). Today only `ProblemFactory.daily` takes the allowance. No input takes the
+confirmed return yet, and `reoptimization` takes neither; both come once re-optimizations are
+built, the return per driver. The core doesn't send its route locks until the domain has a lock
+rule (ADR-112, ADR-121).
 
 `Solve` reads `DailyRequest`; the other requests wait on their use cases. To Be Implemented.
 """
@@ -80,7 +82,7 @@ class DailyRequest:
         inputs: The date's inputs.
         solver: The solver's name; the core always sends one, as the registry has no default
             (ADR-004, FR-20).
-        budget: What ends the search (ADR-044).
+        budget: What bounds the search (ADR-044).
         seed: The seed, so the solve can be replayed (NFR-13, ADR-005).
     """
 
@@ -112,15 +114,16 @@ class ReoptimizationRequest:
         lateness_rate: Seconds per second served past a hard window's end, from the core's
             configuration (BR-115, ADR-121).
         moved_stop_cost: Seconds per stop that leaves its vehicle, from the core's configuration
-            (BR-115, ADR-121).
+            (BR-115, ADR-121). A stop that had to stay on its vehicle but cannot be served there
+            pays none (ADR-105).
         breaks_reserved: Whether routes reserve time for breaks, from the core's configuration
             (FR-81, BR-105, ADR-121).
         solver: The solver's name (ADR-004, FR-20).
-        budget: What ends the search (ADR-044, BR-84).
+        budget: What bounds the search (ADR-044, BR-84).
         seed: The seed, so the re-optimization can be replayed (NFR-13).
 
-    It has no `departure_allowance` and no per-driver `confirmed_return` yet, domain gaps
-    re-optimization closes (FR-67, FR-394, ADR-121).
+    It has no `departure_allowance` and no per-driver `confirmed_return` yet: domain gaps that
+    close once re-optimizations are built (FR-67, FR-394, ADR-121).
     """
 
     now: float

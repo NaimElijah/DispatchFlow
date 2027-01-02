@@ -1,17 +1,18 @@
 """Drop reasons: why an order is unserved, and the fact that caused it (FR-18, FR-144, FR-223).
 
 `explain_drop` tests an unserved order in ADR-053's fixed order, with *no vehicle available* second
-(ADR-100), and stops at the first test that fails. Each reason carries its fact as fields, which
-the core turns into a sentence. It times an order alone through the validator's own
+(ADR-100), and stops at the first test that fails. Where a reason carries a fact as fields, the
+web app writes its sentence from them (FR-144). It times an order alone through the validator's own
 `check_route`, never a copy of it, so a drop reason cannot disagree with what `validate` would say
 (BR-42).
 
-In a re-optimization a stop that stays on its vehicle is judged on that vehicle alone, as an order
-is judged only on the vehicles allowed to serve it (ADR-053, BR-106). A stop with a hard window
-may be served late there (BR-107), so *time window* is never a re-optimization's reason.
+The per-vehicle tests try only the vehicles allowed to serve the order: the usable ones, only the
+pin's where it is pinned, and in a re-optimization only its own where its stop stays on one
+(ADR-053, BR-106). A stop with a hard window may be served late in a re-optimization (BR-107), so
+*time window* is never a re-optimization's reason.
 
 A fact's time is in seconds since the date's local midnight, and is never capped: an earliest
-arrival or return may pass the date's end (ADR-101, ADR-113).
+arrival or return may pass the date's end (ADR-112, ADR-113).
 
 It reads its problem as a `ProblemView` and never imports `problem`, which imports it (ADR-113).
 """
@@ -51,7 +52,8 @@ class NoVehicleAvailable:
 class UnreachableLocation:
     """No usable vehicle can reach the order by road and return to its end depot (FR-66).
 
-    In a re-optimization, also given when the one vehicle its stop stays on cannot (BR-106).
+    Also given for an order the core flagged outside the service area (FR-320, ADR-139 decision
+    6), and in a re-optimization when the one vehicle its stop stays on cannot reach it (BR-106).
     """
 
 
@@ -65,7 +67,8 @@ class PinNotHonoured:
     """The order's pin cannot be honoured (FR-228).
 
     Attributes:
-        pin: The vehicle or driver the order is pinned to.
+        pin: The order's pin: the vehicle or driver it names, or neither when the request left
+            that target out.
         target_out: True when that vehicle or driver drives no route in the solve; False when it
             cannot serve the order even alone.
     """
@@ -76,7 +79,9 @@ class PinNotHonoured:
 
 @dataclass(frozen=True, slots=True)
 class Capacity:
-    """No vehicle that can reach the order can carry it, even alone (FR-223).
+    """No allowed vehicle that can reach the order can carry it, even alone (FR-223).
+
+    The two largest capacities are taken separately, so they may come from two vehicles.
 
     Attributes:
         weight_kg: The order's weight.
@@ -93,7 +98,7 @@ class Capacity:
 
 @dataclass(frozen=True, slots=True)
 class TimeWindow:
-    """The earliest arrival any vehicle that can carry the order can make is after its window.
+    """The earliest arrival of any allowed vehicle that can carry the order is after its window.
 
     Never the reason for a leave-at-door order, whose window is a preference (BR-121).
 
@@ -109,14 +114,18 @@ class TimeWindow:
 
 @dataclass(frozen=True, slots=True)
 class Shift:
-    """Depot to order to depot fits no vehicle's rostered driver's shift (BR-06, BR-105, BR-119).
+    """No allowed vehicle is back in time from the order, and the closest one breaks its shift.
+
+    Of the allowed vehicles that pass the tests before this one, the closest passes its worst time
+    limit by the fewest seconds. Here that limit is its rostered driver's shift (BR-06, BR-105,
+    BR-119), and both facts are that vehicle's.
 
     Attributes:
         latest_return: The binding limit: the shift end, less the break reserve where one applies
             (BR-105). A door stop served after its shift end is followed by a return after it, so
             the return is the fact for door orders too.
-        earliest_return: The earliest return, serving the order alone. Finite, and it may pass
-            the date's end (ADR-113).
+        earliest_return: When that vehicle is back at the earliest, serving the order alone.
+            Finite, and it may pass the date's end (ADR-113).
     """
 
     latest_return: float
@@ -125,12 +134,16 @@ class Shift:
 
 @dataclass(frozen=True, slots=True)
 class DepotHours:
-    """Depot to order to depot does not fit before the end depot closes (FR-195, BR-46).
+    """No allowed vehicle is back in time from the order; the closest misses its depot's closing.
+
+    Of the allowed vehicles that pass the tests before this one, the closest passes its worst time
+    limit by the fewest seconds. Here that limit is its end depot's closing time (FR-195, BR-46),
+    and both facts are that vehicle's.
 
     Attributes:
         depot_closes: When the end depot closes.
-        earliest_return: The earliest return, serving the order alone. Finite, and it may pass
-            the date's end (ADR-113).
+        earliest_return: When that vehicle is back at the earliest, serving the order alone.
+            Finite, and it may pass the date's end (ADR-113).
     """
 
     depot_closes: float
@@ -155,7 +168,8 @@ type DropReason = (
     | Displaced
 )
 """Every reason a daily solve or a re-optimization gives for a drop (FR-223). A re-optimization
-never gives *time window* (BR-107). Vehicle limits (FR-201) are not built."""
+never gives *time window* (BR-107). *Vehicle limit* (FR-201) joins them once vehicle limits are
+built."""
 
 _TIME_LIMITS: Final = {RuleId.BR_06: 2, RuleId.BR_105: 2, RuleId.BR_119: 1, RuleId.BR_46: 0}
 """The rules a lone round trip can break by time, ranked to settle a tie in seconds: a shift
@@ -172,15 +186,17 @@ def explain_drop(problem: ProblemView, order: int, solution: Solution) -> DropRe
     2. no vehicle available: no vehicle can drive a route on the date (FR-197). A fact about the
        whole date comes before every per-vehicle test, and a missing location stays the order's
        own fault even when a vehicle is added (ADR-100);
-    3. unreachable location, decided before the search (FR-66); a dispatcher's removal comes
-       next, because it is why a routable order is off its route (FR-146);
+    3. unreachable location, decided before the search: no road reaches it, or the core flagged
+       it outside the service area (FR-66, FR-320). A dispatcher's removal comes next, because
+       it is why a routable order is off its route (FR-146);
     4. a pin to a vehicle or driver that is out or that the request left out, or that cannot
        serve the order even alone (FR-228);
-    5. capacity: no vehicle that can reach it carries it alone;
-    6. time window: the earliest arrival any vehicle that can carry it makes, leaving its depot
-       at its earliest, is after the window ends; never for a door order (BR-121);
-    7. shift or depot hours: depot to order to depot passes every such vehicle's latest return,
-       and the reason and its fact are those of the vehicle that comes closest;
+    5. capacity: no vehicle that may serve it and can reach it carries it alone;
+    6. time window: the earliest arrival any vehicle that can carry it makes, leaving its start
+       as early as it may, is after the window ends; never for a door order (BR-121);
+    7. shift or depot hours: on every such vehicle, the route from its start to the order and on
+       to its end returns too late for the shift or the end depot, and the reason and its fact
+       are those of the vehicle that comes closest;
     8. displaced: it would fit alone.
 
     "Alone" is a one-stop route on a usable vehicle with its rostered driver, judged by
@@ -196,8 +212,8 @@ def explain_drop(problem: ProblemView, order: int, solution: Solution) -> DropRe
         The reason, with its fact.
 
     Raises:
-        ValueError: If the order is past the problem, the solution serves it, or its stop is
-            locked, so its report serves it (BR-10).
+        ValueError: If the index is not one of the problem's orders, the solution serves the
+            order, or its stop is locked, so its report serves it (BR-10).
     """
     orders = problem.orders
     if not 0 <= order < len(orders):

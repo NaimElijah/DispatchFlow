@@ -1,14 +1,15 @@
-"""Every error the service answers, as the contract's `Problem` (RFC 9457, ADR-043, ADR-073).
+"""Every error the app answers, as the contract's `Problem` (RFC 9457, ADR-043, ADR-073).
 
-`type` is always about:blank, so `title` is the status's own phrase, and `code` names the problem
-(#156's review, items 16 and 19). `params` carry only what the code needs, such as an unknown
-solver's name, and never the problem's contents: locations are customers' places (NFR-19). So a
-refusal never sends its error's message, and an unexpected error is logged by its type alone.
+`type` is always about:blank, so `title` is the status's own phrase, and `code` names the problem.
+`params` carry only what the code needs, such as an unknown solver's name, and never the problem's
+contents: locations are customers' places (NFR-19). So a refusal never sends its error's message,
+and an unexpected error is logged by its type alone.
 
 A handler for an error class runs inside the trace middleware, which logs the answer's status.
 A handler for `Exception` would run in Starlette's outermost layer instead, which re-raises after
-answering, so the server would log the error again with its message. So a route turns any other
-error into `UnexpectedError`, and the outermost catch-all is only for an error outside a route.
+answering, so the server would log the error again with its message. So the solve route turns any
+other error into `UnexpectedError`, and the outermost catch-all is only for what is raised outside
+that.
 """
 
 import re
@@ -78,10 +79,10 @@ _log = structlog.stdlib.get_logger(__name__)
 
 
 class RefusedRequestError(Exception):
-    """A well-formed request the service refuses, answered 422 with its code (ADR-121, P16).
+    """A well-formed request the service refuses, answered 422 with its code (ADR-121).
 
-    The route raises it from the use case's own error, adding the params the code needs, which
-    the use case's error doesn't carry.
+    The route raises it from the error that refused the request, adding the params the code needs,
+    which that error doesn't carry.
 
     Attributes:
         code: The contract's code, such as `UNKNOWN_SOLVER`.
@@ -101,7 +102,7 @@ class RefusedRequestError(Exception):
 
 
 class UnexpectedError(Exception):
-    """An error a route did not expect, raised from it so a handler inside the app answers it.
+    """An error a route did not expect, raised in its place so a handler inside the app answers it.
 
     Attributes:
         cause: The name of the error's type, the one thing logged about it.
@@ -151,7 +152,7 @@ def problem_response(
 
 
 def add_problem_handlers(app: FastAPI) -> None:
-    """Answers every error the app can raise as a Problem.
+    """Registers the handlers that answer every error the app raises as a Problem.
 
     Args:
         app: The application to register the handlers on.
@@ -169,7 +170,7 @@ async def _answer_invalid_request(request: Request, error: Exception) -> JSONRes
     if not isinstance(error, RequestValidationError):
         raise TypeError(f"the 400 handler got a {type(error).__name__}") from error
     # FastAPI answers 422 with its own shape; the contract's is a 400 naming each failing item
-    # by where it failed and never its value (#156's review, item 16).
+    # by where it failed and never its value.
     # This runs on the event loop, so it stops at the cap: a small body can hold thousands.
     found: list[dict[str, Any]] = []
     seen: set[tuple[object, ...]] = set()

@@ -1,5 +1,6 @@
-"""The solve's lane as the core meets it: 503, 504 and the two health probes (ADR-199, #189).
+"""The solve's lane as the core meets it (ADR-199).
 
+Its 500, 503 and 504 answers, the two health probes and the solver's time settings.
 `tests/adapters/inbound/worker/test_lanes.py` holds the lane's own cases.
 """
 

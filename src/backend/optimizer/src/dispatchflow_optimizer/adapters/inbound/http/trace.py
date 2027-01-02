@@ -3,7 +3,7 @@
 The trace ID is the trace-id of a valid W3C ``traceparent``, read by the core's own rules
 (``Traceparent.java``), or a fresh one. The header itself is never logged, since a client can send
 any text in it, and neither is a request's body, its path, its query string, a method HTTP doesn't
-define or the client's address.
+define or the client's address. A health probe's line is at DEBUG.
 """
 
 import logging
@@ -39,7 +39,7 @@ _log = structlog.stdlib.get_logger(__name__)
 
 
 def parse_trace_id(header_values: Sequence[str]) -> str | None:
-    """The trace-id of a valid ``traceparent``, as the core's ``Traceparent`` reads it.
+    """Returns the trace-id of a valid ``traceparent``, as the core's ``Traceparent`` reads it.
 
     Valid means exactly one header value, lower-case hex, a version other than ``ff``, exactly 55
     characters for version 00, and for a later version at least 55, read in version 00's layout,
@@ -66,7 +66,7 @@ def parse_trace_id(header_values: Sequence[str]) -> str | None:
 
 
 def generate_trace_id() -> str:
-    """A new random trace-id: 32 lower-case hex digits, never all zeros, which W3C forbids."""
+    """Returns a new random trace-id: 32 lower-case hex digits, not all zeros, which W3C forbids."""
     while _is_all_zeros(trace_id := secrets.token_hex(_TRACE_ID_BYTES)):
         pass
     return trace_id
@@ -129,7 +129,7 @@ def _log_handled_request(scope: Scope, status: int, started: int) -> None:
     template = getattr(scope.get("route"), "path", None)
     if isinstance(template, str):
         fields["http.route"] = template
-    # A health probe arrives every few seconds and changes nothing.
+    # A health probe arrives every few seconds, so its line would fill an INFO log.
     level = (
         logging.DEBUG
         if isinstance(template, str) and template.startswith(_HEALTH_ROUTES)

@@ -1,9 +1,8 @@
-"""Caps a request's body, so one caller can't fill the service's memory (#156, #177).
+"""Caps a request's body, so one caller can't fill the service's memory (ADR-199 decision 8).
 
-The contract caps the orders and vehicles but not the matrix or the other lists, and a server reads
-a whole body before it can check any of them. FastAPI's own `max_body_size` is not used: when a
-request declares its length, it replaces the contract's `Problem` with a plain-text 413 that
-carries no trace ID.
+The contract caps the lists but not the length of a matrix, and a server reads a whole body before
+it can check anything in it. FastAPI's own `max_body_size` is not used: when a request declares
+its length, it replaces the contract's `Problem` with a plain-text 413 that carries no trace ID.
 """
 
 from http import HTTPStatus

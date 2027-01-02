@@ -1,9 +1,13 @@
-"""Turns the solve contract's request into the application's `DailyRequest` (#177).
+"""Turns the solve contract's request into the application's `DailyRequest`.
 
-Only the HTTP adapter reads the generated models (`CLAUDE.md`), so the use cases never see a
-transport type (TS §2.1, rule 4). The mapping decodes and renames, and judges nothing:
-`ProblemFactory` refuses what no problem can hold. Every index passes straight through, as the
-contract already sends positions, and every time is seconds of the date (ADR-088).
+Of the service's own modules, only the HTTP adapter reads the generated models (`CLAUDE.md`), so
+the use cases never see a transport type (TS §2.1, rule 4). The mapping decodes and renames. It
+refuses what the factory can't see: a matrix that is not base64 or has the wrong number of bytes, a
+number larger than a float holds, and an order listed twice as removed by the dispatcher. The
+domain values it builds refuse what they can't hold: a bucket that doesn't end after it starts,
+buckets that overlap, and a pin's index past int64. `ProblemFactory` refuses what else no problem
+can hold. Every index passes straight through, as the contract already sends positions, and every
+time is seconds of the date (ADR-088).
 """
 
 import base64
@@ -45,10 +49,12 @@ def to_daily_request(body: api.DailyRequest) -> DailyRequest:
 
     Raises:
         InvalidProblemError: If a matrix is not base64, or holds a number of bytes other than
-            4 × the location count squared. The message names the matrix and its bytes, never an
-            entry: the matrices describe customers' places (NFR-19). Also if a number is larger
-            than a float holds, which the contract's int64 format doesn't refuse here, or if an
-            order is listed twice as removed by the dispatcher.
+            4 × the location count squared. The message names the matrix, with its byte count when
+            that is wrong, and never an entry: the matrices describe customers' places (NFR-19).
+            Also if a number is larger than a float holds, which the contract's int64 format
+            doesn't refuse here, if an order is listed twice as removed by the dispatcher, if a
+            bucket doesn't end after it starts or overlaps another, or if a pin's index lies
+            outside int64.
     """
     try:
         inputs = _to_daily_inputs(body.inputs)

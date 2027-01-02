@@ -1,1 +1,4 @@
-"""The baseline's nearest-neighbour solver, which the solver registry leaves out (ADR-121 P16)."""
+"""Holds the baseline's nearest-neighbour solver once it is built (FR-39).
+
+The solver registry leaves it out, since a solve can't be run with it (FR-20, ADR-121).
+"""

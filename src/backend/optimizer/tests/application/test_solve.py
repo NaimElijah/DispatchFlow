@@ -92,7 +92,7 @@ def two_orders_one_without_a_location() -> DayBuilder:
     return day
 
 
-def test_given_a_solver_whose_solution_is_feasible_when_run_then_solved_scored_and_every_drop_explained() -> (  # noqa: E501 -- the name is #167's
+def test_given_a_solver_whose_solution_is_feasible_when_run_then_solved_scored_and_every_drop_explained() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
     # The order with no location is one the solver doesn't list, which the validator accepts
@@ -223,7 +223,7 @@ def test_given_a_malformed_input_when_run_then_invalid_problem_error_before_any_
 
 
 def test_given_a_solver_that_raises_an_unexpected_error_when_run_then_it_propagates() -> None:
-    # Only a SearchFailedError is a failed search; anything else is a bug, and stays loud.
+    # Only a SearchFailedError is a failed search; an unexpected error is a bug, and propagates.
     day = two_orders_one_without_a_location()
     other = FakeSolver(serving(0), name="other")
 
@@ -293,7 +293,7 @@ def test_given_a_time_limit_no_longer_than_the_allowance_when_run_then_unsupport
     assert solver.budgets == []
 
 
-def test_given_a_controlled_stopwatch_when_run_then_the_stats_carry_its_seconds_and_the_reached_budget() -> (  # noqa: E501 -- the name is #167's
+def test_given_a_controlled_stopwatch_when_run_then_the_stats_carry_its_seconds_and_the_reached_budget() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
     # The fake search moves the clock 3 s, and reading the solver's version 100 s: the stats give

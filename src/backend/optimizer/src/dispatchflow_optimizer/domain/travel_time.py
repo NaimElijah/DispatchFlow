@@ -1,9 +1,18 @@
 """The travel-time model: the only place bucket factors and the buffer are applied.
 
-A leg's travel time is the base duration scaled by the factor of the bucket it departs in and by
-the buffer, rounded up to a whole second (ADR-048, FR-227, FR-321, FR-322, FR-400 to FR-403,
-FR-408). A model with factor 1 and no buffer rounds nothing, so research instances keep their
-unrounded Euclidean times (ADR-098, NFR-110, NFR-167).
+A leg's base duration is the road network's time from one place to another, with no time of day.
+The model turns it into a travel time: the base, times a factor for the time of day, times 1 plus
+the buffer, rounded up to a whole second (ADR-048).
+
+- The factor is that of the bucket the leg departs in, such as the morning peak; outside every
+  bucket it is the off-peak factor (FR-321, FR-400, FR-408).
+- The buffer is a safety margin (FR-227). The validator and the ETAs include it; the objective's
+  travel cost leaves it out (FR-401, FR-402).
+- The solver searches with the day's highest factor and the buffer, whatever the departure
+  (FR-322).
+
+A time with factor 1 and no buffer is not rounded, so research instances keep their unrounded
+Euclidean times (ADR-098, NFR-110, NFR-167).
 """
 
 import math
@@ -29,7 +38,7 @@ beyond anything calibration should find, and it refuses a typo such as 13 for 1.
 
 With `MAX_BUFFER`, and a base duration of at most `MATRIX_ENTRY_MAX`, a leg's travel is at most
 21,474,836,470 s, so no route's travel sum, its arc cost, passes the solver's int64 (ADR-193). Other
-seconds have no such limit: a service time need only be finite."""
+seconds have no such limit: a service time only has to be finite and not negative."""
 MAX_BUFFER: Final = 1.0
 """The largest buffer, 100% of the factored time (BR-138)."""
 
@@ -73,16 +82,21 @@ class TravelBucket:
 
 @dataclass(frozen=True, slots=True)
 class TravelTimeModel:
-    """Turns base durations into the three kinds of travel time (DL §10.2, ADR-048).
+    """Turns a leg's base duration into each travel time the domain needs (DL §10.2, ADR-048).
 
-    - *Buffered* times, for the validator and the ETAs (FR-401).
-    - *Unbuffered* per-bucket times, for the objective's travel cost (FR-402).
-    - The *upper bound* (`longest_buffered_time`), the highest factor times (1 + buffer), for the
-      search (FR-322).
+    - *Buffered* (`buffered_time`): the factor of the departure's bucket, with the buffer, for the
+      validator and the ETAs (FR-401).
+    - *Unbuffered* (`unbuffered_time`): the same factor with no buffer, for the objective's travel
+      cost (FR-402).
+    - The *upper bound* (`longest_buffered_time`): the day's highest factor, with the buffer, for
+      the search (FR-322).
+    - *Unbuffered at the highest factor* (`longest_unbuffered_time`): the bound on the travel cost,
+      for the drop unit's T (BR-126).
 
-    An arc takes the factor of the bucket it departs in, for its whole length (FR-400). Every
-    method takes a finite base time: a pair with no road (NaN in the matrices) is never timed, and
-    each method raises `InvalidProblemError` if handed one.
+    A leg takes the factor of the bucket it departs in, for its whole length, even if it ends
+    outside that bucket (FR-400). Every method that times a leg takes a finite base time: a pair
+    with no road (NaN in the matrices) is never timed, and each of those methods raises
+    `InvalidProblemError` if handed one.
 
     Attributes:
         buckets: The day's buckets, held as a tuple sorted by start; they may not overlap, and
@@ -95,7 +109,7 @@ class TravelTimeModel:
             buckets overlap, the off-peak factor or the buffer is no number, the off-peak factor
             is not above 0 and at most `MAX_FACTOR`, or the buffer is not from 0 to `MAX_BUFFER`
             (BR-138). A method that times a leg raises it too when the leg's time is past a
-            float, which only a base of about 1e307 seconds can make.
+            float, which only a base above about 1e307 seconds can make.
     """
 
     buckets: tuple[TravelBucket, ...]
@@ -169,7 +183,8 @@ class TravelTimeModel:
             departure: When the leg departs, in seconds since the date's local midnight.
 
         Returns:
-            ceil(base x factor x (1 + buffer)), or base itself at factor 1 with no buffer.
+            ceil(base x factor x (1 + buffer) - CEILING_SLACK), or base itself at factor 1 with
+            no buffer.
         """
         return _apply_factor_and_buffer(base, self.factor_at(departure), self.buffer)
 
@@ -181,7 +196,7 @@ class TravelTimeModel:
             departure: When the leg departs, in seconds since the date's local midnight.
 
         Returns:
-            ceil(base x factor), or base itself at factor 1.
+            ceil(base x factor - CEILING_SLACK), or base itself at factor 1.
         """
         return _apply_factor_and_buffer(base, self.factor_at(departure), _NO_BUFFER)
 
@@ -192,20 +207,24 @@ class TravelTimeModel:
             base: The leg's base duration in seconds.
 
         Returns:
-            ceil(base x highest factor x (1 + buffer)), never below a re-timed buffered time.
+            ceil(base x highest factor x (1 + buffer) - CEILING_SLACK), or base itself when the
+            highest factor is 1 and there is no buffer. For a base in whole seconds, as the
+            contract sends, it is never below the same leg's buffered time at any departure.
         """
         return _apply_factor_and_buffer(base, self.highest_factor, self.buffer)
 
     def longest_unbuffered_time(self, base: float) -> float:
         """A leg's unbuffered time at the highest factor, which bounds its travel cost.
 
-        The drop unit's T is this, for the largest entry of the matrix (BR-126).
+        The bound holds for a base in whole seconds, as the contract sends. The drop unit's T is
+        this time, for the largest entry of the matrix (BR-126).
 
         Args:
             base: The leg's base duration in seconds.
 
         Returns:
-            ceil(base x highest factor), or base itself when the highest factor is 1.
+            ceil(base x highest factor - CEILING_SLACK), or base itself when the highest factor
+            is 1.
         """
         return _apply_factor_and_buffer(base, self.highest_factor, _NO_BUFFER)
 

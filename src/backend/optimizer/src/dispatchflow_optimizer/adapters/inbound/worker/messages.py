@@ -1,6 +1,7 @@
 """What the HTTP process and a solver worker send each other over the worker's pipe (ADR-051).
 
-Both ends pickle these, so each holds only the application's own types and plain values.
+Both ends pickle these, so each holds only the application's and the domain's types and plain
+values.
 """
 
 from dataclasses import dataclass
@@ -22,7 +23,10 @@ class WorkerPipe(Protocol):
         """Waits for one message; raises `EOFError` or `OSError` once the other end is gone."""
 
     def poll(self, timeout: float | None = 0.0, /) -> bool:
-        """Waits up to `timeout` seconds for a message or for the other end to close."""
+        """Waits up to `timeout` seconds for a message or for the other end to close.
+
+        `None` waits without limit. Returns false if neither happens in time.
+        """
 
     def close(self) -> None:
         """Closes this end, which ends the other end's wait."""
@@ -62,7 +66,8 @@ class Refused:
     """The use case refused the request, which is the caller's error and not the solver's.
 
     Attributes:
-        error: The refusal. Its message may quote the problem, so no one logs or sends it (NFR-19).
+        error: The refusal. Its message may quote the problem, so the HTTP process neither logs it
+            nor puts it in an answer (NFR-19).
     """
 
     error: UnknownSolverError | UnsupportedBudgetError | InvalidProblemError
@@ -81,4 +86,4 @@ class Defect:
 
 
 type Answer = Finished | Refused | Defect
-"""A worker sends exactly one for each job."""
+"""The one answer a worker sends back for a job; a worker killed or dead first sends none."""

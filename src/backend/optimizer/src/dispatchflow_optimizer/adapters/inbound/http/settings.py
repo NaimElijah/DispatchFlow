@@ -26,13 +26,14 @@ class LogSettings(BaseSettings):
     format: LogFormat = LogFormat.JSON
     """The console's format."""
     file: Path | None = None
-    """A file that also receives every line as JSON, rolled at 10 MB; none when unset."""
+    """A file that also receives every line of the HTTP process, as JSON, rolled at 10 MB; none
+    when unset. A solver worker writes to its console alone."""
     level: LogLevel = LogLevel.INFO
     """The lowest level written."""
 
 
 class SolverSettings(BaseSettings):
-    """When a solve is stopped, from ``DISPATCHFLOW_SOLVER_*`` variables alone (ADR-051, ADR-199).
+    """When solves stop and workers restart, from ``DISPATCHFLOW_SOLVER_*`` alone (ADR-199).
 
     No ``env_file`` is set, so a ``.env`` file is never read.
     """

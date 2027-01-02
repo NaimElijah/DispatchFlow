@@ -2,7 +2,7 @@
 
 `spawn` imports this module in a fresh process, so it imports no HTTP code, no web framework and no
 Pydantic (ADR-131). The solvers load only once the logging is set up, so a warning a solver's
-library raises as it loads is written as JSON too.
+library raises as it loads is written as a log line too.
 """
 
 import signal
@@ -43,7 +43,7 @@ _log = structlog.stdlib.get_logger(__name__)
 
 
 def solver_worker(connection: WorkerPipe, log_format: LogFormat, log_level: LogLevel) -> None:
-    """The product's worker: `serve_jobs` with OR-Tools.
+    """Runs the product's worker: `serve_jobs` with OR-Tools.
 
     Args:
         connection: The worker's end of the pipe.

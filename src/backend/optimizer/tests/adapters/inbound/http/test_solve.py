@@ -1,7 +1,8 @@
-"""`POST /v1/solve` through the app, under solution limits only (`CLAUDE.md`).
+"""`POST /v1/solve`, mostly through the app, under solution limits only (`CLAUDE.md`).
 
-On this branch the OR-Tools solver drops nothing it can route (#176 brings drops), so a test that
-needs a dropped or a refused order names a fake solver, which the file's one worker holds too.
+A test that needs a chosen outcome, such as a rejection or an idle route, names a fake solver,
+which the file's one worker holds beside OR-Tools. What no request can reach is tested on the
+response mapping itself.
 """
 
 import dataclasses
@@ -227,7 +228,7 @@ def test_given_a_fake_infeasible_solver_when_posted_then_200_rejected_with_every
         client, daily_body(orders=[order(), order(weightKilograms=HEAVY)], solver=OVERLOADING)
     )
 
-    # The route's index is the solution's own, which the core can't read (#156's review, item 15).
+    # No route index goes out: it is the solution's own, which the core can't read.
     assert answer["kind"] == "REJECTED"
     assert answer["violations"] == [{"rule": "BR-05", "vehicleIndex": 0, "kilograms": 102.5}]
     assert answer["stats"]["solver"] == OVERLOADING
@@ -301,8 +302,8 @@ def test_given_an_excluded_vehicle_when_posted_then_its_cause_has_the_cores_name
 def test_given_each_vehicle_exclusion_when_named_then_the_cores_cause(
     exclusion: VehicleExclusion, cause: str
 ) -> None:
-    # A daily solve gives only the first two, so the rest are named here rather than posted; a
-    # re-optimization's answer uses the same names (#156's review, item 7).
+    # A daily solve gives only the first two, so the rest are named here rather than posted: they
+    # come from a re-optimization's vehicle state (ADR-050).
     assert to_core_cause(exclusion) == cause
 
 

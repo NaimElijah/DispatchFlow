@@ -1,8 +1,9 @@
 """The OR-Tools solver routes a daily problem within each vehicle's capacity (BR-05, FR-17).
 
-Every search here but two ends on a solution limit, never a wall clock, so a slow machine gives the
-same answer (NFR-82). The two are the time-limit tests, which assert nothing the clock decides
-(ADR-184, ADR-194).
+The file also covers which orders and vehicles enter the model, refused budgets, solver failures
+and replay. Every search here but two is given a solution limit, never a wall clock, so a slow
+machine gives the same answer (NFR-82). The two are the time-limit tests, which assert nothing the
+clock decides (ADR-184, ADR-194).
 """
 
 import importlib.metadata
@@ -182,7 +183,7 @@ def test_given_an_iteration_budget_when_solved_then_unsupported_budget_error() -
 def test_given_a_budget_not_finite_and_positive_in_int64_when_solved_then_unsupported_budget(
     budget: Budget,
 ) -> None:
-    # Only research inputs reach these (FR-390): the contract bounds what the core sends.
+    # The core never sends these: it sends only a time limit, which the contract holds to 1-60 s.
     day = DayBuilder()
     day.add_vehicle()
     day.add_order(100)
@@ -207,7 +208,7 @@ def test_given_a_capacity_too_large_for_int64_when_solved_then_solver_failed() -
 def test_given_a_drop_penalty_too_large_for_int64_when_solved_then_solver_failed(
     fixed_vehicle_cost: float,
 ) -> None:
-    # The penalty grows from the fixed cost (BR-126), so it passes int64 first.
+    # The penalty grows from the fixed cost (BR-126): a cost inside int64 can give one past it.
     day = DayBuilder(fixed_vehicle_cost=fixed_vehicle_cost)
     day.add_vehicle()
     day.add_order(100, priority=1)
@@ -221,8 +222,8 @@ def test_given_a_drop_penalty_too_large_for_int64_when_solved_then_solver_failed
 def test_given_the_overflow_day_at_the_largest_factors_and_buffer_when_solved_then_every_order_served() -> (  # noqa: E501 -- a Given/When/Then name past the line
     None
 ):
-    # #371: under an off-peak factor of 4.5e16 this day's route passed int64 and the search never
-    # returned. BR-138's limits keep the longest travel a day may hold inside it (ADR-193).
+    # Under an off-peak factor of 4.5e16 this day's route passed int64 and the search never
+    # returned. BR-138's limits keep a day's longest travel within int64 (ADR-193).
     day = DayBuilder(
         travel=TravelTimeModel(
             buckets=(TravelBucket(start=0, end=DAY / 2, factor=MAX_FACTOR),),
@@ -255,8 +256,8 @@ def test_given_a_warm_start_when_solved_then_refused_as_not_built() -> None:
 
 
 def test_given_a_reoptimization_problem_when_solved_then_refused_as_not_built() -> None:
-    # Solved as a daily problem, its locked stops and start times would be ignored, and the
-    # validator would report BR-10.
+    # Solved as a daily problem, a re-optimization would lose its locked stops and start times, and
+    # a route that serves a locked stop breaks BR-10.
     day = DayBuilder()
     day.add_vehicle()
     day.add_order(100)
@@ -297,7 +298,7 @@ def test_given_a_load_a_thousandth_of_a_millilitre_over_capacity_when_solved_the
 
 
 def test_given_a_load_a_gram_over_capacity_when_solved_then_dropped_for_capacity() -> None:
-    # Catches a capacity rounded up, or off by 1 or 10 g.
+    # Catches a weight capacity read a gram or more too large.
     day = DayBuilder()
     day.add_vehicle(weight=1.0, volume=10)
     order = day.add_order(100, weight=1.001)
@@ -339,7 +340,7 @@ def test_given_a_capacity_just_below_its_gram_in_binary_when_solved_then_an_equa
 
 
 def test_given_more_load_than_the_fleet_carries_when_solved_then_one_order_displaced() -> None:
-    # Until drops (#176) this day failed whole; now the order that doesn't fit is dropped.
+    # The two orders outweigh the fleet: one is dropped, and the day still solves (FR-18).
     day = DayBuilder()
     day.add_vehicle(weight=100, volume=1_000)
     day.add_order(100, weight=60)
@@ -352,7 +353,7 @@ def test_given_more_load_than_the_fleet_carries_when_solved_then_one_order_displ
 
 
 def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_dropped_for_capacity() -> None:
-    # Catches a volume capacity rounded up, or off by a millilitre, which weight alone can't show.
+    # Catches a volume capacity read a millilitre or more too large, which weight can't show.
     day = DayBuilder()
     day.add_vehicle(weight=100, volume=1.0)
     order = day.add_order(100, weight=1, volume=1.001)
@@ -366,7 +367,7 @@ def test_given_a_volume_a_millilitre_over_capacity_when_solved_then_dropped_for_
 def test_given_a_day_cheapest_insertion_cannot_pack_when_solved_then_every_order_served() -> None:
     # {1, 4} and {2, 3} fit the two vehicles, but cheapest insertion filled the first with 1 + 2 and
     # stranded the 3 and 4 kg; a small day gets no CP-SAT rescue (ADR-184). Path cheapest arc packs
-    # it (#373's review, T1).
+    # it.
     day = DayBuilder()
     day.add_vehicle(weight=5, volume=None)
     day.add_vehicle(weight=5, volume=None)
@@ -384,9 +385,9 @@ def test_given_each_dimension_tight_on_another_vehicle_when_solved_then_every_or
     None
 ):
     # A packing fits: the second vehicle takes the two 11 g orders, and the first the rest, 60 g and
-    # 4 ml. Each capacity is a planted load plus the largest order, room enough in one dimension but
-    # not in two: cheapest insertion left one vehicle short on weight and the other short on volume,
-    # so an order fit neither (#357's review, item 19). Path cheapest arc packs it (#373's review).
+    # 4 ml. Each capacity is a planted load plus the largest order (plus 1 ml of volume), room
+    # enough in one dimension but not in two: cheapest insertion left one vehicle short on weight
+    # and the other short on volume, so an order fit neither (ADR-184). Path cheapest arc packs it.
     day = DayBuilder()
     day.add_vehicle(weight=0.071, volume=0.007)
     day.add_vehicle(weight=0.033, volume=0.003)
@@ -436,7 +437,8 @@ def test_given_no_road_between_two_orders_when_solved_then_the_route_avoids_that
     day.remove_road(day.location_of(near), day.location_of(far))
     problem = day.build()
 
-    # Past the first solution, which with drops may leave `near` out rather than reorder (#176).
+    # `BUDGET` searches past the first solution, which may drop `near` rather than reorder
+    # (ADR-194).
     result = solve(problem)
 
     assert [route.stops for route in result.solution.routes] == [(far, near)]
@@ -499,7 +501,7 @@ def test_given_a_time_limit_when_solved_then_reached_replays_the_same_solution()
     # On a clock (ADR-184): it asserts nothing the clock decides, only that the
     # solution is accepted and that its `reached` replays it. Catches a limit too short to find a
     # first solution, such as seconds read as milliseconds. A limit read too long only slows it, and
-    # an ignored one hangs until CI's job timeout.
+    # an ignored one runs until the stall ends it or, if none comes, until CI's job timeout.
     day = DayBuilder()
     day.add_vehicle(weight=3, volume=10)
     day.add_vehicle(weight=3, volume=10)
@@ -569,7 +571,7 @@ def test_given_an_unusable_vehicle_first_when_solved_then_the_usable_one_routes_
     None
 ):
     # Catches capacities or depots read by the model's vehicle index instead of the problem's: the
-    # unusable vehicle 0 is too small for the load and has no depot.
+    # unusable vehicle 0 is too small for the load, and its depot has no location.
     day = DayBuilder()
     nowhere = day.add_depot(None)
     day.add_vehicle(weight=1, start_depot=nowhere, end_depot=nowhere)
@@ -649,12 +651,13 @@ def days_that_fit(draw: st.DrawFn) -> Problem:
 
     Each order is put on a drawn vehicle. One dimension, drawn, binds: each vehicle's capacity in it
     is its planted load plus the day's largest order and a drawn slack. The other can't bind: it has
-    no limit, or the whole day's load. Then an insertion heuristic finds a packing, since the CP-SAT
-    fallback is off (ADR-184): while an order is still unplaced, some vehicle carries less than its
-    planted load in the binding dimension, so the room for the largest order takes it. With both
-    dimensions near their loads that fails: one vehicle can be under its planted weight but over its
-    planted volume, and another the other way round, so the order fits neither (#357's review, item
-    19). Weights and volumes are whole grams and millilitres, which the integer model holds exactly.
+    no limit, or the whole day's load. Then placing orders while they fit is enough to find a
+    packing, which matters since the CP-SAT fallback is off (ADR-184): while an order is still
+    unplaced, some vehicle carries less than its planted load in the binding dimension, so the room
+    for the largest order takes it. With both dimensions near their loads that fails: one vehicle
+    can be under its planted weight but over its planted volume, and another the other way round,
+    so the order fits neither (ADR-184). Weights and volumes are whole grams and millilitres, which
+    the integer model holds exactly.
     """
     day = DayBuilder(travel=draw(travel_models()))
     vehicle_count = draw(st.integers(min_value=1, max_value=4))
@@ -709,18 +712,19 @@ def days_at_capacity(draw: st.DrawFn) -> tuple[Problem, bool]:
 
     Each order is put on a drawn vehicle. Then the dimensions that may bind are drawn: weight,
     volume, or both. In each that may bind, each vehicle's capacity is drawn apart: exactly its
-    planted load, its load less half a gram or millilitre, or roomy. Drawn apart, a vehicle short on
-    volume alone is refused on volume. A dimension that can't bind gets the whole day's load.
+    planted load, its load less half a gram or millilitre, or roomy. Drawn apart, a vehicle may be
+    short on volume alone, which only the volume limit catches. A dimension that can't bind gets the
+    whole day's load, and a gram or millilitre per order.
 
     A roomy capacity is the planted load plus the day's largest order, plus a gram or millilitre per
     planted order, which covers each demand's rounding up to its next whole unit. A day is roomy
-    when one dimension binds and every vehicle is roomy in it. The largest order is what an
-    insertion heuristic needs, since the CP-SAT fallback is off and nothing else searches for a
-    packing (ADR-184): while an order is still unplaced, some vehicle carries less than its planted
-    load in the binding dimension, so that room always takes it, wherever the other orders went.
-    With both dimensions binding it doesn't hold, so such a day is never roomy (#357's review, item
-    19); nor does a planted load alone, since insertion can strand an order even when a packing
-    fits. The days stay at six orders, which keeps the property quick.
+    when one dimension binds and every vehicle is roomy in it. The room for the largest order is
+    what a heuristic that places orders while they fit needs, since the CP-SAT fallback, which
+    would search for a packing, is off (ADR-184): while an order is still unplaced, some vehicle
+    carries less than its planted load in the binding dimension, so that room always takes it,
+    wherever the other orders went. With both dimensions binding it doesn't hold, so such a day is
+    never roomy (ADR-184); nor does a planted load alone, since such a heuristic can strand an order
+    even when a packing fits. The days stay at six orders at most, which keeps the property quick.
 
     Returns:
         The day, and whether it is roomy.

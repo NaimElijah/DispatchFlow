@@ -1,4 +1,4 @@
-"""The cap on a request's body: 2 MiB, and a body past it answers 413 as a Problem (#177)."""
+"""The 2 MiB cap on a request's body: a route that reads past it answers a 413 Problem (ADR-199)."""
 
 import asyncio
 import json

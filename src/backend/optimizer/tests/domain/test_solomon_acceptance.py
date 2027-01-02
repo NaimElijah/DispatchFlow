@@ -1,5 +1,8 @@
 """NFR-167: the validator accepts published best-known Solomon solutions.
 
+The tests also check each solution's travel cost against its published distance, and that a case
+made infeasible is rejected.
+
 The rounding convention (ADR-098): travel times are the Euclidean distances in float64, unrounded,
 with travel-time factor 1 and no buffer (NFR-110), and every limit compares within 1e-6. Demands
 are weights, with no volume (FR-390). The depot's due date is each vehicle's shift end and the
@@ -78,7 +81,7 @@ def solomon_problem(instance: dict[str, Any]) -> Problem:
         travel=TravelTimeModel.static(),
         day_length=horizon,
         # NFR-110: no fixed vehicle cost. The instances carry no door orders or breaks, so the
-        # door rate is the product's and changes nothing.
+        # door rate, the product's, only sizes the drop penalty, and nothing is dropped.
         fixed_vehicle_cost=0.0,
         door_window_rate=DEFAULT_DOOR_WINDOW_RATE,
         breaks_reserved=False,
@@ -159,7 +162,7 @@ def test_given_a_solomon_window_closed_a_second_early_when_validated_then_reject
 
 
 def test_given_a_solomon_solution_with_one_customer_moved_when_validated_then_rejected() -> None:
-    # Route 2's first customer, moved to the end of route 1, reaches it after its window closes.
+    # Route 2's first customer, moved to the end of route 1, is reached after its window closes.
     solution = read_best_known_solution("c101")
     first, second = solution.routes[0], solution.routes[1]
     customer = second.stops[0]

@@ -3,14 +3,16 @@
 Travel costs the unbuffered per-bucket time of each leg, departing when the validator says it
 departs (FR-402). Each unserved order costs the drop penalty the problem holds for it, K x
 (6 - priority) in a daily solve (BR-54, BR-126). Each second a door stop is served outside its
-window costs the door-window rate (BR-120), on the validator's times. Each vehicle used costs the
-fixed vehicle cost (FR-21).
+window costs the door-window rate (BR-120), on the validator's times: the seconds by which its
+service starts after the window ends, or before it opens. Each vehicle used costs the fixed vehicle
+cost (FR-21).
 
 A re-optimization adds BR-115's two penalties. Each second a stop with a hard window is served
 past its end costs the lateness rate, on the validator's times; a door stop pays its window penalty
-instead (BR-120). Each stop that leaves its vehicle costs the moved-stop cost, and that is the
-route-stability cost, in two terms (FR-256, ADR-113): an orphan leaves its vehicle whatever the
-solution does, so it pays as a constant that scores it but cannot steer the search (ADR-050); a
+instead (BR-120). Each stop that leaves its vehicle costs the moved-stop cost, except a stop that
+had to stay on its vehicle but cannot be served there (ADR-105). That is the route-stability cost,
+in two terms (FR-256, ADR-113): an orphan, a stop whose vehicle is out, leaves its vehicle whatever
+the solution does, so it pays as a constant that scores it but cannot steer the search (ADR-050); a
 stop that stays on its vehicle leaves it only by being dropped, so a solver sees its cost inside
 its drop penalty, and `cost` reports it apart from the drop. A daily solve has neither penalty, so
 those terms are 0.
@@ -43,14 +45,14 @@ class Cost:
             never, without the moved-stop cost: K x (6 - priority) as the factory builds it
             (BR-54, BR-126). The problem's drop penalty of a stop that pays to leave its vehicle
             also holds the moved-stop cost, and `moved_stops` reports that part.
-        door_window: The door-window rate times the seconds door stops spend outside their
-            windows (BR-120).
+        door_window: The door-window rate times the seconds by which door stops' services start
+            outside their windows, early or late (BR-120).
         fixed_vehicles: The fixed vehicle cost times the vehicles used (FR-21).
         lateness: The lateness rate times the seconds stops with a hard window are served past
             their window end; 0 in a daily solve (BR-107, BR-115).
-        orphaned_stops: The moved-stop cost times the orphans: every stop on a vehicle that is
-            out, served elsewhere or dropped, whatever the solution (BR-106, BR-115). 0 in a daily
-            solve.
+        orphaned_stops: The moved-stop cost times the orphans: every unlocked stop on a vehicle
+            that is out, served elsewhere or dropped, whatever the solution (BR-106, BR-115). 0 in
+            a daily solve.
         moved_stops: The moved-stop cost times the stops that stay on their vehicle and are
             dropped, and so leave it (BR-115, FR-256). A stop that stays but cannot be routed there
             is dropped whatever the solution does, and is not counted (ADR-105). 0 in a daily
@@ -82,7 +84,7 @@ class Cost:
 def cost(problem: ProblemView, solution: Solution, timings: Timings) -> Cost:
     """Scores a solution on the validator's timings; `Problem.cost` delegates here.
 
-    A vehicle is used when its route serves at least one stop. A route with no stops is not
+    A vehicle is used when its route lists at least one stop. A route with no stops is not
     driven, so it costs nothing. The legs follow the validator's walk: a stop it skipped is passed
     over, and the next leg starts from the last place reached, so `cost` never fails on a
     validated solution, feasible or not.
@@ -96,7 +98,8 @@ def cost(problem: ProblemView, solution: Solution, timings: Timings) -> Cost:
         Each term and the total.
 
     Raises:
-        ValueError: If the timings do not match the solution's routes.
+        ValueError: If the number of timings differs from the number of routes, or a timing's
+            number of stops from its route's.
     """
     if len(timings) != len(solution.routes) or any(
         len(timing.start) != len(route.stops)

@@ -21,5 +21,5 @@ def _refuse_non_json_constant(constant: str) -> object:
 
 
 def parse_request_lines(text: str) -> list[dict[str, Any]]:
-    """The access lines among the captured text's JSON lines."""
+    """Returns the access lines among the captured text's JSON lines."""
     return [line for line in parse_json_lines(text) if line["message"] == REQUEST_HANDLED]

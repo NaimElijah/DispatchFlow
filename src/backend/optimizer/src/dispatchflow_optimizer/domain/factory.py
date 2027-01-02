@@ -6,7 +6,8 @@ is written into the `Problem`, and `validate` checks the constraints it carries 
 
 A daily solve comes from `ProblemFactory.daily`. A re-optimization comes from
 `ProblemFactory.reoptimization`, which takes the raw facts of a live day and applies ADR-050's six
-conventions, so the product and the disruption simulation build the same problem (BR-42).
+conventions. So the product's re-optimization and the disruption simulation, once they are built,
+get the same problem (BR-42).
 """
 
 import math
@@ -78,7 +79,7 @@ class VehicleSpec:
         weight_capacity_kg: Weight capacity in kilograms.
         volume_capacity_l: Volume capacity in litres, or None for no volume limit (FR-390).
         driver: The index of the driver the roster gives it (FR-54). None means it has no driver,
-            which only a re-optimization accepts, and only for a vehicle that is out (ADR-050).
+            which only a re-optimization accepts, and only for a vehicle that is out (ADR-105).
     """
 
     start_depot: int
@@ -220,7 +221,7 @@ class LiveVehicleSpec:
 
 
 class ProblemFactory:
-    """Builds problems; the only place a convention is decided (ADR-050)."""
+    """Builds problems; only here are a re-optimization's conventions turned into data (ADR-050)."""
 
     @staticmethod
     def daily(
@@ -245,14 +246,18 @@ class ProblemFactory:
           (FR-197). So is one whose start depot has no road to its end depot.
         - An order with no location is excluded as *missing location* (BR-14). One that no
           usable vehicle can reach by road, from its start depot to the order and on to its end
-          depot, is excluded as *unreachable location* (FR-66). One unreachable depot excludes
-          only its own vehicles, so it never sinks the date (FR-18). With no usable vehicle,
-          nothing is judged unreachable: there is no depot to judge from.
-        - Each order's drop penalty is K x (6 - priority), and K comes from L, from T (the largest
-          finite matrix entry at the highest factor, unbuffered and rounded up) and from the fixed
-          vehicle cost F (BR-54, BR-126). L is the larger of the longest shift and the longest a
-          door stop can be served outside its window within a usable vehicle's rostered shift
-          (ADR-100).
+          depot, is excluded as *unreachable location* (FR-66). So a depot cut off from the road
+          network does not drop the orders that other depots' vehicles can reach (FR-18). With no
+          usable vehicle, no order is judged by its roads: there is no depot to judge from.
+        - An order flagged outside the service area is excluded as *unreachable location* too
+          (FR-320), and one pinned to a vehicle or driver the request left out as *pin target not
+          sent* (FR-228).
+        - Each order's drop penalty is K x (6 - priority) seconds (BR-54, BR-126). K is the
+          door-window rate times L, plus twice T, plus the fixed vehicle cost F, plus 1.
+          T is the largest finite matrix entry at the highest factor, unbuffered, and rounded up
+          to a whole second unless that factor is 1. L is the larger of the longest shift and the
+          longest a door stop can be served outside its window within a usable vehicle's rostered
+          shift (ADR-100).
 
         The scoring inputs have no defaults, so the study and the product cannot score the same
         routes differently by leaving one out (BR-58).
@@ -274,7 +279,7 @@ class ProblemFactory:
             departure_allowance: Seconds from a shift's start to the earliest departure, for
                 loading (FR-67). Held apart from the shifts, never added to them (ADR-121).
             removed_by_dispatcher: Orders a dispatcher took off the current routes (FR-146), so
-                `explain_drop` gives that reason; a new solve may serve them again (BR-95).
+                `explain_drop` can give that reason; a new solve may serve them again (BR-95).
 
         Returns:
             The problem.
@@ -345,33 +350,39 @@ class ProblemFactory:
         It applies ADR-050's six conventions, each written into the `Problem` once (ADR-105):
 
         1. **Fixes what happened** (BR-10, BR-91). A stop reported delivered, failed or arrived is
-           locked: its report serves its order, and it stays out of the search. A vehicle's
+           locked: its report serves its order, and it stays out of the search. A failed stop
+           that a dispatcher put back is the exception: it is planned again (FR-75). A vehicle's
            reported stops count as done in the order they were reported, by their first report's
            time. When the last of them is only *arrived*, it is in progress.
         2. **Places each vehicle** (BR-24, BR-51, BR-79, BR-80). Its route starts at its stop in
            progress, at the later of now and that stop's arrival plus its service; otherwise at
            its usable position, now; otherwise at its last reported stop, now; otherwise at its
            start depot, no earlier than now, its driver's shift start and the depot's opening.
-           Every vehicle whose latest position is not usable is named for the preview (BR-81).
+           Every vehicle with no usable position, one that has reported none included, is named
+           for the preview (BR-81).
         3. **Decides where each stop may go** (BR-106, BR-108, BR-117). A vehicle that is out
-           (unavailable, without a driver, out of shift or finished) takes no stop; one of them
-           that made a stop is withdrawn (FR-267), and its route ends at its last reported stop
-           (BR-52). A stop not yet reported on an active vehicle stays on it, and so does a failed
-           stop put back. A stop on a vehicle that is out is an orphan, allowed on any active
-           vehicle; so is every order on no route: new, dropped or moved to the date.
+           (unavailable, without a driver, out of shift, finished or withdrawn) takes no stop.
+           An unavailable, driverless or out-of-shift one that made a stop is withdrawn (FR-267),
+           and a withdrawn route ends at its last reported stop (BR-52). An active vehicle that
+           can drive no route, for want of a depot location or a road, counts as out too. A stop
+           not yet reported on an active vehicle stays on it, and so does a failed stop put back.
+           Such a stop on a vehicle that is out is an orphan, allowed on any active vehicle. Every
+           order on no route (new, dropped or moved to the date) may go to any active vehicle too.
         4. **Relaxes windows** (BR-107): every stop with a hard window may be served past its
            end, which the validator flags and the objective charges at the lateness rate. Its
            start stays hard, and the vehicle's latest return stays the hard limit.
         5. **Charges for instability** (BR-115, FR-37, FR-256). A stop that stays on its vehicle
-           pays to leave it: the moved-stop cost is added to its drop penalty, and `cost` reports
-           it as `moved_stops`. A stop that stays but cannot be routed there, because it lost its
-           location or its vehicle has no road to it and back, pays nothing for leaving (ADR-105).
-           Each orphan pays the cost as a constant, `orphaned_stops`.
+           pays to leave it: the moved-stop cost is added to its drop penalty, and when it is
+           dropped `cost` reports that part as `moved_stops`. A stop that stays but cannot be
+           served there pays nothing for leaving (ADR-105): its order has no location or is
+           flagged outside the service area, or no road leads from its vehicle's start to it and
+           on to its vehicle's end. Each orphan pays the cost as a constant, `orphaned_stops`.
         6. **Builds the warm start** (ADR-044, FR-280): each active vehicle's stops not yet
            reported, in planned order, without the orphans and the orders that cannot be routed.
 
-        K also covers the longest a stop can be late within a shift (ADR-105), over every order
-        not locked. As in a daily solve, the scoring inputs have no defaults (BR-58).
+        K also covers the longest a stop can be late within a shift, over every order not locked,
+        and its rate is the larger of the door-window and lateness rates (ADR-105). As in a daily
+        solve, the scoring inputs have no defaults (BR-58).
 
         Args:
             now: When the core gathered the facts, in seconds since the date's local midnight.
@@ -516,7 +527,8 @@ _OUT_BEFORE_A_STOP: Final = {
     VehicleState.NO_DRIVER: VehicleExclusion.NO_DRIVER,
     VehicleState.OUT_OF_SHIFT: VehicleExclusion.OUT_OF_SHIFT,
 }
-"""The states that put a vehicle out, as its exclusion while it has made no stop (BR-106)."""
+"""The states that withdraw a vehicle once it has made a stop, each with the exclusion it gives
+before that (BR-106, FR-267)."""
 
 
 def _build_placement(
@@ -527,7 +539,8 @@ def _build_placement(
     depots: Sequence[DepotSpec],
     drivers: Drivers,
 ) -> _Placement:
-    # Steps 1 and 2: the reported prefix, in the order reported (BR-91), places the vehicle.
+    # Steps 1 and 2: the stops already reported, in the order reported (BR-91), and the latest
+    # position place the vehicle.
     spec = live.vehicle
     reported = sorted(
         (
@@ -557,7 +570,7 @@ def _build_placement(
     state = _state_exclusion(live.state, made_stops=last is not None)
     end_depot = depots[spec.end_depot]
     if state is VehicleExclusion.WITHDRAWN and last is not None:
-        # BR-52: the route ends where the vehicle last served; that is not a depot, so no hours.
+        # BR-52: the route ends at the last reported stop; that is not a depot, so no hours.
         end, end_closes = int(locations[last.order]), math.inf
     else:
         end = _depot_location(end_depot)
@@ -664,8 +677,8 @@ def _where_stops_may_go(
     order_count: int,
 ) -> tuple[npt.NDArray[np.bool_], npt.NDArray[np.int64], npt.NDArray[np.bool_]]:
     # Step 3. An order on no route is new to the re-optimization, and may go to any active vehicle.
-    # A vehicle that can drive no route, for its state or for want of a road, takes no stop, so its
-    # stops are orphans (BR-106).
+    # A vehicle that can drive no route, for its state or for want of a depot location or a road,
+    # takes no stop, so the stops it has still to make are orphans (BR-106).
     locked = np.zeros(order_count, dtype=np.bool_)
     stays_on = np.full(order_count, NO_INDEX, dtype=np.int64)
     orphaned = np.zeros(order_count, dtype=np.bool_)
@@ -1036,8 +1049,8 @@ def _longest_door_time_outside_window(
     # refuses a start after the shift end. So over every door order and usable vehicle,
     # max(0, w0 - s0, s1 - w1) bounds the time outside the window, s0 being that earliest start:
     # the shift start in a daily solve, where no route leaves before it, and in a re-optimization
-    # the start time, which is now for a vehicle already on the road, even before its shift
-    # (ADR-105). Each term depends on the order alone and the vehicle alone, so the largest over
+    # the start time, which for a vehicle already on the road can be before its shift (ADR-105).
+    # Each term depends on the order alone and the vehicle alone, so the largest over
     # all pairs is taken from the extremes, in one pass over each. It is not capped at the day's
     # length: with every window on the date it is at most that already, because every shift lies
     # on the date (FR-190), and a cap would understate it for a window off the date (ADR-100).

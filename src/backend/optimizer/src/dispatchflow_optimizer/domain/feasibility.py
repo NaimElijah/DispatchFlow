@@ -7,8 +7,8 @@ reason and the validator never disagree.
 
 A re-optimization's problem carries its conventions, and the validator checks them where the
 problem holds them (ADR-050, ADR-105): only what follows `now` is timed (BR-23), a locked stop is
-a fact (BR-10), a stop keeps to the vehicles it may go to (BR-106, BR-108), and a stop past its
-window end is a late stop, flagged and not refused (BR-107).
+a fact (BR-10), a stop keeps to the vehicles it may go to (BR-106, BR-108), and a stop with a hard
+window served past its end is a late stop, flagged and not refused (BR-107).
 
 Every time is in seconds since the date's local midnight (ADR-088). A route that breaks a time
 rule may be timed past the date's end, `Problem.day_length`; the times are reported as computed,
@@ -44,7 +44,8 @@ BREAK_SHIFT_THRESHOLD_S: Final = 6 * 3600.0
 Compared exactly: a shift short of it by no more than `LIMIT_TOLERANCE` reserves no break, because
 the tolerance only ever relaxes a rule (ADR-098)."""
 BREAK_RESERVE_S: Final = 45 * 60.0
-"""The time such a route keeps free before its shift ends (BR-105)."""
+"""The 45 minutes a route keeps free before its shift ends, on a shift long enough to reserve a
+break (BR-105)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +58,8 @@ class Violation:
         order: The order concerned, if one is.
         vehicle: The vehicle concerned, if one is.
         driver: The driver concerned, if one is.
-        seconds: By how many seconds a time limit is passed, for a time rule.
+        seconds: By how many seconds a time limit is passed, for a time rule; for a claimed
+            service start that breaks BR-03 or BR-04, by how many it is too early.
         kilograms: By how many kilograms the weight capacity is passed (BR-05).
         litres: By how many litres the volume capacity is passed (BR-05).
     """
@@ -80,12 +82,12 @@ class RouteTiming:
 
     - **A route with no stops** is not driven: `leaves_at` and `returns_at` are NaN, and every
       array is empty.
-    - **A stop the route cannot serve** is skipped: one excluded or out of road reach breaks BR-14,
-      and in a re-optimization a locked one breaks BR-10. Its `arrival`, `start`, `departure`,
-      `late` and `outside_window`, and the leg into it, are NaN, and the route goes on from the
-      last place it reached.
+    - **A stop the route cannot serve** is skipped: one excluded for its location or out of road
+      reach breaks BR-14, and in a re-optimization a locked one breaks BR-10. Its `arrival`,
+      `start`, `departure`, `late` and `outside_window`, and the leg into it, are NaN, and the
+      route goes on from the last place it reached.
     - **The return, with no road to the end** from the last place reached: `returns_at` and the
-      last leg are NaN, and the last stop served breaks BR-14.
+      last leg are NaN, and the last stop served, if there is one, breaks BR-14.
 
     Every other time is a finite number of seconds since the date's local midnight. Times are not
     capped at the date's end: a route that breaks a time rule, such as BR-06, may arrive, serve or
@@ -139,9 +141,10 @@ type Timings = tuple[RouteTiming, ...]
 
 @dataclass(frozen=True, slots=True)
 class LateStop:
-    """A stop a re-optimization serves past its window end: flagged, never refused (BR-107).
+    """A hard-window stop a re-optimization serves late: flagged, never refused (BR-107).
 
-    The preview shows it as a broken window (FR-103), and it does not refuse acceptance.
+    The re-optimization preview, once built, shows it as a broken window (FR-103). It does not
+    refuse acceptance.
 
     Attributes:
         route: The route's index in the solution.
@@ -163,8 +166,8 @@ class ValidationReport:
     Attributes:
         violations: Every violation found, in the order found.
         timings: The validator's times for each route, which `Problem.cost` reads.
-        late_stops: The stops a re-optimization serves past their window end, in route order;
-            none in a daily solve, where lateness is a violation (BR-03, BR-107).
+        late_stops: The hard-window stops a re-optimization serves past their window end, in route
+            order; none in a daily solve, where such lateness is a violation (BR-03, BR-107).
     """
 
     violations: tuple[Violation, ...]
@@ -219,15 +222,27 @@ def check_route(
     - The route leaves its start at its vehicle's earliest departure (`earliest_departure`). Its
       shift limits are the rostered driver's, whoever the route names (BR-20). A vehicle with no
       driver has no shift to check, and any route on it breaks BR-20.
-    - A stop with a hard window waits for the window to open (BR-03); a door stop is served on
-      arrival, whatever its window (BR-122, FR-403).
-    - A stop that is excluded, or that the route cannot reach by road, breaks BR-14. It is
-      skipped, its times are NaN, and the route goes on from the last place it reached. With no
-      road from the last stop to the end, that stop breaks BR-14 and the return is NaN.
+    - The route starts and ends where its vehicle does (BR-40, BR-51, BR-52). The total weight
+      and the total volume of its stops, locked ones left out, stay within the vehicle's
+      capacities (BR-05). Each pin is honoured (FR-91).
+    - A stop with a hard window waits for the window to open, and in a daily solve breaks BR-03
+      when its service starts after the window ends. A door stop is served on arrival, whatever
+      its window (BR-122, FR-403).
+    - A stop excluded for its location, or that the route cannot reach by road, breaks BR-14. It
+      is skipped, its times are NaN, and the route goes on from the last place it reached. With no
+      road from the last stop served to the end, that stop breaks BR-14 and the return is NaN.
+    - The return is no later than the shift end (BR-06), than 45 minutes before it where a break
+      is reserved (BR-105), and than the end depot's closing (BR-46). A door stop starts no later
+      than the shift end (BR-119).
+    - Where the route claims a service start for a stop, a claim before a hard window opens
+      breaks BR-03, and otherwise a claim earlier than the validator's own start breaks BR-04. A
+      later claim is a planned wait and is ignored (FR-403).
     - A route with no stops is not driven, so its departure and return are NaN.
     - Times are never capped at the date's end (`RouteTiming`).
     - In a re-optimization, a locked stop breaks BR-10 and is skipped as an unroutable one is. A
-      stop served past its window end is not a violation (BR-107).
+      finished or withdrawn vehicle takes no stop (BR-108). Nor does a vehicle that was out before
+      it made a stop, and a stop keeps to the vehicle it stays on (BR-106). A stop served past its
+      window end is not a violation (BR-107).
 
     Args:
         problem: The problem.
@@ -433,12 +448,13 @@ class _RouteCheck:
             withdrawn = exclusion is VehicleExclusion.WITHDRAWN
             self._add_violation(RuleId.BR_52 if withdrawn else RuleId.BR_40)
         if not (wrong_start or wrong_end) and exclusion in ROAD_EXCLUSIONS:
-            # The right depots, but no road between them (FR-197): no route can be driven.
+            # The right start and end, but no road between them: no route can be driven.
             self._add_violation(RuleId.BR_40)
 
     def _check_loads(self) -> None:
         orders, vehicles, vehicle = self.problem.orders, self.problem.vehicles, self.route.vehicle
-        # A locked stop's goods left the vehicle before the remaining route starts.
+        # A locked stop is not part of the remaining load: it leaves the problem (ADR-050, step
+        # 1), and a route that lists one already breaks BR-10.
         stops = [order for order in self.route.stops if not self.problem.is_locked(order)]
         weight_excess = float(orders.weight_kg[stops].sum() - vehicles.weight_capacity_kg[vehicle])
         volume_excess = float(orders.volume_l[stops].sum() - vehicles.volume_capacity_l[vehicle])
@@ -452,7 +468,7 @@ class _RouteCheck:
         for order in self.route.stops:
             pinned_vehicle = int(orders.pinned_vehicle[order])
             pinned_driver = int(orders.pinned_driver[order])
-            # A driver pin is judged by the vehicle's rostered driver, as every other check is; a
+            # A driver pin is judged by the vehicle's rostered driver, as the shift limits are; a
             # route naming someone else already breaks BR-20.
             # No vehicle in the problem honours a pin whose target was not sent (FR-228).
             if (
@@ -569,8 +585,9 @@ class _RouteCheck:
 def _late_stops(
     problem: ProblemView, solution: Solution, timings: list[RouteTiming]
 ) -> tuple[LateStop, ...]:
-    # BR-107: in a re-optimization a stop with a hard window may be served late; the preview
-    # names it (FR-103). A door window is a preference, charged and never flagged (BR-120).
+    # BR-107: in a re-optimization a stop with a hard window may be served late; the preview,
+    # once built, names it (FR-103). A door window is a preference, charged and never flagged
+    # (BR-120).
     if problem.reoptimization is None:
         return ()
     found: list[LateStop] = []

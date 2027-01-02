@@ -2,12 +2,12 @@
 
 It routes a daily problem's orders within each vehicle's weight and volume capacity (BR-05), each
 order's window (BR-03), each driver's shift and break reserve (BR-06, BR-105) and each depot's hours
-(BR-46), all timed on the search's upper bound so the validator's re-timed routes stay feasible
-(FR-322, ADR-048). Every window is hard, leave-at-door ones included (ADR-188). A pair with no road
-costs more than the longest date, so the time dimension forbids it. Each routable order is optional
-at the drop penalty the problem holds for it (BR-54, ADR-049), so what doesn't fit is dropped and
-the day still solves (FR-18). A pin keeps an order on the vehicles that honour it, or drops it
-(FR-91), and each vehicle used costs the fixed cost (FR-21).
+(BR-46). It times every leg on the search's upper bound, so the routes stay feasible when the
+validator re-times them (FR-322, ADR-048). Every window is hard, leave-at-door ones included
+(ADR-188). In the time dimension a pair with no road takes longer than the date, so no route uses
+it. Each routable order is optional at the drop penalty the problem holds for it (BR-54, ADR-049),
+so what doesn't fit is dropped and the day still solves (FR-18). A pin keeps an order on the
+vehicles that honour it, or drops it (FR-91), and each vehicle used costs the fixed cost (FR-21).
 """
 
 import importlib.metadata
@@ -42,7 +42,8 @@ length."""
 TIME: Final = "Time"
 
 ROUTE_TIME_STARTS_AT_MIDNIGHT: Final = False
-"""A route's time cumul starts at its departure, which its start bound sets, not at zero."""
+"""False, so a route's time cumul isn't fixed to zero: it holds when the route leaves, no earlier
+than the bound set on its start."""
 
 FIRST_SOLUTION_STRATEGY: Final = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
 """The heuristic that builds the first solution, which guided local search then improves.
@@ -58,8 +59,8 @@ GRAMS_PER_KILOGRAM: Final = 1_000
 MILLILITRES_PER_LITRE: Final = 1_000
 
 ROUNDED_LOADS_PER_TOLERANCE: Final = 1_000
-"""How many loads rounded by `LOAD_SLACK`, a route's demands and its capacity together, fill
-`LIMIT_TOLERANCE`."""
+"""How many loads, each moved by up to `LOAD_SLACK` in rounding, add up to `LIMIT_TOLERANCE`. A
+route's demands and its vehicle's capacity each count as one."""
 
 LOAD_SLACK: Final = LIMIT_TOLERANCE * GRAMS_PER_KILOGRAM / ROUNDED_LOADS_PER_TOLERANCE
 """How far a load may sit off a whole gram or millilitre and still round to it, in grams or
@@ -67,9 +68,11 @@ millilitres.
 
 It absorbs only the binary representation error of a decimal value. A demand of 0.1 + 0.2 kg is
 300.00000000000006 g and rounds up to 300, not 301; a capacity of 1.001 kg is 1000.9999999999999 g
-and rounds down to 1,001, not 1,000. It is a thousandth of `LIMIT_TOLERANCE`, which is in kilograms
-and litres, so fewer than a thousand demands, with the capacity rounded up too, never add up to a
-load the validator refuses; a route of the product has at most NFR-05's 200. Grams per kilogram and
+and rounds down to 1,001, not 1,000.
+
+Taken in kilograms or litres, the units of `LIMIT_TOLERANCE`, it is a thousandth of that tolerance.
+So the slack on fewer than a thousand demands, and on the capacity, never adds up to a load the
+validator refuses; a route of the product has at most NFR-05's 200. Grams per kilogram and
 millilitres per litre are both 1,000, so one slack serves both. A capacity gets no more than this:
 the validator's tolerance added before flooring could lift it to the next whole gram, and the search
 would then pack a load the validator refuses as BR-05.
@@ -78,14 +81,18 @@ would then pack a load the validator refuses as BR-05.
 MILLISECONDS_PER_SECOND: Final = 1_000
 
 INT64_MAX_SECONDS: Final = (2**63 - 1) / MILLISECONDS_PER_SECOND
-"""The longest time limit whose milliseconds OR-Tools can hold, checked before multiplying."""
+"""int64's largest value, read as milliseconds, in seconds. A time limit above it is refused before
+it is multiplied into milliseconds. float64 is coarse this far up, so a limit of exactly this many
+seconds still rounds past int64, and a second check refuses it."""
 
 NO_CP_SAT_FALLBACK: Final = 0
-"""OR-Tools' node count below which a day the first heuristic can't solve goes to CP-SAT: none.
+"""Turns off OR-Tools' fallback to its other engine, CP-SAT.
 
-With its default of 20, only small days get the rescue, so tests would take a path a real day never
-takes. CP-SAT also counts as one solution however long it runs, so `reached` couldn't replay a time
-limit, and on loads that don't pack it searches for seconds to prove it (ADR-184).
+It is the node count below which a day the first heuristic can't solve goes to CP-SAT; zero means
+never (ADR-184). With its default of 20, only small days get that rescue, so tests would take a
+path a real day never takes. CP-SAT also counts as one solution however long it runs, so `reached`
+couldn't replay a timed search. With every order droppable there is always a solution, so no day
+needs that rescue (ADR-194).
 """
 
 LOCAL_SEARCH_METAHEURISTIC: Final = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
@@ -96,7 +103,8 @@ NO_SLACK_BETWEEN_STOPS: Final = 0
 """A capacity dimension's slack: a vehicle neither picks up nor sheds load between stops."""
 
 START_EMPTY: Final = True
-"""Each vehicle leaves its depot carrying nothing: a capacity dimension's cumul starts at zero."""
+"""A capacity dimension's cumul adds up the demand of the stops served so far, so it starts at zero
+at the depot."""
 
 STALL_FAILURES: Final = 10_000
 """Failures after which a search with no new solution stops and returns its best (ADR-194).
@@ -105,7 +113,7 @@ With every order droppable, guided local search never runs out of moves, so on a
 gives a new solution, such as a day of one order, it would never end under a solution limit. This
 limit counts from the last solution, never before the first, and applies under both budgets, so a
 time-limited solve's `reached` replays it. It never fired on days of 10 to 200
-orders under limits of 2 to 30 seconds (#405's review); #190 measures what checking it costs a
+orders under limits of 2 to 30 seconds (ADR-194); #190 measures what checking it costs a
 200-stop day.
 """
 
@@ -116,37 +124,47 @@ UNPERFORMED: Final = -1
 class OrToolsSolver:
     """Routes the orders with OR-Tools' routing library, within capacity and time.
 
-    The model has one node per routable order and a start and an end node per vehicle that can work.
-    Its arc cost is the search's upper bound on travel (FR-322, ADR-048), in whole seconds, and its
-    two capacity dimensions are in grams and millilitres, since OR-Tools takes integers. Demands are
-    rounded up and capacities down, so OR-Tools never accepts a load the validator refuses.
+    The model has one node per order it holds, and a start and an end node per vehicle it holds.
 
-    Its time dimension adds each stop's service time to the travel out of it, both rounded up, and
-    lets a vehicle wait. Each order's window is a hard range on when its service starts, rounded
-    inward with no slack, door orders included (ADR-188); an order whose window holds no whole
-    second of the date stays out of the model and is dropped. Each route leaves no earlier than the
-    validator's `earliest_departure` and is back by the earlier of `shift_return_limit` and its end
-    depot's closing, the one definition both read (BR-42). The validator leaves at that departure
-    exactly, so it starts each stop no later than planned here. A vehicle whose empty route, depot
-    to depot, already breaks those bounds stays out of the model, which it would otherwise make
-    infeasible: with travel times that keep the triangle inequality, as road durations do, it could
-    serve nothing. Only a hand-built matrix breaks that.
+    **What stays out of it.** An order the problem excluded, or whose window holds no whole second
+    of the date, is left out and dropped. A vehicle the problem excluded is left out. So is one
+    whose empty route, depot to depot, already breaks its time bounds, which would otherwise make
+    the whole model infeasible. When travel times keep the triangle inequality, no route with stops
+    is shorter than the empty one, so such a vehicle could serve nothing. Road durations are
+    expected to keep it; a hand-built matrix need not.
 
-    Each order node is a disjunction whose penalty is the problem's drop penalty rounded up, on the
-    arc costs' scale of seconds; the factory computed it (BR-126, ADR-100), and the adapter never
-    does. Its fixed cost per vehicle used is the problem's, rounded up (FR-21). A pinned order's
-    vehicle is held to -1, which drops it, or to one of the model vehicles that honour its pin: the
-    pinned vehicle, or the one its pinned driver drives. With none of them in the model, it is
-    dropped.
-    A `Solution` carries no reasons; `Problem.explain_drop` gives them (ADR-044).
+    **Costs and limits.** OR-Tools takes integers.
 
-    The search is guided local search on one thread (TS §7), with OR-Tools' CP-SAT fallback off
-    (`NO_CP_SAT_FALLBACK`). The routing search takes no seed and draws no randomness, and CP-SAT's
-    seed belongs to the fallback, so the same problem and solution limit give the same routes; a
-    time limit reaches a different number of solutions on each run. The seed is accepted, as the
-    port requires, and not read. With every order droppable the search never runs out of moves, so
-    it also stops after `STALL_FAILURES` failures without a new solution, under either budget
-    (ADR-194).
+    - Travel: an arc costs the search's upper bound on the leg's travel time (FR-322, ADR-048), in
+      whole seconds.
+    - Capacity: two dimensions, in grams and millilitres. Demands are rounded up and capacities
+      down, so on a route of fewer than a thousand orders OR-Tools never accepts a load the
+      validator refuses (`LOAD_SLACK`).
+    - Time: leaving a node takes its service time and then the travel, both rounded up, and a
+      vehicle may wait.
+    - Windows: each order's window is a hard range on when its service starts, rounded inward with
+      no slack, door orders included (ADR-188).
+    - Shifts and depot hours: each route leaves no earlier than the validator's
+      `earliest_departure`, and is back by the earlier of `shift_return_limit` and its end depot's
+      closing, the one definition both read (BR-42). The validator leaves at that departure
+      exactly, so it starts each stop no later than planned here.
+    - Drops: each order node is a disjunction, which the search may leave out at a penalty. The
+      penalty is the problem's drop penalty rounded up, on the arc costs' scale of seconds; the
+      factory computed it (BR-126, ADR-100), and the adapter never does.
+    - Fixed cost: each vehicle used costs the problem's fixed vehicle cost, rounded up (FR-21).
+    - Pins: a pinned order's vehicle is held to -1, which drops it, or to one of the model's
+      vehicles that honour its pin: the pinned vehicle, or the one its pinned driver drives. With
+      none of them in the model, it is dropped.
+
+    **The search** is guided local search on one thread (TS §7), with OR-Tools' CP-SAT fallback
+    off (`NO_CP_SAT_FALLBACK`). It takes no seed and draws no randomness (CP-SAT's seed belongs
+    to the fallback), so the same problem and solution limit give the same routes. A time limit
+    can reach a different number of solutions from one run to the next. The seed is accepted, as
+    the port requires, and not read. With every order droppable the search doesn't run out of
+    moves, so it also stops after `STALL_FAILURES` failures without a new solution, under either
+    budget (ADR-194).
+
+    A `Solution` carries no drop reasons; `Problem.explain_drop` gives them (ADR-044).
 
     Four limits follow from the model:
 
@@ -154,14 +172,17 @@ class OrToolsSolver:
       serves, such as a priority-1 order behind a nearer priority-5 one.
     - A search that stalls ends before its limit, so a solution limit may not be reached, and a
       time-limited search may stop early where a longer one would have improved (ADR-194). The
-      core and the studies send a time limit; tests and the regression gate send a solution limit
-      (ADR-184). On a day where moves keep giving solutions the stall never comes, so a large
-      solution limit runs until the worker's backstop ends it (ADR-184 decision 6).
-    - Rounding demands up costs up to a gram or a millilitre per order, so a load within that of a
-      capacity, which the validator accepts, may be refused.
-    - Two drop reasons can mislead. A leave-at-door order dropped only for its window is reported as
-      displaced or shift (ADR-188), and so is an order whose window is narrower than a second, which
-      only research inputs send.
+      core sends a time limit, and so will the studies once built (ADR-184). Every search in this
+      adapter's tests gets a solution limit, but for two that get a time limit (ADR-184, ADR-194);
+      the regression gate, once built, sends a solution limit too. On a day where moves keep giving
+      solutions the stall never comes: a large solution limit then runs until the worker's
+      backstop ends it (ADR-184 decision 6), and a call made without the worker runs until it is
+      stopped.
+    - Rounding demands up and capacities down costs up to a gram or a millilitre for each, so a
+      load that close to a capacity, which the validator accepts, may be refused.
+    - Two drop reasons can mislead. A leave-at-door order dropped only for its window is reported
+      as displaced or shift (ADR-188). So can be an order whose window falls between two whole
+      seconds, which only research inputs send, since the contract carries whole seconds.
     """
 
     @property
@@ -190,19 +211,22 @@ class OrToolsSolver:
 
         Returns:
             One route per vehicle that serves an order, and as dropped every order on no route:
-            those kept out of the search and those it left out. `reached` is the number of
-            solutions found, which replays the search.
+            those kept out of the search and those it left out. `reached` is a `SolutionLimit`
+            of the number of solutions found, which replays the search. With no vehicle to put
+            in the model, nothing is searched: every order is dropped, and `reached` is 1.
 
         Raises:
             NotImplementedError: "To Be Implemented." (ADR-132) for a warm start or a
                 re-optimization's problem.
             UnsupportedBudgetError: If the budget is an iteration limit, which OR-Tools cannot
                 count, or a limit that isn't finite, positive and within int64.
-            SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if OR-Tools returns no solution, which,
-                with every order droppable, only a time limit too short for the first one can
-                cause; `SOLVER_FAILED` if OR-Tools fails or a value of the problem doesn't fit in
-                its integers. Research inputs reach the last (FR-390), and so does a request whose
-                fixed vehicle cost or door-window rate is huge, which the contract doesn't cap.
+            SearchFailedError: `NO_SOLUTION_WITHIN_BUDGET` if OR-Tools returns no solution from a
+                valid model, which, with every order droppable, only a time limit too short for
+                the first one can cause. `SOLVER_FAILED` if OR-Tools fails, finds the model or
+                its parameters invalid, or a value of the problem doesn't fit in its integers.
+                Inputs built without the contract, as research inputs are, can reach the last. So
+                can a request with a huge service time, fixed vehicle cost or door-window rate:
+                the contract sets no `maximum` on any of them.
         """
         if start is not None or problem.reoptimization is not None:
             raise NotImplementedError("To Be Implemented.")
@@ -217,8 +241,8 @@ class OrToolsSolver:
         usable = problem.vehicles.usable()
         if not usable:
             # OR-Tools aborts the whole process on a model with no vehicle, so none is built. Every
-            # order is dropped, and the drop explainer names it NO_VEHICLE_AVAILABLE (FR-223). The
-            # one empty solution is the one found.
+            # order is dropped, and the drop explainer names NO_VEHICLE_AVAILABLE for each one that
+            # has a location (FR-223). The one empty solution is the one found.
             return SearchResult(
                 Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
             )
@@ -237,11 +261,12 @@ class OrToolsSolver:
                 SearchFailure.SOLVER_FAILED, f"{NAME} cannot hold a value of the problem in int64"
             ) from error
         if not usable_vehicles:
-            # No route fits its time bounds, so every order is dropped and nothing is searched.
+            # No vehicle's empty route fits, so every order is dropped and nothing is searched.
             return SearchResult(
                 Solution(routes=(), dropped=frozenset(every_order)), SolutionLimit(1)
             )
-        # OR-Tools can't hold an empty range, so such an order stays out and is dropped (ADR-188).
+        # OR-Tools can't hold an empty range: an order with no whole second in its window stays out
+        # and is dropped (ADR-188).
         modelled_orders = tuple(order for order in routable_orders if order not in unservable)
         try:
             model = _Model(problem, modelled_orders, usable_vehicles, horizon)
@@ -256,7 +281,8 @@ def _require_usable_limit(budget: TimeLimit | SolutionLimit) -> None:
     """Refuses a limit that isn't finite and positive or doesn't fit in int64.
 
     OR-Tools would reject such a limit, misread it as no solution, or fail to convert it. A time
-    limit's seconds are compared before they are multiplied, which would overflow to inf.
+    limit's seconds are checked against `INT64_MAX_SECONDS` before they are multiplied, since
+    multiplying a huge number gives inf.
     """
     if isinstance(budget, TimeLimit):
         seconds = budget.seconds
@@ -305,7 +331,7 @@ class _Model:
         self._horizon = horizon
         self._routable_orders = routable_orders
         self._usable_vehicles = usable_vehicles
-        # Nodes: the routable orders, then each vehicle's start and end.
+        # Nodes: the orders in the model, then each vehicle's start and end.
         locations = [int(problem.orders.location[order]) for order in routable_orders]
         starts: list[int] = []
         ends: list[int] = []
@@ -364,7 +390,7 @@ class _Model:
     def _add_travel_times_and_windows(self, travel: list[list[int | None]]) -> None:
         problem = self._problem
         horizon = self._horizon
-        # A pair with no road takes longer than the date, whatever its length.
+        # A pair with no road takes longer than the date, however long the date is.
         no_road = horizon + 1
         services = [
             math.ceil(float(problem.orders.service_s[order])) for order in self._routable_orders
@@ -392,7 +418,7 @@ class _Model:
         # A start or end node carries nothing.
         node_demands = rounded + [0] * (2 * len(self._usable_vehicles))
         total = sum(rounded)
-        # +inf is no limit (FR-390): a capacity no load can reach.
+        # +inf is no limit (FR-390): a capacity no load can pass.
         limits = [
             total if math.isinf(capacity) else math.floor(capacity + LOAD_SLACK)
             for capacity in capacities
@@ -506,9 +532,10 @@ def _window_seconds(problem: Problem, order: int, horizon: int) -> tuple[int, in
 def _route_bounds(problem: Problem, vehicle: int, horizon: int) -> tuple[int, int]:
     """When a vehicle's route may leave and by when it must be back, in whole seconds.
 
-    Both are rounded inward and kept inside the date. The validator's own `earliest_departure` and
-    `shift_return_limit` give both, so the two read one definition (BR-42). The shift lies inside
-    the date, so the limit is finite even when the end depot keeps no hours.
+    Both are rounded inward and kept inside the date. The departure is the validator's own
+    `earliest_departure`, and the return the earlier of its `shift_return_limit` and the end depot's
+    closing, so the model and the validator read one definition (BR-42). The shift lies inside the
+    date, so the return is finite even when the end depot keeps no hours.
     """
     driver = int(problem.vehicles.driver[vehicle])
     latest = min(

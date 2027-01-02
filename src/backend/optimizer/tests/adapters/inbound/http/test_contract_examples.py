@@ -1,8 +1,8 @@
 """`POST /v1/solve` against its contract, from the optimizer's side (NFR-162, ADR-006).
 
-Every example comes from the contract itself, so a new one is covered with no change here. Only a
-new problem needs one: the request that makes the service send it, in `PROVOKING_CHANGES`. The
-core's side is `OptimizationApiExamplesTest`.
+Every example comes from the contract itself, so a new one is covered with no change here. Only an
+example of a new problem code needs a change: the request that makes the service send it, in
+`PROVOKING_CHANGES`. The core's side is `OptimizationApiExamplesTest`.
 """
 
 import json
@@ -47,7 +47,7 @@ def component_name(reference: str) -> str:
 
 
 def examples_in(message: dict[str, Any], status: str) -> Iterator[Example]:
-    """A request's or an answer's examples, each with the generated model of its schema."""
+    """Yields a request's or an answer's examples, each with the generated model of its schema."""
     for media_type, media in message["content"].items():
         model = getattr(api, component_name(media["schema"]["$ref"]))
         # OpenAPI gives a body either `examples`, each under its name, or a single `example`.
@@ -66,7 +66,7 @@ def answer_examples() -> Iterator[Example]:
 
 
 def parts_in(node: object, path: tuple[str | int, ...] = ()) -> Iterator[tuple[Any, object]]:
-    """Every object, array and value inside a JSON document, with the path to it."""
+    """Yields every object, array and value inside a JSON document, with the path to it."""
     children: Iterable[tuple[str | int, object]] = ()
     if isinstance(node, dict):
         children = node.items()
@@ -78,7 +78,7 @@ def parts_in(node: object, path: tuple[str | int, ...] = ()) -> Iterator[tuple[A
 
 
 def expected_pointer(path: tuple[str | int, ...]) -> str:
-    """Where a 400 points for a bad part; an unknown kind's is the object it should name."""
+    """Returns where a 400 points for a bad part; for an unknown kind, the object that names it."""
     steps = path[:-1] if path[-1] == "kind" else path
     return "/" + "/".join(str(step) for step in steps)
 
