@@ -70,6 +70,9 @@ _UNNAMED_PART = "*"
 _UNKNOWN_KEY_ERRORS = frozenset({"extra_forbidden", "unexpected_keyword_argument"})
 _BUILTINS = "builtins"
 _EXC_INFO = "exc_info"
+# The attribute structlog's wrap_for_formatter gives the record of each of its own calls, and by
+# which its formatter tells them from a library's.
+_STRUCTLOG_MARK = "_logger"
 
 
 class LogFormat(StrEnum):
@@ -224,8 +227,8 @@ class _NoValidationInput(logging.Filter):
     @override
     def filter(self, record: logging.LogRecord) -> bool:
         # A structlog record's message is its event dict, which the processors rewrite; its own
-        # exception must stay an exception there.
-        if not isinstance(record.msg, Mapping):
+        # exception must stay an exception there. A library's message may be a dict too.
+        if not hasattr(record, _STRUCTLOG_MARK):
             record.msg = _hide_refused_input(record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(_hide_refused_input(argument) for argument in record.args)
@@ -402,6 +405,8 @@ def _render_json_line(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
 def _to_json_value(value: object, holders: tuple[int, ...]) -> object:
     """Returns ``value`` ready for ``json.dumps``; ``holders`` are the containers it sits in.
 
+    A set is written as a list, in no fixed order.
+
     Raises:
         ValueError: the value holds itself, so it can't be written.
     """
@@ -412,7 +417,7 @@ def _to_json_value(value: object, holders: tuple[int, ...]) -> object:
     if isinstance(value, float) and not math.isfinite(value):
         # The names Java's Double.toString() gives them, as the core writes them.
         return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
-    if not isinstance(value, dict | list | tuple):
+    if not isinstance(value, dict | list | tuple | set | frozenset):
         return value
     if id(value) in holders:
         raise ValueError("a logged value holds itself")

@@ -716,6 +716,27 @@ def test_given_a_validation_error_as_a_field_when_logged_then_it_is_written_by_i
         assert PHONE not in text
 
 
+@pytest.mark.parametrize("container", [set, frozenset])
+def test_given_a_validation_error_in_a_set_when_logged_then_it_is_written_by_its_locations(
+    capsys: pytest.CaptureFixture[str],
+    container: Callable[[list[object]], object],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).warning(
+        "Solves rejected", reasons=container([_stop_validation_error()]), stops=container([7])
+    )
+
+    captured = capsys.readouterr()
+    (line,) = parse_json_lines(captured.out)
+    (reason,) = line["reasons"]
+    assert reason["message"] == "latitude: float_parsing"
+    assert line["stops"] == [7]
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
 def test_given_the_console_format_when_a_validation_error_is_a_field_then_it_quotes_no_input(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -761,12 +782,17 @@ def _log_inside_list_argument(log: logging.Logger, error: ValidationError) -> No
     log.warning("Solves rejected: %s", [error])
 
 
+def _log_inside_dict_message(log: logging.Logger, error: ValidationError) -> None:
+    log.warning({"reason": error})
+
+
 @pytest.mark.parametrize(
     ("log_it", "written"),
     [
         (_log_as_argument, "Solve rejected: latitude: float_parsing"),
         (_log_as_message, "latitude: float_parsing"),
         (_log_inside_list_argument, "Solves rejected: ['latitude: float_parsing']"),
+        (_log_inside_dict_message, "{'reason': 'latitude: float_parsing'}"),
     ],
 )
 def test_given_a_validation_error_in_a_message_when_logged_then_it_is_written_by_its_locations(
