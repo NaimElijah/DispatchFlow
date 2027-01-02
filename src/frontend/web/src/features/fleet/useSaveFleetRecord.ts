@@ -13,9 +13,10 @@ const REREAD_AFTER_A_DEPOT_OR_VEHICLE: readonly QueryKey[] = [
 ]
 
 /**
- * Sends a save of the fleet's records, then has what it changed read again whatever came of it. Once it
- * is stored the form stays busy until that read ends, so the next form opens with the new version;
- * then it says what was saved, and closes.
+ * Sends a save of the fleet's records, then has what it changed read again whatever came of it.
+ * Once the save is stored, the form stays busy until that read ends, so that the next form opens
+ * with the new version. Then a notice says what was saved, and the form closes, even when the read
+ * failed.
  *
  * @param onClose closes the form
  * @param changed the reads the save changes: when left out, those a depot's or a vehicle's save does

@@ -9,7 +9,10 @@ import { searchTimeOf, type SearchProgress } from './searchTime.ts'
 /** How often the shown search time moves on between two answers. */
 const TICK_MS = 1000
 
-/** A solve job that hasn't ended, as the server last described it. */
+/**
+ * The solve job of a plan that still reads as solving, as the server last described it. The job may
+ * have ended a moment before the plan takes its result.
+ */
 export interface RunningSolveProps {
   readonly progress: SolveProgress
   /** When that answer came in, in milliseconds by the browser's clock. */
@@ -17,9 +20,9 @@ export interface RunningSolveProps {
 }
 
 /**
- * How far a solve is (FR-142): when it was requested and, once it searches, how long the search has
- * run out of its limit, or how far past the limit it is. The phase itself is the panel's live
- * region's to say; the seconds stay out of it, or a screen reader would read every one.
+ * How far a solve is (FR-142): when it was requested and, while it searches, how long the search
+ * has run against its limit, or how far past the limit it is. The heading's live region says the
+ * phase; the seconds stay out of it, or a screen reader would read every one.
  */
 export function RunningSolve({ progress, answeredAtMs }: RunningSolveProps) {
   const { t } = useTranslation('planning')

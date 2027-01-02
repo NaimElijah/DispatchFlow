@@ -1,9 +1,10 @@
 import type { MapStyleOptions } from '@dispatchflow/map-style'
 
 /**
- * Where the map's files are: the tiles service that `just data` fills (#152), reached under
- * `/map/` on the app's own origin, which the Vite proxy and, later, Caddy forward to it. The policy's
- * `'self'` covers them, and nothing about the map is loaded from another host (NFR-209, ADR-084).
+ * Where the map's files are: the tiles service, which serves what `just data` builds, reached under
+ * `/map/` on the app's own origin. The Vite proxy forwards that path to the service, and so will
+ * Caddy once deployment is built. So the `'self'` of the app's Content Security Policy covers the
+ * files (ADR-232), and nothing about the map is loaded from another host (NFR-209, ADR-084).
  */
 
 /** The PMTiles file of Be'er Sheva's tiles. */

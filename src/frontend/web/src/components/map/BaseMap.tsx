@@ -17,11 +17,12 @@ import { CENTRAL_BEER_SHEVA_VIEW, type MapView } from './mapViews.ts'
 import { loadMapLibre } from './loadMapLibre.ts'
 
 /**
- * The map every screen builds on: Be'er Sheva from our own tiles, labelled in the screen's
- * language, with a zoom control and the credits OpenStreetMap's licence and Esri's terms ask for
- * (NFR-18, NFR-289, ADR-084, ADR-173). Every map in the app draws locations Esri found, so the Esri
- * credit always shows, and the credits stay open at every width: a compact control would hide them
- * behind a button on a narrow map once dragged. The canvas takes the keyboard, and its name and buttons are translated.
+ * The map that every screen with a map builds on: Be'er Sheva from our own tiles, labelled in the
+ * screen's language, with a zoom control and the credits OpenStreetMap's licence and Esri's terms
+ * ask for (NFR-18, NFR-289, ADR-084, ADR-173). A map may show locations Esri found, so the Esri
+ * credit always shows. The credits stay open at every width: a compact control would hide them
+ * behind a button on a narrow map once dragged. The canvas takes the keyboard, and its name and
+ * buttons are translated.
  *
  * The map fills its parent, which gives it its size. A language change draws a new map at the view
  * the last one was left at, since MapLibre takes its button labels only when created.

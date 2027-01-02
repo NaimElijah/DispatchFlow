@@ -10,7 +10,7 @@ const NAME_LENGTH = 100
  * `registerDriver`. `changeDriverDetails` takes the same body without `accountId`, which its path
  * names: a driver's account never changes. The keys are the requests', so the field a refusal names
  * is the form's field of that name (ADR-215). It checks only what helps before sending. The server
- * is the authority on every value (FR-377), and alone knows which accounts may have a driver.
+ * is the authority on every value, and alone knows which accounts may have a driver.
  */
 export const driverSchema = z.object({
   accountId: choice,

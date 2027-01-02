@@ -22,9 +22,9 @@ export interface UploadStepProps {
    */
   readonly areRowsShown?: boolean
   /**
-   * Whether nothing can be chosen or sent for now, since a confirmation that got no answer may have
-   * stored the same orders, and nothing would catch a second one without a reference (ADR-172). What
-   * was chosen before stays.
+   * Whether nothing can be chosen or sent for now, since the orders may be in already: a
+   * confirmation got no answer, or what became of the preview isn't known. Nothing would catch a
+   * second copy of an order without a reference (ADR-172). What was chosen before stays.
    */
   readonly isHeld?: boolean
   /** What sits beside the upload button, such as the preview's *Discard*. */
@@ -39,15 +39,15 @@ export interface UploadStepProps {
  * 10 seconds (NFR-60).
  *
  * After every choice the box is emptied, so choosing the same file again, once fixed, is a change:
- * a browser fires none for the path already in it. A file that changed on disk after it was chosen
- * is read before it is sent, since the browser refuses to send it and `fetch` would call that a lost
- * connection; the step asks for it to be chosen again.
+ * a browser fires none for the path already in it. The file's first byte is read before it is sent:
+ * a browser refuses to send one that changed on disk after it was chosen, and `fetch` would call
+ * that a lost connection. The step then asks for it to be chosen again.
  *
  * A file the core refuses shows its reason and what to do next, in words (NFR-144, ADR-043), and
  * takes the focus, as a preview's heading does, so a screen reader hears the answer (NFR-46). A
- * failed upload is offered again: it can only store another preview, which imports nothing and
- * expires within the hour, so it is told as a read's failure is. While the upload is held, the box,
- * the button and that Try again wait: the screen's own message says why.
+ * failed upload that wasn't refused is offered again: it can only store another preview, which
+ * imports nothing and expires within the hour, so it is told as a read's failure is. While the
+ * upload is held, the box, the button and that Try again wait: the screen's own message says why.
  */
 export function UploadStep({
   upload,

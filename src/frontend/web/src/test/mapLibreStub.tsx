@@ -32,7 +32,7 @@ import {
  * no WebGL, so a real map draws nothing and fails. The stand-in shows what a user would find
  * without the drawing: the map's named region, its buttons, its credits and its children, as
  * react-map-gl and MapLibre place them. As in the real one, what goes on a map breaks the page outside
- * one. A browser test draws the real map (#187).
+ * one. A browser test in `tests/e2e/` draws the real map.
  */
 
 /**

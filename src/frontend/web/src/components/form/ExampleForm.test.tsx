@@ -149,7 +149,7 @@ describe('the example form', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     expect(await screen.findByText('The example is saved.')).toBeDefined()
-    // The real core refuses this one as stale, so the change behind version 5 is not overwritten (BR-76).
+    // A core that holds version 5 refuses this one as stale, so that change isn't lost (BR-76).
     expect(requests[0].headers.get('If-Match')).toBe('"1"')
   })
 

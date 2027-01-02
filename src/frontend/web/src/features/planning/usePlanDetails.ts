@@ -23,12 +23,13 @@ export interface PlanDetails {
   readonly depots: ReadonlyMap<string, Depot>
   /**
    * The names of the company's drivers by their account IDs, empty until they are read; `undefined`
-   * for one whose personal data was removed. The names alone, since no part shows a driver's phone.
+   * for one whose personal data was removed. The names alone, since no part of the planning screen
+   * shows a driver's phone.
    */
   readonly driverNames: ReadonlyMap<string, string | undefined>
   /**
    * Whether the orders were read, or couldn't be, since the part that asks for them showed. Not while
-   * a read that failed is tried again: they may be on their way.
+   * a read that failed with nothing kept is tried again: they may be on their way.
    */
   readonly ordersAreRead: boolean
   /** The same of the fleet register. */
@@ -36,9 +37,9 @@ export interface PlanDetails {
   /** The same of the drivers. */
   readonly driversAreRead: boolean
   /**
-   * Whether the orders and the register are here, as last read: all that has a place on the map. The
-   * drivers have none, so the map never waits for them. Not the same as no {@link error}, which is
-   * also gone while a read that failed is tried again.
+   * Whether the last reads of the orders and of the register both succeeded: all that has a place
+   * on the map. The drivers have none, so the map never waits for them. Not the same as no
+   * {@link error}, which is also gone while a read that failed with nothing kept is tried again.
    */
   readonly placesAreComplete: boolean
   /**
@@ -116,7 +117,7 @@ export function usePlanDetails(plan: PlanWorkspace | undefined, date: DeliveryDa
 
 /**
  * Whether a read has its answer or has failed, so what is still missing isn't on its way. A failed
- * read stays fetched while it is tried again, but it is pending until it has answered.
+ * read with nothing kept stays fetched while it is tried again, but is pending until it answers.
  */
 function isSettled({
   isFetchedAfterMount,

@@ -8,8 +8,8 @@ import classes from './ChosenRoute.module.css'
 import { RouteName } from './RouteName.tsx'
 
 /**
- * Names the chosen route above the map, or says that one can be chosen. Nothing while the plan has no
- * route to choose.
+ * Names the chosen route above the map, or says that one can be chosen. Nothing while the plan
+ * holds no result or has no route.
  */
 export function ChosenRoute({ date }: { readonly date: DeliveryDate }) {
   const solved = useSolvedPlan(date)

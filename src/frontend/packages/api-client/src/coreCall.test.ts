@@ -144,7 +144,7 @@ test('GivenACallTheContractDoesNotAllow_WhenItIsWritten_ThenItDoesNotCompile', (
     () => core.GET('/plans/{planId}', { params: { path: { planId: 7 } } }),
     // @ts-expect-error the body is required
     () => core.POST('/plans'),
-    // @ts-expect-error the body has no such date
+    // @ts-expect-error the body has no `day`, and needs a `date`
     () => core.POST('/plans', { body: { day: date } }),
   ]
 

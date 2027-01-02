@@ -4,7 +4,7 @@ import mantineStyles from '@mantine/core/styles.css?raw'
 import { expect, test } from 'vitest'
 import theme from './theme.css?raw'
 
-/** Every variable theme.css sets, with the value it gives. */
+/** Every colour variable theme.css sets, with the value it gives. */
 const SET = new Map(
   [
     ...theme.matchAll(
@@ -13,7 +13,7 @@ const SET = new Map(
   ].map(([, name, value]) => [name, value]),
 )
 
-/** The names of ours among Mantine's: AppProviders.tsx adds the colour `brand`. */
+/** How the Mantine variables of our own colour begin: AppProviders.tsx adds the colour `brand`. */
 const OUR_COLOUR = '--mantine-color-brand-'
 
 /** A variable's colour, followed through the variables it points at. */
@@ -139,7 +139,7 @@ test('GivenTheMantineVariablesTheThemeSets_WhenLookedUpInMantine_ThenItStillHasE
 })
 
 test('GivenTheMovedLocationsLine_WhenComparedWithTheMapsBackgrounds_ThenItReaches3To1', () => {
-  // The location screen draws it in the brand colour, through themeColour (#220).
+  // The location screen draws it in the brand colour, through themeColour.
   for (const [name, colour] of mapBackgroundColours()) {
     expect(contrastOfColours(colourOf('--app-color-brand'), colour), name).toBeGreaterThanOrEqual(3)
   }

@@ -11,7 +11,10 @@ import type { FilledRoster } from './rosterQueries.ts'
 /** The reason to skip a driver that is about their account, not their defaults (ADR-062). */
 const NOT_AN_ACTIVE_DRIVER = 'NOT_AN_ACTIVE_DRIVER'
 
-/** Leads to the drivers, underlined: in a sentence its colour alone is too close to the text's. */
+/**
+ * A link to the drivers' page. It is underlined, because in a sentence its colour alone is too
+ * close to the text's.
+ */
 function DriversLink() {
   const { t } = useTranslation('fleet')
   return (
@@ -26,15 +29,22 @@ export interface FillOutcomeProps {
   readonly outcome: FilledRoster
   readonly drivers: Drivers['drivers']
   readonly vehicles: FleetRegister['vehicles']
-  /** Whether no read is on its way or has failed: until then, whom they lack may only be new. */
+  /**
+   * Whether no read of the roster, the drivers or the register is on its way or has failed. Until
+   * then, a driver or a vehicle that `drivers` and `vehicles` lack may only be new.
+   */
   readonly areRecordsCurrent: boolean
 }
 
 /**
  * Says how many drivers a fill gave a value, and lists each one it skipped with the reason, and the
- * default vehicle or the time the reason is about (FR-189). A reason's own next step speaks of a form's
- * field, so one next step for all of them leads to the drivers' defaults instead. An account that may
- * not drive has a text of its own: no default helps it.
+ * default vehicle or the time the reason is about, when it is about one (FR-189). When it filled
+ * and skipped nobody, it says that nothing was left to fill, or that no driver is active.
+ *
+ * The list is left out while a read is on its way or has failed and a skipped driver or vehicle
+ * can't be named yet. A reason's own next step speaks of a form's field, so one next step for all
+ * of them leads to the drivers' defaults instead. An account that may not drive has a text of its
+ * own: no default helps it.
  */
 export function FillOutcome({ outcome, drivers, vehicles, areRecordsCurrent }: FillOutcomeProps) {
   const { t } = useTranslation('fleet')

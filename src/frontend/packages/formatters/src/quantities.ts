@@ -1,8 +1,8 @@
 import type { Language } from '@dispatchflow/i18n'
 
 /**
- * The units a quantity is shown in: weights in kilograms and volumes in litres (NFR-68, BR-50), and
- * durations in minutes or seconds.
+ * The units that {@link formatQuantity} and {@link unitSymbol} take: kilograms for weights and
+ * litres for volumes (NFR-68, BR-50), and minutes or seconds for durations.
  */
 export type Unit = 'kg' | 'litres' | 'minutes' | 'seconds'
 
@@ -102,8 +102,8 @@ export function formatDistance(metres: number, language: Language): string {
 
 /**
  * Writes a duration the API gives in seconds in hours and minutes, to the nearest minute: `10h 8m`,
- * `10 שע׳ 8 דק׳`. A part that is zero is left out, unless both are. A line breaks between the parts,
- * never between a number and its unit.
+ * `10 שע׳ 8 דק׳`. A part that is zero is left out, but a duration that rounds to nothing reads
+ * `0m`. A line breaks between the parts, never between a number and its unit.
  *
  * @throws RangeError when the duration is negative or not a finite number
  */

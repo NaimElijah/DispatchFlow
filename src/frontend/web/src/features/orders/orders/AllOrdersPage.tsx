@@ -33,7 +33,8 @@ function Figure({ children }: { readonly children: string }) {
 /**
  * Under an order's address: that its customer has no location yet, each flag of its address in
  * words, never by colour alone (NFR-46), and the link to place its location. The location page finds
- * only flagged customers, so the link shows only beside a flag; an anonymized customer has neither.
+ * only customers on the flagged list, so the link shows only beside a flag. An anonymized customer,
+ * who has no name, gets nothing here.
  */
 function AddressState({
   order,
@@ -238,9 +239,9 @@ export function AllOrdersPage() {
       : undefined
   const isReadAgainAfterFailure = pages.isFetching && pages.isRefetchError
 
-  // The list's end goes while a failed re-read stands, and Try again goes once pressed. The focus
-  // either leaves goes to the message, or to the status line while there is none, never to the page's
-  // body (WCAG 2.4.3); it doesn't scroll, since the rows in sight stay.
+  // The list's end goes while a failed re-read stands, and Try again goes once pressed. Focus that
+  // either one leaves behind goes to the message, or to the status line while there is none, never
+  // to the page's body (WCAG 2.4.3); it doesn't scroll, since the rows in sight stay.
   useDidUpdate(() => {
     const focused = document.activeElement
     if ((pages.isRefetchError && focused === document.body) || focused === status.current) {
@@ -376,7 +377,7 @@ export function AllOrdersPage() {
               operation="read"
               failure={listFailure}
               onRetry={() => {
-                // The message goes once the list is read, so the focus moves to the line that stays.
+                // The message goes as the read starts, so the focus moves to the line that stays.
                 status.current?.focus()
                 void pages.refetch()
               }}

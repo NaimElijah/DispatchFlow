@@ -21,8 +21,9 @@ export type DepotChange = { readonly depotId: string } & (
 )
 
 /**
- * Adds a depot (FR-04, FR-129), at the fleet register's version: `mutateAsync({ body, etag })`, with
- * a `null` `etag` before the register's first depot, which creates it (BR-76, ADR-157).
+ * Adds a depot (FR-04, FR-129), at the fleet register's version: `mutateAsync({ body, etag })`,
+ * with a `null` `etag` before the first depot, whose addition creates the register (BR-76,
+ * ADR-157).
  */
 export function useAddDepot() {
   return useVersionedSave<Schemas['AddDepotRequest'], Schemas['AddedDepot']>({
@@ -37,8 +38,8 @@ export function useAddDepot() {
  * write: when the second fails the first stays stored.
  *
  * @param onDetailsStored called once the name and location are stored and the hours are still to be
- *   sent, with the register's new `ETag`: a save after the hours failed sends the hours alone, at
- *   that version
+ *   sent, with the register's new `ETag`, which the caller needs to send the hours again if they
+ *   fail
  */
 export function useChangeDepot(onDetailsStored: (details: DepotDetails, etag: string) => void) {
   return useVersionedSave<DepotChange, never, string>({

@@ -109,7 +109,8 @@ function CardsWithCount({
 
 /**
  * An order by its reference and its customer's address, each in its own direction (NFR-136), or by
- * the one it has. An order the date no longer has, or whose read failed, has neither.
+ * the one it has. An order with neither, such as one the date's list doesn't hold, shows that its
+ * details could not be found, or, before the orders are read, that they are loading.
  */
 function OrderName({
   order,

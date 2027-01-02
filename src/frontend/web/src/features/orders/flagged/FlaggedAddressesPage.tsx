@@ -48,14 +48,14 @@ function columnsFor(t: TFunction<'orders'>) {
 }
 
 /**
- * The list of flagged addresses (FR-63, FR-149): the active customers whose address is flagged,
+ * The list of flagged addresses (FR-63): the active customers whose address is flagged,
  * each with its reasons in words, for the dispatcher to check before a solve. A flag never blocks
  * the solve (FR-216). The list opens without the customers flagged only for an import, so after an
  * import it shows the doubtful addresses alone; one click shows every flagged customer, and the
  * filter narrows the list to one flag. Above it, a line says how many geocoding lookups still wait,
  * each of which may yet flag an address (FR-64); once lookups wait at the day's limit, it is a notice
  * (NFR-135). A screen reader hears the backlog's state from a region nobody sees. Each customer's
- * *Place location* opens the screen where the dispatcher puts its location into place (#220).
+ * *Place location* opens the screen where the dispatcher puts its location into place.
  */
 export function FlaggedAddressesPage() {
   const { t } = useTranslation('orders')

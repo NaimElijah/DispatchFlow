@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSchemaFormState } from './schemaFormState.ts'
 
-/** The save button's words, when the form saves something more specific than "Save". */
+/** What a save button says and how it looks: with nothing set, a filled "Save". */
 export interface SaveButtonProps {
   readonly children?: ReactNode
   /** Whether it is the page's one main action, filled, as it is when left out (ADR-216). */
@@ -16,10 +16,11 @@ export interface SaveButtonProps {
 }
 
 /**
- * Submits the `SchemaForm` it sits in. While the save is on its way it shows a spinner and says it
- * is busy, and stays focusable: a disabled button would drop a keyboard user's focus to the page.
- * The form ignores a second press meanwhile, and its fields are read-only. The second click of a
- * double click never submits, even once the first one's save has ended.
+ * Submits the form it sits in, a `SchemaForm` or a table row's. While the save is on its way it
+ * shows a spinner and says it is busy, and stays focusable: a disabled button would drop a keyboard
+ * user's focus to the page. The form ignores a second press meanwhile, and its fields are
+ * read-only. The second click of a double click never submits, even once the first one's save has
+ * ended.
  */
 export function SaveButton({ children, isMainAction = true, label }: SaveButtonProps) {
   const { t } = useTranslation('common')

@@ -202,7 +202,7 @@ describe('the upload step', () => {
 
     const shown = await refusalShown()
     expect(shown).toContain('The header has no Window start column, which every file needs.')
-    // The label reads well, but the core refuses it as a header; its own name is the one to type.
+    // The label reads well, but the core refuses it as a header, so the text gives one it accepts.
     expect(shown).toContain(
       `Add a column headed ${isolateLeftToRight('window_start')}, with its values, then upload the file again.`,
     )

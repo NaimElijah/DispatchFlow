@@ -25,7 +25,7 @@ import { server } from '../../../test/server.ts'
 
 const fillButton = () => screen.findByRole('button', { name: 'Fill from defaults' })
 
-/** Opens the roster and presses the fill once the page can take it. */
+/** Waits for the roster's table, then presses the fill. */
 async function pressFill() {
   const user = userEvent.setup()
   await rosterTable()

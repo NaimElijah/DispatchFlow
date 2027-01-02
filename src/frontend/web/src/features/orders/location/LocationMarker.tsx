@@ -11,7 +11,7 @@ export interface LocationMarkerProps {
   readonly at: Placement
   /** Called once a drag ends, with the point the marker was dropped on; never during the drag. */
   readonly onDropped: (point: Placement) => void
-  /** Whether it can be dragged now: not while the point it holds is being saved. */
+  /** Whether it can be dragged now: not during a save, nor once no save can succeed. */
   readonly isDraggable: boolean
 }
 

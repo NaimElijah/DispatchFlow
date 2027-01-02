@@ -42,7 +42,7 @@ export function useOpenForm<TRecord>() {
       return
     }
     const openerId = open.kind === 'add' ? addButtonId : changeButtonId(open.id)
-    // Runs once the form has closed, when its buttons can be pressed again.
+    // Runs once the form has closed, when the page's buttons can be pressed again.
     return () => {
       const target =
         findFocusableElement(openerId) ??

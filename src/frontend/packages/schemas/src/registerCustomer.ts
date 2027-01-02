@@ -42,7 +42,7 @@ const customerDefaults = z
  * Its keys are the request's, so the field a refusal names, by a 400's pointer or a rule's `field`,
  * is the form's field of that name (ADR-215). It checks only what helps before sending: what is
  * required, the lengths, the phone, the window's two ends and their order, and a service time only
- * with a window. The server is the authority on every value (FR-377).
+ * with a window. The server is the authority on every value.
  */
 export const registerCustomerSchema = z.object({
   name: requiredText(NAME_LENGTH),

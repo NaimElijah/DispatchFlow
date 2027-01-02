@@ -15,9 +15,10 @@ export interface RoutesNotDrawnProps {
 }
 
 /**
- * Reads the routes' shapes for the map, and says which routes it doesn't draw because theirs couldn't be
- * read, why, and offers to try them again; nothing while none has failed. It goes in the panel beside
- * the map: over the map it would hide the legend, the stops under it and, in Hebrew, the zoom buttons.
+ * Reads the routes' shapes for the map. While some couldn't be read, it says which routes the map
+ * doesn't draw and why, and offers to try them again; otherwise it shows nothing. It goes in the
+ * panel beside the map: over the map it would hide the legend, the stops under it and, in Hebrew,
+ * the zoom buttons.
  */
 export function RoutesNotDrawn({ routes, planVersion }: RoutesNotDrawnProps) {
   const { t } = useTranslation('planning')

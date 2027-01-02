@@ -8,9 +8,8 @@ import { useVersionedSave, type VersionedSaveOptions } from '../../../lib/versio
 export type Placement = components['schemas']['PlaceCustomerLocationRequest']
 
 /**
- * A point the map gave, by a drop, a click or its middle, as the request carries it. MapLibre's
- * `lngLat` and GeoJSON put the longitude first, and the request names each axis, so this is the one
- * place the two meet.
+ * Turns a point the map gave, by a drag, a click or its middle, into the request's shape, which
+ * names each axis: MapLibre calls the longitude `lng`, and puts it first.
  *
  * @param lngLat the point as MapLibre gives it
  */
@@ -28,11 +27,11 @@ export interface LocationPlacing {
  * Places a customer's location by hand (FR-14, FR-218), at the version the flagged list gave
  * (BR-76): `mutate({ body: { customerId, point }, etag })` sends the point with `If-Match`. The
  * request names its customer, so a screen that shows several can tell whose save it is reading. The
- * core answers 204 with nothing to read; a refusal rejects with a `RequestError`, as
- * `useVersionedSave` says.
+ * core answers 204 with nothing to read; a failed call, a refusal included, rejects with a
+ * `RequestError`, as `useVersionedSave` says.
  *
  * It also marks every route's shape stale, since a line runs through the stops' places as the core knows
- * them now: the planning screen reads them again as it next shows (#228). It does so whatever came of
+ * them now: the planning screen reads them again as it next shows. It does so whatever came of
  * the save, since one whose answer was lost may be stored.
  *
  * The point is personal data: it stays in the mutation's memory and is never logged (NFR-19).

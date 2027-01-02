@@ -74,8 +74,8 @@ export function useFileUpload(
         onUploaded(keepOrderImport(queryClient, answer), name)
       },
       onError: (error) => {
-        // A refused file must be fixed, and a changed one chosen again, before it is sent; a lost
-        // connection keeps it, for Try again.
+        // A refused file must be fixed, and a changed one chosen again, before it is sent; any
+        // other failure keeps it, for Try again.
         if (
           error instanceof FileChangedError ||
           (error instanceof RequestError && error.failure.kind === 'refused')

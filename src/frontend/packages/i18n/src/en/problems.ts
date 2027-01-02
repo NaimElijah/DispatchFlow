@@ -1,4 +1,7 @@
-/** A request the server could not read: the app and the server disagree on the contract. */
+/**
+ * What to say when the app and the server disagree on the contract: the server could not take a
+ * request, or refused a field that the form doesn't have.
+ */
 const appMismatch = {
   text: 'The app and the server do not match.',
   nextStep: 'Reload the page to get the latest version of the app, then try again.',
@@ -6,11 +9,16 @@ const appMismatch = {
 
 /**
  * What a refused request means and what the user can do next, one entry per code, for both apps
- * (NFR-69, NFR-143, NFR-144, ADR-043). Each code has its `text` and its `nextStep`; a screen shows
- * both, and never the code itself. Every code a screen can meet has its entry here, the one table
- * the shared components read: an area adds its own refusals under a comment naming the area. A code
- * with no entry shows the general text. The source of the namespace's shape, which `he/problems.ts`
- * must match.
+ * (NFR-69, NFR-143, NFR-144, ADR-043). Each code has its `text` and its `nextStep`, which screens
+ * show in place of the code: none shows the code itself. The roster fill's list of skipped drivers
+ * shows the `text` alone, with one next step of its own for them all. Only `NOT_AN_ACTIVE_DRIVER`
+ * has other words there, `roster.skippedAccount` in `en/fleet.ts`.
+ *
+ * This is the one table the shared components read: an area adds the refusals its screens can meet
+ * under a comment naming the area. A code with no entry shows the general text. An import's row
+ * errors and a solve's failure reasons have tables of their own, `importErrors` in `en/orders.ts`
+ * and `solveFailures` in `en/planning.ts`. The source of the namespace's shape, which
+ * `he/problems.ts` must match.
  */
 export const problems = {
   codes: {
@@ -78,7 +86,7 @@ export const problems = {
       text: 'This value is not allowed.',
       nextStep: 'Enter or choose another value.',
     },
-    // The shared kernel's refusals, which any form can meet.
+    // The shared kernel's refusals, which belong to no one area.
     NONEXISTENT_LOCAL_TIME: {
       text: 'This time does not exist on that day: the clock skips that hour when summer time starts.',
       nextStep: 'Choose a time outside the skipped hour.',
@@ -338,7 +346,7 @@ export const problems = {
       text: 'The queue is full: it holds at most {{limit}} waiting requests to plan routes.',
       nextStep: 'Try again once one of them has started.',
     },
-    // Planning: reading a route's line along the roads (#228).
+    // Planning: reading a route's line along the roads.
     ROAD_NETWORK_UNAVAILABLE: {
       text: "The road service could not be reached, so the route's line could not be drawn.",
       nextStep:

@@ -36,7 +36,7 @@ const MAY_BE_IN =
 
 const OF_EARLIER_VISIT = 'This is about the import you confirmed before you left this page.'
 
-/** Every text of the screen that advises uploading the file again, which could add its orders twice. */
+/** Matches advice to upload an import's file again, which could add its orders twice. */
 const ADVICE_TO_UPLOAD_AGAIN =
   /upload all of it again|After that, upload the file again|Upload its file again|(?<!do not )upload it again\b/
 
@@ -161,7 +161,10 @@ function expectTheUploadStep(): void {
 const adviceToUploadAgain = () =>
   ADVICE_TO_UPLOAD_AGAIN.exec(document.querySelector('main')?.textContent ?? '')?.[0]
 
-/** Every text the query and mutation caches hold, in any object they reach, errors included. */
+/**
+ * The texts in the query and mutation caches, errors included: each string reached through the
+ * objects' own keys, so not a `Map`'s or a `Set`'s entries.
+ */
 function textsInMemory(queryClient: QueryClient): string[] {
   const texts: string[] = []
   const seen = new Set<unknown>()
@@ -170,7 +173,7 @@ function textsInMemory(queryClient: QueryClient): string[] {
       texts.push(value)
     } else if (typeof value === 'object' && value !== null && !seen.has(value)) {
       seen.add(value)
-      // An error's message and cause are not enumerable, and a file's name is its class's getter.
+      // A file's name and an error's default name sit on the prototype, which `ownKeys` leaves out.
       for (const key of [...Reflect.ownKeys(value), 'name', 'message', 'cause']) {
         collectTexts(Reflect.get(value, key))
       }

@@ -29,8 +29,8 @@ async function sendAndGetRejection(path: string): Promise<unknown> {
 // request that reached the real network would be rejected with a connection error instead.
 const refusedByMsw = { cause: expect.objectContaining({ type: 'error' }) }
 
-// Each test that sends an unanswered request takes the record itself, or ends the test itself:
-// setup.ts ends every test, and a record left behind fails it.
+// Each `test` below that sends an unanswered request takes the record itself: setup.ts ends every
+// test, and a record left behind fails it, as the `test.fails` ones rely on.
 test('GivenNoHandlerForARequest_WhenATestSendsIt_ThenItFailsAsANetworkErrorAndIsRecorded', async () => {
   const rejection = await sendAndGetRejection('/api/v1/no-handler?token=kept-out')
 
@@ -75,8 +75,8 @@ test('GivenAnOverrideAndAnUnansweredRequest_WhenHandlersAreResetAndRequestsCheck
   expect(takeUnhandledRequests()).toEqual(['GET /api/v1/override'])
 })
 
-// The rest check setup.ts's own afterEach, each within its own test: onTestFinished runs after the
-// afterEach hooks, and test.fails passes only when its test, hooks included, fails.
+// Several tests below check setup.ts's own afterEach, each within its own test: onTestFinished runs
+// after the afterEach hooks, and test.fails passes only when its test, hooks included, fails.
 test('GivenAnOverride_WhenItsTestEnds_ThenSetupDropsItBeforeTheNextTest', () => {
   server.use(http.get('/api/v1/override', () => HttpResponse.json({ answered: true })))
 

@@ -15,7 +15,7 @@ export interface CardProps extends Omit<ComponentPropsWithRef<'section'>, 'class
 }
 
 /**
- * The box every screen groups its content in: white on the page's grey, or tinted by its tone
+ * The box a screen groups its content in: white on the page's grey, or tinted by its tone
  * (ADR-216). Give it an `aria-labelledby` when it is a part of the page worth jumping to; a section
  * with no name is no landmark.
  */

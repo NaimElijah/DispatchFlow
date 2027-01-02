@@ -14,7 +14,7 @@ export interface PageHeaderProps {
 }
 
 /**
- * The top of every page: where it is, its heading, and its buttons at the far side (ADR-216). The
+ * The top of a page: where it is, its heading, and its buttons at the far side (ADR-216). The
  * path is text, not links: the menu above it leads to the same pages.
  */
 export function PageHeader({ title, path = [], badge, children }: PageHeaderProps) {

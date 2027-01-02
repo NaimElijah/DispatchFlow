@@ -22,7 +22,10 @@ import { RowFormElement } from './row/RowForm.tsx'
 
 const columnHelper = createDataTableColumns<RosteredDriver>()
 
-/** A vehicle's name, as a warning when no plan can use it: it is retired, or not in the fleet. */
+/**
+ * A vehicle's name, shown as a warning when the vehicle is retired. A vehicle that the fleet
+ * register lacks shows a warning that says so instead.
+ */
 export function RosterVehicleName({
   vehicle,
 }: {
@@ -40,8 +43,8 @@ export function RosterVehicleName({
 }
 
 /**
- * The vehicle a driver takes: `NOT_SET` still takes the default from a fill, `NO_VEHICLE` doesn't. It is
- * a list to choose from while it can be changed.
+ * The vehicle a driver takes. A fill may still give a `NOT_SET` driver their default vehicle, and
+ * never a `NO_VEHICLE` one. It is a list to choose from while it can be changed.
  */
 function VehicleCell() {
   const { t } = useTranslation('fleet')
@@ -102,14 +105,20 @@ function ShiftCell() {
   )
 }
 
-/** How much the row's vehicle carries, so another choice shows its own before it is saved. */
+/**
+ * How much the row's vehicle carries. While the vehicle can be changed, it is the one chosen in the
+ * row, so its figures show before the choice is saved.
+ */
 function CapacityCell({ of }: { readonly of: 'capacityKg' | 'capacityLitres' }) {
   const language = useLanguage()
   const { vehicle } = useRosterRow()
   return vehicle && <bdi>{formatNumber(vehicle.vehicle[of], language)}</bdi>
 }
 
-/** The row's save button, and whether what the row holds is saved, for a screen reader too. */
+/**
+ * The row's save button, while something in the row can be changed, and whether what the row holds
+ * is saved, for a screen reader too.
+ */
 function SaveCell() {
   const { t } = useTranslation('fleet')
   const { t: tCommon } = useTranslation('common')
@@ -170,7 +179,7 @@ function DepotsCell() {
   )
 }
 
-/** Whether a driver may be planned, and if not, why (ADR-062, FR-193). */
+/** Whether a driver's record and account let them be planned, and if not, why (ADR-062, FR-193). */
 function DriverStatus({ status }: { readonly status: RosterEntry['status'] }) {
   const { t } = useTranslation('fleet')
   switch (status) {
@@ -235,16 +244,20 @@ function columnsFor(t: TFunction<'fleet'>, isPast: boolean) {
 export interface RosterTableProps {
   readonly rows: readonly RosteredDriver[]
   readonly editing: RosterEditing
-  /** The account ID of the driver last added, whose vehicle takes the focus. */
+  /**
+   * The account ID of the driver added last while the focus was still in their row: the focus goes
+   * to their vehicle.
+   */
   readonly added: string | undefined
   /** Called when a save took away the fields that had the focus. */
   readonly onNothingLeft: () => void
 }
 
 /**
- * The drivers on a date's roster, one row each, whatever their status: a driver who won't be planned
- * stays, and their status says why (ADR-062). Until the date passes, each row changes its driver's
- * shift and vehicle, and saves them with its own button.
+ * The drivers on a date's roster, one row each, whatever their status: a driver whose record or
+ * account keeps them out of plans stays, and their status says why (ADR-062). Until the date
+ * passes, a row changes its driver's shift and vehicle, and saves them with its own button. For a
+ * driver who can't be planned, it can only take their vehicle off.
  */
 export function RosterTable({ rows, editing, added, onNothingLeft }: RosterTableProps) {
   const { t } = useTranslation('fleet')

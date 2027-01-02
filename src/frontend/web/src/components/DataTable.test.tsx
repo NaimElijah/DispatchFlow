@@ -8,7 +8,7 @@ import stylesheet from './DataTable.module.css?inline'
 import { DataTable } from './DataTable.tsx'
 import { createDataTableColumns } from './dataTableColumns.ts'
 
-/** A refused import row, as #224's table shows one. */
+/** A refused import row, as the import screen's table shows one. */
 interface Row {
   readonly row: number
   readonly customer: string | null

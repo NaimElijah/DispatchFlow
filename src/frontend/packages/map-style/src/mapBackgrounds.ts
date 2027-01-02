@@ -3,7 +3,10 @@ import { namedFlavor, type Flavor } from '@protomaps/basemaps'
 /** The Protomaps flavour drawn under the routes: light, so route colours stand out on it. */
 export const FLAVOR = 'light'
 
-/** What a route is drawn over: the basemap's fills and roads, not its labels, borders or rails. */
+/**
+ * What a route is drawn over: the basemap's fills and roads, not its labels, borders or rails. The
+ * flavour's other road and casing keys are left out, since each repeats a colour listed here.
+ */
 const BACKGROUNDS = [
   'earth',
   'background',
@@ -47,9 +50,9 @@ const BACKGROUNDS = [
 
 /**
  * Every colour of the basemap a line or a mark is drawn over, each with its name: its fills and roads,
- * and every kind of land cover, but not its labels, borders or rails. Both apps check that what they
- * draw on the map reaches a 3:1 contrast with each (WCAG 2.2 SC 1.4.11, NFR-46): `routeColour`'s
- * colours here, and the theme's colours of the map's layers in the web app.
+ * and every kind of land cover, but not its labels, borders or rails. Tests hold `routeColour`'s
+ * colours, in this package, and the line of a moved location, in the web app, to a 3:1 contrast
+ * with each (WCAG 2.2 SC 1.4.11, NFR-46).
  *
  * @throws Error when the basemap has no land cover, which would leave a check passing on too little
  */

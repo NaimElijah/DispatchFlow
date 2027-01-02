@@ -1226,7 +1226,8 @@ describe('a file while the orders may be in already', () => {
     expect(isDisabled('Confirm import')).toBe(false)
   })
 
-  // Its own Try again beside the confirmation's, under the same title, once brought a day in twice.
+  // The failed upload's alert has the confirmation's title. When it kept its own Try again beside
+  // the confirmation's, a day came in twice.
   test.each([
     ['ThePreviewStill', stillAPreview, 'The server could not be reached.'],
     ['AReadThatFails', () => problem(500, 'UNEXPECTED_ERROR'), 'Something went wrong.'],
@@ -1826,7 +1827,7 @@ describe("the preview's hour", () => {
   })
 
   // The core measures the hour as it is read, so it calls a preview gone while a confirmation that was
-  // in time is still being stored. Only a confirmation's own answer waits for that one.
+  // in time is still being stored. Only another confirmation waits for that one.
   test.each([
     ['ReadRightAfterIt', 'at once'],
     ['ReadWithTryAgain', 'try again'],

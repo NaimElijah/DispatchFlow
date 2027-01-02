@@ -5,42 +5,48 @@
  * The flag labels say each reason in words, never by colour alone (NFR-46), in DL §17's terms: an
  * address flag is a doubt about a customer's location.
  *
- * In `flagged`, `backlog` counts the *lookups* that still wait: each finds one customer's address on
- * the map, and may flag it (FR-64). At most 1,000 run a day (NFR-135). Only a screen reader gets its
- * `announced` texts, which hold no count, so they aren't read out again as the number changes.
+ * In `flagged`, `backlog` counts the *lookups* that still wait: each looks for one customer's
+ * address on the map, and may flag it (FR-63, FR-64). At most 1,000 run a day (NFR-135). Only a
+ * screen reader gets its `announced` texts, which hold no count, so they aren't read out again as
+ * the number changes.
  *
- * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place, or
- * chooses the place on the map (#220, #227): *location*, never "pin", which in Planning fixes an
- * order to a vehicle. In `heading`, `<name>` marks the customer's name, which the screen isolates in
+ * `placeLocation` is the screen where a dispatcher drags a flagged customer's location into place,
+ * or chooses the place on the map: *location*, never "pin", which in Planning fixes an order to a
+ * vehicle or a driver. In `heading`, `<name>` marks the customer's name, which the screen isolates
+ * in its own `<bdi>` (NFR-136).
+ *
+ * `customerForm` is the form that registers a customer. A customer's default window and service
+ * time stand in for an order's own when the order gives none (BR-49, BR-124). A customer saved with
+ * no window takes the company's (FR-125). The company has no default service time until its
+ * settings can be changed (FR-184), so a customer saved without one has none, and an order that
+ * gives none is then refused (BR-124).
+ *
+ * `orderForm` is the form that places an order: priority 1 is the most important, as the ARD's
+ * Appendix A has it (BR-53). `customerPicker` finds the order's customer by name, phone or address
+ * (FR-134). `{{count}}` in `cut` and `found` is how many customers the list shows. `orderList` is
+ * the list of every order: its `{{count}}` is how many orders it shows, and `foundMore` says only
+ * that more match than those, never how many.
+ *
+ * `importScreen` is the screen where an orders file is uploaded, checked, then confirmed or
+ * discarded. A rejected row is left out of the import, never imported, and the count of rows that
+ * should import is the preview's, no promise: confirming checks every row again (FR-204, ADR-172),
+ * so `result` words the confirmation's own answer. `discard` deletes a preview's rows at once
+ * (FR-399). In `confirm.shouldImport`, `<file>` marks the file's name, which the screen isolates in
  * its own `<bdi>` (NFR-136).
  *
- * `customerForm` is the form that registers a customer (#203). A customer's default window and
- * service time stand in for an order's own when the order gives none (FR-125). With no window, the
- * customer takes the company's window. The company has no default service time until FR-184, so a
- * customer saved without one has none, and an order that gives none is refused (BR-124).
+ * `away` is for a dispatcher back on the screen after leaving it during a confirmation. The file's
+ * name isn't kept, so `away.fileHeading` stands in for it as a heading, and `away.file` inside
+ * `confirm.shouldImport`.
  *
- * `orderForm` is the form that places an order (#212): priority 1 is the most important, as the
- * ARD's Appendix A has it (BR-53). `customerPicker` finds the order's customer by name, phone or
- * address (FR-134). `{{count}}` in `cut` and `found` is how many customers the list shows.
- * `orderList` is the list of every order (#533): its `{{count}}` is how many orders it shows, and
- * `foundMore` says only that more match than those, never how many.
- *
- * `importScreen` is the screen where an orders file is uploaded, checked, then confirmed or discarded
- * (#224, #231). A rejected row is left out of the import, never imported, and the count of rows that
- * should import is the preview's, no promise: confirming checks every row again (FR-204, ADR-172), so
- * `result` words the confirmation's own answer. `discard` deletes a preview's rows at once (FR-399).
- * In `confirm.shouldImport`, `<file>` marks the file's name, which the screen isolates in its own
- * `<bdi>` (NFR-136). `away` is for a dispatcher back on the screen after leaving it during a
- * confirmation (#515): the file's name isn't kept, so `fileHeading` stands for it alone and `file` in
- * `confirm.shouldImport`. `importColumns` names each column of the file by its key, which a refusal sends
- * and the screen never shows alone (ADR-043). `importErrors` words a row's errors, with what to
- * correct in the row and never what to upload, which the screen says once for all of them, since a
- * file uploaded again after a confirmation can add its orders twice (NFR-144). The screen in turn
- * sends the user to each row's own words: a row whose address several customers share is not fixed in
- * the file but added in *New order*. `codes` goes by the row error's code, and `refusals` by the
- * `refusal` a `FIELD_REFUSED` carries, after its column's name. `sharedAddress` is
- * `AMBIGUOUS_ADDRESS`'s text where the customers it would list are not at hand. `_one`, `_two` and `_other` are
- * i18next's plural forms: Hebrew has one for two, so both files do.
+ * `importColumns` names each column of the file by its key, which a refusal sends and the screen
+ * never shows alone (ADR-043). `importErrors` words a row's errors, with what to correct in the row
+ * and never what to upload, which the screen says once for all of them, since a file uploaded again
+ * after a confirmation can add its orders twice (NFR-144). The screen in turn sends the user to
+ * each row's own words: a row whose address several customers share is not fixed in the file but
+ * added in *New order*. `codes` goes by the row error's code, and `refusals` by the `refusal` a
+ * `FIELD_REFUSED` carries, after its column's name. `sharedAddress` is `AMBIGUOUS_ADDRESS`'s text
+ * where the customers it would list are not at hand. `_one`, `_two` and `_other` are i18next's
+ * plural forms: Hebrew has one for two, so both files do.
  */
 export const orders = {
   customerForm: {

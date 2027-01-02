@@ -6,7 +6,7 @@ import type {
 } from '@maplibre/maplibre-gl-style-spec'
 // The basemaps version in package.json, 5.7.2, must match the tiles, fonts and sprite the root
 // justfile pins as protomaps_build and basemaps_assets_commit: its layers read their fields, font
-// stacks and sprite names. A bump of one checks the other.
+// stacks and sprite names. Whoever bumps one checks the other.
 import { layers, namedFlavor } from '@protomaps/basemaps'
 import { FLAVOR } from './mapBackgrounds.ts'
 
@@ -23,10 +23,10 @@ const ATTRIBUTION =
 /** The basemap's one layer of places of interest, whose icon is named after each place's kind. */
 const POIS_LAYER = 'pois'
 
-// The pinned sprite has an icon for every kind the pois layer draws but this one, so a town hall
-// would show no icon, and MapLibre would log that the image could not be loaded. It borrows the
-// building icon until the sprite pinned at basemaps_assets_commit has a townhall icon; then delete
-// the swap (#385).
+// The pois layer names an icon for each place kind it draws, and the pinned sprite has each of
+// those icons but a town hall's, so a town hall would show no icon, and MapLibre would log that the
+// image could not be loaded. It borrows the building icon until the sprite pinned at
+// basemaps_assets_commit has a townhall icon; then delete the swap.
 /** The place kind the pinned sprite has no icon for. */
 const TOWN_HALL_KIND = 'townhall'
 /** The sprite's icon a town hall shows instead. */
@@ -35,7 +35,10 @@ const TOWN_HALL_ICON = 'building'
 /** The placeholders MapLibre fills in a glyphs URL, one file per font and range of characters. */
 const GLYPH_PLACEHOLDERS = ['{fontstack}', '{range}'] as const
 
-/** Where the map's files are, each on the app's own origin (NFR-209, ADR-084). */
+/**
+ * What {@link buildMapStyle} needs: the labels' language, and where the map's files are, each on
+ * the app's own origin (NFR-209, ADR-084).
+ */
 export interface MapStyleOptions {
   /** The screen's language, which the labels are written in. */
   language: Language
@@ -80,11 +83,11 @@ export function withTownHallIcon(basemapLayers: LayerSpecification[]): LayerSpec
 }
 
 /**
- * Builds the MapLibre style both apps draw their maps with: Protomaps' light basemap from our
- * own PMTiles file, labelled in the screen's language, with our own fonts and sprite (ADR-084,
- * TS §12). The source carries the OpenStreetMap attribution. Town halls take the building icon,
- * which the pinned sprite has, in place of their own, which it lacks. Pure: the same options give
- * an equal style, so a caller rebuilds it only when the language changes.
+ * Builds the MapLibre style for the apps' maps: Protomaps' light basemap from our own PMTiles file,
+ * labelled in the screen's language, with our own fonts and sprite (ADR-084, TS §12). The source
+ * carries the OpenStreetMap attribution. Town halls take the building icon, which the pinned sprite
+ * has, in place of their own, which it lacks. Pure: the same options give an equal style, so a
+ * caller rebuilds it only when an option changes, such as the language.
  *
  * @throws RangeError when `glyphsUrl` lacks `{fontstack}` or `{range}`, since MapLibre would then
  *   ask for one file for every label and draw none

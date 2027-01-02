@@ -58,10 +58,10 @@ export function previewOf(rows: readonly Row[], importId = IMPORT_ID): Preview {
 }
 
 /**
- * The demo's file (ARD §5.2): 60 rows, rows 2 to 61, whose row 17 has a window that ends before it
- * starts, so 59 should import. Row 17 is as the running core sends it: a field it refuses leaves the
- * row without `fields` but with its cells' text as the file has it (FR-420), and it names the
- * window by its start.
+ * A preview modelled on the demo's file (ARD §5.2: about 60 orders, one row made invalid): 60 rows,
+ * numbered 2 to 61. Row 17's window ends before it starts, so 59 should import (ADR-172). Row 17 is
+ * as the running core sends it: a field it refuses leaves the row without `fields` but with its
+ * cells' text as the file has it (FR-420), and it names the window by its start.
  */
 export function demoPreview(importId = IMPORT_ID): Preview {
   return previewOf(
@@ -97,7 +97,7 @@ export function demoPreview(importId = IMPORT_ID): Preview {
   )
 }
 
-/** What an upload sent: the parts of its form, and each part's file name. */
+/** What an upload sent: its parts' names, and the file name and text of its `file` part. */
 export interface ReceivedUpload {
   readonly parts: readonly string[]
   readonly fileName: string | undefined
@@ -152,7 +152,7 @@ export function startImportCore({
   return { uploads }
 }
 
-/** An ID of the given kind's number, such as the third new order's. */
+/** A made-up ID for one kind of record, such as a new order, told apart by `index`, from 0. */
 const idOf = (kind: number, index: number) =>
   `0190a5e2-0000-7000-8${kind}00-${String(index + 1).padStart(12, '0')}`
 
@@ -177,8 +177,8 @@ export function outcomeOf({
 }
 
 /**
- * The demo's row 17 as the confirmation leaves it out: the core repeats an unreadable row's own
- * error, its window refused, since it cannot check such a row again.
+ * A row the confirmation left out for its window, by its number, such as `demoPreview`'s row 17:
+ * the core repeats an unreadable row's own error, since it cannot check such a row again.
  */
 export const leftOutForItsWindow = (row: number): Rejected => ({
   row,

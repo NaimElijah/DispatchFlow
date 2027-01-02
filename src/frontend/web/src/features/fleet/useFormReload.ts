@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { FormSave } from '../../components/form/useFormSending.ts'
 
-/** A form's reload after a refused save, and the save as the form is to watch it meanwhile. */
+/** A form's reload after a failed save, and the save as the form is to watch it meanwhile. */
 export interface FormReload {
-  /** Where the last reload is: `no` before one, and after one that worked. */
+  /** Where the last reload is: `no` before one, after one that worked, and once a save starts. */
   readonly state: 'no' | 'underway' | 'failed'
-  /** How many worked, for an effect that moves the focus once the form is drawn anew. */
+  /**
+   * How many reloads have worked, for an effect that moves the focus once the form is drawn anew.
+   */
   readonly count: number
   /** Reads again; a press while it already does is ignored. */
   readonly reload: () => Promise<void>
@@ -16,12 +18,13 @@ export interface FormReload {
 }
 
 /**
- * Reloads a form without losing anything unsaid. Until the records are read the refusal stays and the
- * fields are locked: an edit made meanwhile would be lost. A read that fails keeps the form's input,
- * and still offers the reload. One that works takes the refusal away.
+ * Reloads a form after a failed save. Until the records are read, the failure stays and the fields
+ * are locked: an edit made meanwhile would be lost. A read that fails keeps the form's input, and
+ * still offers the reload. One that works takes the failure away.
  *
  * @param save the form's save
- * @param reread reads the records again, puts them in the form, and says whether they could be read
+ * @param reread reads the records again, takes from them what the next save needs, and says whether
+ *   they could be read
  */
 export function useFormReload(save: FormSave, reread: () => Promise<boolean>): FormReload {
   const [state, setState] = useState<FormReload['state']>('no')
@@ -48,7 +51,7 @@ export function useFormReload(save: FormSave, reread: () => Promise<boolean>): F
     save: {
       isPending: save.isPending || state === 'underway',
       error: save.error,
-      // The refusal goes once the reload has read, not as it is pressed.
+      // The failure goes once the reload has read, not as it is pressed.
       reset: () => undefined,
     },
   }

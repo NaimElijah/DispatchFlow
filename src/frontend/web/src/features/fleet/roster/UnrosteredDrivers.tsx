@@ -18,7 +18,9 @@ import { RowFormElement } from './row/RowForm.tsx'
 
 const columnHelper = createDataTableColumns<OpenShift>()
 
-/** A driver's default shift, or its fields while it is being added to the date. */
+/**
+ * A driver's default shift, or the fields for a shift while the driver is being added to the date.
+ */
 function ShiftCell({ driver: { defaultShift } }: UnrosteredDriver) {
   const { t } = useTranslation('fleet')
   const adding = useContext(AddShiftContext)
@@ -127,15 +129,17 @@ export interface UnrosteredDriversProps {
 }
 
 /**
- * The active drivers who aren't on the date yet, with the defaults a fill would give them, each with
- * a button that adds them with a shift of their own. A driver whose shift is open stays on the list
- * when a fill or someone else adds them meanwhile, so what was typed isn't lost.
+ * The drivers whose record is active and who aren't on the date yet, each with their default shift
+ * and vehicle and a button that adds them with a shift of their own. One whose account is no longer
+ * an active driver is listed too, and adding them is refused (ADR-062). A driver whose shift is
+ * open stays on the list when a fill or someone else adds them meanwhile, so what was typed isn't
+ * lost.
  */
 export function UnrosteredDrivers({ unrostered, editing, onRostered }: UnrosteredDriversProps) {
   const { t } = useTranslation('fleet')
   const id = useId()
   const [open, setOpen] = useState<readonly OpenShift[]>([])
-  // An object for each cancel, so a second one of the same driver moves the focus too.
+  // An object for each cancel, so a second cancel of the same driver moves the focus too.
   const [cancelled, setCancelled] = useState<{ readonly accountId: string }>()
   useEffect(() => {
     if (cancelled !== undefined) {

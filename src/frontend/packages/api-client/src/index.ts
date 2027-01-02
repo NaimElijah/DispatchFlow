@@ -3,6 +3,8 @@
  * `contracts/client-api/v1` and a client over them. The types are generated at setup and before
  * every check, never committed.
  *
+ * Only the web app uses it so far: the phone app takes it once it joins the pnpm workspace.
+ *
  * @module @dispatchflow/api-client
  */
 export {

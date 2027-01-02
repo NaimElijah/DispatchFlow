@@ -8,17 +8,19 @@ type Schemas = components['schemas']
 /** The phone and the address of a customer about to be saved, as `findLikelyDuplicateCustomers` takes them. */
 export type DuplicateCheckBody = Schemas['FindLikelyDuplicateCustomersRequest']
 
-/** One customer the new one likely duplicates, and which of the two it shares. */
+/** One customer the new one likely duplicates, and whether it shares the phone, address or both. */
 export type LikelyDuplicate = Schemas['LikelyDuplicate']
 
 /**
  * Asks the core which active customers have the same phone or address as a customer about to be
- * saved (FR-212): `mutateAsync(body)` sends it to `findLikelyDuplicateCustomers`, which only reads.
- * It runs when the dispatcher presses Save, not as they type, so it is a mutation rather than a
- * query: one check for one press. A failure rejects with a `RequestError`, which the form shows.
+ * saved (FR-212): `mutateAsync(body)` sends those two to `findLikelyDuplicateCustomers`, which only
+ * reads. The form runs it on *Save customer*, not as the dispatcher types, so it is a mutation
+ * rather than a query. A failure rejects with a `RequestError`, which the form shows.
  *
- * The phone, the address and the customers found are personal data: never logged (NFR-19), and
- * kept only while the form shows the warning.
+ * The phone, the address and the customers found are personal data: never logged (NFR-19), and held
+ * only in the mutation's memory. The form resets the mutation as the phone or the address changes
+ * and once the customer is saved. A check still on its way when the form goes away is kept until it
+ * ends.
  */
 export function useLikelyDuplicateCheck() {
   return useMutation<readonly LikelyDuplicate[], Error, DuplicateCheckBody>({

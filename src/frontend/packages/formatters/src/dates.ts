@@ -8,8 +8,9 @@ const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const LOCAL_TIME = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/
 
 /**
- * An instant's calendar date and clock time in Israel. `en-GB` only fixes the digits; the parts are
- * assembled by hand below, so the output is the same in both interface languages (NFR-68).
+ * Splits an instant into its calendar date and clock time in Israel. `en-GB` only fixes the digits;
+ * the parts are assembled by hand below, so the output is the same in both interface languages
+ * (NFR-68).
  */
 const israelClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: ISRAEL_TIME_ZONE,
@@ -52,8 +53,8 @@ function israelPartsOf(instant: Date): IsraelParts {
 }
 
 /**
- * Tells whether a text is a calendar date as the API and the app's addresses carry it,
- * `YYYY-MM-DD`, and a day the calendar has: `2026-02-30` and `2027-02-29` are not.
+ * Tells whether a text is a calendar date as the API and the web app's URLs carry it, `YYYY-MM-DD`,
+ * and a day the calendar has: `2026-02-30` and `2027-02-29` are not.
  */
 export function isLocalDate(text: string): boolean {
   const match = LOCAL_DATE.exec(text)
@@ -61,7 +62,7 @@ export function isLocalDate(text: string): boolean {
     return false
   }
   const [year, month, day] = match.slice(1).map(Number)
-  // setUTCFullYear rolls an impossible day over into the next month, so only a real date
+  // setUTCFullYear rolls an impossible day or month over into another, so only a real date
   // round-trips. Date.UTC would read a year below 100 as 1900 plus it, and refuse 0027-01-05.
   const date = new Date(0)
   date.setUTCFullYear(year, month - 1, day)

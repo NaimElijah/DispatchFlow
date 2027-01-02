@@ -1,9 +1,10 @@
 import { ESLint } from 'eslint'
 import { expect, test } from 'vitest'
 
-// The package's own eslint.config.js, its type-reading layer included, which reads only the files a
-// tsconfig holds, so the code is linted as the text of a file that exists. The web dev image never
-// generates, so only types may come from the generated file (ADR-161 decision 6).
+// These tests lint code with the package's own eslint.config.js, its type-reading layer included.
+// That layer refuses a file that no tsconfig holds, unless the configuration names it, so the code
+// is linted as the text of a file that exists. The web dev image never generates, so only types may
+// come from the generated file (ADR-161 decision 6).
 const eslint = new ESLint()
 const A_FILE_OF_THE_PACKAGE = 'src/problems.ts'
 

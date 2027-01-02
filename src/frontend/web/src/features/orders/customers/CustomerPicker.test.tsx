@@ -156,7 +156,7 @@ const isListOpen = () => picker().getAttribute('aria-expanded') === 'true'
 const highlightedOption = () =>
   document.getElementById(picker().getAttribute('aria-activedescendant') ?? '')?.textContent
 
-/** Finds what the list shows, and not the status that says the same to a screen reader. */
+/** Finds a text shown on the screen, and not in the status that tells a screen reader the same. */
 const findShown = (text: string) => screen.findByText(text, { ignore: '[role="status"]' })
 
 const pressSave = (user: User) => user.click(screen.getByRole('button', { name: 'Save' }))
@@ -827,7 +827,7 @@ describe('the customer picker', () => {
     expect(highlightedOption()).toBeUndefined()
     await user.keyboard('{Enter}')
 
-    // With a customer chosen, Enter in the box saves the form, as in every other field.
+    // With a customer chosen, Enter in the box saves the form, as in a text field.
     await waitFor(() => expect(saved).toEqual([DANA.customerId]))
     expect(picker()).toHaveProperty('value', 'Dana Levi')
   })

@@ -20,10 +20,11 @@ function mergeCustomerPages({ pages }: InfiniteData<CustomerPage>): readonly Cus
 }
 
 /**
- * Every customer, retired ones included, by name then ID, a page at a time through `listCustomers`
- * (FR-56): `fetchNextPage` reads the page after the ones already read, while the last says more
- * follow. The next page starts after every row the core has answered so far, so it is asked for by
- * that count, a customer answered twice counted twice; `data` holds each customer once.
+ * Every customer but the anonymized ones, retired ones included, by name then ID, a page at a time
+ * through `listCustomers` (FR-56): `fetchNextPage` reads the page after the ones already read,
+ * while the last says more follow. The next page starts after every row the core has answered so
+ * far, so it is asked for by that count, a customer answered twice counted twice; `data` holds each
+ * customer once.
  *
  * The pages are personal data: they stay in TanStack Query's memory only while the customers page is
  * open, a search on it included (NFR-230), and are never logged.

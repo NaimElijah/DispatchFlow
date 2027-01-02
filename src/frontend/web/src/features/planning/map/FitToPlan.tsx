@@ -16,10 +16,11 @@ export interface FitToPlanProps {
 }
 
 /**
- * Moves the map to show a plan when it loads, and again when a new version has its stops elsewhere. A
- * dispatcher who then moves the map finds it where they left it, whatever is read again. When a read
- * failed, the map shows what is known, and moves once more when the rest is. It draws nothing, and
- * goes inside `BaseMap`.
+ * Moves the map to show a plan when it loads, and again when a new version of it has its stops
+ * and depots within another box. In between, a dispatcher who moves the map finds it where they
+ * left it, whatever is read again: a customer's corrected location doesn't move it. When a read
+ * failed, the map shows what is known, and moves once more when the rest is. It draws nothing,
+ * and goes inside `BaseMap`.
  */
 export function FitToPlan({ planId, planVersion, points, isWhole, lastFitRef }: FitToPlanProps) {
   const { current: map } = useMap()

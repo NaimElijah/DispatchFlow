@@ -6,7 +6,10 @@ import type { components } from './generated/client-api.ts'
  */
 export type Problem = components['schemas']['Problem']
 
-/** One failing item of a problem: a field, a parameter, or the request as a whole. */
+/**
+ * One item of a problem's `errors`: a failing field, parameter or whole request of a 400, or one of
+ * the several refusals of a 422.
+ */
 export type ProblemItem = components['schemas']['ProblemItem']
 
 /** The parameter a failing item names, and where the request carried it. */

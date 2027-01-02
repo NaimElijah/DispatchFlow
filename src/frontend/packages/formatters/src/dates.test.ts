@@ -88,8 +88,8 @@ describe('local dates and times', () => {
     }
   })
 
-  // A file's mistyped year, such as 05/01/0027, reaches the screen as it is (#224). Date.UTC reads a
-  // year below 100 as 1900 plus it, so a check through it refused every such date.
+  // A file's mistyped year, such as 05/01/0027, reaches the screen as it is. Date.UTC reads a year
+  // below 100 as 1900 plus it, so a check through it would refuse every such date.
   test('GivenAYearBelow100_WhenFormatted_ThenItIsADateLikeAnyOther', () => {
     for (const [text, shown] of [
       ['0027-01-05', '05/01/0027'],

@@ -1,11 +1,12 @@
 /**
  * DispatchFlow's interface strings in its two languages, English and Hebrew, for both apps
  * (ADR-089, TS §12): data, types and the {@link isLanguage} guard. Each app sets up i18next itself.
+ * Only the web app does so far: the phone app takes the package once it joins the pnpm workspace.
  *
  * Each area has its own namespace, with one file per language: `en/<area>.ts` defines the
  * namespace's keys, and `he/<area>.ts`, typed against it, must have the same ones. The `shell`
- * namespace is each app's frame: its navigation, its not-found and error pages. `common` holds the
- * shared components' strings, and `problems` the text and next step of every refusal they show
+ * namespace is the web app's frame: its navigation, its not-found and error pages. `common` holds
+ * the shared components' strings, and `problems` the text and next step of every refusal they show
  * (NFR-144).
  *
  * @module @dispatchflow/i18n

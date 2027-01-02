@@ -68,9 +68,10 @@ export function isProblem(value: unknown): value is Problem {
 /**
  * How a call to the core failed, as a screen acts on it:
  *
- * - `stale`: `STALE_VERSION`, someone else changed the record since it was read (ADR-057). The
- *   user's input is kept, and the screen offers a reload or refetches.
- * - `busy`: `TRY_AGAIN_LATER`, the core lost a race or a lock four times (ADR-121 decision 4).
+ * - `stale`: `STALE_VERSION`, the record changed since it was read (ADR-057). The user's input is
+ *   kept, and the screen offers a reload or refetches.
+ * - `busy`: `TRY_AGAIN_LATER`, as when the core lost a race or a lock four times (ADR-121
+ *   decision 4). A 503 with no problem is `busy` too.
  * - `refused`: the core refused the request, for a rule or a malformed request.
  * - `unexpected`: the core failed, something in front of it did, or its answer broke off. A
  *   write may be stored, so the screen reloads before the user sends it again; a read changed

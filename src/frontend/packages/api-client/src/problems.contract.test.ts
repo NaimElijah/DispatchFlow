@@ -8,8 +8,8 @@ import {
 } from './problems.ts'
 
 // The generated types carry no `pattern`, so the two patterns problems.ts holds are pinned here to
-// the contract the types come from: a change to either fails this test, and is then made in
-// problems.ts too (ADR-161).
+// the contract the types come from: a pattern changed in only one of the two files fails this test
+// until both match again (ADR-161).
 
 const CONTRACT = readFileSync(
   new URL('../../../../../contracts/client-api/v1/openapi.yaml', import.meta.url),

@@ -21,7 +21,7 @@ export interface RosterRowState {
   readonly control: Control<RosterRowFormValues, unknown, RosterRowFormValues>
   readonly formId: string
   readonly sending: FormSending<RosterRowFormValues>
-  /** What became of the last save, translated, or an empty text. */
+  /** What the row says of its changes, such as saved or not saved yet, translated, or empty. */
   readonly outcome: string
 }
 

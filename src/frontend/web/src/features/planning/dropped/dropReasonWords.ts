@@ -19,9 +19,12 @@ export interface DropReasonWords {
 export interface DropReasonContext {
   readonly t: TFunction<'planning'>
   readonly language: Language
-  /** The plan's delivery date: a time on another day shows its date too (ADR-112). */
+  /** The plan's delivery date: a time on another day shows its date too (ADR-155). */
   readonly date: DeliveryDate
-  /** Whether the plan's solve left vehicles out, which the words then point to. */
+  /**
+   * Whether the plan's solve left vehicles out, which the words of a `NO_VEHICLE_AVAILABLE` drop
+   * then point to.
+   */
   readonly hasExcludedVehicles: boolean
 }
 

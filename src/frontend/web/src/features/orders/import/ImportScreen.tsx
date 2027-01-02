@@ -53,7 +53,7 @@ import { useMinutesLeft } from './useMinutesLeft.ts'
  */
 const LISTED_IN_SUMMARY = 5
 
-/** How long the core keeps a preview: one hour (FR-399). */
+/** How long a preview can be confirmed: one hour from its upload (FR-399). */
 const PREVIEW_LIFETIME_MS = 60 * 60_000
 
 /** The import's three steps, in order. */
@@ -280,9 +280,9 @@ const END_CODES = {
 
 /**
  * Why the preview is gone, and what to do next (FR-399, NFR-144): discarded here, in the good
- * colour, or ended otherwise, which the upload step under it offers to start again. It counts the
- * rows an import found confirmed left out, but never lists them: their own card may start below the
- * window's edge, and many of them would push the upload step past it. It takes the focus, so a
+ * colour, or ended otherwise, in red. The upload step comes under it. It counts the rows that an
+ * import found confirmed left out, since their card, under that step, may start below the window's
+ * edge. It never lists them: many would push the step past that edge. It takes the focus, so a
  * screen reader hears it (NFR-46).
  */
 function EndedMessage({ end, leftOut }: { readonly end: Ended; readonly leftOut: number }) {
@@ -350,8 +350,9 @@ function LeftOutRows({
 }
 
 /**
- * The minutes left to confirm a preview (FR-399). Once none is left, the screen asks the core what
- * became of it, which ends it; after a confirmation the core never answered, only Try again asks.
+ * The minutes left to confirm a preview (FR-399). Once none is left and no other call is on its
+ * way, the screen asks the core what became of the preview. After a confirmation that got no answer
+ * it doesn't ask: only Try again does.
  */
 function TimeLeft({
   endsAtMs,
@@ -370,9 +371,10 @@ function TimeLeft({
 }
 
 /**
- * The file's name and figures beside the rows: the preview's counts, when it expires and the
- * minutes left, or, once confirmed, the confirmation's own counts (ADR-172 decision 2). While its
- * orders may be in already, only the minutes left show: the rest says to upload the file again.
+ * The file's name and figures beside the rows: the counts of the rows as they show, when the
+ * preview expires and the minutes left, or, once confirmed, the confirmation's own counts (ADR-172
+ * decision 2). While its orders may be in already, the time it expires is left out, since that text
+ * says to upload the file again; the counts and the minutes left still show.
  */
 function FileFigures({
   fileName,
@@ -385,7 +387,7 @@ function FileFigures({
 }: {
   readonly fileName: string
   readonly preview: OrderImportPreview
-  /** The rows as they show: with the preview's reasons, or a refused confirmation's. */
+  /** The rows as they show: with the preview's reasons, or a confirmation's once it answered. */
   readonly rows: readonly OrderImportRow[]
   readonly outcome: OrderImportOutcome | undefined
   /** When the preview's hour ends, on the browser's own clock. */
@@ -462,18 +464,22 @@ interface Uploaded {
    * on the core's, and a computer an hour ahead of it would end every preview as it arrives.
    */
   readonly endsAtMs: number
-  /** The version the confirmation was sent with that the screen was left after, when one was. */
+  /**
+   * The `ETag` sent with a confirmation whose end nobody had seen when the screen was left. One a
+   * read answers wins over it.
+   */
   readonly etag?: string
-  /** How that confirmation failed, when the preview is one still. */
+  /** How that confirmation failed, when it neither ended the preview nor found no row valid. */
   readonly failureWhileAway?: RequestFailure
 }
 
 /**
- * What a confirmation answered for the preview on screen, or that the core never answered it. An
- * unanswered one stays so, even when the core turns out to hold a preview still, since it may be
- * working on it, until a later one is answered (`confirmed`, `nothingToImport`) or refused by a rule,
- * or the preview ends. No other file is uploaded until then. A later `TRY_AGAIN_LATER` leaves it: the
- * lock that one waited for may be the first one's.
+ * What a confirmation answered for the preview on screen, or that it got no answer. An unanswered
+ * one stays so, even when the core turns out to hold a preview still, since it may be working on
+ * it, until a later one is answered (`confirmed`, `nothingToImport`) or refused by a rule, until a
+ * read after a later one's moved version shows a preview still, or until the preview ends. No other
+ * file is uploaded until then. A later `TRY_AGAIN_LATER` leaves it: the lock that one waited for
+ * may be the first one's.
  */
 type Decision =
   | { readonly kind: 'confirmed'; readonly outcome: OrderImportOutcome }
@@ -498,9 +504,10 @@ interface Opening {
 }
 
 /**
- * What to open the screen with. A confirmation that ended while the screen was left says it itself,
- * where the core answered it: what it imported, that no row was valid, or how the preview ended. After
- * any other end the import is `uploaded` with no `decision` of the core's, which the screen then asks.
+ * Returns what the screen opens with, from the confirmation it was left after, if any. An answer
+ * that says what was imported, that no row was valid, or how the preview ended opens the screen on
+ * that. After any other end, a moved version among them, the import is `uploaded` with no word of
+ * the core's on what became of it, and the screen then asks.
  */
 function buildOpeningState(queryClient: QueryClient, away: EndedConfirmation | undefined): Opening {
   if (away === undefined) {
@@ -537,19 +544,20 @@ function buildOpeningState(queryClient: QueryClient, away: EndedConfirmation | u
  * discarding it; leaving the screen drops them, but for the `ETag` a confirmation was sent with. A
  * confirmation's answer replaces the preview's counts and reasons, since it checked every row again;
  * one that found no row valid keeps the preview (FR-413). A preview that ends, by its hour, a discard,
- * or another tab, returns the upload step with why, and with the file chosen last, or why it was
- * refused. As the hour ends the core is asked, but not after a confirmation it never answered: only
- * Try again asks then. The page's title and path hold no file name, which may name a customer
- * (ADR-076).
+ * or another tab, returns the upload step with why, and, unless the import is in, with the file
+ * chosen last, or why it was refused. As the hour ends the core is asked, but not after a
+ * confirmation that got no answer: only Try again asks then. The page's title and path hold no file
+ * name, which may name a customer (ADR-076).
  *
  * While the orders may be in already, no file can be uploaded: one chosen before, or whose upload
  * failed, is held. Once the import is in, it is forgotten, with its Try again: it is often the same
  * file, fixed, and would add every order without a reference twice (ADR-172).
  *
  * A confirmation whose end nobody has seen outlives the screen (`unseenConfirmation.ts`): as it opens
- * again, it waits for that one's answer, with nothing else to press, then shows it as if the
- * dispatcher had stayed, but for the preview's rows and the file's name, which are gone. Once an end
- * was shown, the next visit starts at the upload.
+ * again, it waits for that one's answer if it is still on its way, with nothing else to press, then
+ * shows it as if the dispatcher had stayed. The file's name is gone, and so are the preview's rows,
+ * unless the core still holds the preview and the screen reads them again. Once an end was shown,
+ * the next visit starts at the upload.
  */
 export function ImportScreen() {
   const { t } = useTranslation('orders')
@@ -572,7 +580,10 @@ export function ImportScreen() {
   )
 }
 
-/** The import screen's steps, from the upload or from how the confirmation it was left after ended. */
+/**
+ * The import screen's steps. They start at the upload or, for a dispatcher who left the screen
+ * during a confirmation, at how that confirmation ended.
+ */
 function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) {
   const { t } = useTranslation('orders')
   const queryClient = useQueryClient()
@@ -580,10 +591,10 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
   const [uploaded, setUploaded] = useState(opening.uploaded)
   const [decision, setDecision] = useState(opening.decision)
   const [ended, setEnded] = useState(opening.ended)
-  // Whether the screen still tells of the import it was left after, which it then says.
+  // Whether the screen still shows the import it was left after, and so says it is about that one.
   const [isOfEarlierVisit, setIsOfEarlierVisit] = useState(away !== undefined)
-  // The rows a confirmation found by reading the import again left out, which its answer, lost,
-  // would have listed.
+  // The rows left out by an import that the screen learned was confirmed by reading it, not from a
+  // confirmation's answer.
   const [endedLeftOut, setEndedLeftOut] = useState<readonly OrderImportRow[]>([])
   const isUnanswered = decision?.kind === 'unanswered'
   const decided = decision?.kind === 'unanswered' ? undefined : decision
@@ -597,13 +608,14 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
   const confirmed = decided?.kind === 'confirmed' ? decided.outcome : undefined
   // A confirmation's own answer wins over a read that failed before it.
   const readError = confirmed === undefined ? read.error : null
-  // A read refused as NOT_FOUND is a preview its sweep deleted, said as an ending.
+  // A read refused as NOT_FOUND is a preview discarded or past its hour, said as an ending.
   const readEnd =
     readError instanceof RequestError ? findPreviewEndReason(readError.failure) : undefined
   // Past the hour the core calls a preview gone even while a confirmation that was in time is being
-  // stored, so after one that got no answer that ends nothing: only another one's answer does.
+  // stored, so after one that got no answer, such a read ends nothing.
   const isGoneUnproven = isUnanswered && readEnd !== undefined && readEnd !== 'stale'
-  // The rows an import found confirmed left out, when the screen was left and no preview names them.
+  // The rows a confirmed import left out, by number and reasons alone, when a read says it is
+  // confirmed.
   const foundLeftOut = useMemo(
     () =>
       read.data?.data?.kind === 'CONFIRMED'
@@ -692,9 +704,11 @@ function ImportWork({ away }: { readonly away: EndedConfirmation | undefined }) 
   const forgetChosenFile = () => upload.chooseFile(null)
 
   /**
-   * The preview can be neither confirmed nor discarded any more: it leaves the cache.
+   * Ends a preview that can be neither confirmed nor discarded any more: it leaves the cache, and
+   * the upload step returns with why. An import that is in forgets the chosen file too.
    *
-   * @param leftOut the rows a confirmation found by reading the import left out, none otherwise
+   * @param why how it ended
+   * @param leftOut the rows left out, when a read found the import confirmed; none otherwise
    */
   const endPreview = (why: Ended, leftOut: readonly OrderImportRow[] = []) => {
     if (uploaded !== undefined) {

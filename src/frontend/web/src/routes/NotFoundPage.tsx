@@ -4,8 +4,9 @@ import { TextLink } from '../components/TextLink.tsx'
 import { usePageTitle } from '../components/usePageTitle.ts'
 
 /**
- * The page for an address no route matches, such as an unknown path or a plan date that is not a
- * real date. It shows inside the shell, with a way back to the planning screen.
+ * The page for an address no route matches, such as an unknown path or a date in an address that is
+ * not a real date. The router also shows it by default for a `notFound()`. It shows inside the
+ * shell, with a way back to the planning screen.
  */
 export function NotFoundPage() {
   const { t } = useTranslation('shell')

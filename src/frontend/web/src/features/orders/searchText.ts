@@ -1,4 +1,6 @@
-/** How long a search box waits after the last key before it searches, so a word costs one call. */
+/**
+ * How long a search box waits after the last key, so a word typed without a pause costs one call.
+ */
 export const SEARCH_DELAY_MS = 300
 
 /** The longest text a search takes: the address's length (ADR-106), as the contract caps it. */

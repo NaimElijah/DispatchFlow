@@ -9,7 +9,8 @@ import type { DeliveryDate } from '../../../lib/deliveryDate.ts'
  * where the date's own message can't show. The notice names the date alone, never a driver, and
  * stays until it is closed.
  *
- * @returns what a change calls when it fails; it says nothing while the date is still open
+ * @returns what a change calls when it fails. It says nothing while the component that called this
+ *   hook is still on the page.
  */
 export function useTellOfFailureAfterLeaving(date: DeliveryDate): () => void {
   const { t } = useTranslation('fleet')

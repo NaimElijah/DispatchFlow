@@ -26,8 +26,9 @@ import {
 import { forgetSeenConfirmations } from './unseenConfirmation.ts'
 
 /**
- * A failure the screen shows beside the button: one that leaves the preview as it was, such as a
- * lost connection. A refusal that ends the preview, or one that lists rows, the screen shows itself.
+ * Returns the failure to show beside the button that was pressed: one that doesn't end the preview,
+ * such as a lost connection. `undefined` for no error, for a bug, and for a refusal that ends the
+ * preview or lists its rows, which the screen shows itself.
  */
 function findFailureToShow(error: Error | null): RequestFailure | undefined {
   if (!(error instanceof RequestError) || findPreviewEndReason(error.failure) !== undefined) {
@@ -41,15 +42,15 @@ function findFailureToShow(error: Error | null): RequestFailure | undefined {
 
 /** What the screen does with a confirmation's answer. */
 export interface ConfirmationHandlers {
-  /** Called with the confirmation's answer, the counts and rows that count (ADR-172). */
+  /** Called with what it imported and the rows it left out, which replace the preview's. */
   readonly onConfirmed: (outcome: OrderImportOutcome) => void
   /** Called when no row is valid now, with each row by its number and reasons; the preview stays. */
   readonly onNothingToImport: (rejected: RejectedImportRow[]) => void
   /** Called when the preview has ended, and can be neither confirmed nor discarded. */
   readonly onEnded: (end: PreviewEnd) => void
   /**
-   * Called when no answer of the core's came, with how it failed: the import may be stored, and only
-   * the core knows.
+   * Called when it got no answer (see {@link isUnanswered}), with how it failed: the import may be
+   * stored, and only the core knows.
    */
   readonly onUnanswered: (failure: RequestFailure) => void
   /**
@@ -107,17 +108,20 @@ export interface ConfirmImportProps extends ConfirmationHandlers {
   readonly etag: string
   /** When the preview's hour ends, on the browser's own clock. */
   readonly endsAtMs: number
-  /** The uploaded file's name, which the hint names, so the file confirmed is never in doubt. */
+  /**
+   * The uploaded file's name, or words that stand for it once the screen was left; the hint names
+   * it, so the file confirmed is never in doubt.
+   */
   readonly fileName: string
   /**
    * How the last confirmation failed while the screen was left, shown until another is sent, or
-   * `undefined` when none did.
+   * `undefined` when there is no such failure to show.
    */
   readonly failureWhileAway: RequestFailure | undefined
   /**
    * Whether a confirmation already answered that no row is valid now (FR-413). The button then
-   * waits for a new upload or a discard, as #231 asks, though a later confirmation could find a row
-   * valid again, such as once a colleague moves an order off a full date.
+   * waits for a new upload or a discard, though a later confirmation could find a row valid again,
+   * such as once a colleague moves an order off a full date.
    */
   readonly hasNothingToImport: boolean
   /**
@@ -136,11 +140,11 @@ export interface ConfirmImportProps extends ConfirmationHandlers {
  * its way, a status line says so (NFR-46). It is disabled, with why, when every row is rejected, or
  * a confirmation found none valid: the core still checks (ADR-172 decision 1). It waits, too, while
  * it isn't known what became of the preview. It sends the preview's version as `If-Match` (BR-76),
- * and never while a discard or an upload is on its way. A failure that neither ends the preview nor
- * lists rows shows here, told as a read's failure is, so it offers Try again after any failure but
- * a refusal. That is safe: a confirmation that was stored moved the version, so a second one is
- * refused, and the screen then reads the import again to say what became of it. While one may be
- * stored, the failure says so.
+ * and never while another of the import's calls is on its way. A failure that neither ends the
+ * preview nor lists rows shows here, told as a read's failure is, so it offers Try again after any
+ * failure but a refusal. That is safe: a confirmation that was stored moved the version, so a
+ * second one is refused, and the screen then reads the import again to say what became of it. While
+ * one may be stored, the failure says so.
  */
 export function ConfirmImport({
   preview,
@@ -297,8 +301,8 @@ export interface DiscardImportProps {
  * *Discard*, beside the upload button (FR-399, NFR-31): it asks first, in place, beside what it
  * would delete, so the question needs no modal over the screen; then it sends
  * `discardOrderImport` with the preview's version (BR-76). The question takes the focus, and
- * *Keep it* hands it back to *Discard* (NFR-46). A failure that leaves the preview as it was shows
- * under the question, with Try again.
+ * *Keep it* hands it back to *Discard* (NFR-46). A failure that doesn't end the preview shows under
+ * the question, with Try again unless it is a refusal.
  */
 export function DiscardImport({ importId, etag, onDiscarded, onEnded }: DiscardImportProps) {
   const { t } = useTranslation('orders')

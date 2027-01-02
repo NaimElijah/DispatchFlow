@@ -17,7 +17,7 @@ export interface SelectOption {
 /** What a select field takes beyond every field's props. */
 export interface SelectFieldProps<TValues extends FieldValues, TParsed = TValues>
   extends FieldProps<TValues, string, TParsed>, CellFieldProps {
-  /** The choices, in the order the list shows them. */
+  /** The choices, in the order the list shows them until the user types to narrow it. */
   readonly options: readonly SelectOption[]
   /** What it says while nothing is chosen, already translated. */
   readonly placeholder?: string
@@ -50,8 +50,9 @@ function optionsMatching(
  * here, and an open list would hide why it was refused.
  *
  * A name typed in full is the choice at once, however the user then leaves the box. Any other text
- * is not: Enter takes the highlighted match and doesn't submit the form, which would save a choice
- * the box doesn't show (#524), and leaving the box brings the choice back.
+ * is not: Enter takes the highlighted match, if there is one, or opens a list that Escape closed,
+ * and doesn't submit the form, which would save a choice the box doesn't show. Leaving the box
+ * brings the choice back.
  *
  * Each option's words sit in `<bdi>`, since a name may mix Hebrew with numbers or Latin letters
  * (NFR-136). The form holds the chosen value, or an empty text before one is chosen.
@@ -77,9 +78,9 @@ export function SelectField<TValues extends FieldValues, TParsed = TValues>({
   const findOptionName = (chosen: string) =>
     options.find((option) => option.value === chosen)?.label
   const [text, setText] = useState(findOptionName(value) ?? '')
-  // The choice the user began to type on, while they type. Any text but a full name goes back to it,
-  // and Mantine is given it until they are done: it answers a new value by rewriting the box and
-  // dropping the highlight, some keys late.
+  // The choice the user began to type on, while they type. Any text but a full name goes back to
+  // it, and Mantine is given it until they are done, since Mantine answers a new value by rewriting
+  // the box and dropping the highlight, some keys late.
   const [choiceBefore, setChoiceBefore] = useState<string>()
   const isTyping = choiceBefore !== undefined
   const choice = choiceBefore ?? value

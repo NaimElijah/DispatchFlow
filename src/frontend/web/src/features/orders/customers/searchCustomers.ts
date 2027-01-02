@@ -19,9 +19,10 @@ export type CustomerSearchResult = components['schemas']['CustomerSearchResult']
 export const CUSTOMER_SEARCH_LIMIT = 20
 
 /**
- * Finds the customers whose name, phone or address holds the text, retired ones included, through
- * `searchCustomers` (FR-134). Nothing is asked for an empty text. Each text has only its own answer:
- * an earlier one never stands in for it, or it would say "no customer matches" of a name still being
+ * Finds the customers whose name, phone or address holds the text, retired ones included and
+ * anonymized ones never, at most `CUSTOMER_SEARCH_LIMIT` of them, through `searchCustomers`
+ * (FR-134). Nothing is asked for an empty text. Each text has only its own answer: an earlier one
+ * never stands in for it, or a screen could say "no customer matches" of a name still being
  * searched for.
  *
  * The answer is personal data: it stays in TanStack Query's memory only while a screen searches for

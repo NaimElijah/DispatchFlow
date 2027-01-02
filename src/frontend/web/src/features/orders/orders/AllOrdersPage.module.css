@@ -1,4 +1,4 @@
-/* The filters wrap onto a second line on a narrow window, each keeping its own width. */
+/* The filters wrap onto a second line on a narrow window, each but the search keeping its width. */
 .filters {
   display: flex;
   flex-wrap: wrap;

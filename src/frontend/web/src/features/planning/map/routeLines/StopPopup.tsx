@@ -15,7 +15,8 @@ const PADDING = { top: 0, right: 50, bottom: 0, left: 0 }
  * stop table writes it with the same component.
  *
  * It stays until its caller takes it away: `onClose` only says the user asked. MapLibre's own button
- * would close it for good while React still holds it, and its removal of a map would call that too.
+ * would close it for good while React still holds it, and the `close` event that tells of that
+ * fires for a removed map too, when the user asked nothing.
  */
 export function StopPopup({
   stop,

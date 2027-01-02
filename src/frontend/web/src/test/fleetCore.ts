@@ -64,7 +64,7 @@ const MOST_ACTIVE_VEHICLES = 15
 /**
  * A fake core over the fleet register, as the contract has it: it keeps the depots, the vehicles and
  * the register's version, and answers each write with the next `ETag`. It refuses a write without
- * the one version header it takes with a 400, one that names an older version as `STALE_VERSION`,
+ * the one version header it takes with a 400, one that names another version as `STALE_VERSION`,
  * and a change of a depot that is unknown or retired as `UNKNOWN_DEPOT`. It refuses a vehicle that
  * is unknown or retired, one whose depot is, one with the name or plate of another active one, and a
  * sixteenth active one, and leaves the rules on a vehicle's own values, such as a plate too long, for

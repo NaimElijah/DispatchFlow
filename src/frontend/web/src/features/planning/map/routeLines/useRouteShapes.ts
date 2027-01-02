@@ -27,8 +27,9 @@ export interface RouteShapes {
 export const ROAD_NETWORK_UNAVAILABLE = 'ROAD_NETWORK_UNAVAILABLE'
 
 /**
- * Whether a shape's read failed because the core couldn't reach the road network. It goes by the code
- * alone: the app takes a 503 for busy only under `TRY_AGAIN_LATER`, so this one reads as unexpected.
+ * Whether a shape's read failed because the core couldn't reach the road network. It goes by the
+ * code alone: a 503 that carries a problem counts as busy only under `TRY_AGAIN_LATER`, so this
+ * one reads as unexpected.
  */
 export function isRoadNetworkUnavailable(error: Error | null): boolean {
   return (
@@ -55,7 +56,7 @@ const canRefetchByItself = ({ state }: { readonly state: { readonly error: Error
  * answers so every time. Opening the page again asks again, since the stop may have been moved.
  *
  * The lines pass through customers' places, so they stay in TanStack Query's memory only (NFR-230),
- * which is cleared when the session ends (NFR-269).
+ * which, once sign-in is built, the end of a session clears (NFR-269).
  *
  * @param routes the plan's routes, in the plan's order
  * @param planVersion the `ETag` the plan was read with

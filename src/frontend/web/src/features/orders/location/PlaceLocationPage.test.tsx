@@ -643,7 +643,7 @@ describe('placing a location', () => {
     // The other customer starts afresh, with no candidate carried over.
     await marker('Avi Cohen')
     expect(draggableMarker()).toMatchObject(CITY_CENTRE)
-    // Its map opens at its own place, not where the last customer's was.
+    // It has no location, so its map opens at the city centre, not where the last one's was.
     expect(drawnMaps.at(-1)?.initialViewState).toMatchObject(CITY_CENTRE)
     expect(screen.getByRole('button', { name: 'Save location' })).toHaveProperty('disabled', true)
   })

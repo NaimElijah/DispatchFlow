@@ -9,7 +9,7 @@ import type { AddressFlag, FlaggedCustomer } from './flaggedQueries.ts'
 
 const FLAGGED_PATH = '/api/v1/customers/flagged'
 
-/** A customer geocoding found nothing for, typed in by hand: the demo's one doubtful address. */
+/** A customer geocoding found nothing for, typed in by hand. */
 const DOUBTFUL: FlaggedCustomer = {
   customerId: '0190a5e2-0000-7000-8000-000000000001',
   name: 'Dana Levi',
@@ -150,7 +150,8 @@ describe('the flagged addresses', () => {
   test('GivenTheReadFails_WhenItLoads_ThenAnErrorWithRetryShows', async () => {
     let calls = 0
     server.use(
-      // The count of lookups waiting has the list read once more, so it stays on its way here.
+      // A count that answered while the list's first read was on its way would have the list read
+      // again, and so hide the failure. Here it never answers.
       http.get('/api/v1/customers/geocoding-backlog', () => new Promise<never>(() => undefined)),
       http.get(FLAGGED_PATH, () => {
         calls += 1
@@ -312,7 +313,7 @@ describe('the flagged addresses', () => {
         name: 'Customers',
       }),
     )
-    // Customers opens the list of every customer (#534); the flagged list is the area's next page.
+    // Customers opens the list of every customer; the flagged list is another of the area's pages.
     await userEvent.click(
       within(await screen.findByRole('navigation', { name: 'Pages of Customers' })).getByRole(
         'link',

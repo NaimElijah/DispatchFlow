@@ -60,7 +60,7 @@ export const BODY_TOO_LARGE = 'BODY_TOO_LARGE'
 /** Every import the screen keeps, for removing them all once it is left (NFR-230). */
 export const ORDER_IMPORTS_KEY = ['orderImport'] as const
 
-/** Where the query cache keeps an import, with its `ETag`, for confirming or discarding it (#231). */
+/** Where the query cache keeps an import, with its `ETag`, for confirming or discarding it. */
 export const orderImportKey = (importId: string) => [...ORDER_IMPORTS_KEY, importId] as const
 
 /** What the upload, the confirmation and the discard share, so that only one is on its way. */
@@ -78,9 +78,10 @@ export class FileChangedError extends Error {}
  * its `ETag`. The caller keeps it with {@link keepOrderImport} from the call's own `onSuccess`,
  * which TanStack Query skips once the screen is gone, so an answer that arrives after the screen was
  * left is never written back (NFR-230). A sign-out that clears the cache must leave the screen too,
- * or an answer still on its way would write its rows back (NFR-269). A refusal rejects
- * with a `RequestError`, which the step shows; an answer with no body, or one that can't be read, is
- * a bug and goes to the error page.
+ * or an answer still on its way would write its rows back (NFR-269). A refusal or a lost connection
+ * rejects with a `RequestError`, and a file that changed on disk with a {@link FileChangedError},
+ * both of which the step shows; an answer with no body, or one that can't be read, is a bug and
+ * goes to the error page.
  *
  * Nothing is sent twice on its own: each upload stores a new preview. The rows are personal data,
  * kept in memory only and never logged (NFR-19, NFR-230).
@@ -141,8 +142,8 @@ export function keepOrderImport(
  * reads `getOrderImport` only once the cache has dropped it, or when the screen asks with `refetch`
  * what became of the preview. Nothing reads it again in the background, not even after a read that
  * failed, which TanStack Query would otherwise repeat as the window is shown: an answer the screen
- * didn't ask for would take the preview away without a word. A refusal is the screen's to show; any
- * other error is a bug, for the error page.
+ * didn't ask for would take the preview away without a word. A refusal or a failed call is the
+ * screen's to show; any other error is a bug, for the error page.
  *
  * @param importId the import's ID, or `undefined` before any upload, which reads nothing
  * @param options `enabled: false` for an import whose confirmation's own answer is known, which only
@@ -171,8 +172,8 @@ export function useOrderImport(importId: string | undefined, { enabled = true }:
 
 /**
  * Whether an upload, a confirmation, a discard or a read of what became of the preview is on its
- * way: the screen then offers none of them, since the answer of one would replace what the other's
- * is about to show.
+ * way: the screen then sends no upload, confirmation or discard, since the answer of one would
+ * replace what the other's is about to show.
  */
 export function useImportCallPending(): boolean {
   const calls = useIsMutating({ mutationKey: IMPORT_CALL_KEY })
@@ -205,9 +206,12 @@ export interface PreviewAtVersion {
   readonly etag: string
 }
 
-/** What a confirmation is sent with. It is kept after the screen is left, so it holds no file name. */
+/**
+ * What the screen confirms a preview with. It is kept after the screen is left, so it holds no file
+ * name.
+ */
 export interface SentConfirmation extends PreviewAtVersion {
-  /** When the preview's hour ends, on the browser's own clock, in milliseconds. */
+  /** When the preview's hour ends, on the browser's own clock, in milliseconds; never sent. */
   readonly endsAtMs: number
 }
 
@@ -215,11 +219,13 @@ export interface SentConfirmation extends PreviewAtVersion {
  * Confirms a preview (FR-204, FR-399, ADR-172): `mutate({ importId, etag, endsAtMs })` sends
  * `confirmOrderImport` with `If-Match` (BR-76), and resolves with what it imported and the rows it
  * left out, which may differ from the preview's, since every row is checked again. The Alpha reads
- * UTF-8 only, so it never accepts a Windows-1255 file (FR-313 is later work). A refusal rejects with
- * a `RequestError`, for the screen; an answer with no body is a bug, for the error page.
+ * UTF-8 only, so it never accepts a Windows-1255 file (FR-313 is later work). A failed call, a
+ * refusal included, rejects with a `RequestError`, for the screen; an answer with no body is a bug,
+ * for the error page.
  *
  * Nothing is sent twice on its own: an import confirmed twice would be refused, and the user decides.
- * It stays in memory after the screen is left, however long, until `forgetSeenConfirmations` drops it.
+ * The call and its answer stay in memory after the screen is left, however long, until
+ * `forgetSeenConfirmations` drops them.
  */
 export function useConfirmOrderImport() {
   return useMutation<OrderImportOutcome, Error, SentConfirmation>({
@@ -244,7 +250,8 @@ export function useConfirmOrderImport() {
 /**
  * Discards a preview, whose rows the core deletes at once (FR-399, NFR-31): `mutate({ importId,
  * etag })` sends `discardOrderImport` with `If-Match` (BR-76), and resolves once it answers 204. The
- * caller drops the preview from the cache. A refusal rejects with a `RequestError`, for the screen.
+ * caller drops the preview from the cache. A failed call, a refusal included, rejects with a
+ * `RequestError`, for the screen.
  */
 export function useDiscardOrderImport() {
   return useMutation<void, Error, PreviewAtVersion>({
@@ -333,9 +340,10 @@ export function rowsWithReasons(
 
 /**
  * Why a preview can no longer be confirmed or discarded, as the screen words it (FR-399):
- * confirmed or discarded already, expired, gone (`NOT_FOUND`, as one read after its sweep answers),
- * or `stale`, ended since this page read it, by another tab or the sweep, which the version tells
- * before any rule (ADR-057).
+ * confirmed or discarded already, expired, gone (`NOT_FOUND`, as a read answers once the preview is
+ * discarded or its hour has passed), or `stale`, ended since this page read it, by an earlier
+ * confirmation of its own, another tab or the sweep, which the version tells before any rule
+ * (ADR-057).
  */
 export type PreviewEnd = 'alreadyConfirmed' | 'discarded' | 'expired' | 'gone' | 'stale'
 
@@ -360,9 +368,9 @@ export function findPreviewEndReason(failure: RequestFailure): PreviewEnd | unde
 }
 
 /**
- * Whether a confirmation that failed so was never answered by the core, which may have stored it, or
- * may still be working on it: no answer came, or one that isn't the core's own, such as a proxy's
- * page or a 503 with no problem.
+ * Whether a confirmation that failed so may have been stored, or be running still: no answer came,
+ * it broke off or isn't the core's own, such as a proxy's page or a 503 with no problem, or the
+ * core answered that it failed. The screen calls this a confirmation that got no answer.
  *
  * @param failure how the confirmation failed
  */
@@ -385,7 +393,7 @@ const UNPROCESSABLE_CONTENT = 422
  *   stays (FR-413).
  * - `refused`: another rule refused it, and the preview stays. The core compares the version before
  *   any rule, so no earlier confirmation was stored either.
- * - `unanswered`: no answer of the core's came, so it may be stored, or be running still.
+ * - `unanswered`: it may be stored, or be running still (see {@link isUnanswered}).
  * - `notDone`: it was not stored, and says nothing of an earlier one, such as when the core was busy.
  */
 export type ConfirmationRefusal =

@@ -17,7 +17,7 @@ export interface TimeFieldGroup<TValues extends FieldValues> {
 /** What a time field takes beyond every field's props. */
 export interface TimeFieldProps<TValues extends FieldValues, TParsed = TValues>
   extends FieldProps<TValues, string, TParsed>, CellFieldProps {
-  /** The group the field sits in, when one has a refusal of its own. */
+  /** The group the field sits in, if any, which can be refused as a whole. */
   readonly group?: TimeFieldGroup<TValues>
 }
 
@@ -45,8 +45,8 @@ function incompleteTimeText(hours: string, minutes: string): string | undefined 
  * tied to the field's error, which Mantine itself ties only to the picker's outer element, and to
  * the refusal of the group it sits in.
  *
- * The `SchemaForm` it sits in also tells it of the form's resets, so each one empties or refills the
- * boxes even when it changes no value.
+ * The form it sits in, a `SchemaForm` or a table row's, also tells it of the form's resets, so each
+ * reset that reaches the field empties or refills the boxes even when it changes no value.
  */
 export function TimeField<TValues extends FieldValues, TParsed = TValues>({
   control,

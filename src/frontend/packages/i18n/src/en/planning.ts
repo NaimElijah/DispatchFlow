@@ -1,4 +1,4 @@
-/** A failure that trying again may pass, and the administrator hears of if it doesn't. */
+/** The next step for a solve failure that a retry may fix, and who to tell if it keeps failing. */
 const solveAgain = 'Plan the routes again. If it keeps happening, tell your administrator.'
 
 /**
@@ -19,7 +19,7 @@ const solveAgain = 'Plan the routes again. If it keeps happening, tell your admi
  *
  * `dropped.reasons` says why an order was dropped, by the contract's `DropReason` kind, with the
  * fact behind it (FR-144, FR-223). In each, `<reason>` marks the reason's name, which the screen
- * sets in bold. In a pin's, `<vehicle/>` stands where the pinned vehicle's name follows in
+ * sets in bold. In a vehicle pin's, `<vehicle/>` stands where the pinned vehicle's name follows in
  * brackets, when it is known. `excluded.causes` says why the solve left a vehicle out, keyed as the
  * contract's `ExcludedVehicle.cause` names it; a cause with no entry shows `excluded.unknownCause`.
  *

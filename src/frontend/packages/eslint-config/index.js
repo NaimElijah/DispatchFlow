@@ -38,9 +38,10 @@ export const htmlSinks = [
  * its eslint-community fork, `eslint-plugin-jsx-a11y-x`, as the original supports no ESLint after 9
  * (ADR-182); its rules are named `jsx-a11y-x/…`.
  *
- * Writing HTML into the page is refused, in each form short of a computed property name:
- * `dangerouslySetInnerHTML` as an attribute or as an object's key, an assignment to `innerHTML` or
- * `outerHTML`, `insertAdjacentHTML`, and `document.write`. Translated text is not HTML-escaped
+ * These ways of writing HTML into the page are refused: `dangerouslySetInnerHTML` as an attribute
+ * or as an object's key, an assignment to `innerHTML` or `outerHTML`, `insertAdjacentHTML`, and
+ * `document.write`. The rule misses a computed property name, such as `element['innerHTML']`, and
+ * any other API, such as `setHTMLUnsafe`. Translated text is not HTML-escaped
  * (React escapes what it renders as text), so markup built from it could carry a user's input into
  * the page. `no-restricted-syntax` takes one list: a later config that sets it replaces this one,
  * so it spreads {@link htmlSinks} into its own.
@@ -64,8 +65,8 @@ export const reactVite = defineConfig({
 })
 
 /**
- * ESLint's and typescript-eslint's recommended rules over every `.ts` file, for a package of plain
- * TypeScript that both apps import: no React rules, and no browser or Node globals.
+ * ESLint's and typescript-eslint's recommended rules over every `.ts` file, for a shared package of
+ * plain TypeScript: no React rules, and no browser or Node globals.
  */
 export const typescript = defineConfig({
   files: ['**/*.ts'],
@@ -78,15 +79,16 @@ export const typescript = defineConfig({
  * A configuration before it must parse those files with typescript-eslint's parser: `typescript`
  * parses only `.ts` files, so a package with `.tsx` files puts `reactVite` first.
  *
- * `switch-exhaustiveness-check` fails a `switch` over a union that misses one of its members, a
- * `default` included, so a generated union's new `kind` can't fall through unseen (ADR-155, Risk;
- * ADR-161).
+ * `switch-exhaustiveness-check` fails a `switch` over a union that misses one of its members, even
+ * when it has a `default`, so a generated union's new `kind` can't fall through unseen (ADR-155,
+ * Risk; ADR-161).
  *
  * @param {string} tsconfigRootDir the folder of the package's own `eslint.config.js`, its
  *     `import.meta.dirname`
  * @param {string[]} [outsideEveryTsconfig] the `.ts` files that no tsconfig of the package
- *     includes, such as a `vitest.config.ts`, which are read with TypeScript's defaults. A file a
- *     tsconfig includes is never listed: typescript-eslint refuses one that is in both.
+ *     includes, such as a `vitest.config.ts`, which are read with the compiler options of the
+ *     folder's `tsconfig.json`, typescript-eslint's default project. A file a tsconfig includes is
+ *     never listed: typescript-eslint refuses one that is in both.
  */
 export function typeChecked(tsconfigRootDir, outsideEveryTsconfig = []) {
   return defineConfig({

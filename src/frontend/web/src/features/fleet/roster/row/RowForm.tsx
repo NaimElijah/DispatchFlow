@@ -16,13 +16,16 @@ export interface RowFormProps<TValues extends FieldValues> {
   readonly sending: FormSending<TValues>
   readonly resets: FormResets
   readonly reloading: FormReload
-  /** The row's own words for a failure, where the general ones name a step a row doesn't have. */
+  /** The row's own words for a failure, where the general ones don't fit a row. */
   readonly words?: Partial<ProblemText>
   /** What matters more than the failure itself, translated: the message's title. */
   readonly headline?: string
   /** What else the user must know of a failure, translated, such as what was stored before it. */
   readonly warning?: string
-  /** Said in place of the failure, when something else on the page already says why it failed. */
+  /**
+   * Said in place of the failure, when something else on the page already says why it failed;
+   * `false` says nothing.
+   */
   readonly notice?: ReactNode
   /** How many columns the failure's own row spans. */
   readonly columnCount: number
@@ -31,7 +34,7 @@ export interface RowFormProps<TValues extends FieldValues> {
 }
 
 /**
- * A table's row whose cells hold a form's fields, for a form that changes one record of a list in its
+ * A table's row whose cells hold a form's fields, for a form that saves one row of a list in its
  * place. HTML lets no `<form>` stand around a row, so the form is an element in one of its cells, and
  * each field names it. Why a save failed shows in a row of its own under it, across the table.
  */

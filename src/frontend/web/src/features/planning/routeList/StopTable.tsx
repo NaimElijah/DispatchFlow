@@ -24,7 +24,7 @@ interface StopRow {
   readonly number: number
   readonly isSelected: boolean
   readonly routeIndex: number
-  /** Its order, or `undefined` while nobody has given it. */
+  /** Its order, or `undefined` while the date's orders aren't read, or when they don't hold it. */
   readonly order: DateOrder | undefined
   readonly ordersAreRead: boolean
   readonly loadAfterKg: number | undefined
@@ -149,7 +149,8 @@ function ChosenRouteStops({
 
   // A stop chosen on the map can be on a row that is scrolled out of sight. One chosen in this table is
   // under the pointer or holds the focus, and to move it would put another stop under a double click's
-  // second press. It is kept by its ID: a press on the chosen stop changes nothing, so no effect clears it.
+  // second press. Its ID is remembered, not a flag: a press on the chosen stop changes nothing, so
+  // no effect would run to clear a flag.
   useEffect(() => {
     const isChosenHere = stopChosenHere.current === stopId
     stopChosenHere.current = undefined

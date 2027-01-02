@@ -7,7 +7,7 @@ import type {
 import type { paths } from './generated/client-api.ts'
 import type { Problem } from './problems.ts'
 
-/** The statuses openapi-fetch reads as a success, whose body it hands back as `data`. */
+/** The success statuses of openapi-fetch's types, whose body {@link CoreAnswer} types as `data`. */
 type SuccessStatus = 200 | 201 | 202 | 203 | 204 | 206 | 207
 
 /** The HTTP methods an operation of the contract may have, as the generated types name them. */
@@ -40,9 +40,9 @@ export type CoreAnswer<TOperation, TInit> =
  * parameters and body its operation needs, and the contract's in what it answers.
  *
  * openapi-fetch 0.17.0 would type the answer through its `Readable`, which knows only a mutable
- * array for a list. The generated types are read-only, so it turned each list into an object whose
- * methods are `{}`, and every screen that read one had to assert the contract's type (#407). The
- * project is frozen (ADR-161), so no release will fix it (ADR-217).
+ * array for a list. The generated types are read-only, so it would turn each list into an object
+ * whose methods are `{}`, and every screen that reads one would have to assert the contract's type.
+ * openapi-fetch is frozen (ADR-161), so no release will fix it (ADR-217).
  */
 export type CoreCall<TMethod extends HttpMethod> = <
   TPath extends ClientPathsWithMethod<Client<paths>, TMethod> & keyof paths,

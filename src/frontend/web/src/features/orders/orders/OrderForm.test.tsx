@@ -57,7 +57,10 @@ function answerSearchesWithDana() {
   server.use(http.post(SEARCH_PATH, () => HttpResponse.json({ customers: [DANA], more: false })))
 }
 
-/** Records each order the core receives, and answers each with these answers in turn. */
+/**
+ * Records each order the core receives, and answers with these answers in turn, then with the last
+ * one again. With none given, it stores each order.
+ */
 function answerOrders(...answers: (() => Response)[]): Request[] {
   answerSearchesWithDana()
   const requests: Request[] = []
@@ -643,7 +646,8 @@ describe('the order form', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delivery date' }))
 
-    // jsdom runs no CSS transition, so the calendar's days are found by their labels.
+    // jsdom lays nothing out, so Mantine hides the calendar a moment after it opens: its days are
+    // found by their labels, which a hidden day keeps.
     const yesterday = await screen.findByLabelText('24 November 2026')
     expect(yesterday.hasAttribute('data-disabled')).toBe(true)
     expect(screen.getByLabelText('25 November 2026').hasAttribute('data-disabled')).toBe(false)
@@ -671,7 +675,8 @@ describe('the order form', () => {
   test('GivenACodeThatMayStartWithASign_WhenTyped_ThenItsBoxTakesTheTextsOwnDirection', () => {
     renderComponent(<OrderForm today={TODAY} />, { language: 'he' })
 
-    // jsdom lays out no text, so this checks what tells the browser to (NFR-136).
+    // jsdom lays out no text, so this checks the `dir` that tells the browser which way to lay out
+    // each box's text (NFR-136).
     for (const name of ['מספר ההזמנה', 'קומה', 'דירה', 'קוד כניסה']) {
       expect(screen.getByRole('textbox', { name }).getAttribute('dir'), name).toBe('auto')
     }
@@ -796,7 +801,7 @@ describe('the new order page', () => {
       focusManager.setFocused(true)
     })
     await waitFor(() => expect(screen.queryByRole('link', link)).toBeNull())
-    // Typed on, by when a focus moved as the link went would have arrived.
+    // Typing now shows where the focus is: had the link's going moved it, it would have by now.
     await user.keyboard('12')
 
     expect(document.activeElement).toBe(weightBox())

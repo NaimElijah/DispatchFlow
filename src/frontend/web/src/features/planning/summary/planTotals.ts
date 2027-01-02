@@ -27,8 +27,8 @@ function sumIfAllKnown(figures: readonly (number | undefined)[]): number | undef
 }
 
 /**
- * Sums a solved plan up over the routes the screen shows (FR-232). A route with no stops isn't
- * driven, so it adds nothing, and its missing distance takes nothing away.
+ * Sums a solved plan up over the routes the screen shows. A route with no stops isn't driven, so it
+ * adds nothing, and its missing distance takes nothing away.
  */
 export function planTotalsOf({
   routes,

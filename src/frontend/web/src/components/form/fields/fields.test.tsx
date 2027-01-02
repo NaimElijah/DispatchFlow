@@ -41,7 +41,7 @@ const timesSchema = z.object({
   date: localDate,
 })
 
-/** A form of the fields whose markup is Mantine's own composite, to probe their wiring. */
+/** A form of a time, a window, a weight and a date, to probe how each is wired. */
 function TimesForm({
   date = '',
   windowHint,
@@ -77,7 +77,10 @@ function TimesForm({
 
 const noteAndTimeSchema = z.object({ note: z.string(), opensAt: z.string() })
 
-/** A form of a note and a time, with a button that resets each field on its own. */
+/**
+ * A form whose values are a note and a time, with a field for the time only, and a button that
+ * resets each value on its own.
+ */
 function TwoFieldForm() {
   const form = useSchemaForm(noteAndTimeSchema, { defaultValues: { note: '', opensAt: '' } })
 
@@ -189,8 +192,8 @@ const NAMES_THAT_BEGIN_ALIKE: readonly SelectOption[] = [
 ]
 
 /**
- * A form of one choice, whose save hands over the choice the form holds, with a button for each
- * thing that can happen to the choice while the form is open.
+ * A form of one choice, whose save hands over the choice the form holds, with buttons that change
+ * the choice or its options from outside the box.
  */
 function VehicleChoiceForm({
   chosen,
@@ -254,7 +257,7 @@ const highlightedOption = (box: HTMLElement) => {
   return optionId === null ? undefined : document.getElementById(optionId)?.textContent
 }
 
-/** The two ways a number gets into a box that has the focus. */
+/** Two ways to put a number into a box that has the focus: typed and pasted. */
 const WAYS_IN = {
   typed: (user: ReturnType<typeof userEvent.setup>, text: string) => user.keyboard(text),
   pasted: (user: ReturnType<typeof userEvent.setup>, text: string) => user.paste(text),
@@ -711,8 +714,8 @@ describe('fields', () => {
 
     const phone = screen.getByRole('textbox', { name: strings.phone })
     expect(phone.closest('form')?.getAttribute('autocomplete')).toBe('off')
-    // Each field asks too, not only its form: a browser reads `tel` or a field named `name` as the
-    // user's own, and would offer the dispatcher's in a customer's field.
+    // The text fields ask too, not only their form: a browser reads `tel` or a field named `name`
+    // as the user's own, and would offer the dispatcher's in a customer's field.
     for (const name of [strings.phone, strings.name, strings.notes]) {
       expect(screen.getByRole('textbox', { name }).getAttribute('autocomplete'), name).toBe('off')
     }
@@ -969,7 +972,8 @@ describe('fields', () => {
       expect(vehicle.value).toBe(shown)
 
       await user.click(vehicle)
-      // Enter would keep the choice here, so no other may have the highlight's colour, its only sign.
+      // Nothing is typed, so Enter takes no option: none may be highlighted, since the highlight's
+      // colour is the only sign of what Enter would take.
       expect(document.querySelector('[data-combobox-selected]')).toBeNull()
       await user.keyboard('{Escape}{Enter}')
 
@@ -1024,8 +1028,8 @@ describe('fields', () => {
     expect(date.textContent).toBe('26/11/2026')
 
     await user.click(date)
-    // jsdom runs no CSS transition, so the opening calendar stays out of the accessibility tree:
-    // its month and its days are found by their text and their labels instead.
+    // jsdom lays nothing out, so Mantine hides the calendar a moment after it opens: its month is
+    // found by its text and its days by their labels, which a hidden calendar keeps.
     expect(await screen.findByText('נובמבר 2026')).toBeDefined()
     // Israel's week: 1 November 2026 is a Sunday, so the month opens on its first day, with no
     // day of October before it, and Friday and Saturday are the weekend.

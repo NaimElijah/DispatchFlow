@@ -204,7 +204,7 @@ describe('all orders', () => {
       'Kg',
       'Litres',
     ])
-    // Written out: the contract takes at most 50 orders a page, and no filter narrows the first.
+    // Written out: the contract takes at most 50 orders a page, and the first read has no filter.
     expect(sent).toEqual([{ offset: 0, limit: 50 }])
     // Each keeps its own reading order inside a right-to-left page (NFR-136).
     for (const value of ['Dana Levi', 'Herzl 1, Be’er Sheva', 'PO-1001']) {
@@ -273,7 +273,7 @@ describe('all orders', () => {
 
     expect(await screen.findByText('Orders found: 1')).toBeDefined()
     expect(await shownNames()).toEqual(['משה כהן'])
-    // One search, after the last key, with the text stripped; never in the address (ADR-223).
+    // One search, after the last key, with the text stripped; never in the URL (ADR-223).
     expect(sent.filter(({ text }) => text !== undefined)).toEqual([
       { text: 'משה', offset: 0, limit: 50 },
     ])
@@ -464,7 +464,7 @@ describe('all orders', () => {
 
     expect(await screen.findByText('Orders found: 1')).toBeDefined()
     expect(sent.at(-1)).toEqual({ onlyAddressToCheck: true, offset: 0, limit: 50 })
-    // One filter alone is enough to be cleared.
+    // One filter alone is enough for Clear filters to show.
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeDefined()
   })
 
@@ -694,7 +694,7 @@ describe('all orders', () => {
     const failure = await screen.findByRole('alert')
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
     expect(screen.queryByText(/Orders listed so far/)).toBeNull()
-    // The focus that stood on it goes to the message, not to the page's body.
+    // The focus that stood on Show more goes to the message, not to the page's body.
     expect(document.activeElement).toBe(failure)
 
     sent.length = 0
@@ -716,7 +716,7 @@ describe('all orders', () => {
     await user.click(screen.getByRole('button', { name: 'Today' }))
 
     const failure = await screen.findByRole('alert')
-    // The old rows are no answer to the filters that failed, and the filters stay usable.
+    // The old rows are no answer to the filters whose read failed, and the filters stay usable.
     expect(screen.queryByRole('table')).toBeNull()
     expect(searchBox()).toHaveProperty('disabled', false)
 

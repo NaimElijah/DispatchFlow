@@ -8,8 +8,8 @@
 }
 
 /*
- * A retired customer is grey and not faded, as Mantine draws an option that can't be chosen: its
- * reason must be read.
+ * A retired customer can't be chosen, and Mantine would fade such an option. It is grey instead,
+ * since its reason must be read.
  */
 .option[data-combobox-disabled] {
   color: var(--mantine-color-dimmed);

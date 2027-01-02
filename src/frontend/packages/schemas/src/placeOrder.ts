@@ -14,7 +14,7 @@ import {
 
 /**
  * The longest reference, recipient's name, floor, apartment or entrance code: the shared kernel's
- * limit for a short text, which the core holds each of them to (ADR-106).
+ * limit for a name, which the core holds each of them to (ADR-106).
  */
 const SHORT_TEXT_LENGTH = 100
 

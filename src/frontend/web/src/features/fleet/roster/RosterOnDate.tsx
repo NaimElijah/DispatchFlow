@@ -24,17 +24,23 @@ import { createRosterVersions } from './rosterVersions.ts'
 import { UnrosteredDrivers } from './UnrosteredDrivers.tsx'
 
 /**
- * One date's roster: the drivers who work, each with a shift and a vehicle to change, their figures,
- * the drivers who aren't on it yet, and the button that fills it from the drivers' defaults (FR-54,
- * FR-189).
+ * One date's roster: the drivers on it, with their shifts and vehicles, and their figures. While
+ * the date hasn't passed, it also lists the drivers whose record is active and who aren't on it,
+ * and has a button that fills it from the drivers' defaults (FR-54, FR-189).
  *
- * A past date is shown read-only, with a line that says why (BR-142). Today is read once, as the date
- * opens, so when midnight passes meanwhile the core's refusal makes the page read-only, and the focus
- * goes from the button that is gone to that line.
+ * A past date is shown read-only, with a line that says why (BR-142). Today is read once, as the
+ * date opens. So if midnight passes while the page is open, it turns read-only only when the core
+ * refuses a change. The focus then goes to that line, since the button that was pressed is gone.
  *
- * It joins three reads, which don't end together. A roster that names a driver or a vehicle the others
- * don't have yet stays hidden while one of the three is on its way or has failed. The rows shown last
- * stay in place under it, so a change typed in one of them is still there when the roster shows.
+ * It joins three reads, of the roster, the drivers and the fleet register, which don't end
+ * together. The roster shows once all three are read, but stays hidden in two cases:
+ *
+ * - one of them names a driver or a vehicle that the others don't have, while one of the three is
+ *   on its way or has failed;
+ * - a fill was answered, and the roster couldn't be read again since.
+ *
+ * What was shown last stays mounted meanwhile, hidden, so what was typed in it is still there when
+ * the roster shows.
  */
 export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const { t } = useTranslation('fleet')
@@ -80,7 +86,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
   const isReading = reads.some(({ isFetching }) => isFetching)
   const failedRead = reads.find(({ error }) => error !== null)
   const areReadsCurrent = !isReading && failedRead === undefined
-  // A fill is stored, but the roster couldn't be read again since.
+  // The fill was answered, but the roster couldn't be read again since.
   const isFromBeforeFill = filling.isSuccess && roster.dataUpdatedAt === filling.data.lastReadAt
   const isShown =
     joinedAsRead !== undefined &&
@@ -95,8 +101,8 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
 
   const fillFailure =
     filling.error instanceof RequestError && !isPast ? filling.error.failure : undefined
-  // A fill reads all three again and shows its own failure, so theirs shows beside it only when it is
-  // why there is no table.
+  // A fill reads all three again and shows its own failure. So while a fill is on its way or its
+  // failure shows, a failed read's message shows only when there is no table.
   const isFillInFront = filling.isPending || fillFailure !== undefined
   const readError = isShown && isFillInFront ? undefined : failedRead?.error
 
@@ -196,7 +202,7 @@ export function RosterOnDate({ date }: { readonly date: DeliveryDate }) {
           }}
         />
       )}
-      {/* Always there, so a screen reader announces what each fill did. */}
+      {/* Always there, so a screen reader announces what a fill did. */}
       <div aria-live="polite" className={classes.outcome}>
         {fillOutcome !== undefined && drivers.data && register.data && (
           <FillOutcome

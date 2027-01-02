@@ -11,7 +11,7 @@ export type FormSchema = z.ZodType<FieldValues, FieldValues>
 
 /**
  * A React Hook Form form over a schema's values, which submits the values the schema parsed, and
- * records its resets for `SchemaForm` to hand its fields.
+ * records its resets, for the fields that keep state of their own.
  */
 export type SchemaFormApi<TSchema extends FormSchema> = UseFormReturn<
   z.input<TSchema>,
@@ -25,8 +25,8 @@ export type SchemaFormApi<TSchema extends FormSchema> = UseFormReturn<
 /**
  * A React Hook Form form checked by a schema from `@dispatchflow/schemas` (TS §10). Each refusal
  * the schema raises reaches its field as its code and values, which the field words, with the next
- * step, from the same texts as the server's refusals. Focus on a refusal is `SchemaForm`'s, which
- * moves it in reading order, so React Hook Form moves none.
+ * step, from the same texts as the server's refusals. Focus on a refusal is `useFormSending`'s,
+ * which moves it in reading order, so React Hook Form moves none.
  *
  * Its `reset` and `resetField` record each reset in `resets`, for a field such as a time field:
  * React Hook Form tells a field nothing of a reset that keeps its value, and a reset run during a

@@ -102,7 +102,7 @@ function columnsFor(
 /**
  * The company's vehicles (FR-05): the list, with the form that adds one or changes one in a card
  * above it, and how many are active of the most there may be (BR-36). At that number none can be
- * added, and the page says why. A retired vehicle stays on the list, and can't be changed (FR-193).
+ * added, and the page says why. A retired vehicle stays on the list (BR-43), and can't be changed.
  */
 export function VehiclesPage() {
   const { t } = useTranslation('fleet')

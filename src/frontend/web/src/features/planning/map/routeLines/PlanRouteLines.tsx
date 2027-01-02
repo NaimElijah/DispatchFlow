@@ -20,9 +20,9 @@ export interface PlanRouteLinesProps {
  * the planning screen's `routeLines`. While the plan holds no result it draws nothing and asks for
  * nothing.
  *
- * It is the one place that joins a plan's stops with the date's orders, which give each stop its
- * place: the plan names its stops' orders by ID alone. It only draws: the panel beside the map
- * reads the shapes, and says which of them, or that the orders, couldn't be read (`PlanResult`).
+ * It joins each of the plan's stops with its order, which gives the stop its place: the plan names
+ * its stops' orders by ID alone. It shows no message: the panel beside the map reads the shapes,
+ * and says which of them, or that the orders, couldn't be read (`PlanResult`).
  */
 export function PlanRouteLines({ date }: PlanRouteLinesProps) {
   const solved = useSolvedPlan(date)
@@ -38,7 +38,8 @@ interface DrawnPlanProps {
 }
 
 function DrawnPlan({ plan, planVersion, date }: DrawnPlanProps) {
-  // The panel reads them. A new map, as another language draws, would ask again for one that failed.
+  // The panel reads the shapes. A read from here would ask again for one that failed with each new
+  // map, which a change of language draws.
   const { shapes } = useRouteShapes(plan.routes, planVersion, { enabled: false })
   // Orders are personal data: a plan with no stop has no place to look up.
   const orders = useOrdersOnDate(date, {
@@ -80,7 +81,7 @@ function DrawnPlan({ plan, planVersion, date }: DrawnPlanProps) {
 /**
  * Each stop of the plan with its order's place, numbered from 1 along its route as the stop table
  * numbers it. A stop whose order has no place, or whose order the date's list doesn't hold, is left
- * off the map (BR-14); its row in the stop table stays.
+ * off the map; its row in the stop table stays.
  */
 function buildRouteStops(
   plan: PlanWorkspace,

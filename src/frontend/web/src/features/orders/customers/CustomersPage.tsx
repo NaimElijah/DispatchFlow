@@ -61,13 +61,13 @@ function columnsFor(t: TFunction<'orders'>) {
 
 /**
  * Every customer of the company (FR-56): their name, phone, address and whether they are retired, by
- * name, retired ones included. It is the page the menu's *Customers* opens. With nothing typed, the
- * list comes a page at a time through `listCustomers`, and *Show more* adds the next; a typed name,
- * phone or address finds customers through `searchCustomers` instead (FR-134), once the dispatcher
- * pauses.
+ * name, retired ones included and anonymized ones never. It is the page the menu's *Customers*
+ * opens. With nothing typed, the list comes a page at a time through `listCustomers`, and *Show
+ * more* adds the next; a typed name, phone or address finds customers through `searchCustomers`
+ * instead (FR-134), once the dispatcher pauses.
  *
- * The customers are personal data: they stay in TanStack Query's memory only while the page shows
- * them (NFR-230), and no title or address holds one (ADR-076).
+ * The customers are personal data: they stay in TanStack Query's memory only while the page is open
+ * (NFR-230), and no title or URL holds one (ADR-076).
  */
 export function CustomersPage() {
   const { t } = useTranslation('orders')

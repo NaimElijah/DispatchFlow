@@ -1,6 +1,8 @@
-// Every commit message, and every pull request title, which a squash merge makes the commit on dev,
-// is a Conventional Commit whose first line is under 72 characters (.claude/CLAUDE.md, ADR-182).
-// The body explains why at whatever length it needs, so its lines have no limit here.
+// The rules commitlint holds commit messages and pull request titles to: a Conventional Commit
+// whose first line is under 72 characters (.claude/CLAUDE.md, ADR-182). A squash merge makes a
+// title the commit on dev, so pr-title.yml checks it with the " (#<number>)" that GitHub adds
+// (ADR-183); it skips Dependabot's. The body explains why at whatever length it needs, so its lines
+// have no limit here.
 export default {
   extends: ['@commitlint/config-conventional'],
   rules: {
