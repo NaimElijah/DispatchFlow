@@ -7,11 +7,13 @@ the rules against the real file and the running stack.
 
 from __future__ import annotations
 
+import os
+import posixpath
 import shutil
 import signal
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
@@ -1601,6 +1603,37 @@ def link_folder(link: Path, target: Path) -> None:
         _winapi.CreateJunction(str(target), str(link))
     else:
         link.symlink_to(target, target_is_directory=True)
+
+
+@pytest.mark.parametrize(
+    ("source", "is_outside"),
+    [
+        ("/repository/data/tiles", False),
+        ("/repository/..\\..\\elsewhere", True),
+        ("/repository/C:\\Users\\someone", True),
+    ],
+)
+def test_given_a_windows_path_when_checked_by_linuxs_rules_then_it_is_outside(
+    monkeypatch: pytest.MonkeyPatch, source: str, is_outside: bool
+) -> None:
+    """Linux reads ``..\\..`` as one odd name in the repository; a Windows laptop follows it out."""
+    monkeypatch.setattr(os, "path", posixpath)
+    monkeypatch.setattr(os, "sep", "/")
+    monkeypatch.setattr(check, "REPOSITORY", PurePosixPath("/repository"))
+    bind = {"type": "bind", "source": source, "target": "/mnt", "read_only": True}
+    rule = {"path": source, "action": "sync", "target": "/w"}
+
+    problems = check.bind_mount_problems(services(web={"volumes": [bind]}))
+    problems += check.watch_rule_problems(services(web={"develop": {"watch": [rule]}}))
+
+    assert problems == (
+        [
+            f"web mounts {source}, outside the repository",
+            f"web watches {source}, outside the repository",
+        ]
+        if is_outside
+        else []
+    )
 
 
 @pytest.mark.parametrize("source", ["data/tiles", "data\\tiles"])

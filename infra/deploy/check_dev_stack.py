@@ -831,11 +831,14 @@ def is_inside_the_repository(source: str) -> bool:
     """Whether a path the stack reads from the laptop lies in the repository, however spelled.
 
     Compose writes each local path as an absolute one, so one that isn't is outside: a Git remote,
-    or a folder on a Windows drive read by CI's Linux. A path that reads as inside is then followed
+    or a folder on a Windows drive read by CI's Linux. There a backslash is outside too: it is part
+    of a name, while a Windows laptop would follow it. A path that reads as inside is then followed
     through its links, so a link committed in the repository can't point a mount outside it. Only
     such a path is, so that a path outside, such as //var/run/docker.sock, is never looked up on the
     network.
     """
+    if os.sep == "/" and "\\" in source:
+        return False
     return (
         os.path.isabs(source)
         and is_within(os.path.abspath(source), os.path.abspath(REPOSITORY))
