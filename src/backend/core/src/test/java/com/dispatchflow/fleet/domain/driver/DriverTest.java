@@ -150,7 +150,10 @@ class DriverTest {
                 Arguments.of("RETIRED", RETIRED_AT, ANONYMIZED_AT, ownTimes),
                 Arguments.of("ANONYMIZED", RETIRED_AT, null, ownTimes),
                 Arguments.of(
-                        "ANONYMIZED", ANONYMIZED_AT, RETIRED_AT, "a driver is anonymized only after being retired"));
+                        "ANONYMIZED",
+                        ANONYMIZED_AT,
+                        RETIRED_AT,
+                        "a retired driver's anonymization is not dated before their retirement"));
     }
 
     @ParameterizedTest

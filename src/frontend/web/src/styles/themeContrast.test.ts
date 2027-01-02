@@ -60,7 +60,7 @@ const TEXT_ON = {
     'warning-tint',
     'refused-tint',
   ],
-  brand: ['page', 'card', 'brand-tint', 'brand-tint-hover'],
+  brand: ['page', 'card', 'brand-tint', 'brand-tint-hover', 'warning-tint'],
   card: [
     'brand',
     'brand-hover',

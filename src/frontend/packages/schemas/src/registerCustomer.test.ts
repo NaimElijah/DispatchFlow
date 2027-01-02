@@ -65,13 +65,16 @@ describe('the customer form schema', () => {
     ).toEqual(['defaults.window: SERVICE_TIME_NEEDS_WINDOW'])
   })
 
-  test('GivenAWindowThatClosesBeforeItOpens_WhenParsed_ThenTheWindowIsRefused', () => {
-    expect(
-      refusals({
-        ...REQUIRED_ONLY,
-        defaults: { window: { start: '12:00', end: '08:00' }, serviceTimeMinutes: null },
-      }),
-    ).toEqual(['defaults.window: INVALID_TIME_WINDOW'])
+  test('GivenAWindowThatDoesNotEndAfterItStarts_WhenParsed_ThenItGetsTheServersCodeForADefaultWindow', () => {
+    for (const end of ['08:00', '12:00']) {
+      expect(
+        refusals({
+          ...REQUIRED_ONLY,
+          defaults: { window: { start: '12:00', end }, serviceTimeMinutes: null },
+        }),
+        end,
+      ).toEqual(['defaults.window: INVALID_DAILY_WINDOW'])
+    }
   })
 
   test('GivenAServiceTimeOutsideOneMinuteToADay_WhenParsed_ThenItIsRefused', () => {
@@ -98,6 +101,19 @@ describe('the customer form schema', () => {
       'address: TEXT_TOO_LONG',
       'note: TEXT_TOO_LONG',
     ])
+  })
+
+  test('GivenTextsAtTheirLimitsCopiedWithADirectionMark_WhenParsed_ThenTheyAreTakenWithoutIt', () => {
+    const values = { name: 'n'.repeat(100), address: 'a'.repeat(200), note: 'x'.repeat(500) }
+    const copied = {
+      name: `${values.name}\u200f`,
+      address: `${values.address}\u200f`,
+      note: `${values.note}\u200f`,
+    }
+
+    expect(registerCustomerSchema.safeParse({ ...REQUIRED_ONLY, ...copied }).data).toMatchObject(
+      values,
+    )
   })
 
   test('GivenEmptyRequiredFields_WhenParsed_ThenEachIsRequired', () => {

@@ -202,19 +202,19 @@ describe('registering a driver', () => {
     expect(core.writes.map(({ body }) => body)).toMatchObject([{ phone: '050-000-0002' }])
   })
 
-  test('GivenANameWithADirectionMark_WhenSaving_ThenItIsSentWithIt', async () => {
+  test('GivenANameWithADirectionMarkInside_WhenSaving_ThenItIsSentWithIt', async () => {
     const user = userEvent.setup()
     const core = startFleetCore({ ...FLEET, accounts: [account(2)] })
     await openForm(user, 'Add driver')
     await fillInForm(user)
     await user.clear(field(NAME))
-    // Unlike a phone, a name may need its mark to read in the right order.
-    await user.paste('\u200fDana')
+    // Unlike a phone, a name may need a mark inside it to read in the right order.
+    await user.paste('Dana\u200f Levi')
 
     await pressSave(user)
     await waitUntilFormCloses()
 
-    expect(core.writes.map(({ body }) => body)).toMatchObject([{ name: '\u200fDana' }])
+    expect(core.writes.map(({ body }) => body)).toMatchObject([{ name: 'Dana\u200f Levi' }])
   })
 
   test('GivenTheChosenVehicleGoesOutOfUse_WhenSaving_ThenTheFieldSaysSoAndNothingIsSent', async () => {

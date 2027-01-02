@@ -1,6 +1,6 @@
 # ADR-205: A door code's cut reaches its digits, and a marker stuck to its number is cut
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-244
 - **Date:** 2026-12-20
 
 ## Context

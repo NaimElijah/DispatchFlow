@@ -377,7 +377,7 @@ class Vehicles:
             if driver == NO_INDEX and exclusion not in REOPTIMIZATION_EXCLUSIONS:
                 raise InvalidProblemError(
                     f"vehicles.driver[{vehicle}] is none, but its exclusion is {exclusion}: only a "
-                    "vehicle out of a re-optimization may have no driver (ADR-050)"
+                    "vehicle out of a re-optimization may have no driver (ADR-105)"
                 )
             if exclusion is VehicleExclusion.NO_DRIVER and driver != NO_INDEX:
                 raise InvalidProblemError(

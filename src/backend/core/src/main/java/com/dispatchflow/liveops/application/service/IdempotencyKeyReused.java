@@ -25,7 +25,7 @@ public final class IdempotencyKeyReused extends RuntimeException implements Appl
      * @param key the reused request key
      */
     public IdempotencyKeyReused(IdempotencyKey key) {
-        super("request key " + Objects.requireNonNull(key, "key").value() + " was used with another body");
+        super("request key " + Objects.requireNonNull(key, "key").value() + " was used for another request");
         this.key = key;
     }
 

@@ -35,7 +35,7 @@ class PlanningErrorHandler {
         log.atWarn()
                 .addKeyValue("code", unavailable.code())
                 .addKeyValue("reason", unavailable.getMessage())
-                .log("The road network couldn't be reached for a call");
+                .log("The road network gave no usable answer to a call");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(RETRY_AFTER_SECONDS))
                 .body(Problems.of(HttpStatus.SERVICE_UNAVAILABLE, unavailable.code()));

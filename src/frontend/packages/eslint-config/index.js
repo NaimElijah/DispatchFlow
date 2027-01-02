@@ -74,6 +74,17 @@ export const typescript = defineConfig({
 })
 
 /**
+ * The `.ts` files that no tsconfig of their package includes, such as a `vitest.config.ts`. They are
+ * read with the compiler options of a `tsconfig.json`, typescript-eslint's default project. A file a
+ * tsconfig includes is never listed: typescript-eslint refuses one that is in both.
+ *
+ * Every package takes this one list. The commit hook lints the staged files of every package in one
+ * run, and typescript-eslint keeps the first package's list for the whole run, so with a list each,
+ * a commit to two packages could be refused (ADR-243).
+ */
+const OUTSIDE_EVERY_TSCONFIG = ['generate.ts', 'vitest.config.ts']
+
+/**
  * The rules that read the types, over every `.ts` and `.tsx` file of the package or app whose
  * folder is given: typescript-eslint's project service gives each file its own tsconfig's types.
  * A configuration before it must parse those files with typescript-eslint's parser: `typescript`
@@ -85,17 +96,13 @@ export const typescript = defineConfig({
  *
  * @param {string} tsconfigRootDir the folder of the package's own `eslint.config.js`, its
  *     `import.meta.dirname`
- * @param {string[]} [outsideEveryTsconfig] the `.ts` files that no tsconfig of the package
- *     includes, such as a `vitest.config.ts`, which are read with the compiler options of the
- *     folder's `tsconfig.json`, typescript-eslint's default project. A file a tsconfig includes is
- *     never listed: typescript-eslint refuses one that is in both.
  */
-export function typeChecked(tsconfigRootDir, outsideEveryTsconfig = []) {
+export function typeChecked(tsconfigRootDir) {
   return defineConfig({
     files: ['**/*.{ts,tsx}'],
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: outsideEveryTsconfig },
+        projectService: { allowDefaultProject: OUTSIDE_EVERY_TSCONFIG },
         tsconfigRootDir,
       },
     },

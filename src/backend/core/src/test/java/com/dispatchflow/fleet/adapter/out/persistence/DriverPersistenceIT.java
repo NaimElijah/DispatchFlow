@@ -327,7 +327,7 @@ class DriverPersistenceIT {
                         1_004,
                         Base.ANONYMIZED,
                         "anonymized_at = retired_at - interval '1 second'",
-                        "a driver is anonymized only after being retired"));
+                        "a retired driver's anonymization is not dated before their retirement"));
     }
 
     @ParameterizedTest(name = "{0}")

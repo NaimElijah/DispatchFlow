@@ -6,8 +6,9 @@
 # - a program a mise tool starts finds the pinned tools, even with another Node first on PATH;
 # - a commit through the installed hooks: the core's, the optimizer's, the research code's, the web
 #   app's and the phone app's badly formatted files are committed formatted, a Java file left
-#   unstaged is left as it was, a staged secret and a message that isn't a Conventional Commit are
-#   refused, a message file whose path holds spaces is read whole, and so is a merge's;
+#   unstaged is left as it was, two web packages' files that no tsconfig includes are committed
+#   together, a staged secret and a message that isn't a Conventional Commit are refused, a message
+#   file whose path holds spaces is read whole, and so is a merge's;
 # - `just secrets` finds a token typed while resolving a merge's conflict, or added in a merge of
 #   three branches.
 # A pin with no Windows or macOS build fails here before a laptop meets it. It is no required
@@ -23,24 +24,31 @@ on:
       - lefthook.yml
       - .lefthook/**
       - .gitleaks.toml
+      - .gitattributes
+      - .editorconfig
       - justfile
       - src/backend/core/pom.xml
       - src/backend/core/.mvn/**
+      - src/backend/core/mvnw*
       - src/backend/optimizer/pyproject.toml
       - src/backend/optimizer/uv.lock
       - src/research/pyproject.toml
       - src/research/uv.lock
-      - src/frontend/package.json
+      - src/frontend/**/package.json
+      - src/frontend/pnpm-workspace.yaml
       - src/frontend/pnpm-lock.yaml
       - src/frontend/.prettierrc.json
+      - src/frontend/**/.prettierignore
       - src/frontend/commitlint.config.mjs
-      - src/frontend/web/eslint.config.js
+      - src/frontend/**/eslint.config.js
+      - src/frontend/**/tsconfig*.json
       - src/frontend/packages/eslint-config/**
+      - src/frontend/packages/tsconfig/**
       - src/frontend/mobile/package-lock.json
-      - src/frontend/mobile/eslint.config.js
       - tests/e2e/package.json
       - tests/e2e/package-lock.json
       - tests/e2e/playwright.config.ts
+      - tests/e2e/.prettierignore
       - .github/workflows/toolchain.yml
   pull_request:
     branches: [dev, main]
@@ -50,24 +58,31 @@ on:
       - lefthook.yml
       - .lefthook/**
       - .gitleaks.toml
+      - .gitattributes
+      - .editorconfig
       - justfile
       - src/backend/core/pom.xml
       - src/backend/core/.mvn/**
+      - src/backend/core/mvnw*
       - src/backend/optimizer/pyproject.toml
       - src/backend/optimizer/uv.lock
       - src/research/pyproject.toml
       - src/research/uv.lock
-      - src/frontend/package.json
+      - src/frontend/**/package.json
+      - src/frontend/pnpm-workspace.yaml
       - src/frontend/pnpm-lock.yaml
       - src/frontend/.prettierrc.json
+      - src/frontend/**/.prettierignore
       - src/frontend/commitlint.config.mjs
-      - src/frontend/web/eslint.config.js
+      - src/frontend/**/eslint.config.js
+      - src/frontend/**/tsconfig*.json
       - src/frontend/packages/eslint-config/**
+      - src/frontend/packages/tsconfig/**
       - src/frontend/mobile/package-lock.json
-      - src/frontend/mobile/eslint.config.js
       - tests/e2e/package.json
       - tests/e2e/package-lock.json
       - tests/e2e/playwright.config.ts
+      - tests/e2e/.prettierignore
       - .github/workflows/toolchain.yml
   workflow_dispatch:
 
@@ -163,6 +178,13 @@ jobs:
           done
           cmp -s "$core/HookTrialLeftAlone.java" "$temp/left-alone.java" \
             || let_through "a rewrite of a Java file that wasn't staged"
+
+          # No tsconfig includes either file, and the hook lints both in one run.
+          for outside in api-client/generate.ts formatters/vitest.config.ts; do
+            printf '\n// Trial of the hooks.\n' >> "src/frontend/packages/$outside"
+            git add "src/frontend/packages/$outside"
+          done
+          commit -m "chore: change two packages at once"
 
           # A good message must pass, so each refusal after it is its job's and nothing else's.
           commit --allow-empty -m "chore: try the message hook"

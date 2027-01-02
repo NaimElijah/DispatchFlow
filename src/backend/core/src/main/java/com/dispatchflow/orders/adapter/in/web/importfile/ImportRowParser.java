@@ -156,27 +156,18 @@ public class ImportRowParser {
     }
 
     /**
-     * The window from its two columns: both or neither. Each present time is parsed on its own
-     * column, so no field's refusal is lost when the other is missing, and each is put on the date
-     * on its own column, so a skipped-hour time is refused on the column it is in, not both on the
-     * start (ADR-088). A window that doesn't end after it starts is refused on the start's column.
+     * The window from its two columns: both or neither, so each is required once the other is filled.
+     * Each time is read on its own column, the start first, so a refusal of one never hides the
+     * other's, and each is put on the date on its own column, so a skipped-hour time is refused on
+     * the column it is in, not both on the start (ADR-088). A window that doesn't end after it starts
+     * is refused on the start's column.
      */
     private static Optional<TimeWindow> parseWindow(RawRow row, Optional<DeliveryDate> date, List<DomainError> errors) {
-        String startText = cellText(row, WINDOW_START);
-        String endText = cellText(row, WINDOW_END);
-        boolean hasStart = !startText.isBlank();
-        boolean hasEnd = !endText.isBlank();
-        if (!hasStart && !hasEnd) {
+        if (cellText(row, WINDOW_START).isBlank() && cellText(row, WINDOW_END).isBlank()) {
             return Optional.empty();
         }
-        Optional<LocalTime> start = hasStart ? parseTime(WINDOW_START, startText, errors) : Optional.empty();
-        Optional<LocalTime> end = hasEnd ? parseTime(WINDOW_END, endText, errors) : Optional.empty();
-        if (!hasStart) {
-            errors.add(new FieldMissing(WINDOW_START));
-        }
-        if (!hasEnd) {
-            errors.add(new FieldMissing(WINDOW_END));
-        }
+        Optional<LocalTime> start = parseRequired(row, WINDOW_START, errors, ImportRowParser::parseTime);
+        Optional<LocalTime> end = parseRequired(row, WINDOW_END, errors, ImportRowParser::parseTime);
         if (start.isEmpty() || end.isEmpty() || date.isEmpty()) {
             return Optional.empty();
         }
@@ -194,13 +185,8 @@ public class ImportRowParser {
         }
     }
 
-    private static Optional<LocalTime> parseTime(ImportColumn column, String text, List<DomainError> errors) {
-        try {
-            return Optional.of(LocalTime.parse(text, TIME_FORMAT));
-        } catch (DateTimeParseException unreadable) {
-            errors.add(new FieldUnreadable(column));
-            return Optional.empty();
-        }
+    private static LocalTime parseTime(String text) {
+        return LocalTime.parse(text, TIME_FORMAT);
     }
 
     /** Puts a wall-clock time on the date, keeping a skipped-hour refusal on the time's own column. */

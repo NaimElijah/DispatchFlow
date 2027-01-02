@@ -11,7 +11,7 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   through network_mode; each service names a log driver that keeps its lines on the laptop; no
   line but a comment names include or extends, or writes an escape that could spell either; and
   the stack reads nothing from the laptop outside the repository: each bind, read-only, each
-  build's context and each watch rule's path, none of which sets initial_sync;
+  build's context and Dockerfile, and each watch rule's path, none of which sets initial_sync;
 - every published port binds 127.0.0.1, written so rather than through a variable, and no service
   shares a namespace of the host or of another container, runs privileged or with a security
   option but no-new-privileges, adds a capability or a device, sets a root user or root's group,
@@ -830,12 +830,19 @@ def is_within(path: str, folder: str) -> bool:
 def is_inside_the_repository(source: str) -> bool:
     """Whether a path the stack reads from the laptop lies in the repository, however spelled.
 
-    A path that reads as inside is then followed through its links, so a link committed in the
-    repository can't point a mount outside it. Only such a path is, so that a path outside, such as
-    //var/run/docker.sock, is never looked up on the network.
+    Compose writes each local path as an absolute one, so one that isn't is outside: a Git remote,
+    or a folder on a Windows drive read by CI's Linux. There a backslash is outside too: it is part
+    of a name, while a Windows laptop would follow it. A path that reads as inside is then followed
+    through its links, so a link committed in the repository can't point a mount outside it. Only
+    such a path is, so that a path outside, such as //var/run/docker.sock, is never looked up on the
+    network.
     """
-    return is_within(os.path.abspath(source), os.path.abspath(REPOSITORY)) and is_within(
-        os.path.realpath(source), os.path.realpath(REPOSITORY)
+    if os.sep == "/" and "\\" in source:
+        return False
+    return (
+        os.path.isabs(source)
+        and is_within(os.path.abspath(source), os.path.abspath(REPOSITORY))
+        and is_within(os.path.realpath(source), os.path.realpath(REPOSITORY))
     )
 
 
@@ -861,19 +868,27 @@ def bind_mount_problems(configuration: Configuration) -> list[str]:
 
 
 def build_outside_repository_problems(configuration: Configuration) -> list[str]:
-    """Each build whose context isn't a folder of the repository, such as ~/.ssh or a Git remote.
+    """Each build whose context lies outside the repository, or whose Dockerfile is no file of it.
 
-    A build's steps read its whole context, and a remote one can change after CI checked it.
-    Compose writes a local context as an absolute path and leaves a remote one as written, such as
-    git@github.com:org/repo.git, so a context that isn't absolute is remote.
+    Such a context is ~/.ssh, for example, or a Git remote, such as git@github.com:org/repo.git. A
+    build's steps read its whole context, and a remote one can change after CI checked it. A
+    Dockerfile's path starts at the context and may lead out of it, to steps that no review of the
+    repository sees. It must be a file that is there, since on CI's Linux a Windows path reads as an
+    odd name inside the context.
     """
     problems = []
     for name, service in configuration["services"].items():
-        context = (service.get("build") or {}).get("context")
+        build = service.get("build") or {}
+        context = build.get("context")
         if context is None:
             continue
-        if not os.path.isabs(str(context)) or not is_inside_the_repository(str(context)):
+        if not is_inside_the_repository(str(context)):
             problems.append(f"{name} builds from {context}, outside the repository")
+            continue
+        dockerfile = str(build.get("dockerfile") or DEFAULT_DOCKERFILE)
+        path = os.path.join(str(context), dockerfile)
+        if not is_inside_the_repository(path) or not os.path.isfile(path):
+            problems.append(f"{name} builds with {dockerfile}, which is no file of the repository")
     return problems
 
 

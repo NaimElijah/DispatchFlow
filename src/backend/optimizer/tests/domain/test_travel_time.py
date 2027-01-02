@@ -208,9 +208,9 @@ def models(draw: st.DrawFn) -> TravelTimeModel:
 
 @PROPERTY_SETTINGS
 @seed(PROPERTY_SEED)
-@given(models(), st.floats(min_value=0, max_value=20_000, allow_nan=False), day_seconds)
-def test_given_any_model_when_retimed_then_never_above_the_upper_bound(
-    model: TravelTimeModel, base: float, departure: float
+@given(models(), st.integers(min_value=0, max_value=20_000), day_seconds)
+def test_given_a_base_in_whole_seconds_when_retimed_then_never_above_the_upper_bound(
+    model: TravelTimeModel, base: int, departure: float
 ) -> None:
     assert model.buffered_time(base, departure) <= model.longest_buffered_time(base)
     assert model.unbuffered_time(base, departure) <= model.longest_unbuffered_time(base)

@@ -39,6 +39,19 @@ class AddressDetailsTest {
         assertThat(cutDoorDetails("הרצל 30 אופקים קוד כניסה")).contains("הרצל 30 אופקים קוד כניסה");
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "הרצל 30 אופקים הקוד",
+                "הרצל 30 אופקים והקוד",
+                "הרצל 30 אופקים לקודן",
+                "הרצל 30 אופקים הקוד כניסה",
+                "הרצל 30 אופקים והקוד דלת"
+            })
+    void GivenACodeMarkerWithAPrefixAndNoWordAfterIt_WhenCut_ThenItStaysAsWritten(String typed) {
+        assertThat(cutDoorDetails(typed)).contains(typed);
+    }
+
     @Test
     void GivenAMarkerWordInsideALongerWord_WhenCut_ThenTheStreetNameStays() {
         assertThat(cutDoorDetails("הקומהנה 7 באר שבע")).contains("הקומהנה 7 באר שבע");
@@ -76,6 +89,9 @@ class AddressDetailsTest {
                 "דירה מספר",
                 "קומה מספר",
                 "כניסה מספר",
+                "דירה מס",
+                "קומה מס",
+                "כניסה מס",
                 "דירה",
                 "קומה",
                 "כניסה"
@@ -92,7 +108,14 @@ class AddressDetailsTest {
                 "code",
                 "apartment no",
                 "apt no",
+                "flat no",
                 "floor no",
+                "entrance no",
+                "apartment number",
+                "apt number",
+                "flat number",
+                "floor number",
+                "entrance number",
                 "apartment",
                 "apt",
                 "flat",
@@ -163,6 +186,36 @@ class AddressDetailsTest {
                 "הרצל 30, הקוד1234, אופקים | הרצל 30 אופקים"
             })
     void GivenACodeMarkerAfterAPrefixLetter_WhenCut_ThenTheMarkerAndTheCodeGo(String typed, String asked) {
+        assertThat(cutDoorDetails(typed)).contains(asked);
+    }
+
+    /** The marker before the code has no detail of its own, so it must not take the code's marker. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "הרצל 30, כניסה: קוד 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, כניסה הקוד 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, כניסה קוד12-34, אופקים | הרצל 30 אופקים",
+                "הרצל 30, דירה 4 כניסה קוד 1234 אופקים | הרצל 30 אופקים",
+                "הרצל 30, דירה מספר, קוד דלת 1234, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קומה, קודן: 1234, אופקים | הרצל 30 אופקים",
+                "Herzl 30, apt code 1234, Ofakim | herzl 30 ofakim"
+            })
+    void GivenACodeMarkerRightAfterAnotherMarker_WhenCut_ThenTheCodeGoes(String typed, String asked) {
+        assertThat(cutDoorDetails(typed)).contains(asked);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "הרצל 30, כניסה, דירה 4, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קומה, דירה4, אופקים | הרצל 30 אופקים",
+                "הרצל 30, קודן, כניסה ב, שדרות ירושלים | הרצל 30 שדרות ירושלים",
+                "Herzl 30, floor, apt 4, Ofakim | herzl 30 ofakim"
+            })
+    void GivenTwoMarkersInARow_WhenCut_ThenEachGoesWithItsOwnDetail(String typed, String asked) {
         assertThat(cutDoorDetails(typed)).contains(asked);
     }
 

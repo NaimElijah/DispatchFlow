@@ -11,6 +11,7 @@ import re
 import sys
 import uuid
 import warnings
+from collections import Counter
 from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -716,6 +717,106 @@ def test_given_a_validation_error_as_a_field_when_logged_then_it_is_written_by_i
         assert PHONE not in text
 
 
+@pytest.mark.parametrize("container", [set, frozenset])
+def test_given_a_validation_error_in_a_set_when_logged_then_it_is_written_by_its_locations(
+    capsys: pytest.CaptureFixture[str],
+    container: Callable[[list[object]], object],
+) -> None:
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).warning(
+        "Solves rejected", reasons=container([_stop_validation_error()]), stops=container([7])
+    )
+
+    captured = capsys.readouterr()
+    (line,) = parse_json_lines(captured.out)
+    assert line["reasons"] == repr(container(["latitude: float_parsing"]))
+    assert line["stops"] == repr(container([7]))
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+@pytest.mark.parametrize("log_format", ["json", "console"])
+def test_given_a_validation_error_as_a_dict_key_when_logged_then_it_is_written_by_its_locations(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, log_format: str
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", log_format)
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).warning(
+        "Solves rejected",
+        counts=Counter([_stop_validation_error()]),
+        places={("first", _stop_validation_error()): 1},
+    )
+    logging.getLogger(LOGGER).warning({_stop_validation_error(): 1})
+    logging.getLogger(LOGGER).warning("Solves rejected: %s", [{_stop_validation_error(): 1}])
+    # logging takes a dict that is the only argument as the arguments themselves.
+    logging.getLogger(LOGGER).warning("Solves rejected: %s", {_stop_validation_error(): 1})
+
+    captured = capsys.readouterr()
+    assert captured.out.count("latitude: float_parsing") == 5
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+@pytest.mark.parametrize("log_format", ["json", "console"])
+def test_given_a_list_that_holds_itself_and_a_validation_error_when_logged_then_no_input_is_quoted(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, log_format: str
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", log_format)
+    create_app()
+    reasons: list[object] = [_stop_validation_error()]
+    reasons.append(reasons)
+
+    logging.getLogger(LOGGER).warning("Solves rejected: %s", reasons)
+    structlog.stdlib.get_logger(LOGGER).warning("Solves rejected", reasons=reasons)
+
+    captured = capsys.readouterr()
+    assert "Solves rejected: ['latitude: float_parsing', '...']" in captured.out
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+class _HiddenDict(dict[str, str]):
+    """A dict that keeps its values out of its own text."""
+
+    def __repr__(self) -> str:
+        return "_HiddenDict(hidden)"
+
+
+def test_given_a_dict_with_no_error_in_it_when_logged_then_it_is_written_by_its_own_text(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    logging.getLogger(LOGGER).warning("Contact: %s", [_HiddenDict(phone=PHONE)])
+
+    (line,) = parse_json_lines(capsys.readouterr().out)
+    assert line["message"] == "Contact: [_HiddenDict(hidden)]"
+
+
+@pytest.mark.parametrize("as_dict", [False, True])
+def test_given_a_librarys_record_with_structlogs_mark_when_logged_then_its_input_is_still_hidden(
+    capsys: pytest.CaptureFixture[str], as_dict: bool
+) -> None:
+    create_app()
+    error = _stop_validation_error()
+
+    logging.getLogger(LOGGER).warning(
+        {"reason": error} if as_dict else error, extra={"_logger": "a library's"}
+    )
+
+    captured = capsys.readouterr()
+    (line,) = parse_json_lines(captured.out)
+    assert "latitude: float_parsing" in line["message"]
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
 def test_given_the_console_format_when_a_validation_error_is_a_field_then_it_quotes_no_input(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -761,12 +862,17 @@ def _log_inside_list_argument(log: logging.Logger, error: ValidationError) -> No
     log.warning("Solves rejected: %s", [error])
 
 
+def _log_inside_dict_message(log: logging.Logger, error: ValidationError) -> None:
+    log.warning({"reason": error})
+
+
 @pytest.mark.parametrize(
     ("log_it", "written"),
     [
         (_log_as_argument, "Solve rejected: latitude: float_parsing"),
         (_log_as_message, "latitude: float_parsing"),
         (_log_inside_list_argument, "Solves rejected: ['latitude: float_parsing']"),
+        (_log_inside_dict_message, "{'reason': 'latitude: float_parsing'}"),
     ],
 )
 def test_given_a_validation_error_in_a_message_when_logged_then_it_is_written_by_its_locations(

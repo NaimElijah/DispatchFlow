@@ -44,7 +44,8 @@ only to `src/backend/core`, through `contracts/client-api/v1`.
   each package is `@dispatchflow/*`.
 - A TypeScript package ships its source, as `i18n` does: `exports` points at `src/index.ts`, its
   imports carry `.ts`, its `build` is `tsc -b`, and its `eslint.config.js` adds
-  `typeChecked(import.meta.dirname, [.ts files outside every tsconfig])` (ADR-161).
+  `typeChecked(import.meta.dirname)` (ADR-161). Name a `.ts` file outside every tsconfig in
+  `OUTSIDE_EVERY_TSCONFIG`, one list for all (ADR-243).
 - pnpm fails an import a package doesn't declare: declare each in that package's `package.json`.
 - Depend on a `@dispatchflow/*` package only as `workspace:*`, added with `pnpm add --workspace`:
   a plain `pnpm add` resolves the name from the public registry. `web/src/test/workspace.test.ts`

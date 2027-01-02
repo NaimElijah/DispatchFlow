@@ -159,6 +159,21 @@ class ImportRowParserTest {
     }
 
     @Test
+    void GivenAMissingStartAndAnUnreadableEnd_WhenParsed_ThenBothErrorsAreInColumnOrder() {
+        Map<ImportColumn, String> cells = validCells();
+        cells.put(WINDOW_START, "");
+        cells.put(WINDOW_END, "late");
+
+        ImportRow parsed = parser.parse(new RawRow(RowNumber.of(2), cells, 12, 12));
+
+        assertThat(parsed)
+                .isInstanceOfSatisfying(
+                        ImportRow.Unreadable.class,
+                        row -> assertThat(row.fieldErrors())
+                                .containsExactly(new FieldMissing(WINDOW_START), new FieldUnreadable(WINDOW_END)));
+    }
+
+    @Test
     void GivenASkippedHourEndTime_WhenParsed_ThenFieldRefusedOnWindowEndNotStart() {
         Map<ImportColumn, String> cells = validCells();
         // 26 March 2027 springs forward: 02:00 to 02:59 does not exist in Israel (ADR-088).
