@@ -11,6 +11,7 @@ import re
 import sys
 import uuid
 import warnings
+from collections import Counter
 from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -729,9 +730,64 @@ def test_given_a_validation_error_in_a_set_when_logged_then_it_is_written_by_its
 
     captured = capsys.readouterr()
     (line,) = parse_json_lines(captured.out)
-    (reason,) = line["reasons"]
-    assert reason["message"] == "latitude: float_parsing"
-    assert line["stops"] == [7]
+    assert line["reasons"] == repr(container(["latitude: float_parsing"]))
+    assert line["stops"] == repr(container([7]))
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+@pytest.mark.parametrize("log_format", ["json", "console"])
+def test_given_a_validation_error_as_a_dict_key_when_logged_then_it_is_written_by_its_locations(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, log_format: str
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", log_format)
+    create_app()
+
+    structlog.stdlib.get_logger(LOGGER).warning(
+        "Solves rejected",
+        counts=Counter([_stop_validation_error()]),
+        places={("first", _stop_validation_error()): 1},
+    )
+    logging.getLogger(LOGGER).warning({_stop_validation_error(): 1})
+    logging.getLogger(LOGGER).warning("Solves rejected: %s", [{_stop_validation_error(): 1}])
+
+    captured = capsys.readouterr()
+    assert captured.out.count("latitude: float_parsing") == 4
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+@pytest.mark.parametrize("log_format", ["json", "console"])
+def test_given_a_list_that_holds_itself_and_a_validation_error_when_logged_then_no_input_is_quoted(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, log_format: str
+) -> None:
+    monkeypatch.setenv("DISPATCHFLOW_LOG_FORMAT", log_format)
+    create_app()
+    reasons: list[object] = [_stop_validation_error()]
+    reasons.append(reasons)
+
+    logging.getLogger(LOGGER).warning("Solves rejected: %s", reasons)
+    structlog.stdlib.get_logger(LOGGER).warning("Solves rejected", reasons=reasons)
+
+    captured = capsys.readouterr()
+    assert "Solves rejected: ['latitude: float_parsing', '...']" in captured.out
+    for text in (captured.out, captured.err):
+        assert "Dana Cohen" not in text
+        assert PHONE not in text
+
+
+def test_given_a_librarys_record_with_structlogs_mark_when_logged_then_its_input_is_still_hidden(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    create_app()
+
+    logging.getLogger(LOGGER).warning(_stop_validation_error(), extra={"_logger": "a library's"})
+
+    captured = capsys.readouterr()
+    (line,) = parse_json_lines(captured.out)
+    assert line["message"] == "latitude: float_parsing"
     for text in (captured.out, captured.err):
         assert "Dana Cohen" not in text
         assert PHONE not in text

@@ -73,6 +73,8 @@ _EXC_INFO = "exc_info"
 # The attribute structlog's wrap_for_formatter gives the record of each of its own calls, and by
 # which its formatter tells them from a library's.
 _STRUCTLOG_MARK = "_logger"
+# What stands for a container inside itself, as in Python's own repr().
+_HOLDS_ITSELF = "..."
 
 
 class LogFormat(StrEnum):
@@ -228,7 +230,7 @@ class _NoValidationInput(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         # A structlog record's message is its event dict, which the processors rewrite; its own
         # exception must stay an exception there. A library's message may be a dict too.
-        if not hasattr(record, _STRUCTLOG_MARK):
+        if not (isinstance(record.msg, dict) and hasattr(record, _STRUCTLOG_MARK)):
             record.msg = _hide_refused_input(record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(_hide_refused_input(argument) for argument in record.args)
@@ -240,10 +242,10 @@ class _NoValidationInput(logging.Filter):
 def _hide_refused_input(value: object, holders: tuple[int, ...] = ()) -> object:
     """Returns ``value``, each validation error in it written by its errors' locations and types.
 
-    It looks inside lists, tuples, sets and dicts, and gives back the value itself when nothing in
-    it changed, so every other value is written as before. An exception whose ``errors()`` can't
-    be read is written by its type alone, which holds no value. ``holders`` are the containers the
-    value sits in, so a value holding itself is left as it is.
+    It looks inside lists, tuples, sets and dicts, a dict's keys included, and gives back the value
+    itself when nothing in it changed, so every other value is written as before. An exception
+    whose ``errors()`` can't be read is written by its type alone, which holds no value. ``holders``
+    are the containers the value sits in: one that is its own holder is written ``...``.
     """
     if isinstance(value, BaseException):
         try:
@@ -255,12 +257,15 @@ def _hide_refused_input(value: object, holders: tuple[int, ...] = ()) -> object:
         if errors is None:
             return value
         return _ERRORS_SEPARATOR.join(_to_location_and_type(error) for error in errors)
-    if not isinstance(value, dict | list | tuple | set | frozenset) or id(value) in holders:
+    if not isinstance(value, dict | list | tuple | set | frozenset):
         return value
+    if id(value) in holders:
+        return _HOLDS_ITSELF
     inner = (*holders, id(value))
     if isinstance(value, dict):
-        rewritten = {key: _hide_refused_input(item, inner) for key, item in value.items()}
-        return value if all(rewritten[key] is item for key, item in value.items()) else rewritten
+        entries = [_hide_refused_input(entry, inner) for entry in value.items()]
+        same = all(new is old for new, old in zip(entries, value.items(), strict=True))
+        return value if same else dict(entries)
     items = list(value)
     new_items = [_hide_refused_input(item, inner) for item in items]
     if all(new is old for new, old in zip(new_items, items, strict=True)):
@@ -405,8 +410,6 @@ def _render_json_line(_: WrappedLogger, __: str, event_dict: EventDict) -> str:
 def _to_json_value(value: object, holders: tuple[int, ...]) -> object:
     """Returns ``value`` ready for ``json.dumps``; ``holders`` are the containers it sits in.
 
-    A set is written as a list, in no fixed order.
-
     Raises:
         ValueError: the value holds itself, so it can't be written.
     """
@@ -417,7 +420,11 @@ def _to_json_value(value: object, holders: tuple[int, ...]) -> object:
     if isinstance(value, float) and not math.isfinite(value):
         # The names Java's Double.toString() gives them, as the core writes them.
         return "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
-    if not isinstance(value, dict | list | tuple | set | frozenset):
+    if isinstance(value, set | frozenset):
+        # JSON has no set, so it is written by its repr(), without what a validation error in it
+        # quotes.
+        return repr(_hide_refused_input(value))
+    if not isinstance(value, dict | list | tuple):
         return value
     if id(value) in holders:
         raise ValueError("a logged value holds itself")
@@ -429,7 +436,9 @@ def _to_json_value(value: object, holders: tuple[int, ...]) -> object:
 
 def _to_json_key(key: object) -> object:
     # JSON writes these kinds of key itself; any other becomes its text, as a UUID's does.
-    return key if key is None or isinstance(key, str | int | float) else str(key)
+    if key is None or isinstance(key, str | int | float):
+        return key
+    return str(_hide_refused_input(key))
 
 
 def _build_line_without_values(
