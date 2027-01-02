@@ -59,10 +59,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * {@code web}'s answers behind a real Tomcat, for what MockMvc can't show: Tomcat's refusal of a
- * request's parameters, which its {@code getParameter} methods throw, and its error dispatch of an
- * exception that escaped every exception handler, which reaches {@code ErrorEndpoint} only through
- * Tomcat (ADR-142 decision 5).
+ * {@code web}'s answers behind a real Tomcat, for what MockMvc can't show, such as Tomcat's refusal
+ * of a request's parameters, which its {@code getParameter} methods throw, and its error dispatch
+ * of an exception that escaped every exception handler, which reaches {@code ErrorEndpoint} only
+ * through Tomcat (ADR-142 decision 5).
  */
 @TomcatIntegrationTest
 @Import({
@@ -167,7 +167,7 @@ class WebOverTomcatIT {
     private record RawResponse(int status, String head, String body) {}
 
     /**
-     * Tomcat refuses a {@code [}, a {@code ]}, a {@code {} or a malformed escape in the path itself,
+     * Tomcat refuses a square or curly bracket, or a malformed escape, in the path itself,
      * with its own 400 page, before any filter runs, so no problem body and no trace ID can answer
      * it (ADR-142: a connector-level refusal never reaches the application). No line may quote the
      * request target: Tomcat's own line for a request line it can't parse would, at INFO once a day
@@ -344,7 +344,7 @@ class WebOverTomcatIT {
         assertThat(newOutput()).doesNotContain(TOMCATS_OWN_LINE);
     }
 
-    /** The file's cap answers before the order file reader runs, so no import is stored (#140, #213). */
+    /** The file's cap answers before the order file reader runs, so no import is stored. */
     @Test
     void GivenAnOrderFileOverTheUploadCap_WhenUploaded_Then413BodyTooLargeBeforeItIsRead() throws Exception {
         long importsBefore = countStoredImports();
@@ -370,7 +370,7 @@ class WebOverTomcatIT {
 
     /**
      * Tomcat hands Spring every part, so a second file, or a field beside the file, is checked over
-     * the container's own parts, which the MockMvc tests never reach (#460 review G1).
+     * the container's own parts, which the MockMvc tests never reach.
      */
     @ParameterizedTest
     @CsvSource(

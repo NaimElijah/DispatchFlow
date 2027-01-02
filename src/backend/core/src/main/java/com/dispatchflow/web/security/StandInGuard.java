@@ -51,9 +51,13 @@ class StandInGuard {
     }
 
     /**
-     * Refuses an environment in which a stand-in must not run. The guard runs it at startup, and the
-     * stand-in session runs it again as it is made, so no setting that skips the guard, such as a
-     * lazy bean factory, lets the session exist unchecked.
+     * Refuses an environment in which a stand-in must not run. It refuses in two cases: the
+     * stand-ins' configuration is set while the active profiles are anything but exactly {@code
+     * dev} or exactly {@code test}; or one of those two is active, and the deployed marker or a
+     * provider credential is set.
+     *
+     * <p>The guard runs it at startup, and the stand-in session runs it again as it is made, so no
+     * setting that skips the guard, such as a lazy bean factory, lets the session exist unchecked.
      *
      * @param environment the environment the core boots with
      * @throws IllegalStateException naming the profiles or the keys, when either refusal applies

@@ -50,8 +50,8 @@ import org.springframework.modulith.test.Scenario;
  * table comes from Flyway's {@code V13}, matches the schema Modulith ships, refuses an event type
  * outside the core, and that the registry's settings are ADR-064's.
  *
- * <p>Each test publishes an event with its own ID, and reads only that event's row, so the rows the
- * other tests leave don't matter.
+ * <p>A test that publishes an event gives it an ID of its own, and reads only that event's row, so
+ * the rows the other tests leave don't matter.
  */
 @IntegrationTest
 class EventPublicationRegistryIT {
@@ -198,7 +198,7 @@ class EventPublicationRegistryIT {
     /**
      * V13 copies the schema the pinned Modulith starter ships, so a Modulith version whose schema
      * changed fails here and needs a migration of its own. The bundled script runs in a throwaway
-     * schema, and its table's columns with their defaults, its CHECK constraints and its indexes are
+     * schema, and its table's columns with their defaults, its constraints and its indexes are
      * compared with V13's, V13's own CHECK aside.
      */
     @Test

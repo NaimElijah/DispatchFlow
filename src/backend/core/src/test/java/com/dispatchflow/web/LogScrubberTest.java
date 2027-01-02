@@ -28,7 +28,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A JSON log line masks every member named on the scrubber's list or ending in one of its stems,
- * from an SLF4J key-value pair or the MDC alike (NFR-19, ADR-164). Each line goes through Spring
+ * from an SLF4J key-value pair or the MDC alike, but for the ECS formatter's own service and thread
+ * names (NFR-19, ADR-164). Each line goes through Spring
  * Boot's own encoder, configured from the real {@code application.properties} and nothing else, so
  * these tests also prove that Spring Boot finds the scrubber in {@code META-INF/spring.factories} on
  * the classpath and can make it. The encoder runs on a logger context of its own, so the

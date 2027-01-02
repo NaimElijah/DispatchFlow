@@ -28,8 +28,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The error endpoint as Tomcat reaches it: MockMvc never dispatches to the error path, so each test
- * sends the request attributes that Tomcat sets on an error dispatch.
+ * The error endpoint as Tomcat reaches it: MockMvc never dispatches to the error path, so a test of
+ * an error dispatch sends the request attributes that Tomcat sets on one.
  */
 class ErrorEndpointTest {
 

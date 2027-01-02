@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** The four handlers, and a module's, in the order {@link HandlerOrder} gives them. */
+/** {@code web}'s handlers beside a module's, in the order {@link HandlerOrder} gives them. */
 class HandlerOrderTest {
 
     private static final String OPTIMIZER_DOWN = "OPTIMIZER_DOWN";
@@ -63,7 +63,7 @@ class HandlerOrderTest {
         }
     }
 
-    /** A module's handler, as each module's {@code adapter.in.web} will hold one. */
+    /** A module's handler, as a module's {@code adapter.in.web} holds one. */
     @RestControllerAdvice
     @Order(HandlerOrder.MODULE)
     static class PlanningHandler {

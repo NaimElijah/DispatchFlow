@@ -23,14 +23,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Gives every request its trace ID, before anything else runs (ADR-140 decision 8): the trace-id of
- * a valid {@code traceparent}, or a fresh one. It puts the ID in the MDC under {@link
- * Problems#TRACE_ID}, so every log line and every problem body of the request carries it, and
- * clears the MDC when the request ends. The header itself is never logged: a client can send any
- * text in it.
+ * Gives every request its trace ID (ADR-140 decision 8): the trace-id of a valid {@code
+ * traceparent}, or a fresh one. Of the core's own filters only {@code NoStoreFilter} runs before
+ * it. It puts the ID in the MDC under {@link Problems#TRACE_ID}, so every line logged while it
+ * runs, and every problem body of the request, carries it, and clears the MDC when each dispatch
+ * ends. The header itself is never logged: a client can send any text in it.
  *
  * <p>An async or error dispatch of the same request runs it again, and puts back the ID the first
- * pass kept in a request attribute, so the request's every line carries one ID, and the signed-in
+ * pass kept in a request attribute, so the lines of every dispatch carry one ID, and the signed-in
  * caller's account and session IDs that the access interceptor named (ADR-148).
  *
  * <p>An exception that escapes every exception handler on a request or async dispatch is handed to
@@ -62,8 +62,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class TraceIdFilter extends OncePerRequestFilter {
 
     /**
-     * Ahead of Spring Boot's request-context filter (-105) and Spring Security's chain (-100), and
-     * of ADR-071's rate limiter, which runs after it ({@link FilterOrder}).
+     * Ahead of Spring Boot's request-context filter (-105) and of -100, where Spring Security's
+     * chain runs by default. ADR-071's rate limiter, once it is built, runs after this filter, so
+     * its refusals are traced ({@link FilterOrder}).
      */
     static final int ORDER = FilterOrder.TRACE_ID;
 

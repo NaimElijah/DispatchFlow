@@ -5,13 +5,13 @@ import java.util.function.Supplier;
 
 /**
  * Thrown when stored state can't become a valid object (DL §3.5): an aggregate's {@code @PostLoad}
- * check found a broken invariant at rest as Hibernate loaded it, or a persistence adapter's
- * converter or instantiator found a stored value, such as a {@link Version} or an {@link EventId},
- * malformed (ADR-126). It is not a {@link DomainError}, because no user's action caused
- * it and no user can fix it: a damaged row is an incident.
+ * check finds a broken invariant in what Hibernate loaded, or the code that rebuilds a stored
+ * value, such as a {@link Version} or an {@link EventId}, finds it malformed (ADR-126). It is not a
+ * {@link DomainError}, because no user's action caused it and no user can fix it: a damaged row is
+ * an incident.
  *
- * <p>The detail names the broken rule, never the stored values, so it carries no personal data
- * into a log.
+ * <p>The detail names the broken rule and holds no personal data, at most a stored code such as a
+ * state's name, so it carries none into a log.
  */
 public final class StoredStateInvalid extends RuntimeException {
 

@@ -8,8 +8,8 @@ import java.util.UUID;
  * (DL §3.9 rule 3), so a factory takes its new ID, and a method that creates many children takes a
  * {@link FreshIds}. The adapter makes UUID version 7, which the kernel's typed IDs carry.
  *
- * <p>An ID is public and time-ordered, never a token or a link secret (RFC 9562 §8; NFR-211's
- * secrets come from {@code SecureRandom}).
+ * <p>An ID is public and time-ordered, never a token or a link secret (RFC 9562 §8). A link's token
+ * needs a secure random source instead (NFR-211).
  */
 public interface IdGenerator {
 

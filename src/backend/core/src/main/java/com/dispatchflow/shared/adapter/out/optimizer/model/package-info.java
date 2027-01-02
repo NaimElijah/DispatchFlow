@@ -5,7 +5,7 @@
  * this package. This hand-written file marks it {@code @NullMarked}, as the generator's {@code
  * useJspecify} expects, and publishes it as the kernel's named interface {@code
  * adapter.out.optimizer.model} (ADR-166 decision 6). Only Planning's and Reporting's {@code optimizer}
- * adapters use it ({@code ApplicationRules} rule 12), and no type of it leaves them.
+ * adapters may use it ({@code ApplicationRules} rule 12), and no type of it leaves them.
  */
 @NullMarked
 @NamedInterface("adapter.out.optimizer.model")

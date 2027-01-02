@@ -7,14 +7,14 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Stores a single-value kernel type in one column, and rebuilds it through {@link
+ * Stores a value type in one column, and rebuilds it through {@link
  * StoredStateInvalid#restoreOrThrow}, so a stored value its type now refuses is an incident rather
  * than a user's refusal (ADR-126). A {@code null} column is a {@code null} attribute: whether one
  * may be null is the mapped field's business.
  *
  * <p>Each concrete subclass is a {@code @Converter(autoApply = true)}, so no entity names it.
  *
- * @param <T> the kernel type
+ * @param <T> the value type
  * @param <C> the column's Java type
  */
 public abstract class StoredValueConverter<T, C> implements AttributeConverter<T, C> {
@@ -26,9 +26,9 @@ public abstract class StoredValueConverter<T, C> implements AttributeConverter<T
     /**
      * Creates the converter.
      *
-     * @param type the kernel type, named in a {@link StoredStateInvalid}
+     * @param type the value type, named in a {@link StoredStateInvalid}
      * @param toColumn reads the value the column stores
-     * @param rebuild rebuilds the kernel type from a stored value
+     * @param rebuild rebuilds the value from a stored one
      */
     protected StoredValueConverter(Class<T> type, Function<T, C> toColumn, Function<C, T> rebuild) {
         this.type = Objects.requireNonNull(type, "type");
@@ -51,8 +51,8 @@ public abstract class StoredValueConverter<T, C> implements AttributeConverter<T
      * The attribute a stored value rebuilds.
      *
      * @param stored the column value, or null
-     * @return the kernel value, or null for a null column
-     * @throws StoredStateInvalid when the kernel type refuses the stored value
+     * @return the value, or null for a null column
+     * @throws StoredStateInvalid when the value type refuses the stored value
      */
     @Override
     public final @Nullable T convertToEntityAttribute(@Nullable C stored) {

@@ -192,7 +192,7 @@ class PlainTextTest {
         assertThat(PlainText.of(TextKind.NOTE, raw).text()).isEqualTo(raw);
     }
 
-    /** A variation selector belongs to the character before it, so it goes only when that does. */
+    /** A variation selector after a character that is trimmed goes with it, in every text kind. */
     @ParameterizedTest
     @ValueSource(ints = {0x3164, 0x2800, 0x0020, 0x00A0, 0x200B})
     void GivenAVariationSelectorAfterATrailingInvisibleCharacter_WhenBuilt_ThenBothAreTrimmed(int codePoint) {

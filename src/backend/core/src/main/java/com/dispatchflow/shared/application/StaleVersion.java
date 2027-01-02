@@ -6,24 +6,36 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * A change was made against a version of an aggregate that is no longer current, so optimistic
- * locking refuses it (BR-76, ADR-057). It is not a domain refusal, so it is no {@code DomainError}.
- * {@code web}'s handler answers a call that sent {@code If-Match} or {@code If-None-Match}, a use
- * case's expected version, with 412 and {@link #code()}, through {@code ETag}. A call that sent the
- * version in its request body, such as accepting a proposal, gets 409 and the same code and is
- * never retried, for the client did send a version (ADR-121 P31, ADR-140). A call that sent no
- * version never saw the version it lost to, so {@code web}'s call wrapper re-runs it at once, up to
- * three times, and then answers 503 with {@code Retry-After} (ADR-121, ADR-140), as a listener
- * adapter retries (DL §11). The message names the kind and the ID only, never personal data
- * (NFR-19).
+ * Refuses a change that another change got ahead of, most often one made against a version of a
+ * record that is no longer current (BR-76, ADR-057). It is not a domain refusal, so it is no {@code
+ * DomainError}. The message names the kind and the ID only, never personal data (NFR-19).
  *
- * <p>Two checks throw it (ADR-126): {@link #requireCurrent}, in the use case, against the version
- * the caller read; and the persistence adapter's save, when another transaction saved the
- * aggregate after this one loaded it. One that {@code requireCurrent} throws compares the version
- * the request sent, and says so through {@link #comparedTheRequestsVersion()}, so the call wrapper
- * never retries it: {@code web} can't see a version sent in a body, so only this flag tells it the
- * 409 apart from a save's conflict (ADR-140 decisions 6 and 7). A retry re-runs the whole use case
- * in a new transaction.
+ * <p>{@link #requireCurrent} throws it in a use case, against the version the caller read. The
+ * persistence adapters throw it when a save or an insert loses to another transaction: the version
+ * moved, a row lock wasn't got, or the other transaction stored the same key first (ADR-126).
+ * Building a solve's request throws it too, when the data changed between two of its reads.
+ *
+ * <p>{@code web} answers a call as follows (ADR-121 decision 4, ADR-140 decisions 5 to 7):
+ *
+ * <ul>
+ *   <li>A call that sent {@code If-Match}, with the version a read's {@code ETag} gave it, or
+ *       {@code If-None-Match: *}, when it expects nothing to be stored yet, gets 412 and {@link
+ *       #code()}.
+ *   <li>A version sent in the request body, such as to accept a proposal, that {@code
+ *       requireCurrent} refuses gets 409 and the same code.
+ *   <li>Any other case is re-run at once by {@code web}'s call wrapper, up to three more times, and
+ *       then gets 503 {@code TRY_AGAIN_LATER} with {@code Retry-After}. So a save's conflict on a
+ *       call that sent a body version is re-run, and the next try's {@code requireCurrent} answers
+ *       409.
+ * </ul>
+ *
+ * <p>Once a read-write transaction of a try has committed, no race of that try is re-run or
+ * answered as one: the call gets 500 (ADR-142). A listener adapter retries at once too (DL §11). A
+ * retry re-runs the whole use case in a new transaction.
+ *
+ * <p>{@link #comparedTheRequestsVersion()} says whether {@code requireCurrent} threw it.
+ * {@code web} can't see a version sent in a body, so only this flag lets it answer 409 instead of
+ * retrying.
  */
 public final class StaleVersion extends RuntimeException {
 
@@ -35,8 +47,8 @@ public final class StaleVersion extends RuntimeException {
     public static final String CODE = "STALE_VERSION";
 
     /**
-     * Creates the error of a save's or a settle's conflict, which compared no version the request
-     * sent.
+     * Creates the error for a conflict found by anything but {@code requireCurrent}, such as a save
+     * that another transaction beat, so it compared no version the request sent.
      *
      * @param kind what was changed, such as {@code Plan}
      * @param id the changed record's ID
@@ -46,13 +58,13 @@ public final class StaleVersion extends RuntimeException {
     }
 
     /**
-     * Creates the error of a save's or a settle's conflict, which compared no version the request
-     * sent, keeping the optimistic-lock failure that showed it.
+     * Creates the same error, and keeps the failure that showed the conflict: a version that moved,
+     * a lock not got or a row stored twice.
      *
      * @param kind what was changed, such as {@code Plan}
      * @param id the changed record's ID
-     * @param cause the persistence provider's conflict, whose message names the entity and its key
-     *     only
+     * @param cause the persistence layer's failure, whose message must quote no stored value
+     *     (NFR-19)
      */
     public StaleVersion(String kind, UUID id, Throwable cause) {
         super(message(kind, id), Objects.requireNonNull(cause, "cause"));
@@ -75,9 +87,10 @@ public final class StaleVersion extends RuntimeException {
 
     /**
      * Refuses a change made against a version that is no longer current. A use case calls it
-     * straight after loading, with the version the caller last read: from {@code If-Match}, or from
-     * the body when a proposal is accepted (ADR-121, P31). JPA's {@code @Version} only guards the
-     * time between this transaction's load and its commit, so this check covers the time before.
+     * straight after loading, with the version the caller last read: from {@code If-Match}, or,
+     * once accepting a proposal is built, from the request body (ADR-121). JPA's {@code @Version}
+     * only guards the time between this transaction's load and its commit, so this check covers the
+     * time before.
      *
      * @param kind what is being changed, such as {@code Plan}
      * @param id the changed record's ID
@@ -143,8 +156,8 @@ public final class StaleVersion extends RuntimeException {
     /**
      * Whether this compared the version the request sent, so the call wrapper never retries it.
      *
-     * @return {@code true} when {@link #requireCurrent} threw it, {@code false} for a save's or a
-     *     settle's conflict
+     * @return {@code true} when {@link #requireCurrent} threw it, {@code false} for any other
+     *     conflict, such as a save's
      */
     public boolean comparedTheRequestsVersion() {
         return comparedTheRequestsVersion;

@@ -19,9 +19,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * </ul>
  *
  * <p>The adapters carry no {@code @Transactional}; the service that calls them opens the
- * transaction (ADR-129 decision 1). It can't tell a listener that runs synchronously after a
- * commit, which still sees that transaction as open: that is why a listener is {@code @Async}
- * (decision 7).
+ * transaction (ADR-129 decision 1). The check can't catch one case: a listener that runs
+ * synchronously after a commit still sees the committed transaction as open. That is why a listener
+ * is {@code @Async} (decision 7).
  */
 public final class OpenTransaction {
 

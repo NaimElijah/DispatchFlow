@@ -8,8 +8,8 @@ import org.slf4j.MDC;
 /**
  * Makes a fresh W3C trace-id, for a request that brought no valid {@code traceparent}, for a
  * problem made outside a traced request, and for a server step that no request started, such as
- * Access's startup seed (ADR-140 decision 8). It sits beside {@link Problems}, so {@code web}'s
- * trace filter and the factory make the same kind of ID.
+ * Access's startup seed (ADR-140 decision 8). It also reads the running request's ID. It sits
+ * beside {@link Problems}, so {@code web}'s trace filter and the factory make the same kind of ID.
  */
 public final class TraceIds {
 

@@ -13,7 +13,7 @@ import org.testcontainers.core.CreateContainerCmdModifier;
  * development stack does (ADR-151). Testcontainers names no address, and Docker then publishes on every
  * network interface. That matters most for Testcontainers' own clean-up container, Ryuk, which has no
  * setting for its address: it holds the Docker socket, and removes the containers and volumes that match
- * the labels any client sends it, without a login (#441).
+ * the labels any client sends it, without a login.
  *
  * <p>Testcontainers finds this class through {@code META-INF/services}, so a container needs no setup of
  * its own.

@@ -2,7 +2,7 @@ package com.dispatchflow.shared;
 
 /**
  * The kinds of free text {@link PlainText} holds, each with its cap in code points (ADR-106). The
- * caps are starting values, not requirements: no requirement states a length yet.
+ * caps are starting values that ADR-106 chose, not requirements.
  */
 public enum TextKind {
     /** A person's, customer's, vehicle's or depot's name, or another short field. */

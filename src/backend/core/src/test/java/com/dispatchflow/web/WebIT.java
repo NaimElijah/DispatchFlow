@@ -294,7 +294,7 @@ class WebIT {
         return request;
     }
 
-    /** A request body as the generated models will be: a record. */
+    /** A request body as the generated models are: a record. */
     record ARequestBody(String name) {}
 
     /**

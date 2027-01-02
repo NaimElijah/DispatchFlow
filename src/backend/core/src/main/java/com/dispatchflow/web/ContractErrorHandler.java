@@ -47,10 +47,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * its choice of status and its {@code Allow} and {@code Accept} headers: it only replaces the body.
  *
  * <ul>
- *   <li>400 {@code INVALID_REQUEST}, with every failing field or parameter of a failed validation
- *       at once, or the first problem of an unreadable body alone, or the whole request when Tomcat
- *       refuses its parameters; never with no item, and with at most its first {@link
- *       Problems#MAX_ITEMS};
+ *   <li>400 {@code INVALID_REQUEST}, with at least one item and at most the first {@link
+ *       Problems#MAX_ITEMS}. The items are every failing field or parameter of a failed validation;
+ *       or the first problem in an unreadable body; or the one parameter, header or part that is
+ *       missing or doesn't parse; or the whole request, when no field or parameter can be named, as
+ *       when Tomcat refuses the parameters;
  *   <li>413 {@code BODY_TOO_LARGE} for a body, an upload or a form body over its limit;
  *   <li>401 {@code ACCESS_TOKEN_REFUSED}, with exactly {@code WWW-Authenticate: Bearer}, for a 401 of
  *       Spring's own, such as a {@code ResponseStatusException};
@@ -78,10 +79,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * ADR-150 decision 4). That holds for a 4xx of the request's own dispatch whose caller the access
  * interceptor kept, under {@code /api}, that may change something ({@link
  * Caller#canRequestChangeData}), and whose handler the call wrapper hadn't started: a 406 for an
- * answer the handler already produced writes no second record. A failed write answers 500 at ERROR,
- * with the failure, the refusal's code and its exception's type, never that exception, whose
- * message can quote a refused value: an exception thrown here would leave only Spring's WARN line,
- * and Spring would then answer the original exception itself.
+ * answer the handler already produced writes no second record. A failed write answers 500, with an
+ * ERROR line that carries the write's failure, the refusal's code and the type of the refusal's
+ * exception, never that exception, whose message can quote a refused value. The failure isn't
+ * thrown: an exception thrown here would leave only Spring's WARN line, and Spring would then
+ * answer the original exception itself.
  */
 @RestControllerAdvice
 @Order(HandlerOrder.CONTRACT)
@@ -130,13 +132,14 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * Answers Tomcat's refusal of the request's parameters when Spring MVC reads them, as it does a
-     * form body's for a handler that takes a body, before any converter, so {@link BodySizeLimit}
-     * never sees one. Tomcat throws it from its {@code getParameter} methods for a query or form
-     * parameter that fails to decode, for too many parameters, for a form body that can't be read,
-     * with 400, and for a form body over {@code server.tomcat.max-http-form-post-size}, with 413.
-     * Tomcat's own 413 answers 413, and every other code answers 400 for the whole request. One
-     * thrown outside Spring MVC, as by a servlet filter, reaches {@code TraceIdFilter} instead.
+     * Answers Tomcat's refusal of the request's parameters, thrown while Spring MVC reads them. For
+     * a handler that takes a body, Spring MVC reads a form body's parameters before any converter,
+     * so {@link BodySizeLimit} never sees a form body that Tomcat refuses. Tomcat throws the
+     * refusal from its {@code getParameter} methods: with 400 for a query or form parameter that
+     * fails to decode, for too many parameters and for a form body that can't be read, and with 413
+     * for a form body over {@code server.tomcat.max-http-form-post-size}. Tomcat's 413 answers 413,
+     * and every other code answers 400 for the whole request. A refusal thrown outside Spring MVC,
+     * as by a servlet filter, reaches {@code TraceIdFilter} instead.
      *
      * <p>Its message quotes the parameter's name and value. The refusal's line names only its type,
      * and Spring's line for a response already committed is given a stand-in, as every exception
@@ -158,7 +161,10 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(unreadable, null, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
     }
 
-    /** Answers a call that sent both precondition headers to an operation whose pair allows one (ADR-157). */
+    /**
+     * Answers a call that sent both precondition headers to an operation that allows only one of
+     * them (ADR-157).
+     */
     @ExceptionHandler(ConflictingPreconditions.class)
     @Nullable
     ResponseEntity<Object> conflictingPreconditions(ConflictingPreconditions thrown, WebRequest request) {
@@ -170,8 +176,8 @@ class ContractErrorHandler extends ResponseEntityExceptionHandler {
      * which Spring's own handler leaves out, such as Jackson's error for a type it refuses to write,
      * with 500. Jackson's message names the answer's reference chain, a map's keys included, so it is
      * logged as Spring's other server errors are (ADR-170). Spring binds the exception thrown to the
-     * parameter, so an exception of no other handler's whose cause is such a failure is answered the
-     * same way and logged by its own type.
+     * parameter, so an exception that no other handler takes, and whose cause is such a failure, is
+     * answered the same way and logged under its own type.
      */
     @ExceptionHandler(HttpMessageConversionException.class)
     @Nullable

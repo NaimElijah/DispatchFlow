@@ -11,10 +11,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Turns on the asynchronous listeners always, and the scheduled jobs unless {@link
- * #SCHEDULING_ENABLED} is off (ADR-140 decision 10). Spring Boot turns on neither by itself:
- * without {@code @EnableAsync}, an {@code @Async} listener of ADR-129 would run inside the caller's
- * request with no error. The listeners and jobs of the modules and the kernel use this class, and
- * add no other.
+ * #SCHEDULING_ENABLED} is off (ADR-140 decision 10). Spring Boot turns on neither by itself.
+ * Without {@code @EnableAsync}, an {@code @Async} listener (ADR-129) would run inside the caller's
+ * request with no error; Spring Modulith's auto-configuration declares it too, but backs off when
+ * the application does, as here. The modules' and the kernel's listeners and jobs rely on this
+ * class, and add no {@code @EnableAsync} or {@code @EnableScheduling} of their own.
  *
  * <p>The listeners run on Spring Boot's application executor, capped at {@link #ASYNC_THREADS},
  * with {@link MdcTaskDecorator} copying the caller's MDC, its trace ID included, to each. The proxy
@@ -38,8 +39,8 @@ class SchedulingConfiguration {
     static final String SCHEDULING_ENABLED = "dispatchflow.scheduling.enabled";
 
     /**
-     * The tasks that run at once on Spring Boot's application executor: the asynchronous listeners,
-     * and Spring MVC's asynchronous request processing, which shares that executor. Each listener
+     * The number of tasks that run at once on Spring Boot's application executor, which runs the
+     * asynchronous listeners and Spring MVC's asynchronous request processing. Each listener
      * holds a database connection for its transaction, Hikari's pool holds 10 by default, and the
      * deployed VM has 4 vCPUs (TS §15), so 4 leave the requests their share of the pool.
      */
@@ -54,9 +55,10 @@ class SchedulingConfiguration {
     }
 
     /**
-     * The scheduler's threads (ADR-213). Spring Boot's default is one, which a geocoding run waiting
-     * on a hanging geocoder would hold for minutes, and with it the event registry's retries and
-     * Modulith's staleness check; a second thread keeps them running.
+     * The number of threads Spring Boot's scheduler runs the jobs on (ADR-213). Spring Boot's
+     * default is one. A geocoding run waiting on a hanging geocoder would hold that one for
+     * minutes, and so hold up the event registry's retries and Modulith's staleness check; a second
+     * thread keeps them running.
      */
     static final int SCHEDULER_THREADS = 2;
 
@@ -70,7 +72,7 @@ class SchedulingConfiguration {
         return new MdcTaskDecorator();
     }
 
-    /** The scheduled jobs, behind their property. */
+    /** Turns on the scheduled jobs, unless {@link #SCHEDULING_ENABLED} is false. */
     @Configuration(proxyBeanMethods = false)
     @EnableScheduling
     @ConditionalOnBooleanProperty(name = SCHEDULING_ENABLED, matchIfMissing = true)

@@ -21,18 +21,17 @@ import org.slf4j.event.KeyValuePair;
  * The events a logger writes during each test, read from logback itself rather than from the
  * console, so a unit test's assertions hold whatever layout the console has, and whether or not an
  * earlier test booted Spring Boot's logging. Register it as an instance field with
- * {@code @RegisterExtension}: it attaches before each test and detaches after it. Integration tests
- * keep asserting on the console through {@code CapturedOutput}, because there the JSON line is the
- * point.
+ * {@code @RegisterExtension}: it attaches before each test and detaches after it. Where the JSON
+ * line is the point, an integration test reads the console through {@code CapturedOutput} instead.
  *
  * <p>{@link #of} records its logger's events at INFO and above, the level the application runs
- * its own loggers at, and changes no level: logback's unconfigured default, DEBUG, would otherwise
- * record lines production never writes. {@link #ofEveryLogger} pins the root at INFO, so a
- * framework's DEBUG lines, which quote values the core doesn't control, stay off, and {@code
- * com.dispatchflow} at TRACE, so a check that a value leaks nowhere sees the application's own
- * lines at every level, those of a class another capture reads included; it puts both levels back
- * after each test. It changes shared logback state, so it is not for tests that run
- * concurrently.
+ * its own loggers at, and changes no logger's level. Without that floor, logback's unconfigured
+ * default, DEBUG, would record lines production never writes. {@link #ofEveryLogger} pins the root
+ * at INFO, so a framework's DEBUG lines, which quote values the core doesn't control, stay off, and
+ * {@code com.dispatchflow} at TRACE, so a check that a value leaks nowhere sees the application's
+ * own lines at every level, including those of a class that another capture also reads; it puts
+ * both levels back after each test. It changes shared logback state, so it is not for tests that
+ * run concurrently.
  */
 public final class CapturedLogs implements BeforeEachCallback, AfterEachCallback {
 

@@ -11,13 +11,23 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * ADR-064's retries and retention for Spring Modulith's event publication registry (ADR-166
- * decision 9). Modulith 2.1 resubmits nothing on a schedule by itself (Modulith issue #1439), so
- * this job does it: every minute it resubmits each failed publication that has been resubmitted
- * fewer than {@link #MAX_RESUBMISSIONS} times, and every hour it deletes the completed publications
- * older than {@link #RETENTION}. A publication still running past the 2-minute staleness limit is
- * marked failed by Modulith's own monitor, and so comes here too; one past the limit waits for the
- * next restart, where Modulith republishes every incomplete publication not mid-resubmission.
+ * Sends a failed event to its listener again, up to 5 more times, and deletes the records of
+ * delivered events after 7 days (ADR-064, ADR-166 decision 9). The records are Spring Modulith's
+ * event publication registry: one publication for each event and listener.
+ *
+ * <p>Modulith 2.1 resubmits nothing on a schedule by itself (Modulith issue #1439), so this job
+ * does it:
+ *
+ * <ul>
+ *   <li>every minute it resubmits each failed publication that has been resubmitted fewer than
+ *       {@link #MAX_RESUBMISSIONS} times;
+ *   <li>every hour it deletes the completed publications older than {@link #RETENTION}.
+ * </ul>
+ *
+ * <p>Modulith's own monitor marks as failed a publication still published, processing or
+ * resubmitted after 2 minutes (the staleness limit), so this job takes it up too. A publication
+ * with no resubmission left waits for the next restart, where Modulith republishes every incomplete
+ * publication not mid-resubmission.
  *
  * <p>It reads every incomplete publication and picks with {@link #RESUBMITTABLE}, rather than
  * {@code FailedEventPublications.resubmit}, which reads only the oldest failed ones before it
@@ -32,7 +42,7 @@ public final class EventPublicationRetries {
     /** How many times a failed publication is resubmitted before it is left alone (ADR-064). */
     static final int MAX_RESUBMISSIONS = 5;
 
-    /** How long a completed publication is kept, for whoever traces a delivery (ADR-064). */
+    /** How long a completed publication is kept, to trace an event's delivery (ADR-064). */
     static final Duration RETENTION = Duration.ofDays(7);
 
     private static final long RESUBMISSION_INTERVAL_MINUTES = 1;

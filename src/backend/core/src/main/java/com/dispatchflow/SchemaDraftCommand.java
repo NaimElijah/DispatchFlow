@@ -13,11 +13,12 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
  * migration, then exits (ADR-126). The {@value #PROFILE} profile's
  * properties say where the draft goes and keep every connection closed.
  *
- * <p>Its context holds the data source, JPA and the entity scan, and nothing else, as the migrate
- * command's does ({@link MigrateCommand}): no use case, adapter, stand-in or job is built, so a port
- * whose adapter exists only under {@code dev} or {@code test} can't stop the draft (ADR-140 decision
- * 10, ADR-162). The data source is a pool that connects only when asked, and nothing asks. The class
- * is no {@code @Configuration}, so the core's component scan never picks it up.
+ * <p>Like the migrate command's context ({@link MigrateCommand}), its context holds only what the
+ * command needs, here the data source, JPA and the entity scan. No use case, adapter, stand-in or
+ * job is built, so a port whose adapter exists only under {@code dev} or {@code test} can't stop
+ * the draft (ADR-140 decision 10, ADR-162). The data source is a pool that connects only when
+ * asked, and nothing asks. The class is no {@code @Configuration}, so the core's component scan
+ * never picks it up.
  */
 @ImportAutoConfiguration({DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class})
 @EntityScan(basePackageClasses = DispatchFlowApplication.class)

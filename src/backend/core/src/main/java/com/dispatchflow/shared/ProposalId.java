@@ -4,7 +4,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Names a re-optimization proposal waiting for a dispatcher (DL §4.4).
+ * Names a re-optimization proposal: a re-optimization's result, which a dispatcher may accept
+ * (DL §4.4).
  *
  * <p>A typed ID, so one kind of ID can't be passed for another (DL §3.3). The UUID's version is not
  * checked: {@code IdGenerator} makes version 7, and the domain only carries it.

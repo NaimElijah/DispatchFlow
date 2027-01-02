@@ -18,7 +18,8 @@ import java.util.Set;
  *
  * @param account the caller's account
  * @param session the caller's session
- * @param roles the roles the account held when its session or token was issued
+ * @param roles the roles the account held when its session or token was issued; the stand-in
+ *     session takes them from the shared list of seeded accounts
  */
 record SignedInCaller(AccountId account, SessionId session, Set<ActorRole> roles) {
 

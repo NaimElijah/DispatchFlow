@@ -9,7 +9,7 @@ public final class GeoPointInstantiator extends StoredEmbeddableInstantiator<Geo
     private static final int LATITUDE = 0;
     private static final int LONGITUDE = 1;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public GeoPointInstantiator() {
         super(GeoPoint.class);
     }

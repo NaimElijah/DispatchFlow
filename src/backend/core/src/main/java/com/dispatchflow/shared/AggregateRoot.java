@@ -14,8 +14,9 @@ import org.springframework.data.domain.AfterDomainEventPublication;
 import org.springframework.data.domain.DomainEvents;
 
 /**
- * The base of every aggregate root (DL §3.1, §3.6): it holds the {@link Version} the aggregate was
- * loaded at and the events its methods raised since. It holds no key: each root maps its own
+ * The base of every aggregate root (DL §3.1, §3.6): it holds the aggregate's {@link Version}, as
+ * last loaded or saved, and the events its methods raised that aren't published yet. It holds no
+ * key: each root maps its own
  * private {@code UUID} key (ADR-126): the value of its typed ID, another aggregate's ID it is keyed
  * by, a constant for a singleton, or, for a root found by its date, a UUID beside a date its table
  * keeps unique (ADR-127 decision 5). Only Hibernate rebuilds a stored aggregate, and each root's
@@ -49,18 +50,18 @@ public abstract class AggregateRoot {
     private final List<DomainEvent> pendingEvents = new ArrayList<>();
 
     /**
-     * Starts an aggregate that has never been saved, so it has no version yet. A factory calls it
-     * for a creation, and Hibernate for a row it loads, before it sets the stored version.
+     * Starts an aggregate with no version yet. A factory calls it for a creation, and Hibernate for
+     * a row it loads, before it sets the stored version.
      */
     protected AggregateRoot() {}
 
     /**
-     * The version this instance was loaded at, which the save checks and a view sends as its
-     * {@code ETag}.
+     * The version this instance holds: the one it was loaded at, or, once saved, the one that save
+     * stored. The save checks it, and a view sends it as its {@code ETag}.
      *
-     * @return the loaded version; raising events doesn't move it
+     * @return the loaded or last saved version; raising events doesn't move it
      * @throws AssertionError when the aggregate was never saved, so it has no version: a bug in the
-     *     caller, which reads the version of a creation only after its save
+     *     caller, which may read a new aggregate's version only after its save
      */
     public final Version version() {
         if (storedVersion == null) {
@@ -114,8 +115,9 @@ public abstract class AggregateRoot {
     }
 
     /**
-     * The events recorded so far, without removing them; for tests that check a refused call
-     * recorded nothing.
+     * The events recorded and not yet published, without removing them. The shared {@code
+     * VersionedSave} reads them to check their version, and tests read them to check that a refused
+     * call recorded nothing.
      *
      * @return an unmodifiable copy, in the order raised
      */

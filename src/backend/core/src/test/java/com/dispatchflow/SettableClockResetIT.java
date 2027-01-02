@@ -8,7 +8,7 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * {@link SettableClockReset} puts the shared clock back before every test method (#460 review T8):
+ * {@link SettableClockReset} puts the shared clock back before every test method:
  * each repetition finds it at {@link SettableClock#START}, though the one before moved it a day on.
  */
 @IntegrationTest

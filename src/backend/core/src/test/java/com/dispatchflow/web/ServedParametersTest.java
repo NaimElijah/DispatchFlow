@@ -22,7 +22,8 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Every type the contract's paths, queries and headers carry is read only in its one form (ADR-212).
+ * Every type but text that the contract's paths, queries and headers carry is read only in its one
+ * form (ADR-212).
  * The types come from the generated interfaces, so a parameter of a type {@link #FORMS} doesn't list
  * fails here, instead of being read by Spring's lenient reader.
  */
@@ -56,7 +57,7 @@ class ServedParametersTest {
     /**
      * A value from anywhere else, such as a cookie or a text part of a form, would escape both sweeps.
      * A file part is the one exception: its bytes go whole to the order file reader, which reads
-     * them itself, and no binder converts them, so it carries no form to sweep (#213).
+     * them itself, and no binder converts them, so it carries no form to sweep.
      */
     @Test
     void GivenTheGeneratedOperations_WhenTheirParametersAreRead_ThenEachComesFromAPlaceTheSweepsCover() {

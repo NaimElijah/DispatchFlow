@@ -80,17 +80,19 @@ public final class PhoneNumber implements PersonalData {
     }
 
     /**
-     * The digits a customer search matches against the stored E.164 phone (FR-134), anchored to the
-     * country code so a typed number finds its own customer and not a longer number that contains
-     * it. It owns how a typed number maps to E.164's digits (ADR-063), beside {@link #parse}.
+     * The digits a customer or order search looks for inside the stored E.164 phone (FR-134,
+     * FR-259). It owns how a typed number maps to E.164's digits (ADR-063), beside {@link #parse}.
      *
      * <p>A text that holds a letter is never a phone search, so a name or address search that
      * happens to hold a digit does not match every phone; it answers the empty string. Otherwise it
      * keeps the digits and drops a leading international {@code 00} prefix, or else a leading
      * national {@code 0}, and nothing more. So {@code 052-765-4321} gives {@code 527654321}, {@code
      * +972 52 765 4321} gives {@code 972527654321}, {@code 00972-52-765-4321} gives {@code
-     * 972527654321} and a fragment {@code 0123} gives {@code 123} — each contained in the stored
-     * E.164, so a dispatcher who types the end of a number still finds it.
+     * 972527654321} and a fragment {@code 0123} gives {@code 123}.
+     *
+     * <p>The stored E.164 text has no national {@code 0}, so dropping it lets a number typed the
+     * Israeli way match. The search matches the digits anywhere in the stored number, so the end of
+     * a number finds it too, and so does any other number that holds the same digits.
      *
      * @param typed the search text as the dispatcher typed it
      * @return the digits to match, with any leading {@code 00} or {@code 0} dropped, or empty when

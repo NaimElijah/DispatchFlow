@@ -14,8 +14,9 @@ import org.springframework.boot.logging.structured.StructuredLoggingJsonMembersC
 
 /**
  * Masks the value of every member of a JSON log line whose name is on {@link #NAMES} or ends in one
- * of {@link #STEMS}, so a personal value put into an SLF4J key-value pair or the MDC never reaches a
- * log (NFR-19, NFR-156, ADR-164). {@code META-INF/spring.factories} registers it for the console
+ * of {@link #STEMS}, the ECS formatter's own service and thread names aside, so a personal value
+ * logged under such a name, as an SLF4J key-value pair or in the MDC, never reaches a log (NFR-19,
+ * NFR-156, ADR-164). {@code META-INF/spring.factories} registers it for the console
  * and the file alike, so no customizer setting can replace it. Configuration can still go around it:
  * a console set back to Spring's text pattern, or a {@code logging.config} of one's own, writes no
  * JSON for it to see (ADR-165). It also writes a NaN or an infinity as text: Spring writes a number
@@ -40,7 +41,8 @@ final class LogScrubber implements StructuredLoggingJsonMembersCustomizer<Object
     // carry. A new personal field adds its name here (core's CLAUDE.md), even where a stem
     // already catches it: LogScrubberInventoryTest checks the list against the data inventory name
     // by name (ADR-181).
-    // Bare reason, detail and subject stay off it: the error handlers log them as value-free codes.
+    // Bare reason, detail and subject stay off it: error handlers and adapters log under them, and
+    // what they put there holds no personal value.
     // So do the generic words the code also gives a personal value, such as at, from, to, text,
     // point, number and next: masking them would hide every key so named, so the rule that no
     // personal value goes into a log covers them alone (ADR-165).

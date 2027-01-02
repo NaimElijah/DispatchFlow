@@ -10,7 +10,7 @@ public final class DaySecondsInstantiator extends StoredEmbeddableInstantiator<D
     private static final int DATE = 0;
     private static final int SECONDS = 1;
 
-    /** Creates the instantiator, which Hibernate does once. */
+    /** Creates the instantiator. Hibernate makes one for each place that embeds the value. */
     public DaySecondsInstantiator() {
         super(DaySeconds.class);
     }

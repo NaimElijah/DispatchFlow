@@ -20,7 +20,8 @@ public final class Transactions {
     }
 
     /**
-     * Runs work in a transaction, joining one already open, and commits it.
+     * Runs work in a new transaction and commits it, or joins one already open, which its opener
+     * commits.
      *
      * @param work the work, which returns a value
      * @param <T> the value's type
@@ -36,7 +37,8 @@ public final class Transactions {
     }
 
     /**
-     * Runs work in a transaction, joining one already open, and commits it.
+     * Runs work in a new transaction and commits it, or joins one already open, which its opener
+     * commits.
      *
      * @param work the work
      */

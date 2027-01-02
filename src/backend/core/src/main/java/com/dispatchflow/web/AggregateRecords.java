@@ -11,22 +11,23 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
- * The record the audit trail names for an aggregate known only by its name and its key, as a
- * {@code StaleVersion} carries them, so that the one refused record {@link CallRetry} writes for a
- * race names what it changed, as every other record does (NFR-93, ADR-140 decision 6, ADR-162). It
- * lives in {@code web}, the one package that may know every module (ADR-140), beside the wrapper
+ * Maps an aggregate's name and key, as a {@code StaleVersion} carries them, to the record the audit
+ * trail names for it. The one refused record {@link CallRetry} writes for a race then names the
+ * record the race was over (NFR-93, ADR-140 decision 6, ADR-162). It lives in {@code web}, the one
+ * package that may know every module (ADR-140), beside the wrapper
  * that writes that record, and keeps Audit's API free of the other modules' names. The name is the
  * aggregate root's entity name, which {@code VersionedSave} reads from the JPA metamodel and each
  * hand-written check spells as the class's simple name.
  *
  * <p>The table is closed: every aggregate root is either mapped to the kind its key names, or
- * listed as naming nothing, and never both, which the class checks as it loads. A root keyed by
+ * listed as naming nothing, and never both. The class checks as it loads that none is in both, and
+ * {@code AggregateRecordsTest} that none is missing. A root keyed by
  * another record's ID names that record, since its key is that ID: a {@code Baseline} its plan, a
  * {@code Delivery} and the {@code StopMessages} their stop, a {@code RouteRun} its route, a {@code
- * Driver} its account. Only the singletons are keyed by no record the audit trail names. {@code
- * AggregateRecordsTest} fails when a root is in neither list, so a new aggregate can't drop its
- * record without a decision; a name in neither list at run time, such as a hand-written check's
- * misspelling, is {@link #listsAggregateName unlisted}.
+ * Driver} its account. Only the singletons are keyed by no record the audit trail names. That test
+ * fails when a root is in neither list, so a new aggregate can't drop its record without a
+ * decision; a name in neither list at run time, such as a hand-written check's misspelling, is
+ * {@link #listsAggregateName unlisted}.
  */
 final class AggregateRecords {
 

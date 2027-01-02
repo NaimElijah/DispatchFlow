@@ -17,12 +17,14 @@ import org.springframework.stereotype.Component;
 /**
  * Re-runs a call that lost a race, and writes the one refused audit record of each race it answers
  * for a call that may change something ({@link Caller#canRequestChangeData}): a read's leaves none
- * (NFR-23, ADR-140 decision 6, ADR-121 decision 4, ADR-136, ADR-142, ADR-223). A save's {@code
- * StaleVersion} on a call that sent no precondition header, and a failed lock wait on any call, are
- * run again, up to {@link #MORE_TRIES} more times, each in new transactions, and only while no
- * read-write transaction of the try has committed ({@link CommitWatch}). Every other race answers
- * at once. The last try's exception is rethrown, and the kernel's handler answers it with the
- * status {@link Race} gives.
+ * (NFR-23, ADR-140 decision 6, ADR-121 decision 4, ADR-136, ADR-142, ADR-223).
+ *
+ * <p>Two races are run again: a {@code StaleVersion} that {@code requireCurrent} didn't throw, such
+ * as a save's, on a call that sent no precondition header, and, on any call, a failed lock wait
+ * that arrives as a lock exception. Each is run up to {@link #MORE_TRIES} more times, every try in
+ * new transactions, and only while no read-write transaction of the try has committed ({@link
+ * CommitWatch}). Every other race answers at once. The last try's exception is rethrown, and the
+ * kernel's handler answers a race with the status {@link Race} gives.
  *
  * <p>Any race that comes after a read-write commit of the same try is no longer answered as a race:
  * the change is stored, and a 503 would invite the client to send it again, as a 412 or a 409 would
@@ -30,13 +32,14 @@ import org.springframework.stereotype.Component;
  * answers 500 {@code UNEXPECTED_ERROR} and logs at ERROR, with no refused audit record (decided on
  * 25 November 2026, ADR-142).
  *
- * <p>A use case never audits a race: this writes the one record, after the answer is chosen and
- * before it is thrown. The record names the call's caller, as {@code web.security} built it for a
- * call under {@code /api} (NFR-93); any other handler is a server step's, with no user, session
- * or client. A {@code StaleVersion}'s record names the record whose version moved, as {@link
- * AggregateRecords} maps its aggregate, or nothing for an aggregate keyed by no record the audit
- * trail names, or one the table misses, which it logs at ERROR; a failed lock wait carries no
- * record, so its record names none (ADR-162).
+ * <p>A use case doesn't audit a race it lets through: this writes the one record, after the answer
+ * is chosen and before it is thrown. A use case that answers a conflict itself records it, and that
+ * race never reaches here (ADR-150 decision 3). The record names the call's caller, as {@code
+ * web.security} built it for a call under {@code /api} (NFR-93); any other handler is a server
+ * step's, with no user, session or client. A {@code StaleVersion}'s record names the record whose
+ * version moved, as {@link AggregateRecords} maps its aggregate, or nothing for an aggregate keyed
+ * by no record the audit trail names, or one the table misses, which it logs at ERROR; a failed
+ * lock wait carries no record, so its record names none (ADR-162).
  */
 @Component
 class CallRetry {
@@ -75,8 +78,10 @@ class CallRetry {
      * @throws Exception the last try's exception, checked ones included; an {@link Error} passes
      *     through untouched
      * @throws RaceAfterCommit when any race follows a read-write commit of the same try
-     * @throws IllegalStateException when a race is to be audited but the MDC holds no trace ID,
-     *     which means {@code TraceIdFilter} didn't run
+     * @throws IllegalStateException when a race is to be audited for a call with no kept caller and
+     *     the MDC holds no trace ID, which means {@code TraceIdFilter} didn't run
+     * @throws RuntimeException what the audit log throws when a race's record can't be written,
+     *     with the race suppressed in it
      */
     @Nullable
     Object run(HttpServletRequest request, String operation, Call call) throws Exception {

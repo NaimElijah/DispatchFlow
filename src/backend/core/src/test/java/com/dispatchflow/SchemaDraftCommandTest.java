@@ -31,12 +31,12 @@ class SchemaDraftCommandTest {
     private static final String DRAFT_TARGET =
             "spring.jpa.properties.jakarta.persistence.schema-generation.scripts.create-target=";
 
-    /** A table the first migration created, so every draft of the mapping holds it. */
+    /** A mapped table, so a draft of the current mapping holds it. */
     private static final String A_MAPPED_TABLE = "create table planning.plan (";
 
     /**
      * The draft must start whatever the full core needs: a port whose adapter exists only under
-     * {@code dev} or {@code test} stopped it once (#312, ADR-162).
+     * {@code dev} or {@code test} stopped it once (ADR-162).
      */
     @Test
     void GivenTheSchemaDraftCommand_WhenTheJarRunsIt_ThenItWritesTheDdlAndReturns(@TempDir Path folder)

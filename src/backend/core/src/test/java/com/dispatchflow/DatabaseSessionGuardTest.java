@@ -26,7 +26,7 @@ class DatabaseSessionGuardTest {
         assertThat(appSession().findReasonToRefuse()).isEmpty();
     }
 
-    /** A superuser carries every attribute; each is named, so the fix is plain from the message. */
+    /** The bootstrap superuser has every attribute; each is named, so the fix is plain. */
     @Test
     void GivenASuperusersSession_WhenTheGuardDecides_ThenItRefusesNamingEveryAttribute() {
         Session superuser =
@@ -85,7 +85,7 @@ class DatabaseSessionGuardTest {
                 .hasValueSatisfying(message -> assertThat(message).contains("dispatchflow_owner owns an object"));
     }
 
-    /** Hibernate would no longer find a violated constraint's name, so four races answer 500 (#250). */
+    /** Hibernate would miss a violated constraint's name, and races are told apart by it (#250). */
     @Test
     void GivenAServerWhoseMessagesAreHebrew_WhenTheGuardDecides_ThenItRefusesNamingTheSetting() {
         Session hebrew = new Session("app", "app", false, false, false, false, false, null, false, "he_IL.UTF-8");

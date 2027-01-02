@@ -19,7 +19,7 @@ public final class FixedClock implements Clock {
     /**
      * Creates the clock.
      *
-     * @param now what {@link #now()} answers; cut to the microsecond, as the port promises
+     * @param now what {@link #now()} answers; already cut to the microsecond, as the port promises
      * @param today what {@link #today()} answers
      * @throws IllegalArgumentException when {@code now} holds a fraction finer than a microsecond,
      *     which the real clock never answers

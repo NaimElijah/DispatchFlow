@@ -11,7 +11,8 @@ package com.dispatchflow.shared;
 public interface DomainError {
 
     /**
-     * The stable code the web adapter sends and both apps translate (NFR-69, NFR-144).
+     * The stable code the web adapter sends. Each code needs Hebrew and English text and a next
+     * step (NFR-69, NFR-144).
      *
      * @return the code derived from this error's simple name by {@link #codeOf(Class)}
      */

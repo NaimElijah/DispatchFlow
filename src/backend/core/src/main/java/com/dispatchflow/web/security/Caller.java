@@ -22,9 +22,10 @@ import org.springframework.web.servlet.HandlerMapping;
  * Who makes a call to a handler under {@code /api}, as the call wrapper binds it (ADR-140
  * decision 4): the call's {@link CallContext}, which {@code CurrentCall} holds, and, when the
  * caller is signed in, the {@link Actor} that {@code CurrentActor} holds on top. The access
- * interceptor builds it from the request's principal and the chosen handler, once the handler is
- * chosen and before its arguments are read, and keeps it in a request attribute for the wrapper.
- * This is the one place that builds an {@code Actor} ({@code ApplicationRules} rule 17).
+ * interceptor builds it from the request's principal and the chosen handler method, once the
+ * handler is chosen and before its arguments are read, and keeps a signed-in call's in a request
+ * attribute for the wrapper. This is the one place that builds an {@code Actor} ({@code
+ * ApplicationRules} rule 17).
  *
  * @param call the call's context
  * @param actor the signed-in caller's actor, or empty when the caller isn't signed in
@@ -71,8 +72,9 @@ public record Caller(CallContext call, Optional<Actor> actor) {
      * The caller the access interceptor kept for this request.
      *
      * @param request the request
-     * @return the caller, or empty for a handler outside {@code /api}, which the interceptor
-     *     doesn't see, and for a signed-in call to a handler that is no annotated handler method
+     * @return the caller, or empty when the interceptor kept none: for a handler outside {@code
+     *     /api}, which it doesn't see; for a CORS preflight; for a call with no principal, which it
+     *     refuses; and for a handler that is no annotated handler method
      */
     public static Optional<Caller> of(HttpServletRequest request) {
         return request.getAttribute(ATTRIBUTE) instanceof Caller caller ? Optional.of(caller) : Optional.empty();
@@ -99,8 +101,9 @@ public record Caller(CallContext call, Optional<Actor> actor) {
      * Builds the caller of a request to a chosen handler.
      *
      * @param request the request, whose {@code X-App} and {@code X-App-Version} name the client
-     * @param principal the request's principal, or empty when the caller isn't signed in, whose
-     *     record then names no user and no session, since no credential is proven (ADR-120)
+     * @param principal the request's principal, or empty when the caller isn't signed in; the
+     *     call's audit record then names no user and no session, since no credential is proven
+     *     (ADR-120)
      * @param operation the handler's operation ID, which is the generated method's name; Audit
      *     checks it is an ASCII identifier of at most 100 characters
      * @return the caller
@@ -142,8 +145,9 @@ public record Caller(CallContext call, Optional<Actor> actor) {
 
     /**
      * The client the request declares: exactly one {@code X-App} that is {@code web} or {@code
-     * phone}, with exactly one {@code X-App-Version} of three numbers. Anything else leaves the
-     * client out, and is never refused (ADR-110), so no other client text reaches a record.
+     * phone}, with exactly one {@code X-App-Version} of three numbers of at most nine digits each.
+     * Anything else leaves the client out, and is never refused (ADR-110), so no other client text
+     * reaches a record.
      */
     static Optional<ClientRelease> clientOf(HttpServletRequest request) {
         List<String> apps = Collections.list(request.getHeaders(X_APP));

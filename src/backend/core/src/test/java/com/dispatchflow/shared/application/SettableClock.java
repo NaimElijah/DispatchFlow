@@ -11,11 +11,12 @@ import org.springframework.context.annotation.Primary;
 
 /**
  * The {@link Clock} every {@code *IT} under {@code @IntegrationTest} runs on, in place of the
- * system's (NFR-175): it stands at {@link #START} and moves only when a test calls {@link
- * #advanceBy}, such as past an import preview's hour. {@code @IntegrationTest} imports it as a
- * {@code @Primary} bean, never {@code TestcontainersConfiguration}, which {@code just core-run} also
- * loads, and {@code SettableClockReset} puts it back at {@link #START} before each test, since every
- * {@code *IT} shares the one context.
+ * system's (TS §2.1 rule 3): it stands at {@link #START} and moves only when a test calls {@link
+ * #advanceBy}, such as past an import preview's hour. It is a {@code @Primary} bean, which
+ * {@code @IntegrationTest} imports itself. {@code TestcontainersConfiguration} doesn't import it,
+ * because {@code just core-run} loads that class too and runs on the system's clock. {@code
+ * SettableClockReset} puts the clock back at {@link #START} before each test, since the tests that
+ * share a cached context share one clock.
  *
  * <p>{@link #today()} is the day {@link #now()} falls on in Israel, as the system's clock answers
  * it, and {@code now()} is cut to the microsecond, as the port promises (ADR-088).

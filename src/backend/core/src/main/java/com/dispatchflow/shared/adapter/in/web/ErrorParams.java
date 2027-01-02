@@ -20,11 +20,18 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Turns an error record's components into a problem's {@code params} (ADR-043): IDs, numbers, enum
- * names, ISO-8601 dates and times, lists of these, and a nested refusal as {@code {code, params}}.
- * The shape rules keep text, objects, arrays and personal values out of an error's fields, and
- * {@link #isMappable} mirrors every rule below, so a test proves each production error maps before
- * one is ever answered.
+ * Turns an error record's components into a problem's {@code params} (ADR-043):
+ *
+ * <ul>
+ *   <li>IDs, numbers, booleans, enum names and ISO-8601 dates and times, and lists of values;
+ *   <li>a nested refusal as {@code {code, params}};
+ *   <li>a variant of a sealed type that is no error as an object that also names its {@code kind};
+ *   <li>any other record with one component as that component's value, and with more as an object.
+ * </ul>
+ *
+ * <p>The shape rules keep text, {@code Object}s, arrays and personal values out of an error's
+ * fields, and {@link #isMappable} mirrors every rule below, so a test proves each production error
+ * maps before one is ever answered.
  *
  * <p>Components are read by reflection: every production error is a record nested in a public
  * sealed interface, so its accessors are public.

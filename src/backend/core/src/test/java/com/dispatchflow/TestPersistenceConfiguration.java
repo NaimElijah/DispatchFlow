@@ -30,8 +30,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * What the test classpath adds to the persistence setup. {@link TestcontainersConfiguration}
- * imports it, so the integration tests and {@code just core-run} both load it, and both scan the
- * test classpath's entities.
+ * imports it, so the integration tests that start the application and {@code just core-run} both
+ * load it, and both scan the test classpath's entities.
  *
  * <p>The ArchUnit fixtures under {@code archfixture} carry JPA annotations on purpose, some of them
  * deliberately wrong, and Hibernate would map every one it scans, so it scans none of them. The
@@ -84,8 +84,8 @@ public class TestPersistenceConfiguration {
      * The domain events the context published, as they were published and once their transaction
      * committed. Its listener bound to the commit is a registry listener like any other (ADR-166):
      * Spring Modulith stores a publication for each committed event and completes it when the
-     * listener returns, so every persistence test also proves its events serialize and that {@code
-     * app} may write the registry.
+     * listener returns, so a persistence test that commits an event also proves that the event
+     * serializes and that {@code app} may write the registry.
      */
     public static class RecordedEvents {
 
@@ -147,11 +147,11 @@ public class TestPersistenceConfiguration {
     public record RegistryProbe(UUID id) {}
 
     /**
-     * A probe's row in the registry's table, as {@code V13} stores it.
+     * A publication's row in the registry's table, as {@code V13} stores it.
      *
      * @param status the publication's state, as Spring Modulith names it
      * @param completionAttempts 1 for the first delivery, and 1 more for each resubmission
-     * @param publicationDate when the probe's transaction stored it
+     * @param publicationDate when the event's transaction stored it
      * @param completionDate when its listener completed, or null while it hasn't
      */
     public record StoredPublication(
@@ -161,9 +161,10 @@ public class TestPersistenceConfiguration {
             @Nullable Instant completionDate) {}
 
     /**
-     * Reads a publication from {@code events.event_publication} as {@code app}, so a test sees the
-     * stored state and the grants the migrations give (ADR-166). An event is found by its type and an
-     * ID its serialized form carries, such as a probe's own ID or an aggregate's.
+     * Reads publications from {@code events.event_publication}, and moves a probe's times back, as
+     * {@code app}, so a test sees the stored state and the grants the migrations give (ADR-166). An
+     * event is found by its type and an ID its serialized form carries, such as a probe's own ID or
+     * an aggregate's.
      */
     public static final class StoredPublications {
 
@@ -299,7 +300,7 @@ public class TestPersistenceConfiguration {
      */
     public static class RegistryProbeListener {
 
-        /** How long a held delivery waits for its release before it fails the test. */
+        /** How long a held delivery waits for its release before it fails. */
         private static final Duration HOLD_LIMIT = Duration.ofSeconds(30);
 
         private final Map<UUID, AtomicInteger> failuresLeft = new ConcurrentHashMap<>();
@@ -317,7 +318,7 @@ public class TestPersistenceConfiguration {
         }
 
         /**
-         * Holds the next delivery of a probe until {@link #release} runs.
+         * Holds each delivery of a probe that arrives from now on, until {@link #release} runs.
          *
          * @param probe the probe's ID
          */

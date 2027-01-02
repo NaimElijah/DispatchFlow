@@ -26,21 +26,22 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * Answers the kernel's errors with the statuses of ADR-140 decision 5. It chooses a status by the
  * error's {@code code}, so {@code web} imports no module's error types: a refused rule answers 422
- * unless {@link #OVERRIDES} names its code. Each module's own application exceptions go to that
- * module's handler, which runs first ({@link HandlerOrder}).
+ * unless {@link #OVERRIDES} or {@link #ANSWERED_AS_A_REFUSED_TOKEN} names its code. Each module's
+ * own application exceptions go to that module's handler, which runs first ({@link HandlerOrder}).
  *
- * <p>A refusal is logged at INFO with its code alone, and a race lost on every try at WARN: neither
- * line carries a refused value or the exception's message, which can quote one. Damaged stored
- * state is logged at ERROR with its subject, detail and exception, which are value-free by
+ * <p>A refusal is logged at INFO with its status and code, and a race lost on every try at WARN:
+ * neither line carries a refused value or the exception's message, which can quote one. Damaged
+ * stored state is logged at ERROR with its subject, detail and exception, which are value-free by
  * contract. A 500 for an exception that is no race, such as a lock wait wrapped in another
  * exception or a race after a commit, is logged at ERROR with the whole exception on purpose, as
  * {@code UnexpectedErrorHandler} does: it is a bug or an incident, and its stack trace tells which.
  *
  * <p>A refusal answers as one only when it is the exception thrown. Spring matches a handler by the
  * thrown type and then by each of its causes, and binds the cause it matched to the handler's
- * parameter, so each handler here also takes the exception thrown. A refusal that is only the cause
- * of another exception, such as Audit's refusal of a malformed part, which {@code AuditLogService}
- * rethrows as a bug (ADR-149 decision 1), answers 500 at ERROR, never the refusal's status and code.
+ * parameter, so each handler of a refusal here also takes the exception thrown. A refusal that is
+ * only the cause of another exception, such as Audit's refusal of a malformed part, which {@code
+ * AuditLogService} rethrows as a bug (ADR-149 decision 1), answers 500 at ERROR, never the
+ * refusal's status and code.
  */
 @RestControllerAdvice
 @Order(HandlerOrder.KERNEL)

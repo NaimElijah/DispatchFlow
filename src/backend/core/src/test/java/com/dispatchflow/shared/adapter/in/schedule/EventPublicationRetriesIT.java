@@ -17,11 +17,12 @@ import org.springframework.modulith.events.EventPublication.Status;
 import org.springframework.modulith.test.Scenario;
 
 /**
- * The job that keeps ADR-064's retries and retention, against a real PostgreSQL (ADR-166 decision
- * 9). The integration tests run with scheduling off, so each test calls the job as its schedule
- * would, outside any transaction, and waits on the stored row, never a fixed time.
+ * Tests, against a real PostgreSQL, the job that resubmits failed event publications and deletes
+ * old completed ones (ADR-064, ADR-166 decision 9). The integration tests run with scheduling off,
+ * so each test calls the job as its schedule would, outside any transaction, and waits on the
+ * stored row, never a fixed time.
  *
- * <p>Each test publishes a {@link RegistryProbe} with its own ID and reads only that probe's row.
+ * <p>Each test publishes {@link RegistryProbe}s with IDs of its own and reads only their rows.
  * The job works on every stored publication, so a row another test left may be resubmitted too;
  * the probe listener counts and fails each probe on its own, so that changes no assertion here.
  */

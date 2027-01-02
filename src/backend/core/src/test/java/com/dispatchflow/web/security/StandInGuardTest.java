@@ -246,7 +246,7 @@ class StandInGuardTest {
 
     @Test
     void GivenAnEntryWithNoRoles_WhenTheContextStarts_ThenItRefusesToStart() {
-        // A seeded account with no role would sign every call in as a caller who may do nothing.
+        // A seeded account with no role would sign calls in as a caller who holds no role.
         runnerWithProfiles(StandInProfiles.TEST)
                 .withPropertyValues(SeededAccounts.PREFIX + ".dispatcher.roles=")
                 .run(context -> assertRefusedBecause(context, IllegalArgumentException.class, "at least one role"));

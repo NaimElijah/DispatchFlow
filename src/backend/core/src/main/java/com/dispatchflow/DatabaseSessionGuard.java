@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 /**
  * Refuses to boot the core on a database session it must never run on (ADR-151). It checks once,
  * at startup, on the core's own connection, even with {@code spring.main.lazy-initialization} on,
- * which would otherwise create it only when another bean asked for it, and none does:
+ * which would otherwise create it only when another bean asked for it, and none does. It refuses
+ * the session unless each of these holds:
  *
  * <ul>
  *   <li>the session's role is the one it logged in as: a login that switches to {@code app} with
@@ -20,19 +21,19 @@ import org.springframework.stereotype.Component;
  *       The second changes {@code session_user} too, so the login is read from {@code
  *       pg_stat_activity}, which neither changes. A login's startup options can't set {@code
  *       session_authorization}: the server fixes it as the login authenticates (ADR-152);
- *   <li>the core's role has none of the attributes that ADR-145's roles leave off and that pass
- *       every grant: {@code SUPERUSER}, {@code CREATEDB}, {@code CREATEROLE}, {@code REPLICATION}
- *       and {@code BYPASSRLS};
+ *   <li>the core's role has none of the attributes that ADR-145's roles leave off and that go
+ *       beyond any migration's grants: {@code SUPERUSER}, {@code CREATEDB}, {@code CREATEROLE},
+ *       {@code REPLICATION} and {@code BYPASSRLS};
  *   <li>it is a member of no other role. A member can take a role's rights with {@code SET ROLE},
  *       and PostgreSQL records no owner for the superuser or a predefined role such as {@code
  *       pg_write_all_data}, so only membership itself shows that;
  *   <li>it owns no object, in any database. An owner can grant itself back whatever a migration
  *       revoked (ADR-041, ADR-145);
  *   <li>the server leaves its messages untranslated, because Hibernate reads a violated constraint's
- *       name from the English message text, and four of the core's answers to a race depend on it
- *       (#250). Only {@code lc_messages} {@code C} or {@code POSIX}, as written, ensures that: under
- *       an English locale, a {@code LANGUAGE} variable in the server's environment still translates
- *       every message, and before glibc 2.39 so it does under {@code C.UTF-8} (ADR-152).
+ *       name from the English message text, and some of the core's answers to a race depend on that
+ *       name (#250). Only {@code lc_messages} {@code C} or {@code POSIX}, as written, ensures that:
+ *       under an English locale, a {@code LANGUAGE} variable in the server's environment still
+ *       translates every message, and before glibc 2.39 so it does under {@code C.UTF-8} (ADR-152).
  * </ul>
  *
  * <p>So a credential mapped to the wrong Compose service, or a deployment that connects the core as
@@ -53,10 +54,10 @@ class DatabaseSessionGuard {
     private static final Set<String> UNTRANSLATED_MESSAGES = Set.of("C", "POSIX");
 
     /**
-     * The role the session logged in as, its current role's attributes, the roles that one is a
-     * member of, directly or through another, and whether it owns an object in any database: {@code
-     * pg_shdepend} is shared by the whole server. Any role may read its own row of {@code
-     * pg_stat_activity}.
+     * Reads one row about the session: the role it logged in as, its current role with that role's
+     * attributes, the other roles that role is a member of, directly or through another, whether it
+     * owns an object in any database ({@code pg_shdepend} is shared by the whole server), and
+     * {@code lc_messages}. Any role may read its own row of {@code pg_stat_activity}.
      */
     private static final String SESSION_ROLE = """
             SELECT (SELECT a.usename FROM pg_catalog.pg_stat_activity a

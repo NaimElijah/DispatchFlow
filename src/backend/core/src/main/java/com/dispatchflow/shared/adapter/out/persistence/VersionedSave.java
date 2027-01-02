@@ -22,9 +22,12 @@ import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 /**
- * The way every persistence adapter's {@code save} writes an aggregate, so that every save moves its
+ * The way a persistence adapter's {@code save} writes an aggregate, so that the save moves its
  * root's version by exactly 1 (ADR-126 decision 3, BR-76). An {@code add} uses it too where another
  * transaction may store the same aggregate first; the rest insert and flush themselves.
+ *
+ * <p>A session has two writes of its own that go around it (DL §3.6): a save of its contact times
+ * alone, which leaves the version where it is, and {@code saveRevocation}.
  *
  * <p>Hibernate moves the root's {@code @Version} when the root's own columns or its owned
  * collections change, but not when only a child entity's columns do. So after flushing, a save that
@@ -46,11 +49,12 @@ import org.springframework.stereotype.Component;
  * another transaction is changing the aggregate, so the save answers {@code StaleVersion}. So does
  * a first save that breaks a unique constraint: another transaction stored the same aggregate, or
  * one holding the same unique value, first. A retry then runs the use case against what is stored,
- * and its own rules refuse it if they should. Any other constraint violation is a bug, and the save
- * lets it through.
+ * and its own rules refuse it if they should. The save lets any other constraint violation through.
+ * An adapter translates the ones it expects, such as a taken email address; any other is a bug.
  *
- * <p>It runs in the caller's transaction: without one, the flush throws. A conflict leaves that
- * transaction rollback-only, so a retry re-runs the whole use case in a new one.
+ * <p>It runs in the caller's transaction. Without one, Spring Data's {@code save} commits on its
+ * own, and the flush after it throws (ADR-129). A conflict leaves the caller's transaction
+ * rollback-only, so a retry re-runs the whole use case in a new one.
  */
 @Component
 public final class VersionedSave {
@@ -79,6 +83,9 @@ public final class VersionedSave {
      *     or holds a lock this save waited for until it deadlocked or timed out, or stored first a
      *     never-saved aggregate's key or unique value; its kind is the entity's name and its ID the
      *     root's key, and the conflict is its cause
+     * @throws ConstraintViolationException for any other constraint violation, as the flush reports
+     *     it
+     * @throws DataIntegrityViolationException the same, as Spring Data's {@code save} reports it
      * @throws AssertionError when the save left the version where it was, or stored a version its
      *     events don't carry: the aggregate was saved twice in this transaction, or flushed between
      *     two of its changes

@@ -19,11 +19,11 @@ import org.testcontainers.utility.MountableFile;
  * A real PostgreSQL in a container, with DispatchFlow's two database roles (ADR-041, ADR-145), and the
  * test classpath's persistence setup. The core connects as {@code app}, as it does everywhere. Nothing
  * else migrates this throwaway database, so the {@code test} profile and {@link
- * TestDispatchFlowApplication} turn Flyway on in the core's JVM, on a pool of its own connected as
- * {@code dispatchflow_owner}: one of the two exceptions ADR-145 makes to the migrate step, for the
- * tests and {@code just core-run} alone (ADR-146 decision 4). It also brings the tests' travel times,
- * {@link TravelTimesTestConfiguration}, so a solve there needs no road network (#197). A date's
- * orders, fleet and roster are the ones stored for it (#211, #210).
+ * TestDispatchFlowApplication} turn Flyway on in the core's JVM, on the owner pool this class
+ * makes, connected as {@code dispatchflow_owner}: one of the two exceptions ADR-145 makes to the
+ * migrate step, for the tests and {@code just core-run} alone (ADR-146 decision 4). It also brings
+ * the tests' travel times, {@link TravelTimesTestConfiguration}, so a solve there needs no road
+ * network; the orders, fleet and roster it reads for a date are the stored ones.
  */
 @TestConfiguration(proxyBeanMethods = false)
 @Import({TestPersistenceConfiguration.class, TravelTimesTestConfiguration.class})
@@ -63,14 +63,14 @@ public class TestcontainersConfiguration {
     /** Where the container's entrypoint runs it, beside the roles' script, as the database first starts. */
     private static final String CONTAINER_ISOLATION_DEFAULT = "/docker-entrypoint-initdb.d/isolation-default.sql";
 
-    /** Flyway holds both while it migrates, its main and its migration connection; tests reuse them. */
+    /** Flyway holds two while it migrates, its main and migration connections; tests reuse them. */
     private static final int OWNER_POOL_SIZE = 2;
 
     /**
      * A new, unstarted PostgreSQL container that creates both roles as it first starts, for a test
      * that needs an empty database of its own. Only this machine reaches it ({@link
      * LoopbackPortPublisher}), and its superuser gets a random password, as the two roles do, in place
-     * of the default Testcontainers gives everyone (#434).
+     * of the default Testcontainers gives everyone.
      *
      * @param roles the roles, with their passwords
      * @return the container

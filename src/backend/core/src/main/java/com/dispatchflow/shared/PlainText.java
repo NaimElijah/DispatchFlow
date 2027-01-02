@@ -38,8 +38,9 @@ import org.jspecify.annotations.Nullable;
  * </ul>
  *
  * <p>It may be empty, and text that renders as nothing, such as a Hangul filler or a lone variation
- * selector, is trimmed to empty: each module refuses blank text with its own error, so the message
- * names the field. Matching forms, such as an address normalized for lookup (FR-398), belong to
+ * selector, is trimmed to empty. This class refuses no empty text: a value that requires text
+ * refuses it with its own module's error, so the message names the field, and an optional value may
+ * read it as absent. Matching forms, such as an address normalized for lookup (FR-398), belong to
  * their module.
  *
  * <p>Free text is personal data: {@link #toString()} hides it, and a refusal names no text.
@@ -306,7 +307,7 @@ public final class PlainText {
 
     /**
      * An unpaired surrogate reaches here as its own code point, of type {@code SURROGATE}, because
-     * {@link String#codePoints()} yields a surrogate that is not half of a pair unchanged.
+     * {@link String#codePointAt} returns a surrogate that is not half of a pair unchanged.
      */
     private static boolean isForbidden(int codePoint, TextKind kind) {
         if (!kind.allowsInvisibleFillers() && isInvisibleFiller(codePoint)) {

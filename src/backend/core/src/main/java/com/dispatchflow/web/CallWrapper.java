@@ -18,19 +18,19 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHandlerMethod;
 
 /**
- * Wraps every handler's invocation in {@link CallRetry}, through the handler adapter Spring Boot
- * takes from this registration (ADR-140 decision 6). Spring resolves and validates the arguments
- * once, and the retry invokes the handler again with them, because a request's body can be read
- * only once. No handler takes a streaming parameter ({@code ApplicationRules} rule 16), so every
- * argument a retry reuses is one a converter or a resolver already read in full, under a size
+ * Wraps each call of an annotated handler method in {@link CallRetry}, through the handler adapter
+ * Spring Boot takes from this registration (ADR-140 decision 6). Spring resolves and validates the
+ * arguments once, and the retry invokes the handler again with them, because a request's body can
+ * be read only once. No handler takes a streaming parameter ({@code ApplicationRules} rule 16), so
+ * every argument a retry reuses is one a converter or a resolver already read in full, under a size
  * limit. The rule reads raw parameter types, so a stream inside a type argument, as in {@code
  * HttpEntity<InputStream>}, is left to review. A retry passes the very same argument objects, not
  * copies, so a handler must never mutate its arguments, or the next try would see the change;
  * review checks this.
  *
  * <p>It also binds the call's holders around the handler, its retries included (ADR-140 decision
- * 4): {@code CurrentCall} for every call to a handler under {@code /api}, and {@code
- * CurrentActor} on top when its caller is signed in, from the {@link Caller} that {@code
+ * 4): {@code CurrentCall} for every call to an annotated handler method under {@code /api}, and
+ * {@code CurrentActor} on top when its caller is signed in, from the {@link Caller} that {@code
  * web.security}'s access interceptor kept for the request. A handler outside {@code /api} gets
  * neither. It is the one class that binds them ({@code ApplicationRules} rule 18). The exception
  * handlers run after the binding has ended, so none reads them.
@@ -41,9 +41,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ServletInvocableHan
  * decision 4).
  *
  * <p>Spring Boot takes this bean with {@code getIfUnique}, so a second {@code WebMvcRegistrations}
- * would silently switch both off: a later concern extends this class instead of adding one.
- * Spring's MVC configuration still configures the adapter returned here, its converters, argument
- * resolvers and body advice included, as it does its own.
+ * would silently switch off the retry and the holders: a later concern extends this class instead
+ * of adding one. Spring's MVC configuration still configures the adapter returned here, its
+ * converters, argument resolvers and body advice included, as it does its own.
  */
 @Component
 class CallWrapper implements WebMvcRegistrations {
