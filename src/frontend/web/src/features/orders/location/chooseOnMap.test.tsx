@@ -269,6 +269,45 @@ describe('choosing a location on the map', () => {
     expect(button("Use the map's centre")).toHaveProperty('disabled', true)
   })
 
+  test('GivenChooseModeOn_WhenTheSaveIsRefusedForGood_ThenTheModeIsOffAndItsButtonDisabled', async () => {
+    answerFlaggedListReads([ROUGH])
+    answerPlacings(() => problem(422, 'CUSTOMER_RETIRED', { customer: ROUGH.customerId }))
+    await openLocationPage(ROUGH)
+    await userEvent.click(button('Choose on the map'))
+    clickMapAt(ENTRANCE)
+
+    await userEvent.click(button('Save location'))
+
+    await screen.findByText(/^This customer has been retired/)
+    const toggle = button('Choose on the map')
+    expect(toggle).toHaveProperty('disabled', true)
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(crosshair()).toBeNull()
+    // Nothing tells the dispatcher to place a location that can't be saved.
+    expect(toggle.getAttribute('aria-describedby')).toBeNull()
+    expect(hint()).toHaveProperty('hidden', true)
+  })
+
+  test('GivenACustomerWithNoLocationThatChanged_WhenTheNextSaveIsRefusedForGood_ThenNoTextAsksToMoveOrSave', async () => {
+    answerFlaggedListReads([NO_MATCH])
+    answerPlacings(
+      () => problem(412, 'STALE_VERSION', { kind: 'Customer', id: NO_MATCH.customerId }),
+      () => problem(422, 'CUSTOMER_RETIRED', { customer: NO_MATCH.customerId }),
+    )
+    await openLocationPage(NO_MATCH)
+    dragMarkerTo(ENTRANCE)
+    await userEvent.click(button('Save location'))
+    await screen.findByText(/check it, then save again\.$/)
+    expect(screen.getByText(/Move it to the delivery entrance\.$/)).toBeDefined()
+    await waitFor(() => expect(button('Save location')).toHaveProperty('disabled', false))
+
+    await userEvent.click(button('Save location'))
+
+    await screen.findByText(/^This customer has been retired/)
+    expect(screen.queryByText(/check it, then save again\.$/)).toBeNull()
+    expect(screen.queryByText(/Move it to the delivery entrance\.$/)).toBeNull()
+  })
+
   test('GivenAFinalRefusal_WhenCancelling_ThenTheMarkerGoesBackAndStaysHeldWithTheRefusal', async () => {
     answerFlaggedListReads([ROUGH])
     answerPlacings(() => problem(422, 'CUSTOMER_RETIRED', { customer: ROUGH.customerId }))
@@ -286,6 +325,8 @@ describe('choosing a location on the map', () => {
     // A new point could only be refused again.
     clickMapAt(NEXT_STREET)
     expect(customerMarker()).toMatchObject(ROUGH_POINT)
+    expect(button('Choose on the map')).toHaveProperty('disabled', true)
+    expect(crosshair()).toBeNull()
     expect(button("Use the map's centre")).toHaveProperty('disabled', true)
     expect(button('Save location')).toHaveProperty('disabled', true)
   })

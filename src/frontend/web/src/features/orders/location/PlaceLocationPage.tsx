@@ -39,9 +39,11 @@ const CUSTOMER_ZOOM = 17
 
 /**
  * The refusals after which saving again can't succeed: the customer can no longer change, or is
- * gone. Such a refusal stays until the dispatcher leaves this customer's page, with the way back to
- * the list beside it. Until then the marker can't be moved nor the location saved; *Cancel* only
- * puts the marker back.
+ * gone. Such a refusal stays, with the way back to the list beside it, until the dispatcher leaves
+ * this customer's page, or the flagged list is read again without the customer, as on coming back to
+ * the browser's tab: the card that says they are not on it then takes its place. Until then the
+ * marker can't be moved nor the location saved, so *Choose on the map* is off; *Cancel* only puts
+ * the marker back.
  */
 const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMIZED', 'NOT_FOUND']
 
@@ -58,8 +60,8 @@ const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMI
  * A save someone else's change made stale (412) reads the list again and keeps the candidate, so the
  * dispatcher saves it again at the new version: the geocoding job may save a customer moments after
  * it was registered, which moves its version. A refusal for the point leaves the marker where it
- * was dropped, and goes with the next move or *Cancel*; one after which no save can succeed stays,
- * and offers the way back instead.
+ * was dropped, and goes with the next move or *Cancel*; one after which no save can succeed offers
+ * the way back instead, and stays while the customer is open and on the list.
  *
  * The customer is read from the flagged list, under the list's cache key: the Alpha has no read of
  * one customer. One who isn't on it, placed or retired since, gets a message and the way back.
@@ -189,7 +191,7 @@ export function PlaceLocationPage() {
   const rereadFlaggedCustomers = () => void flagged.refetch()
   // Until the customer is read again after a 412, a save would send the version just refused.
   const isRereading = ownDraft?.isStale === true && flagged.isFetching
-  const isChoosing = choosingFor === customerId
+  const isChoosing = choosingFor === customerId && !final
   const canMove = !save.isPending && !final
   /**
    * Makes a point the candidate, whichever way the dispatcher gave it: not while the point it would
@@ -229,13 +231,14 @@ export function PlaceLocationPage() {
               components={{ name: <bdi /> }}
             />
           </h2>
-          {current === undefined && <Text size="sm">{t('placeLocation.missing')}</Text>}
+          {/* A final refusal leaves nothing to move or save, so neither text asks for it. */}
+          {current === undefined && !final && <Text size="sm">{t('placeLocation.missing')}</Text>}
           {/* One how-to text at a time, this one or the toggle's hint, and neither beside a
               refusal, or the box would leave the cards no room on a laptop's screen. */}
           {!isChoosing && failure === undefined && (
             <Text size="sm">{t('placeLocation.instructions')}</Text>
           )}
-          {ownDraft?.isStale === true && (
+          {ownDraft?.isStale === true && !final && (
             <Text size="sm" role="status">
               {t('placeLocation.changed')}
             </Text>
@@ -253,6 +256,7 @@ export function PlaceLocationPage() {
           {final && <BackToList />}
           <ChooseOnMapToggle
             isOn={isChoosing}
+            isDisabled={final}
             isHintShown={isChoosing && failure === undefined}
             onChange={(isOn) => setChoosingFor(isOn ? customerId : undefined)}
           />

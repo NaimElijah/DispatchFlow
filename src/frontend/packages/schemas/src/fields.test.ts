@@ -51,6 +51,8 @@ describe('texts', () => {
   test('GivenATextAtItsLimitWithAnInvisibleCharacterAtEachEnd_WhenParsed_ThenItIsTakenWithoutThem', () => {
     // One or more of each kind the server's `PlainText` trims.
     for (const invisible of [
+      '\n', // a line feed
+      '\t', // a tab
       '\u001f', // a control character Java counts as whitespace
       '\u00a0', // a space separator
       '\u2028', // a line separator
@@ -104,6 +106,17 @@ describe('texts', () => {
     const trucks = '\u{1F69A}'.repeat(4)
     expect(refusalsOf(requiredText(4), trucks)).toEqual([])
     expect(refusalsOf(requiredText(3), trucks)).toEqual([
+      { path: '', code: 'TEXT_TOO_LONG', params: { maxLength: 3 } },
+    ])
+  })
+
+  test('GivenALetterTypedWithASeparateAccent_WhenChecked_ThenTheTwoCountAsTheOneTheServerMakesOfThem', () => {
+    expect(refusalsOf(requiredText(3), 'Ade\u0301')).toEqual([])
+  })
+
+  test('GivenAVariationSelectorInsideAText_WhenChecked_ThenItCounts', () => {
+    // Three visible characters, so only the selector takes it past the limit.
+    expect(refusalsOf(requiredText(3), 'A\u2764\ufe0fd')).toEqual([
       { path: '', code: 'TEXT_TOO_LONG', params: { maxLength: 3 } },
     ])
   })
@@ -310,6 +323,17 @@ describe('phones', () => {
     }
     expect(refusalsOf(phoneNumber, '\u200f')).toEqual([{ path: '', code: 'REQUIRED', params: {} }])
     expect(optionalPhoneNumber.parse('\u200f')).toBeUndefined()
+  })
+
+  test('GivenAPhoneWithAnInvisibleCharacterAtAnEnd_WhenChecked_ThenItIsAcceptedWithoutIt', () => {
+    // A grapheme joiner, a blank Braille pattern, and the zero-width non-joiner and joiner.
+    for (const invisible of ['\u034f', '\u2800', '\u200c', '\u200d']) {
+      for (const value of [`${invisible}052-345-6789`, `052-345-6789${invisible}`]) {
+        const shown = JSON.stringify(value)
+        expect(phoneNumber.safeParse(value).data, shown).toBe('052-345-6789')
+        expect(optionalPhoneNumber.safeParse(value).data, shown).toBe('052-345-6789')
+      }
+    }
   })
 
   test('GivenTextsThatAreNotPhoneNumbers_WhenChecked_ThenEachIsRefusedAsAPhoneNumber', () => {

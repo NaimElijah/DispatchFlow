@@ -62,8 +62,9 @@ const countCharacters = (text: string) =>
 const noneWhenEmpty = (text: string) => (isFilled(text) ? text : undefined)
 
 /**
- * A required text, without the invisible characters at its ends, of at most `maxLength` characters
- * after that. A text of invisible characters alone is empty.
+ * A required text, trimmed of the invisible characters at its ends but for a variation selector
+ * after the last visible one (see {@link trimInvisible}), of at most `maxLength` characters after
+ * that. A text of invisible characters alone is empty.
  *
  * @param maxLength the most characters the server takes for this value, such as 100 for a name
  */
@@ -76,8 +77,9 @@ export function requiredText(maxLength: number) {
 }
 
 /**
- * An optional text, without the invisible characters at its ends, of at most `maxLength` characters
- * after that. Empty means none, and leaves the field out of the request body.
+ * An optional text, trimmed of the invisible characters at its ends but for a variation selector
+ * after the last visible one (see {@link trimInvisible}), of at most `maxLength` characters after
+ * that. Empty means none, and leaves the field out of the request body.
  *
  * @param maxLength the most characters the server takes for this value, such as 500 for a note
  */
@@ -249,21 +251,25 @@ export function optionalNumber<TBlock extends z.ZodType<number, number>>(block: 
 const isPhoneNumber = (text: string) => isValidPhoneNumber(text, PHONE_REGION)
 
 /**
- * A required phone number, a local Israeli one or an international one, trimmed and without
- * invisible direction marks (see {@link withoutDirectionMarks}). The server parses it again and
- * stores it as E.164 (FR-377).
+ * A required phone number, a local Israeli one or an international one, without invisible direction
+ * marks anywhere (see {@link withoutDirectionMarks}), then trimmed by {@link trimInvisible}. A
+ * number with a variation selector after its last digit, which that trimming keeps, is refused. The
+ * server parses the number again and stores it as E.164 (FR-377).
  */
 export const phoneNumber = z
   .string()
   .overwrite(withoutDirectionMarks)
-  .trim()
+  .overwrite(trimInvisible)
   .refine(isFilled, { ...refusal('REQUIRED'), abort: true })
   .refine(isPhoneNumber, refusal('INVALID_PHONE_NUMBER'))
 
-/** An optional phone number. Empty means none, and leaves the field out of the request body. */
+/**
+ * An optional phone number, trimmed as {@link phoneNumber} is. Empty means none, and leaves the
+ * field out of the request body.
+ */
 export const optionalPhoneNumber = z
   .string()
   .overwrite(withoutDirectionMarks)
-  .trim()
+  .overwrite(trimInvisible)
   .refine((text) => !isFilled(text) || isPhoneNumber(text), refusal('INVALID_PHONE_NUMBER'))
   .transform(noneWhenEmpty)

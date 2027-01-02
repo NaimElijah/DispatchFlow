@@ -12,14 +12,17 @@ import classes from './ChooseOnMapControls.module.css'
 /**
  * Turns the mode on and off in which a click on the map places the location: a mode, so that a click
  * while looking around the map moves nothing. How to use it shows above the button when the page says
- * so, in the place of its text on dragging; it describes the button to a screen reader at any time.
+ * so, in the place of its text on dragging; it describes the button to a screen reader whenever the
+ * button can be used. The page disables it once no save can succeed.
  */
 export function ChooseOnMapToggle({
   isOn,
+  isDisabled,
   isHintShown,
   onChange,
 }: {
   readonly isOn: boolean
+  readonly isDisabled: boolean
   readonly isHintShown: boolean
   readonly onChange: (isOn: boolean) => void
 }) {
@@ -32,8 +35,9 @@ export function ChooseOnMapToggle({
       </Text>
       <Button
         variant="default"
+        disabled={isDisabled}
         aria-pressed={isOn}
-        aria-describedby={hintId}
+        aria-describedby={isDisabled ? undefined : hintId}
         className={classes.toggle}
         onClick={() => onChange(!isOn)}
       >
