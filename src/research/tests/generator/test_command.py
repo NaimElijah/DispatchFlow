@@ -1,3 +1,8 @@
+"""The generator's command writes a seeded day as CSV and refuses a bad count.
+
+Its default box is checked against the bounds of OSRM's region.
+"""
+
 import csv
 import json
 from pathlib import Path

@@ -69,8 +69,8 @@ class PinNotHonoured:
     Attributes:
         pin: The order's pin: the vehicle or driver it names, or neither when the request left
             that target out.
-        target_out: True when that vehicle or driver drives no route in the solve; False when it
-            cannot serve the order even alone.
+        target_out: True when the target is out: the request left it out, or no usable vehicle
+            honours the pin. False when one does, but cannot serve the order even alone.
     """
 
     pin: Pin

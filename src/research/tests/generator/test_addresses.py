@@ -1,3 +1,8 @@
+"""Which houses `read_addresses` takes from an OSM extract, and the text and point of each.
+
+The tests write their own tiny extracts (`extracts.py`).
+"""
+
 from pathlib import Path
 
 import pytest

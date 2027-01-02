@@ -68,7 +68,7 @@ class PlanControllerIT {
     private static final LocalDate A_PAST_DATE = LocalDate.of(2020, 1, 1);
 
     private static final String PLANS = "/api/v1/plans";
-    /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
+    /** The {@code Accept} the apps' shared client sends by default (ADR-160 decision 4). */
     private static final String APPS_ACCEPT =
             MediaType.APPLICATION_JSON_VALUE + ", " + MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
@@ -590,8 +590,8 @@ class PlanControllerIT {
     // --- every answer
 
     /**
-     * Successes and refusals of both operations, to the {@code Accept} both apps send: each is
-     * never stored, and is JSON or a problem, never a 406 (ADR-157, ADR-160 decision 4).
+     * Successes and refusals of both operations, to the {@code Accept} the apps' API client sends:
+     * each is never stored, and is JSON or a problem, never a 406 (ADR-157, ADR-160 decision 4).
      */
     @Test
     void GivenTheAppsAcceptAndAnyAnswer_WhenAnOperationIsCalled_ThenNoStoreNoTransformAndJsonOrAProblem() {

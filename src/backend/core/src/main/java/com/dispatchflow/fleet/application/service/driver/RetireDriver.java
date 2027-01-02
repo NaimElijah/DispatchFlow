@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
  * or later may use them, which Planning answers through {@code RecordUsage} before the change
  * (FR-305). {@code Driver.retire} raises {@code DriverRetired}, whose listener removes the Driver
  * role from the account, which keeps its other roles (FR-307, ADR-103). Like every changing call it
- * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110).
+ * writes its audit record, a refused attempt's in its own transaction (NFR-23, ADR-110). The web
+ * layer's call wrapper records a stale version instead (ADR-140).
  *
  * <p>To Be Implemented.
  */

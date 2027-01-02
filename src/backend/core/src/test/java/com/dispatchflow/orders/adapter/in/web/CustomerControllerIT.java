@@ -615,7 +615,7 @@ class CustomerControllerIT {
 
     @Test
     void GivenANameWithABidiCharacter_WhenRegisterCustomer_Then422ForbiddenCharactersAndItsRefusalIsRecorded() {
-        // U+202E (right-to-left override) passes the contract but the name refuses it (ADR-111).
+        // U+202E (right-to-left override) passes the contract but the name refuses it (ADR-106).
         MvcTestResult result = postCustomer(registerBody("QXBIDI\u202E חנות", "052-765-4341", "רחוב 9, תל אביב"));
 
         assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);

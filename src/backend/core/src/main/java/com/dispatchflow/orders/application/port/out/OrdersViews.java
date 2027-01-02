@@ -113,7 +113,7 @@ public interface OrdersViews {
             PhoneNumber phone, NormalizedAddress address, Optional<CustomerId> except);
 
     /**
-     * Every active customer whose address carries a flag (FR-63, FR-149).
+     * Every active customer whose address carries a flag (FR-63).
      *
      * @return the flagged customers, each once, ordered by name
      */

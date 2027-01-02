@@ -94,7 +94,6 @@ The root `justfile` is the only entry point; CI runs the same recipes. `just` li
 - A change fixes every comment it makes untrue, in other files too: search for what it renames,
   builds or removes. No comment waits for a finished ticket. Where comment and code disagree, the
   requirement or ADR says which is right: never reword a comment to fit a bug.
-- Older code breaks these three rules until #546 and #545 reach it: don't copy its style.
 - No dead code, no commented-out code, no debug prints, no magic values. `TODO` only with an owner
   and an issue reference.
 - Fail fast and loudly. Never swallow an error; every catch handles, enriches or rethrows. Validate

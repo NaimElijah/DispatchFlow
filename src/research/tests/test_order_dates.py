@@ -1,3 +1,5 @@
+"""Delivery dates are counted in Israel: tomorrow, and the range from today to a year ahead."""
+
 from datetime import UTC, date, datetime
 
 import pytest

@@ -1,3 +1,8 @@
+"""`fake_esri` normalizes addresses as the core does (FR-398) and writes no stub with a door detail.
+
+A stub is a canned answer that WireMock gives in Esri's place.
+"""
+
 import json
 from pathlib import Path
 

@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * is no longer matched by imports.
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead
+ * (ADR-140).
  *
  * <p>To Be Implemented.
  */
@@ -66,7 +67,7 @@ public class RetireCustomer {
      * @param expected the version the dispatcher retired (BR-76)
      * @throws NotFound when no customer has the ID
      * @throws RuleViolation with {@code CustomerAnonymized}, {@code CustomerRetired} or {@code
-     *     CustomerInUse} (BR-43), in that order
+     *     CustomerInUse} (FR-305), in that order
      * @throws StaleVersion when the customer changed since {@code expected}
      */
     public void retire(Actor actor, CustomerId customer, Version expected) {

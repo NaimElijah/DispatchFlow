@@ -1,6 +1,6 @@
 # The development stack on one laptop (ADR-042, as ADR-151 amends it): PostgreSQL, the one-shot
 # migrate step, the core, the optimizer, the fake Esri, the map's tiles, OSRM's road network and
-# the web app's dev server, each with a health check.
+# the web app's dev server, each long-running one with a health check.
 #
 #   cp infra/deploy/.env.example infra/deploy/.env    # then fill in its three passwords
 #   just dev        # up --build --wait, print the addresses, then watch
@@ -8,10 +8,11 @@
 #   just db-reset   # down --volumes: stop it and delete the database
 #
 # The watch is Compose Watch: an edit under the web app, the shared web packages or the optimizer's
-# src/ is copied into its container, where Vite and uvicorn reload it, and a changed lockfile or
-# manifest rebuilds that image, as a change to contracts/optimization-api/v1/ rebuilds the
-# optimizer's. A change to the core, to a contract it generates from, that one or
-# contracts/client-api/v1/, or to any Dockerfile, needs Ctrl+C and `just dev` again, which builds.
+# src/ is copied into its container, where Vite and uvicorn reload it. A changed lockfile, the
+# optimizer's pyproject.toml, or src/frontend's package.json or pnpm-workspace.yaml rebuilds the
+# image built from it, as a change to contracts/optimization-api/v1/ rebuilds the optimizer's. A
+# change to the core, to a contract it generates from, that one or contracts/client-api/v1/, or to
+# any Dockerfile, needs Ctrl+C and `just dev` again, which builds.
 # The web app is on http://localhost:5173, and proxies /api/ to the core on its own origin
 # (ADR-148), and /map/ to the tiles service, which serves what `just data` builds. No sync sets
 # initial_sync, which in this Compose can copy what its ignore rules leave out, such as the host's
@@ -27,24 +28,25 @@
 #   volume, another name for it or volumes_from (ADR-145, ADR-156). `just infra-check` fails on
 #   each.
 # - Passwords come only from infra/deploy/.env, which git ignores (NFR-03), and each service gets
-#   only its own: the core never sees the owner's (ADR-041, ADR-145).
+#   only those SECRET_HOLDERS in check_dev_stack.py lists for it: the core never sees the owner's
+#   (ADR-041, ADR-145).
 # - An issue that adds a setting the core can't start without adds it, in the same pull request, to
 #   the core service here, to infra/deploy/.env.example and to src/backend/core/.env.example. A
 #   setting that is no secret gets its value here, as ${KEY:-value}, so a .env with only its
 #   passwords filled starts the stack. A secret gets no default, and its key joins SECRET_HOLDERS in
-#   check_dev_stack.py with the services that may hold it. A key only the dev profile reads, such as
-#   DISPATCHFLOW_STANDIN_ACCOUNT, goes in infra/deploy/.env.example alone: any other profile refuses
-#   to start with it (ADR-147, ADR-152).
+#   check_dev_stack.py with the services that may hold it. A key only the dev and test profiles
+#   read, such as DISPATCHFLOW_STANDIN_ACCOUNT, goes in infra/deploy/.env.example alone: the core
+#   refuses to start with it under any profiles but exactly dev or exactly test (ADR-147, ADR-152).
 # - Every service takes <<: *hardening and logging: *logging. One whose data git ignores, such as
 #   osrm's data/osrm/ or tiles' data/tiles/, joins under the `data` profile, which `just dev`
 #   starts and `just infra-check` doesn't, since CI has no such data (ADR-152). Since no live check
 #   starts it, it drops every capability, as *hardening does, and is written `user: "<uid>:<gid>"`,
 #   both numbers and neither of them 0, with any group_add a non-zero number too: Docker takes a
 #   bare uid's groups from the image's /etc/passwd and /etc/group, and gives one they lack the
-#   root group (#311). `just infra-check` fails on a service none of whose profiles is `data`, and
-#   on a profiled service that misses any of these.
+#   root group (ADR-167). `just infra-check` fails on a service none of whose profiles is `data`,
+#   and on a profiled service that misses any of these.
 # - A step that prepares data, such as osrm's extract, runs in `just data` as tiles' does, through
-#   the justfile's data_container (#168). One the stack itself needs before a service starts is a
+#   the justfile's data_container. One the stack itself needs before a service starts is a
 #   service that service waits on with `service_completed_successfully`, as migrate is, written
 #   `user: "<uid>:<gid>"`, since no live check reads a step that has exited. Neither is a
 #   top-level `jobs:` entry or a `pre_start` init container, which no rule reads. A lifecycle hook
@@ -60,8 +62,8 @@
 #   mount set through a variable (ADR-167, ADR-169). A new key joins check_dev_stack.py's lists
 #   with the rule that reads it.
 # - postgres-data is the only volume the file creates: `just db-reset` runs `down --volumes`,
-#   which deletes every named volume the file creates and every anonymous one, so another service
-#   keeps its data in a bind mount of a folder git ignores, mounted over any `VOLUME` its image
+#   which deletes every named volume the file creates and every anonymous one, so another service's
+#   data sits in a folder git ignores, which it mounts read-only, over any `VOLUME` its image
 #   declares. `just infra-check` fails on another such named volume and on an anonymous one the
 #   file mounts (ADR-156).
 # - A service that publishes a port adds the line that prints its address to `just dev`, in the
@@ -124,9 +126,9 @@ services:
       # Read by postgres/initdb/create-roles.sql on the first start alone, on an empty volume.
       DISPATCHFLOW_OWNER_PASSWORD: ${DISPATCHFLOW_OWNER_PASSWORD:?set it in infra/deploy/.env}
       DISPATCHFLOW_APP_PASSWORD: ${DISPATCHFLOW_APP_PASSWORD:?set it in infra/deploy/.env}
-    # The server log keeps out what the core's own logs leave out (NFR-19), and the messages stay
-    # in English, the text Hibernate reads a violated constraint's name from; the core refuses to
-    # start otherwise (#250, DatabaseSessionGuard).
+    # The server log gets no error detail, which quotes the failing row, and no bind values
+    # (NFR-19). Its messages stay in English, because Hibernate reads a violated constraint's name
+    # from their text, and the core refuses to start when they don't (#250, DatabaseSessionGuard).
     command:
       - postgres
       - -c
@@ -202,19 +204,21 @@ services:
       # solve's limit it waits for the answer, the default of application.properties (ADR-051).
       DISPATCHFLOW_OPTIMIZER_BASEURL: ${DISPATCHFLOW_OPTIMIZER_BASEURL:-http://optimizer:8000}
       DISPATCHFLOW_OPTIMIZER_GRACE: ${DISPATCHFLOW_OPTIMIZER_GRACE:-30s}
-      # The service area's boundary, the Be'er Sheva clip committed in #309, mounted below (FR-320).
+      # The service area's boundary, the Be'er Sheva clip, mounted below (FR-320).
       # The core's default reaches it only from src/backend/core, which the image isn't.
       DISPATCHFLOW_SERVICEAREA_BOUNDARY: ${DISPATCHFLOW_SERVICEAREA_BOUNDARY:-/app/service-area/beer-sheva.geojson}
-      # Where the core asks OSRM for a solve's travel times, a route's line and how far a geocoded point
-      # is from a road (ADR-085), which it can't start without, and how long a call for the first two
-      # waits, the default of application.properties. The osrm service runs only under the data profile,
-      # so the core doesn't wait on it: until it answers, a geocoding request waits and is tried again
-      # (FR-64), and a solve or a route's line fails as road network unavailable (FR-65).
+      # Where the core asks OSRM for a solve's travel times, a route's line and how far a geocoded
+      # point is from a road (ADR-085), which it can't start without, and how long a call for the
+      # first two waits, the default of application.properties. The osrm service runs only under the
+      # data profile, so the core doesn't wait on it. Until it answers, a route's line fails as road
+      # network unavailable, and so does a solve that needs a new travel-time matrix (FR-65,
+      # ADR-052). A geocoding request is tried again every 15 minutes and given up after 24 hours,
+      # as when the geocoder is down (FR-64).
       DISPATCHFLOW_OSRM_BASEURL: ${DISPATCHFLOW_OSRM_BASEURL:-http://osrm:5000}
       DISPATCHFLOW_OSRM_TIMEOUT: ${DISPATCHFLOW_OSRM_TIMEOUT:-10s}
       # The geocoder (ADR-173 decision 4, ADR-200): fake, the default, asks the wiremock service below
       # and never Esri. real asks Esri, on a team member's card with no cap, so set it in .env only for
-      # a check by hand on a public place, with DISPATCHFLOW_ESRI_API_KEY, the one secret here.
+      # a check by hand on a public place, with DISPATCHFLOW_ESRI_API_KEY, its secret.
       DISPATCHFLOW_GEOCODER_MODE: ${DISPATCHFLOW_GEOCODER_MODE:-fake}
       DISPATCHFLOW_ESRI_FAKEBASEURL: ${DISPATCHFLOW_ESRI_FAKEBASEURL:-http://wiremock:8089/arcgis/rest/services/World/GeocodeServer}
       DISPATCHFLOW_ESRI_API_KEY: ${DISPATCHFLOW_ESRI_API_KEY}
@@ -306,13 +310,13 @@ services:
   wiremock:
     # The fake Esri (ADR-173 decision 4): WireMock answers findAddressCandidates from the stubs in
     # wiremock/mappings/: written by hand with invented addresses, except the demo day's in
-    # demo-day/, which #179's command writes at OpenStreetMap's points. None is copied from an Esri
-    # answer (ADR-200, ADR-219). Its image is the version of the core's test WireMock, which
-    # check_dev_stack.py holds to the pom's wiremock.version, and the tag built for amd64, arm64 and arm, so an Apple Silicon
-    # Mac runs it natively; the -alpine tag is amd64 only. It keeps no request journal, and the
-    # catch-all stub answers every other address, so no request reaches its log. Its admin API on the
-    # loopback could take a proxy stub, so it may proxy to no address at all. README.md beside the
-    # stubs says how to add one.
+    # demo-day/, which src/research's demo_day command writes at OpenStreetMap's points. None is
+    # copied from an Esri answer (ADR-200, ADR-219). Its image is the version of the core's test
+    # WireMock, which check_dev_stack.py holds to the pom's wiremock.version, and the tag built for
+    # amd64, arm64 and arm, so an Apple Silicon Mac runs it natively; the -alpine tag is amd64 only.
+    # It keeps no request journal, and the catch-all stub answers every other address, so no lookup
+    # reaches its log. Its admin API on the loopback could take a proxy stub, so it may proxy to no
+    # address at all. README.md beside the stubs says how to add one.
     image: wiremock/wiremock:3.13.3
     <<: *hardening
     # nobody: the image runs as root otherwise, port 8089 needs no privilege, and it only reads.
@@ -349,7 +353,7 @@ services:
     logging: *logging
 
   tiles:
-    # The map's files from data/tiles/, which `just data` builds (#152): Caddy's file server answers
+    # The map's files from data/tiles/, which `just data` builds: Caddy's file server answers
     # the Range requests the PMTiles reader sends with 206. The web app's dev server proxies /map/
     # here, so the browser loads them from the app's own origin (ADR-069). The image is the
     # justfile's caddy_image, on its tag until January (ADR-047), whose shell the `just data` steps
@@ -383,11 +387,11 @@ services:
 
   osrm:
     # Travel times and route shapes on Be'er Sheva's roads, from the files `just data` prepares in
-    # data/osrm/ (#168, ADR-042): `table` for the matrix (NFR-57), `route` for the map's shapes
-    # (FR-24) and `nearest` to snap a location to a road (ADR-085). The image is the justfile's
-    # osrm_image, on its tag until January (ADR-047), whose tools prepared the files; `just
-    # infra-check` fails until both copies match. Its data is git-ignored, so it starts only under
-    # the data profile (ADR-152). It loads the files at start: after `just data`, restart it.
+    # data/osrm/ (ADR-042): `table` for the matrix (NFR-57), `route` for the map's shapes (FR-24)
+    # and `nearest` to measure how far a geocoded point is from a road (ADR-085). The image is the
+    # justfile's osrm_image, on its tag until January (ADR-047), whose tools prepared the files;
+    # `just infra-check` fails until both copies match. Its data is git-ignored, so it starts only
+    # under the data profile (ADR-152). It loads the files at start: after `just data`, restart it.
     profiles:
       - data
     image: ghcr.io/project-osrm/osrm-backend:26.11.0-debian
@@ -395,13 +399,14 @@ services:
     # nobody: the image runs as root otherwise, and port 5000 needs no privilege.
     user: "65534:65534"
     # A plan's matrix is up to 216 locations (NFR-57, TS §9), past OSRM's default table limit of
-    # 100, so the limit is 256 rather than exactly 216: a limit at 216 would refuse every plan the
-    # day NFR-04's fleet or NFR-05's plan size rises, with no change here to show it.
+    # 100, so the limit is 256 rather than exactly 216: a limit of 216 would refuse the largest
+    # plans the day NFR-04's fleet or NFR-05's plan size rises, with no change here to show it.
     #
-    # The log keeps only errors. When a request fails inside OSRM, its warning prints the request's
-    # whole address, which holds every coordinate of a call by GET (NFR-19), and OSRM warns of
-    # nothing else while it serves. The core logs the failed call itself, with OSRM's status and no
-    # point. A healthy OSRM's log is empty (ADR-224).
+    # The log keeps only errors. When a request fails inside OSRM, it warns with the request's whole
+    # address, which holds every coordinate of a call by GET (NFR-19), and OSRM warns of nothing
+    # else while it serves. The core calls by POST, whose points are in the body and not in the
+    # address (ADR-225), but a GET by hand puts them there. The core logs the failed call itself,
+    # with OSRM's status and no point. A healthy OSRM's log is empty (ADR-224).
     command:
       - osrm-routed
       - --algorithm

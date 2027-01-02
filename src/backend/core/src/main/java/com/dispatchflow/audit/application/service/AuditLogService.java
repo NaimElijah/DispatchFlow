@@ -31,12 +31,16 @@ import org.springframework.transaction.annotation.Transactional;
  * code, an enum, a number or an instant, so no personal data or secret reaches a record (NFR-94).
  *
  * <p>Its transaction is the default one: {@link #recordSuccess} joins the change's, and {@link
- * #recordRefusal}, called with none open, opens its own (ADR-129 decision 5). Audit's domain
- * refuses a malformed part before anything is appended, and the service rethrows that refusal as an
- * {@code IllegalStateException}: every part comes from the server, so a malformed one is a bug,
+ * #recordRefusal}, called with none open, opens its own (ADR-129 decision 5).
+ *
+ * <p>Audit's domain refuses a malformed operation name, trace ID or error code, or too many named
+ * records, before anything is appended, and the service rethrows that refusal as an {@code
+ * IllegalStateException}. The server makes or checks each of these, so a malformed one is a bug,
  * which answers 500, and {@code Refusals}, which records the refusal that leaves a use case's
  * {@code Change}, never takes it for the change's own (ADR-149 decision 1, ADR-150 decision 1). A
- * change whose record is refused rolls back rather than commit without it (NFR-23).
+ * change whose record is refused rolls back rather than commit without it (NFR-23). The client's
+ * version is the client's own text, so one that doesn't parse is no bug: it leaves the client out
+ * of the record (ADR-110).
  */
 @Transactional
 public class AuditLogService implements AuditLog {

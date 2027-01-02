@@ -5,7 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * The plans not yet completed that use a customer (BR-43, DL §4.3). A customer with any can't be
+ * The plans not yet completed that use a customer (FR-305, DL §4.3). A customer with any can't be
  * retired. Once retiring a customer is built, Planning answers them through the {@code RecordUsage}
  * port, and the application layer translates the answer into this.
  *

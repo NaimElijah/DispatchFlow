@@ -6,18 +6,19 @@ info:
     The API that the web app and the phone app call on the core backend. Every operation needs a
     signed-in caller unless it is marked open, and an open operation ignores any `Authorization`
     header. None is open yet, so a call without a signed-in caller answers 401
-    `ACCESS_TOKEN_REFUSED`. Sign-in, and the open marker, arrive with the identity context. Until
-    then, a development or test core signs in as a seeded account every call whose `Host` names a
-    loopback host, that carries no `Sec-Fetch-Site` or one of `same-origin` or `none`, and that
+    `ACCESS_TOKEN_REFUSED`. Sign-in, and the mark for an open operation, are not built yet. Until
+    they are, a development or test core signs in as a seeded account every call whose `Host` names
+    a loopback host, that carries no `Sec-Fetch-Site` or one of `same-origin` or `none`, and that
     presents neither an `Authorization` header nor the refresh cookie; any other call is refused.
 
     In a body, a date is an ISO 8601 calendar date in Israel. A moment, and a time a solve works
     out for a plan's day, is an RFC 3339 `date-time`, which the core writes in UTC with `Z`; a
     client accepts any offset and shows it in `Asia/Jerusalem`. A time a person enters for a date
-    is that date and a local `HH:mm`, both ways, which the core resolves in Israel (BR-111). The
-    two are kept apart as the database keeps them (ADR-088, ADR-155). A problem's `params` keep the
-    forms `Problem.params` names. An optional field with no value is left out, never sent as
-    `null`; a request may send `null` for an optional field, which reads as leaving it out.
+    is that date and a local `HH:mm`, both ways, which the core resolves in Israel (BR-111). Moments
+    and local times are kept apart, as the database keeps them (ADR-088, ADR-155). A problem's
+    `params` keep the forms `Problem.params` names. An optional field with no value is left out,
+    never sent as `null`; a request may send `null` for an optional field, which reads as leaving
+    it out.
 
     Every answer carries `Cache-Control: no-store, no-transform`: `no-store` so no browser or
     phone keeps an answer in its HTTP cache, since what an app may store is ADR-076's, and
@@ -80,10 +81,11 @@ paths:
       operationId: registerCustomer
       summary: Register a customer
       description: >-
-        Creates a customer with a name, a contact phone, an address, standing notes for drivers and
-        a default delivery window (FR-08, FR-59, FR-125). A default service time needs a window,
-        because the defaults carry one. Without `defaults`, the customer takes the company's
-        (FR-125, ADR-104). The customer has no location until geocoding answers (FR-12).
+        Creates a customer with a name, a contact phone and an address, and, if sent, standing
+        notes for drivers and `defaults`: a delivery window and a service time (FR-08, FR-59,
+        FR-89). A default service time needs a window, because the defaults carry one. Without
+        `defaults`, the customer takes the company's (FR-125, ADR-104). The customer has no
+        location until geocoding finds one or a dispatcher places it (FR-12, FR-218).
       tags:
         - orders-customers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -126,12 +128,12 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-08). | `field` |
+            | `BLANK_CONTACT_NAME` | The name is blank once trimmed (FR-59). | `field` |
             | `BLANK_ADDRESS` | The address holds no letter or digit (FR-08). | `field` |
             | `TEXT_TOO_LONG` | The name, address or note is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The name, address or note holds a character its kind forbids, such as a control character or a bidirectional embedding, override or isolate (ADR-106). | `field` and `kind` |
             | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
-            | `INVALID_DAILY_WINDOW` | The window's start is not before its end (BR-49). | `start` and `end` |
+            | `INVALID_DAILY_WINDOW` | The window's start is not before its end (BR-35). | `start` and `end` |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -242,7 +244,8 @@ paths:
       description: >-
         The active customers with the same phone, or the same normalized address (FR-398), as a
         customer about to be saved, ordered by name, never cut: what the dispatcher is warned about
-        before saving it (FR-212). A retired customer is none, since it takes no new order (BR-43).
+        before saving it (FR-212). A retired customer is never listed, since it takes no new order
+        (FR-193).
         The warning never refuses the save. It changes nothing, so it leaves no audit record
         (NFR-23). It is a `POST` because the phone and the address are personal data, and logs keep
         URLs, so no URL holds them (NFR-19, ADR-223).
@@ -280,7 +283,7 @@ paths:
             |---|---|---|
             | `BLANK_ADDRESS` | The address holds no letter or digit (FR-08). | `field` |
             | `TEXT_TOO_LONG` | The address is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The address holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | The address holds a character its kind forbids, such as a control character or a bidirectional embedding, override or isolate (ADR-106). | `field` and `kind` |
             | `INVALID_PHONE_NUMBER` | The phone is not a valid number (FR-377). | `field` |
           headers:
             Cache-Control:
@@ -299,7 +302,7 @@ paths:
       summary: List the customers whose address is flagged
       description: >-
         Every active customer whose address carries at least one flag, ordered by name: what a
-        dispatcher checks before a solve (FR-63, FR-149). No flag stops a solve (FR-216), and a
+        dispatcher checks before a solve (FR-63). No flag stops a solve (FR-216), and a
         hand-placed location carries none (FR-217), so placing one takes the customer off the list.
         Each customer carries its `etag`, which placing its location sends as `If-Match` (BR-76).
       tags:
@@ -363,9 +366,9 @@ paths:
       description: >-
         Places the customer's location at a point a dispatcher chose on the map, to fix a wrong
         match or to give a location to an address geocoding found nothing for (FR-14, FR-218). The
-        point wins over every later geocoding answer (BR-13), serves all the customer's future
-        orders (FR-215) and clears the address's flags (FR-217). It must lie inside the service
-        area (FR-320). `If-Match` carries the customer's `ETag`.
+        point wins over every later geocoding answer for the same address (BR-13), serves all the
+        customer's future orders (FR-215) and clears the address's flags (FR-217). It must lie
+        inside the service area (FR-320). `If-Match` carries the customer's `ETag`.
       tags:
         - orders-customers
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -404,8 +407,8 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed when its retention ended, so it is never changed again (BR-98). | `customer`, its ID |
-            | `CUSTOMER_RETIRED` | The customer is retired, so it is never changed again (BR-43). | `customer`, its ID |
+            | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed, so its location isn't placed (BR-98). | `customer`, its ID |
+            | `CUSTOMER_RETIRED` | The customer is retired, so its location isn't placed (DL §4.3). | `customer`, its ID |
             | `OUTSIDE_SERVICE_AREA` | The point lies outside the service area (FR-320). | none |
           headers:
             Cache-Control:
@@ -427,8 +430,10 @@ paths:
         customer's location and flags, so the planning screens can show the orders a solve plans,
         and place each stop on the map (FR-76). Planning answers a plan's stops and dropped orders
         by order ID only; this read gives each one its reference, address, window, kg and litres.
-        It leaves out the order's status, which needs reads that are not built yet; adding it later
-        is not breaking. An order's ETA is never here: the screen takes it from Live Operations.
+        It leaves out the order's status until the reads of where plans hold each order, and of
+        what drivers reported, are built (ADR-214); adding it then is not breaking. An order's ETA
+        is not part of it: once arrival estimates are built, a screen reads them from Live
+        Operations.
       tags:
         - orders-orders
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -481,9 +486,9 @@ paths:
         BR-124), and a priority left out is 3 (BR-53). The order joins its date under the date's
         lock, so a date never holds more than 200 uncancelled orders (BR-101, BR-113) and a
         reference is used by one of them only (FR-211). A retired or anonymized customer gets no new
-        order (FR-193). Leave-at-door orders are not in the Alpha, so a placed order is never left
-        at the door (FR-364). An order added to a date whose plan is published reaches the routes
-        through a re-optimization (FR-11).
+        order (FR-193). Leave-at-door orders are not in the Alpha, so this operation marks no order
+        to be left at the door (FR-364). An order added to a date whose plan is published reaches
+        the routes through a re-optimization (FR-11).
       tags:
         - orders-orders
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -540,14 +545,14 @@ paths:
 
             | Code | Rule | `params` |
             |---|---|---|
-            | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed when its retention ended, so it gets no new order (FR-193). | `customer`, its ID |
+            | `CUSTOMER_ANONYMIZED` | The customer's personal data was removed, so it gets no new order (BR-98, FR-193). | `customer`, its ID |
             | `CUSTOMER_RETIRED` | The customer is retired, so it gets no new order (FR-193). | `customer`, its ID |
             | `DATE_OUT_OF_RANGE` | The date's year is outside 1 to 9999: a year `0000`, or one written with ISO 8601's expanded form, such as `+10000-01-01`, which the core reads too. | `date` |
             | `NONEXISTENT_LOCAL_TIME` | The order's own window starts or ends in the hour the clock skips on the date (BR-111). When it is the customer's default window that does, this answers after `DATE_IN_PAST` and `DATE_TOO_FAR_AHEAD` instead, with the date's refusals. | `localTime` |
             | `INVALID_TIME_WINDOW` | The window's start is not before its end (BR-35). | `start` and `end` |
             | `QUANTITY_OUT_OF_RANGE` | The weight or volume has more than two decimals, or is too large to store (BR-50). | `measure` |
             | `TEXT_TOO_LONG` | The reference, note, recipient's name, floor, apartment or entrance code is longer than its kind allows (ADR-106). | `field`, `kind` and `maxLength` |
-            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a character its kind forbids, such as a control or bidi character (ADR-106). | `field` and `kind` |
+            | `TEXT_HAS_FORBIDDEN_CHARACTERS` | One of those texts holds a character its kind forbids, such as a control character or a bidirectional embedding, override or isolate (ADR-106). | `field` and `kind` |
             | `BLANK_CONTACT_NAME` | The recipient's name is sent but blank once trimmed (FR-87). | `field` |
             | `INVALID_PHONE_NUMBER` | The recipient's phone is not a valid number (FR-87, FR-377). | `field` |
             | `DATE_IN_PAST` | The date is before today (BR-116). | `date` |
@@ -629,11 +634,12 @@ paths:
       operationId: previewOrderImport
       summary: Upload an order file and preview it
       description: >-
-        Reads an order file, checks every row and keeps the file as a preview for one hour (FR-10,
+        Reads an order file, checks every row and keeps its rows as a preview for one hour (FR-10,
         FR-203, FR-399, ADR-086). The Alpha reads a CSV file saved as UTF-8 only, with the
         template's fixed columns (FR-309, FR-209). A file the reader can't read is refused whole
-        with its reason; otherwise the preview is never refused: every row comes back with every
-        error found, and confirming leaves the rejected rows out (FR-204, ADR-172). A file over 5 MB
+        with its reason. A file it can read is never refused for what its rows hold: every row
+        comes back with every error found, and confirming leaves the rejected rows out (FR-204,
+        ADR-172). A file over 5 MB
         answers 413 `BODY_TOO_LARGE` before it is read (NFR-37): the import screen words that code
         with its own text, naming the 5 MB limit. Empty rows are skipped and keep their numbers
         (FR-415). The rows hold personal data: a client keeps them in memory only and never logs
@@ -653,8 +659,8 @@ paths:
       responses:
         '201':
           description: >-
-            The file is kept as a preview. `Location` is its path, and the `ETag` is the version
-            confirming or discarding it sends as `If-Match`.
+            The file's rows are kept as a preview. `Location` is its path, and the `ETag` is the
+            version confirming or discarding it sends as `If-Match`.
           headers:
             Location:
               description: The preview's path, `/api/v1/order-imports/{importId}`.
@@ -695,7 +701,7 @@ paths:
             | `IMPORT_FILE_HAS_FORBIDDEN_BYTES` | The file starts with a UTF-16 byte order mark or holds a NUL byte (FR-314). | none |
             | `IMPORT_FILE_NOT_UTF8` | The bytes aren't strict UTF-8 (FR-209). | none |
             | `IMPORT_FILE_EMPTY` | The file has a header and no order row, or nothing readable at all. | none |
-            | `IMPORT_FILE_NO_HEADER` | The first line is empty or names no column (FR-309). | none |
+            | `IMPORT_FILE_NO_HEADER` | The first line is empty with rows under it, or names no column the core knows (FR-309). | none |
             | `IMPORT_FILE_UNKNOWN_COLUMN` | A header names no column the core knows (FR-309). | `position`, the header's 1-based position |
             | `IMPORT_FILE_REPEATED_COLUMN` | The header names one column twice (FR-309). | `column`, the column's key, such as `WEIGHT_KG`, as a row's error names it, which the screen shows by its label |
             | `IMPORT_FILE_MISSING_COLUMN` | The header lacks a required column (FR-309). | `column`, the column's key |
@@ -720,8 +726,8 @@ paths:
       description: >-
         An import while it is previewed, with every row and every error, as the upload answered it;
         or, once confirmed, each row the confirmation left out, by its number with every reason,
-        and never a row's contents (FR-203, FR-414, NFR-31). A discarded or expired import keeps
-        nothing to show, so it answers 404 `NOT_FOUND`, as an unknown ID does (FR-399).
+        and never a row's contents (FR-203, FR-414, NFR-31). A discarded or expired import shows
+        nothing: it answers 404 `NOT_FOUND`, as an unknown ID does (FR-399).
       tags:
         - orders-imports
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -773,8 +779,9 @@ paths:
         ADR-172). Every row is checked again against the current customers, references and dates,
         so a row the preview showed as fine can be left out, such as one whose date filled since:
         the answer's `rejected` is the list that counts. Each row that imports adds its order, and
-        a new customer for an address no customer has (FR-311); each other row is listed by its
-        number with every reason, and the import keeps that list (FR-414). When no row is valid,
+        the rows that share an address no customer has add one new customer between them (FR-311);
+        each other row is listed by its number with every reason, and the import keeps that list
+        (FR-414). When no row is valid,
         nothing is imported and the preview stays as it was (FR-413). `If-Match` carries the
         preview's `ETag` (BR-76).
       tags:
@@ -820,10 +827,11 @@ paths:
         '422':
           description: |-
             A rule refused the confirmation. The first refusal answers, in this order. The version
-            is checked before them, and confirming or discarding an import moves it, so a client
-            that sends the preview's own `ETag` meets 412 `STALE_VERSION` instead of
-            `IMPORT_ALREADY_CONFIRMED` or `IMPORT_DISCARDED`: reading the import again shows what
-            happened to it.
+            is checked before them, and confirming or discarding an import moves it, as does the
+            hourly sweep that expires one. A client that sends the preview's own `ETag` then meets
+            412 `STALE_VERSION` instead: reading the import again shows what happened to it. Once
+            the preview's hour has passed, and until the sweep runs, that client meets
+            `IMPORT_EXPIRED`.
 
             | Code | Rule | `params` |
             |---|---|---|
@@ -892,7 +900,7 @@ paths:
             |---|---|---|
             | `IMPORT_ALREADY_CONFIRMED` | The import was confirmed already (FR-399). | none |
             | `IMPORT_DISCARDED` | The import was discarded already (FR-399). | none |
-            | `IMPORT_EXPIRED` | The hourly sweep expired the preview (FR-399, #223). | none |
+            | `IMPORT_EXPIRED` | The hourly sweep expired the preview (FR-399). | none |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -911,7 +919,7 @@ paths:
       description: >-
         The plans of one delivery date, oldest first: at most one that isn't cancelled, after the
         cancelled ones (FR-15, BR-34, FR-336). When it is empty, or every plan in it is cancelled,
-        `openPlan` opens one.
+        `openPlan` opens one for today or a later date.
       tags:
         - planning-plans
       x-capability: PLAN_AND_RUN_THE_DAY
@@ -1022,7 +1030,8 @@ paths:
         times, distance and driving time, what the validator says of them, its dropped orders with
         the reason and fact behind each, and the vehicles its last solve left out (FR-16, FR-18,
         FR-24, FR-144, FR-148, FR-197, FR-232, FR-395). It holds Planning's data only: an order's
-        window and location, and a vehicle's capacity, come from those modules' operations.
+        window and location, and a vehicle's capacity, come from the orders' and the fleet
+        register's operations.
       tags:
         - planning-plans
       x-capability: PLAN_AND_RUN_THE_DAY
@@ -1045,7 +1054,8 @@ paths:
         '304':
           description: >-
             The plan is still at the version a call's `If-None-Match` names, so the answer has no
-            body. A client needs no conditional read: it may keep no answer (ADR-157).
+            body. A client needs no conditional read: `no-store` keeps every answer out of the HTTP
+            cache, so none is there to check again (ADR-157).
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -1172,8 +1182,9 @@ paths:
       summary: Read a route's line along the roads
       description: >-
         One route's line along the road network, which the map draws in the colour and with the
-        label of its index (FR-24, FR-148, FR-240). Its capability gives a Driver none: a driver's
-        own route comes through the driver's operations, under `WORK_OWN_ROUTE`.
+        label of its index (FR-24, FR-148, FR-240). Its capability gives a Driver none: once the
+        driver's operations are built, a driver gets their own route through them, under
+        `WORK_OWN_ROUTE`.
       tags:
         - planning-routes
       x-capability: PLAN_AND_RUN_THE_DAY
@@ -1206,8 +1217,8 @@ paths:
           description: >-
             `ROAD_NETWORK_UNAVAILABLE`: the road-routing service could not draw the line. `params`
             is empty. The map draws the route without its line, and the page offers to ask again;
-            `Retry-After` says when that is worth doing. It doesn't keep asking by itself: a stop no road reaches answers this
-            every time.
+            `Retry-After` says when that is worth doing. The page doesn't keep asking by itself: a
+            stop no road reaches answers this every time.
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -1275,8 +1286,9 @@ paths:
       summary: Add a depot
       description: >-
         Adds a depot, which may have no location yet, and may have opening hours that routes keep to
-        (FR-04, FR-129, FR-197, BR-46). A location is set by coordinates only; by address waits for
-        geocoding (FR-130). Before the register has ever been stored the call sends `If-None-Match:
+        (FR-04, FR-129, FR-197, BR-46). A location is set by coordinates only: setting it by
+        address, geocoded as a customer's is, is not built yet (FR-130). Before the register has
+        ever been stored the call sends `If-None-Match:
         *`; once it exists, the call sends the register's `ETag` as `If-Match` (BR-76, ADR-157).
       tags:
         - fleet-depots
@@ -1895,7 +1907,8 @@ paths:
           description: >-
             The roster is still at the version the call's `If-None-Match` names, so the answer has
             no body. The version doesn't cover a driver's `status`, which can change without it. A
-            client needs no conditional read: it may keep no answer (ADR-157).
+            client needs no conditional read: `no-store` keeps every answer out of the HTTP cache,
+            so none is there to check again (ADR-157).
           headers:
             ETag:
               $ref: '#/components/headers/ETag'
@@ -1928,12 +1941,15 @@ paths:
       description: >-
         Fills the values of the date's roster that nobody set from each driver's defaults and weekly
         shifts (FR-54, FR-79, FR-189, ADR-103). A driver not yet on the roster gets their default
-        shift and vehicle; a driver already on it keeps their shift, and gets their default vehicle
-        only when nobody chose one. A driver whose default can't be used is skipped and listed with
-        the reason, and every other driver is still filled. Filling again changes nothing. A date
-        with no roster yet is opened. The date is today or later, in Israel (BR-142). It sends no
-        version, because it sets only values nobody set, so a call that loses a race is retried,
-        then answers 503 (BR-76, ADR-121).
+        vehicle, and the shift their weekly template gives for the date's weekday, or their default
+        shift if they have no template. A weekday the template leaves out is a day off, and the
+        fill doesn't add the driver on it. A driver already on the roster keeps their shift, and
+        gets their default vehicle only when nobody chose one. A driver whose default can't be
+        used is skipped and listed with the reason, and every other driver is still filled. Filling
+        again changes nothing. A date with no roster yet gets one when the fill gives any driver a
+        value. The date is today or later, in Israel (BR-142). The call sends no version, because
+        it sets only values nobody set. The core retries a call that loses a race, and answers 503
+        if every try loses (BR-76, ADR-121).
       tags:
         - fleet-rosters
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -2056,13 +2072,13 @@ paths:
       summary: Give a rostered driver a vehicle on a date
       description: >-
         Gives a driver on the date's roster a vehicle (FR-54). On a date a driver drives at most one
-        vehicle and a vehicle has at most one driver, and both are active (FR-190). The date is
-        today or later, in Israel (BR-142). Giving the vehicle they already drive changes nothing
-        but the version. It never replaces a vehicle. To change one, call `unassignVehicle` first,
-        then this with the `ETag` it answers. On such a date with no roster yet, `If-None-Match: *`
-        answers 422 `DRIVER_NOT_ROSTERED` once the driver and the vehicle are active: set a shift or
-        fill the date first. A 404 `NOT_FOUND` with `kind` `UserAccount` means no account has the
-        ID.
+        vehicle and a vehicle has at most one driver (BR-39), and the driver and the vehicle must
+        both be active. The date is today or later, in Israel (BR-142). Giving the vehicle they
+        already drive changes nothing but the version. It never replaces a vehicle. To change one,
+        call `unassignVehicle` first, then this with the `ETag` it answers. On a date today or
+        later with no roster yet, `If-None-Match: *` answers 422 `DRIVER_NOT_ROSTERED` once the
+        driver and the vehicle are active: set a shift or fill the date first. A 404 `NOT_FOUND`
+        with `kind` `UserAccount` means no account has the ID.
       tags:
         - fleet-rosters
       x-capability: MANAGE_FLEET_CUSTOMERS_AND_ORDERS
@@ -2107,8 +2123,8 @@ paths:
             | `NOT_AN_ACTIVE_DRIVER` | The driver record is retired, anonymized or missing, or the account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
             | `VEHICLE_NOT_ACTIVE` | The vehicle is retired, or the register doesn't hold it (FR-193). | `vehicle`, its ID |
             | `DRIVER_NOT_ROSTERED` | The driver has no shift on the date (FR-54). | `driver`, the account's ID |
-            | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the vehicle on the date (FR-190). | `vehicle`, and `driver`, the one who drives it |
-            | `DRIVER_ALREADY_HAS_VEHICLE` | The driver drives another vehicle on the date (FR-190). | `driver`, and `vehicle`, the one they drive |
+            | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the vehicle on the date (BR-39). | `vehicle`, and `driver`, the one who drives it |
+            | `DRIVER_ALREADY_HAS_VEHICLE` | The driver drives another vehicle on the date (BR-39). | `driver`, and `vehicle`, the one they drive |
           headers:
             Cache-Control:
               $ref: '#/components/headers/CacheControl'
@@ -2181,9 +2197,9 @@ components:
       description: >-
         The access token sign-in issues, sent as `Authorization: Bearer <token>`. A missing,
         expired, malformed or revoked one, or one whose session was revoked, answers 401
-        `ACCESS_TOKEN_REFUSED`. Sign-in arrives with the identity context; until then every
-        presented token is refused, and the stand-in session of a development or test core signs
-        calls in, as the API's description says.
+        `ACCESS_TOKEN_REFUSED`. Until sign-in is built, every presented token is refused, and the
+        stand-in session of a development or test core signs calls in, as the API's description
+        says.
   parameters:
     CustomerId:
       name: customerId
@@ -2322,8 +2338,8 @@ components:
   responses:
     InvalidRequest:
       description: >-
-        `INVALID_REQUEST`: the request breaks this contract. `errors` names each failing field or
-        parameter.
+        `INVALID_REQUEST`: the request breaks this contract. `errors` names what failed, in at most
+        100 items.
       headers:
         Cache-Control:
           $ref: '#/components/headers/CacheControl'
@@ -2574,8 +2590,7 @@ components:
         - window
       description: >-
         A customer's default delivery window, and with it an optional service time. A service time
-        sent without a window is refused as a malformed body, because the defaults carry a window
-        (OrderDefaults).
+        sent without a window is refused as a malformed body, because the defaults carry a window.
       properties:
         window:
           $ref: '#/components/schemas/DailyWindow'
@@ -2596,9 +2611,9 @@ components:
         - end
       description: >-
         A delivery window that holds on every date, as local times of day in Israel (ADR-088,
-        ADR-155). Its start must be before its end (BR-49). The two ends are `start` and `end`, the
-        names `DailyWindow`, the kernel's `TimeWindow`, the stored columns and the web app's shared
-        window schema use; a form may still label them "opens" and "closes".
+        ADR-155). Its start must be before its end (BR-35). The ends are named `start` and `end`,
+        as in the core's `DailyWindow` and `TimeWindow` types and the web app's shared window
+        schema; a form may still label them "opens" and "closes".
       properties:
         start:
           $ref: '#/components/schemas/LocalTimeOfDay'
@@ -2724,8 +2739,8 @@ components:
         - skipped
       description: >-
         What a fill did (ADR-103), so the dispatcher sees who still needs setting by hand. A retired
-        or anonymized driver is in neither list, and nor is one whose vehicle is already set or
-        chosen as none.
+        or anonymized driver is in neither list. Nor is one whose vehicle is already set or chosen
+        as none, or one not on the roster whose weekly template makes the date a day off.
       properties:
         filled:
           type: array
@@ -2750,7 +2765,7 @@ components:
         |---|---|---|
         | `NOT_AN_ACTIVE_DRIVER` | The account is not active or lacks the Driver role (ADR-062). | `driver`, the account's ID |
         | `VEHICLE_NOT_ACTIVE` | The default vehicle is retired, or the register doesn't hold it (FR-193). | `vehicle`, its ID |
-        | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the default vehicle on the date (FR-190). | `vehicle`, and `driver`, the one who drives it |
+        | `VEHICLE_ALREADY_ASSIGNED` | Another driver drives the default vehicle on the date (BR-39). | `vehicle`, and `driver`, the one who drives it |
         | `NONEXISTENT_LOCAL_TIME` | The default shift starts or ends in the hour a clock change skips on the date (BR-111). | `localTime`, the local date-time in Israel, such as `2027-03-26T02:30:00` |
       properties:
         accountId:
@@ -2887,7 +2902,7 @@ components:
           description: The address as the dispatcher typed it.
         retired:
           type: boolean
-          description: True for a retired customer, shown but never chosen for a new order (BR-43).
+          description: True for a retired customer, shown but never chosen for a new order (FR-193).
     GeocodingBacklog:
       type: object
       required:
@@ -2953,7 +2968,7 @@ components:
           description: >-
             The customer's version as a strong entity tag, `"<version>"`, as its `ETag` would carry
             it. Placing the customer's location sends it back as `If-Match`, exactly as it came
-            (BR-76, ADR-121 P22).
+            (BR-76, ADR-121).
     GeoPoint:
       type: object
       description: A point on the globe in WGS 84 degrees.
@@ -2979,8 +2994,9 @@ components:
     AddressFlag:
       type: string
       description: >-
-        A doubt about a customer's location (FR-63, DL §17): `NO_MATCH`, the geocoder found none;
-        `PARTIAL_MATCH`, it placed the address only roughly, unsure of the house or finding only
+        A doubt about a customer's location (FR-63, DL §17): `NO_MATCH`, the geocoder found none,
+        or the lookup was given up after failing for 24 hours (FR-64); `PARTIAL_MATCH`, it placed
+        the address only roughly, unsure of the house or finding only
         the street or the town (ADR-173); `AMBIGUOUS_MATCH`, it found several candidates;
         `OUTSIDE_SERVICE_AREA`, the point lies outside the service area (FR-320); `FAR_FROM_ROAD`,
         the point is far from the nearest road; `CREATED_BY_IMPORT`, an import created the
@@ -3225,8 +3241,9 @@ components:
       type: object
       description: >-
         One order in the list of every order (FR-421). It holds no location, since the list draws no
-        map, and no status, which needs reads that are not built yet (ADR-214); adding it later is
-        not breaking. Its customer's name and address and its reference are personal data: a client
+        map, and no status until the reads of where plans hold each order, and of what drivers
+        reported, are built (ADR-214); adding it then is not breaking. Its customer's name and
+        address and its reference are personal data: a client
         keeps them in memory only and never logs them (NFR-19, NFR-230).
       required:
         - orderId
@@ -3308,7 +3325,8 @@ components:
         - longitude
       description: >-
         A point in WGS 84 degrees. The contract checks both ranges, so a point off the globe answers
-        400 with a `TOO_SMALL` or `TOO_LARGE` item, and only the service area refuses one (ADR-160).
+        400 with a `TOO_SMALL` or `TOO_LARGE` item. Past that, the only rule on the point itself is
+        the service area (ADR-160).
       properties:
         latitude:
           type: number
@@ -3495,7 +3513,7 @@ components:
         | `FIELD_REFUSED` | A cell was read, and its value refused. | `column` and `refusal` |
         | `ROW_WIDTH_MISMATCH` | The row has another number of cells than the header. | `cells` and `expected` |
         | `NEW_CUSTOMER_NEEDS_NAME_AND_PHONE` | No customer has the address, and the row lacks the name or the phone a new one needs (FR-311). | none |
-        | `NO_SERVICE_TIME` | Neither the row, its customer nor the company gives a service time. | none |
+        | `NO_SERVICE_TIME` | Neither the row nor its customer gives a service time; a new customer's is the company's. | none |
         | `AMBIGUOUS_ADDRESS` | Several customers have the address (FR-312); `matches` lists them. | `customers`, their IDs |
         | `DATE_IN_PAST` | The date is before today, in Israel (BR-116). | `date` |
         | `DATE_TOO_FAR_AHEAD` | The date is more than a year ahead (BR-141). | `date` and `latest` |
@@ -3717,9 +3735,10 @@ components:
           minimum: 5
           maximum: 60
           description: >-
-            How long the search may run, in whole seconds (NFR-06, FR-19). Without it, the planning
-            settings' default, which an Admin sets (FR-183). A limit outside 5 to 60 answers 400
-            before the rule's own `SOLVE_LIMIT_OUT_OF_RANGE` could, so no client meets that code.
+            The solve's time limit, in whole seconds (NFR-06, FR-19). The search itself gets 0.5
+            seconds less, kept for judging its result (ADR-051). Without it, the planning settings'
+            default, which an Admin sets (FR-183). A limit outside 5 to 60 answers 400 before the
+            rule's own `SOLVE_LIMIT_OUT_OF_RANGE` could, so no client meets that code.
     RequestedSolve:
       type: object
       required:
@@ -4034,7 +4053,9 @@ components:
           const: NO_VEHICLE_AVAILABLE
     DropUnreachableLocation:
       type: object
-      description: No usable vehicle can reach the order by road and return to its end depot (FR-66).
+      description: >-
+        No usable vehicle can reach the order by road and return to its end depot (FR-66), or the
+        order's location is outside the service area (FR-320).
       required:
         - kind
       properties:
@@ -4066,8 +4087,9 @@ components:
         targetOut:
           type: boolean
           description: >-
-            `true` when the pinned vehicle or driver drives no route in the solve, `false` when it
-            can't serve the order even alone.
+            `true` when the target is out: the solve was sent without it, or no vehicle that can
+            drive a route honours the pin. `false` when one does, but can't serve the order even
+            alone.
     PinTarget:
       description: >-
         What an order is pinned to (FR-91). `kind` names it; the list is closed for v1 (ADR-155).
@@ -4130,7 +4152,7 @@ components:
       type: object
       description: >-
         The earliest arrival of any vehicle that can carry the order is after its window ends; never
-        the reason for a leave-at-door order (BR-121).
+        the reason for a leave-at-door order (BR-121), nor in a re-optimization (BR-107).
       required:
         - kind
         - windowEnd
@@ -4147,7 +4169,10 @@ components:
           description: The earliest such arrival, possibly after the date's end.
     DropShift:
       type: object
-      description: Depot to order to depot fits no vehicle's driver's shift (BR-06, BR-105, BR-119).
+      description: >-
+        Serving only this order, no vehicle that could otherwise take it gets back in time, and on
+        the one that comes closest, the driver's shift is the limit passed by the most seconds
+        (BR-06, BR-105, BR-119).
       required:
         - kind
         - latestReturn
@@ -4161,10 +4186,14 @@ components:
           description: The binding limit, the shift's end less the break reserve where one applies.
         earliestReturn:
           $ref: '#/components/schemas/PlanTime'
-          description: The earliest return, serving the order alone, possibly after the date's end.
+          description: >-
+            That vehicle's earliest return, serving the order alone, possibly after the date's end.
     DropDepotHours:
       type: object
-      description: Depot to order to depot doesn't fit before the end depot closes (FR-195, BR-46).
+      description: >-
+        Serving only this order, no vehicle that could otherwise take it gets back in time, and on
+        the one that comes closest, the end depot's closing is the limit passed by the most seconds
+        (FR-195, BR-46).
       required:
         - kind
         - depotCloses
@@ -4175,10 +4204,11 @@ components:
           const: DEPOT_HOURS
         depotCloses:
           $ref: '#/components/schemas/PlanTime'
-          description: When the end depot closes.
+          description: When that vehicle's end depot closes.
         earliestReturn:
           $ref: '#/components/schemas/PlanTime'
-          description: The earliest return, serving the order alone, possibly after the date's end.
+          description: >-
+            That vehicle's earliest return, serving the order alone, possibly after the date's end.
     DropVehicleLimit:
       type: object
       description: A vehicle limit prevents serving the order (FR-133, FR-201).
@@ -4218,7 +4248,7 @@ components:
             | Cause | Meaning |
             |---|---|
             | `DEPOT_WITHOUT_LOCATION` | Its start or end depot has no coordinates (FR-197). |
-            | `NO_ROAD_BETWEEN_DEPOTS` | The road network has no route from its start to its end depot (FR-66). |
+            | `NO_ROAD_BETWEEN_DEPOTS` | The road network has no route from its start to its end depot (ADR-112). |
             | `VEHICLE_UNAVAILABLE` | It was marked unavailable before it made a stop (FR-07). |
             | `NO_DRIVER` | It was left without a driver before it made a stop (BR-106). |
             | `SHIFT_RAN_OUT` | Its driver's shift ran out before it made a stop (BR-106). |
@@ -4244,7 +4274,7 @@ components:
           type: integer
           minimum: 5
           maximum: 60
-          description: How long the search may run, in whole seconds (FR-19, BR-84).
+          description: The solve's time limit, in whole seconds (FR-19, BR-84).
         requestedAt:
           $ref: '#/components/schemas/Instant'
         phase:
@@ -4295,7 +4325,7 @@ components:
     SolveRunning:
       type: object
       description: >-
-        Searching. The search's limit counts from `searchStartedAt`, and a search past it overruns
+        Searching. The solve's limit counts from `searchStartedAt`, and a search past it overruns
         (FR-142).
       required:
         - kind
@@ -4352,10 +4382,10 @@ components:
 
             | Reason | Meaning |
             |---|---|
-            | `QUEUED_TOO_LONG` | It waited in its queue past its limit (BR-112). |
+            | `QUEUED_TOO_LONG` | It waited in its queue for more than 5 minutes (BR-112). |
             | `MATRIX_TOO_LONG` | Building its travel-time matrix passed its deadline. |
             | `OVERRAN` | Its search ran past its limit and grace (BR-32, BR-84). |
-            | `OPTIMIZER_UNAVAILABLE` | The optimization service could not be reached. |
+            | `OPTIMIZER_UNAVAILABLE` | The optimization service gave no usable answer: it was unreachable, answered with an error status that is neither a refusal nor its own timeout, or sent what can't be read. |
             | `ROAD_NETWORK_UNAVAILABLE` | The road-routing service could not build the matrix. |
             | `INTERRUPTED` | A restart, or an error inside the core, interrupted it (BR-74, BR-85, ADR-187). |
             | `DATE_PASSED` | Its date passed while it was queued or running (BR-128). |
@@ -4516,7 +4546,8 @@ components:
       required:
         - start
         - end
-      description: A shift's hours as the drivers screen shows them (FR-189, ADR-088).
+      description: >-
+        A shift's hours as the drivers screen and a date's roster show them (FR-189, ADR-088).
       properties:
         start:
           $ref: '#/components/schemas/LocalTimeOfDay'

@@ -61,7 +61,8 @@ paths:
       description: >
         Solves one date with the named solver, within the budget, and judges the result with the
         validator. Times are seconds since the date's local midnight in Asia/Jerusalem (ADR-088).
-        Every index refers to a position in the request's lists.
+        Every index refers to a position in one of the request's lists, but for a locationIndex,
+        which is a row of the matrix.
       security: []
       requestBody:
         required: true
@@ -116,8 +117,9 @@ paths:
                 summary: A day as the core sends it
                 description: >
                   The core's adapter test asserts it sends exactly this day, and the optimizer's test
-                  solves it, so what the core sends is what the optimizer takes. Each vehicle's
-                  driver stands at the other one's position. The first order is pinned to a vehicle.
+                  solves it, so what the core sends is what the optimizer takes. The drivers are
+                  listed in the reverse order of their vehicles. The first order is pinned to a
+                  vehicle.
                   The second is pinned to a driver the request leaves out, lies outside the service
                   area, and has no road from the depot: it is dropped as UNREACHABLE_LOCATION, which
                   comes before its pin. The third has no coordinates, and a dispatcher had taken it
@@ -191,7 +193,7 @@ paths:
                     departureAllowanceSeconds: 900
       responses:
         '200':
-          description: The search ran. Its outcome is solved, rejected or failed.
+          description: The solve ran. Its outcome is solved, rejected or failed.
           content:
             application/json:
               schema:
@@ -289,11 +291,11 @@ paths:
                       searchSeconds: 45.0
         '400':
           description: >
-            INVALID_REQUEST: the body breaks this contract. `errors` names each failing field by
-            its location and a code, never its value. No value is converted from another JSON type.
-            An integer written with a decimal point, such as 7.0, is refused too, though JSON Schema
-            counts it as one; only dayLengthSeconds takes it. The core turns a 400 into
-            OptimizerRefusedRequest (ADR-121, P16).
+            INVALID_REQUEST: the body breaks this contract. `errors` names the failing fields, at
+            most 100, each by its location and a code, never its value. No value is converted from
+            another JSON type. An integer written with a decimal point, such as 7.0, is refused
+            too, though JSON Schema counts it as one; only dayLengthSeconds takes it. The core
+            turns a 400 into OptimizerRefusedRequest (ADR-121).
           content:
             application/problem+json:
               schema:
@@ -318,7 +320,7 @@ paths:
         '422':
           description: >
             The body is well formed but refused: UNKNOWN_SOLVER, UNSUPPORTED_BUDGET or
-            INVALID_PROBLEM. The core turns it into OptimizerRefusedRequest (ADR-121, P16).
+            INVALID_PROBLEM. The core turns it into OptimizerRefusedRequest (ADR-121).
           content:
             application/problem+json:
               schema:
@@ -378,7 +380,8 @@ components:
     DaySeconds:
       description: >
         A time of day: whole seconds since the date's local midnight in Asia/Jerusalem (ADR-088).
-        The date is 23, 24 or 25 hours long, so a time is not limited to 86,400.
+        The date is 23, 24 or 25 hours long, so a time is not limited to 86,400. A drop's fact may
+        also pass the date's end (ADR-113).
       type: integer
       format: int64
       minimum: 0
@@ -407,7 +410,10 @@ components:
           $ref: '#/components/schemas/DailyInputs'
 
     Budget:
-      description: What ends the search (ADR-044). The core sends a time limit; tests do not.
+      description: >
+        What ends the search (ADR-044). The core sends a time limit; only tests send a solution or
+        iteration limit (NFR-82). A search may stop before its budget (ADR-194), and OR-Tools
+        refuses an iteration limit with UNSUPPORTED_BUDGET.
       oneOf:
         - $ref: '#/components/schemas/TimeLimit'
         - $ref: '#/components/schemas/IterationLimit'
@@ -429,7 +435,9 @@ components:
           format: int64
           minimum: 1
           maximum: 60
-          description: The search's limit; at most 60 seconds (NFR-06).
+          description: >
+            The solve's limit, at most 60 seconds (NFR-06). The search gets 0.5 seconds less, kept
+            for judging its result (ADR-051).
     IterationLimit:
       type: object
       additionalProperties: false
@@ -494,8 +502,9 @@ components:
           type: array
           description: >
             Indexes of the orders a dispatcher took off the routes (FR-146). The solve may serve
-            them again (BR-95, BR-60); one it leaves unserved is dropped as REMOVED_BY_DISPATCHER.
-            At most 200, as the orders are.
+            them again (BR-95, BR-60); one it leaves unserved is dropped as REMOVED_BY_DISPATCHER,
+            unless a reason listed before that one in DropReason applies. At most 200, as the
+            orders are.
           maxItems: 200
           uniqueItems: true
           items: { type: integer, minimum: 0 }
@@ -514,7 +523,9 @@ components:
         doorWindowRate:
           type: number
           minimum: 0
-          description: Seconds of objective per second a door stop is served outside its window (BR-120).
+          description: >
+            Seconds of objective per second by which a leave-at-door stop's service starts outside
+            its window (BR-120).
         breaksReserved:
           type: boolean
           description: Whether routes reserve time for breaks (FR-81, BR-105).
@@ -567,7 +578,8 @@ components:
     TravelBucket:
       description: >
         A time-of-day factor. A bucket includes its start and excludes its end (FR-408); a leg takes
-        the factor of the bucket it departs in (FR-400).
+        the factor of the bucket it departs in (FR-400). A bucket ends after it starts and overlaps
+        no other, or the day is refused with 422 INVALID_PROBLEM.
       type: object
       additionalProperties: false
       required: [start, end, factor]
@@ -613,17 +625,19 @@ components:
         outsideServiceArea:
           type: boolean
           description: >
-            Whether its location lies outside the company's service area (ADR-139). Required, so
-            a sender that forgets it is refused rather than read as inside.
+            Whether its location lies outside the company's service area (ADR-139). Such an order
+            is never routed: it is dropped as UNREACHABLE_LOCATION (FR-320), unless a reason listed
+            before that one in DropReason applies. Required, so a sender that forgets it is refused
+            rather than read as inside.
         pin:
           $ref: '#/components/schemas/Pin'
 
     Pin:
       description: >
         The order is fixed to one vehicle or one driver (FR-91). TARGET_NOT_SENT pins it to a
-        vehicle or driver the request leaves out, such as a driver who is off that day (ADR-121,
-        P18); the order is then dropped as PIN_NOT_HONOURED (FR-228). The list is closed for v1
-        (ADR-155).
+        vehicle or driver the request leaves out, such as a driver who is off that day (ADR-121);
+        the order is then never routed: it is dropped as PIN_NOT_HONOURED (FR-228), unless a reason
+        listed before that one in DropReason applies. The list is closed for v1 (ADR-155).
       oneOf:
         - $ref: '#/components/schemas/PinToVehicle'
         - $ref: '#/components/schemas/PinToDriver'
@@ -740,7 +754,9 @@ components:
           $ref: '#/components/schemas/SolveStats'
 
     Rejected:
-      description: The solver's routes broke rules; nothing may be shown (BR-57).
+      description: >
+        The solver's routes broke rules: no route is sent, and the violations say what broke (BR-15,
+        BR-57).
       type: object
       required: [kind, violations, stats]
       properties:
@@ -832,7 +848,8 @@ components:
     DropReason:
       description: >
         Why the order is dropped, named as in the client API. `kind` names it; the list is closed
-        for v1 (ADR-155).
+        for v1 (ADR-155). An order gets the first reason in this list that applies, except that
+        SHIFT or DEPOT_HOURS names whichever limit the closest vehicle misses (ADR-053).
       oneOf:
         - $ref: '#/components/schemas/DropMissingLocation'
         - $ref: '#/components/schemas/DropNoVehicleAvailable'
@@ -872,7 +889,9 @@ components:
       properties:
         kind: { type: string, const: NO_VEHICLE_AVAILABLE }
     DropUnreachableLocation:
-      description: No usable vehicle can reach the order by road and return to its end depot (FR-66).
+      description: >
+        No usable vehicle can reach the order by road and return to its end depot (FR-66), or the
+        order is outside the service area (FR-320).
       type: object
       required: [kind]
       properties:
@@ -894,8 +913,8 @@ components:
         targetOut:
           type: boolean
           description: >
-            True when the pinned vehicle or driver drives no route in the solve, false when it
-            cannot serve the order even alone.
+            True when the target is out: the request left it out, or no vehicle that can drive a
+            route honours the pin. False when one does, but cannot serve the order even alone.
     DroppedPin:
       description: >
         The pin an order was dropped under, as the request sent it. TARGET_NOT_SENT means the
@@ -947,7 +966,10 @@ components:
         windowEnd: { $ref: '#/components/schemas/DaySeconds' }
         earliestArrival: { $ref: '#/components/schemas/DaySeconds' }
     DropShift:
-      description: Depot to order to depot fits no vehicle's rostered driver's shift (BR-06, BR-105, BR-119).
+      description: >
+        Even when it serves only this order, every vehicle that could otherwise take the order gets
+        back too late, and on the one that comes closest, the driver's shift is the limit passed by
+        the most seconds (BR-06, BR-105, BR-119).
       type: object
       required: [kind, latestReturn, earliestReturn]
       properties:
@@ -955,7 +977,10 @@ components:
         latestReturn: { $ref: '#/components/schemas/DaySeconds' }
         earliestReturn: { $ref: '#/components/schemas/DaySeconds' }
     DropDepotHours:
-      description: Depot to order to depot does not fit before the end depot closes (FR-195, BR-46).
+      description: >
+        Even when it serves only this order, every vehicle that could otherwise take the order gets
+        back too late, and on the one that comes closest, the end depot's closing is the limit
+        passed by the most seconds (FR-195, BR-46).
       type: object
       required: [kind, depotCloses, earliestReturn]
       properties:
@@ -969,7 +994,10 @@ components:
       properties:
         kind: { type: string, const: VEHICLE_LIMIT }
     DropDisplaced:
-      description: "The order would fit alone, and other orders took its place (Q-51: no single cause)."
+      description: >
+        The order would fit alone, and other orders took its place (Q-51: no single cause). OR-Tools
+        treats every window as hard, so a leave-at-door order it drops only for its window can show
+        as this, or as SHIFT (ADR-188).
       type: object
       required: [kind]
       properties:
@@ -992,8 +1020,8 @@ components:
 
     Violation:
       description: >
-        One broken rule, what it concerns and by how much (BR-16, BR-57). A route-level rule names
-        its vehicle, or its driver for BR-39.
+        One broken rule, what it concerns and by how much (BR-16, BR-57). A rule about a route names
+        its vehicle; BR-39 names the vehicle or the driver that is on two routes.
       type: object
       required: [rule]
       properties:
@@ -1020,15 +1048,23 @@ components:
       properties:
         travel: { type: number, description: "Travel of every leg, per bucket and without the buffer (FR-402)." }
         drops: { type: number, description: "The drop penalty of every unserved order (BR-54, BR-126)." }
-        doorWindow: { type: number, description: The door-window rate times the seconds door stops spend outside their windows (BR-120). }
+        doorWindow:
+          type: number
+          description: >
+            The door-window rate times the seconds by which leave-at-door stops' services start
+            outside their windows, early or late (BR-120).
         fixedVehicles: { type: number, description: The fixed vehicle cost times the vehicles used (FR-21). }
         lateness: { type: number, description: "Seconds hard-window stops are served late, times the lateness rate (BR-107, BR-115)." }
         orphanedStops: { type: number, description: "The moved-stop cost times the stops whose vehicle is out (BR-106, BR-115)." }
-        movedStops: { type: number, description: "The moved-stop cost times the stops dropped from the vehicle they stay on (BR-115, FR-256)." }
+        movedStops:
+          type: number
+          description: >
+            The moved-stop cost times the stops dropped from the vehicle they stay on, but for those
+            it cannot serve (BR-115, FR-256, ADR-105).
         total: { type: number }
 
     SolveStats:
-      description: How the solve ran, so it can be replayed (ADR-121, P17).
+      description: How the solve ran, so it can be replayed (ADR-121).
       type: object
       required: [solver, version, seed, budget, searchSeconds]
       properties:
@@ -1051,7 +1087,9 @@ components:
               SOLUTION_LIMIT: '#/components/schemas/SolutionLimitUsed'
 
     BudgetUsed:
-      description: The budget the search ran with, as the request sent it. The list is closed for v1 (ADR-155).
+      description: >
+        The request's budget, as sent; under a time limit the search itself got 0.5 seconds less
+        (ADR-051). The list is closed for v1 (ADR-155).
       oneOf:
         - $ref: '#/components/schemas/TimeLimitUsed'
         - $ref: '#/components/schemas/IterationLimitUsed'
@@ -1107,7 +1145,9 @@ components:
         traceId:
           type: string
           pattern: '^[0-9a-f]{32}$'
-          description: The request's W3C trace-id, from its traceparent. Give it when reporting the error.
+          description: >
+            The request's W3C trace-id, from its traceparent, or a new one when it sends no valid
+            traceparent. Give it when reporting the error.
         errors:
           type: array
           minItems: 1
@@ -1141,4 +1181,5 @@ components:
           additionalProperties: true
           description: >
             The values the item's code needs, such as a constraint's bounds: `value` for TOO_SMALL
-            and TOO_LARGE, `min` and `max` for WRONG_SIZE. Never the refused value.
+            and TOO_LARGE, and for WRONG_SIZE the bound broken, `min` or `max`. Never the refused
+            value.

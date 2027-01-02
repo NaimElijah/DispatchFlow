@@ -70,7 +70,7 @@ class FleetDriverControllerIT {
 
     private static final JsonMapper JSON = JsonMapper.shared();
 
-    /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
+    /** The {@code Accept} the apps' shared client sends by default (ADR-160 decision 4). */
     private static final MediaType[] APPS_ACCEPT = {MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON};
 
     private static final String NO_STORE_NO_TRANSFORM = "no-store, no-transform";

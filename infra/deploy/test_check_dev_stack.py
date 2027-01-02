@@ -159,7 +159,8 @@ def test_given_a_solve_variable_no_property_binds_when_the_core_is_checked_then_
 def test_given_a_grace_variable_no_property_binds_when_the_core_is_checked_then_it_is_named(
     name: str, default: str
 ) -> None:
-    """A misspelled grace or OSRM timeout binds nothing; the core keeps the file's value unseen."""
+    """A misspelled grace or OSRM timeout binds nothing, so the core silently keeps the value of
+    application.properties."""
     assert check.core_default_problems(
         stack_with_core_environment(**{name: f"${{{name}:-{default}}}"}),
         CORE_SOLVE_PROPERTIES,
@@ -488,7 +489,7 @@ def test_given_only_mapped_secrets_when_secrets_are_checked_then_none_is_named()
 
 
 def test_given_matching_tags_when_tags_are_checked_then_none_is_named() -> None:
-    """A container declared above POSTGRES_IMAGE, as #165's WireMock may be, isn't taken for it."""
+    """A container declared above POSTGRES_IMAGE, such as a WireMock, isn't taken for it."""
     assert check.postgres_tag_problems(postgres_stack(), TESTS_AT_18_7) == []
 
 
@@ -1085,7 +1086,7 @@ def test_given_a_profiled_service_with_no_numeric_non_root_user_then_it_is_named
 
 def test_given_a_profiled_service_with_a_bare_numeric_user_when_checked_then_it_is_named() -> None:
     """Docker takes a bare uid's groups from the image's /etc/passwd and /etc/group, and gives one
-    they lack group 0 (#311)."""
+    they lack group 0 (ADR-167)."""
     service = {"profiles": ["data"], "user": "10001", **HARDENED}
 
     assert check.profiled_service_problems(services(osrm=service)) == [NO_NUMERIC_GROUP]
@@ -1194,8 +1195,8 @@ def test_given_a_service_under_no_profile_when_profiled_services_are_checked_the
 
 @pytest.mark.parametrize("key", ["jobs", "models"])
 def test_given_a_top_level_key_no_rule_reads_when_checked_then_it_is_named(key: str) -> None:
-    """Compose 5.8 runs a job on a `run` or on a schedule, which no live check makes, and every
-    rule reads services alone: a job could run as root and privileged unchecked."""
+    """Compose 5.8 runs a job on a `run` or on a schedule, which no live check makes, and the rules
+    on containers read services alone: a job could run as root and privileged unchecked."""
     configuration = {**services(core={}), key: {"prepare": {"image": "osrm/osrm-backend"}}}
 
     assert check.top_level_key_problems(configuration) == [
@@ -2332,8 +2333,9 @@ OTHERS = "10001\t10001\t10001\t10001"
 def test_given_a_main_process_status_when_judged_then_root_and_its_group_are_named(
     uid: str, gid: str, groups: str, expected: list[str]
 ) -> None:
-    """A real, saved or file-system id of 0 counts as an effective one: the process can take it
-    back with no privilege. An image whose user has no /etc/passwd line runs in group 0."""
+    """A real or saved id of 0 counts as an effective one: the process can take it back with no
+    privilege. A file-system id of 0 counts too: it opens root's files. An image whose user has no
+    /etc/passwd line runs in group 0."""
     status = f"Name:\tcore\nUid:\t{uid}\nGid:\t{gid}\nGroups:\t{groups}\n"
 
     assert check.root_process_problems("core's main process", status) == expected

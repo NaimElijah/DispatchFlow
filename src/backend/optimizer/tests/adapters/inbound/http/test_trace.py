@@ -1,3 +1,8 @@
+"""A request's log lines carry its trace ID, and the line reporting it holds no body or raw path.
+
+The ID comes from one valid `traceparent` header; otherwise the service makes a new one.
+"""
+
 import logging
 import re
 

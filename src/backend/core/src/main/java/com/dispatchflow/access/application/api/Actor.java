@@ -32,7 +32,13 @@ import java.util.Set;
  */
 public record Actor(AccountId account, Set<ActorRole> roles, CallContext callContext) {
 
-    /** Checks every part is present, and copies the roles. */
+    /**
+     * Checks that every part is present and that the call context names this account and a session,
+     * and copies the roles.
+     *
+     * @throws IllegalArgumentException when the call context names another user, no user or no
+     *     session
+     */
     public Actor {
         Objects.requireNonNull(account, "account");
         Objects.requireNonNull(roles, "roles");

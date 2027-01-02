@@ -1,5 +1,5 @@
 # The dev stack's tiles service (ADR-042): it serves the map files that `just data` builds into
-# data/tiles/, which the web app's dev server proxies under /map/ (#152). Caddy's file server
+# data/tiles/, which the web app's dev server proxies under /map/. Caddy's file server
 # answers Range requests with 206, which the PMTiles reader needs.
 {
 	# Nothing reconfigures this server while it runs, and it serves plain HTTP on the laptop only,

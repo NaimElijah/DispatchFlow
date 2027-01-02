@@ -18,20 +18,20 @@ interface CustomerSummaries extends Repository<Customer, UUID> {
 
     /**
      * The customers whose name, phone or address contains the text, retired ones included and
-     * anonymized ones never, ordered by name then ID (FR-134, FR-398). The phone matches the stored
-     * E.164 form on its country-anchored digits; the address matches its normalized text; the name
-     * matches the text as typed, with {@code \}, {@code %} and {@code _} escaped so a wildcard in
-     * the text is a literal. An empty phone or normalized text matches no customer. A text that
-     * holds a letter is never searched as a phone (its phone term is empty), so a name search that
-     * happens to hold a digit does not match every phone. A text of punctuation only leaves every
-     * term but the name's empty, so only names that hold it match. The adapter answers a text that
-     * renders as nothing before the query.
+     * anonymized ones never, ordered by name then ID (FR-134, FR-398). The phone matches a stored
+     * E.164 form that holds {@code phoneDigits} anywhere; the address matches its normalized text;
+     * the name matches the text as typed, with {@code \}, {@code %} and {@code _} escaped so a
+     * wildcard in the text is a literal. An empty phone or normalized text matches no customer. A
+     * text that holds a letter is never searched as a phone (its phone term is empty), so a name
+     * search that happens to hold a digit does not match every phone. A text of punctuation only
+     * leaves every term but the name's empty, so only names that hold it match. The adapter
+     * answers a text that renders as nothing before the query.
      *
      * @param nameLike the search text with its {@code LIKE} wildcards escaped, for the name match
      * @param normalizedText the search text in normalized form, empty when it holds no letter or
      *     digit, for the address match
-     * @param phoneDigits the search text's country-anchored digits, empty when it holds a letter or
-     *     no digit, for the phone match
+     * @param phoneDigits the search text's digits without a leading {@code 00} or {@code 0}, empty
+     *     when it holds a letter or no digit, for the phone match
      * @param limit the most rows to read, which the use case sets to one more than it answers
      * @return one {@link StoredCustomerSummary} per matching customer, ordered by name then ID, at
      *     most {@code limit}

@@ -1,3 +1,8 @@
+"""`demo_solve` fetches the demo day's road matrix from OSRM and solves the day over it.
+
+A fake OSRM on a loopback port stands in for the real one.
+"""
+
 import json
 import math
 import shutil

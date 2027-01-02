@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Which plans not yet completed use a customer, which Customers &amp; Orders asks before it retires
- * one (BR-43, DL §4.3). Planning implements it as its {@code CustomerUsageService} (DL §2.1's
+ * one (FR-305, DL §4.3). Planning implements it as its {@code CustomerUsageService} (DL §2.1's
  * dashed arrow). Customers &amp; Orders translates the answer into its {@code InUse}.
  *
  * <p>The question names the customer's orders, not the customer: Customers &amp; Orders knows which

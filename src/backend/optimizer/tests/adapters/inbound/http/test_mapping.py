@@ -1,3 +1,5 @@
+"""`to_daily_request` turns a solve's request body into the domain's request, or refuses it."""
+
 import math
 from typing import Any
 

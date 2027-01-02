@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * nor uniqueness (FR-56, FR-307, BR-43, BR-48). No uncancelled plan for today or later may use it,
  * which Planning answers through {@code RecordUsage} before the change (FR-305). Like every
  * changing call it writes its audit record, a refused attempt's in its own transaction (NFR-23,
- * ADR-110).
+ * ADR-110). The web layer's call wrapper records a stale version instead (ADR-140).
  *
  * <p>To Be Implemented.
  */

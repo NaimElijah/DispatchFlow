@@ -72,8 +72,8 @@ interface OrderCustomerFlagRows extends Repository<Order, UUID> {
      *     reference; empty to match every order
      * @param normalizedText the search text in normalized form, empty when it holds no letter or
      *     digit, for the address
-     * @param phoneDigits the search text's country-anchored digits, empty when it holds a letter or
-     *     no digit, for the phone
+     * @param phoneDigits the search text's digits without a leading {@code 00} or {@code 0}, empty
+     *     when it holds a letter or no digit, for the phone
      * @param fromDate the first delivery date read, included
      * @param toDate the last delivery date read, included
      * @param onlyAddressToCheck whether to read only the orders whose customer is active and carries a

@@ -25,7 +25,7 @@ const CUSTOMER = {
 /** What a 1366×768 laptop leaves of its screen to a page in a browser's window. */
 const LAPTOP_WINDOW = { width: 1366, height: 650 }
 
-/** Enough other customers for a list longer than any window, before this one by name. */
+/** Enough other customers for a list longer than the laptop window, before this one by name. */
 const OTHER_CUSTOMERS = Array.from({ length: 29 }, (_, index) => ({
   ...CUSTOMER,
   customerId: `0190a5e2-0000-7000-8000-0000000001${String(index).padStart(2, '0')}`,
@@ -42,7 +42,8 @@ interface SentPlacing {
  * Opens the customer's location page, and records each placing it sends.
  *
  * @param options.others the flagged customers listed before this one, none when left out
- * @param options.refusal the code the core refuses a placing with, which it stores when left out
+ * @param options.refusal the code the core refuses a placing with; when left out, the core stores
+ *   the placing
  */
 async function openLocationPage(
   page: Page,
@@ -120,7 +121,7 @@ async function expectMarkerAt(page: Page, point: { x: number; y: number }): Prom
     .toBeLessThan(2)
 }
 
-/** Where an element's middle is, from the window's start edge. */
+/** Where an element's middle is in the window, from its left and top edges. */
 async function middleOf(element: Locator): Promise<{ x: number; y: number }> {
   const box = await element.boundingBox()
   if (box === null) {

@@ -1,3 +1,8 @@
+"""A built daily problem: what it leaves out, what a drop costs, and what input is refused.
+
+`test_problem.py` holds the refusals that `ProblemFactory` can never trigger.
+"""
+
 import math
 
 import numpy as np

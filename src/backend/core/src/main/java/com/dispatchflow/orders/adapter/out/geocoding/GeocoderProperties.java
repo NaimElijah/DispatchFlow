@@ -56,7 +56,10 @@ final class GeocoderProperties {
     /** The cache's name for answers from the fake, so one is never served once Esri is selected. */
     static final String ESRI_FAKE = "esri-fake";
 
-    /** The profile every integration test runs under, which refuses {@code real}. */
+    /**
+     * The profile {@code @IntegrationTest} and {@code @TomcatIntegrationTest} activate, which
+     * refuses {@code real}.
+     */
     static final String TEST_PROFILE = StandInProfiles.TEST;
 
     /**

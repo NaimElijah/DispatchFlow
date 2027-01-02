@@ -5,9 +5,9 @@
 #
 # Each job installs its tools from mise.toml, at the versions every laptop runs, through mise's
 # action, which checks the mise it downloads against the release's signed checksums and installs the
-# tools from mise.lock's checksums (ADR-182). A job installs only the tools it names, so a job names
-# every tool its recipe calls: one it doesn't install, the runner's own copy, if it has one, stands
-# in for without a word.
+# tools from mise.lock's checksums (ADR-182). A job installs only the tools it names, so it names
+# every tool its recipe calls: for one it leaves out, the runner's own copy, if it has one, is used
+# without a word.
 name: CI
 
 # A branch is built through its pull request, once per push; a push alone builds only dev and main

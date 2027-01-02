@@ -1,3 +1,5 @@
+"""`write_csv` writes a day's orders in Table A.1's CSV format, blanking a priority 3 if asked."""
+
 import csv
 from dataclasses import replace
 from datetime import date, time

@@ -341,7 +341,10 @@ class ImportRowParserTest {
                         row -> assertThat(row.line().order().serviceTime()).contains(ServiceTime.ofSeconds(86_400)));
     }
 
-    /** The import has no contract to check its cells, so only the domain can refuse one (BR-140). */
+    /**
+     * No contract checks a file's cells, so the domain alone refuses a service time over a day
+     * (BR-140).
+     */
     @Test
     void GivenARowWithAServiceTimeOverADay_WhenParsed_ThenItsColumnIsRefused() {
         assertThat(parser.parse(rowWith(SERVICE_MIN, "2147483647")))

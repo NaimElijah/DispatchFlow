@@ -29,7 +29,8 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   ADR-145). A key read with no default, a bare environment entry among them, is a secret, and must
   name the services that may hold it in SECRET_HOLDERS;
 - .env.example lists every key the file reads;
-- the core waits for the migrate step to succeed, and the migrate step for PostgreSQL to be healthy;
+- the core waits for the migrate step to succeed and for the optimizer to be healthy, and the
+  migrate step for PostgreSQL to be healthy;
 - every service under a profile is under `data`, the one `just dev` starts, runs as
   `user: "<uid>:<gid>"`, both numbers and neither of them 0, adds no group but by a non-zero
   number, and drops every capability, since the live checks below never start it;
@@ -38,12 +39,14 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   database's volume, and no other key names it again (ADR-145);
 - the stack's PostgreSQL tag and server settings are the tests', and the tiles and osrm services'
   images are the root justfile's caddy_image and osrm_image, which `just data` runs, as is the
-  OSRM image the core's OSRM tests start, from TestRoadsOsrm (#178, #221);
+  OSRM image the core's OSRM tests start, from TestRoadsOsrm;
+- the wiremock service runs the WireMock version the core's pom names for its tests;
 - the osrm service logs only errors, since OSRM's warning for a request it fails on holds every
   coordinate of a call by GET (NFR-19, ADR-224);
 - each default the core's environment gives a setting of the core's application.properties is
-  that file's value, since Compose always passes it and the core never reads the file's own, and
-  every DISPATCHFLOW_SOLVE_ variable binds a property there (ADR-187 decision 7);
+  that file's value, since Compose always passes it and the core never reads the file's own; and
+  each such variable for a solve value, the optimizer's grace or OSRM's timeout binds a property
+  there (ADR-187 decision 7);
 - mise.toml's pins match their copies (ADR-182): its Node major is the web image's, its pnpm the
   frontend's packageManager, and its uv the one the optimizer's image copies;
 - the root justfile runs `just dev` under the project `dispatchflow`, named with -p, so a
@@ -57,13 +60,13 @@ a throwaway value for each secret, never a developer's own infra/deploy/.env or 
   back in neither the .env file nor a folder that holds it, and ignores every .env file after its
   last re-include.
 
-With ``--live``, the whole stack then starts in a project of its own, with a random name and no port
-on the host, so it never meets a running ``just dev`` or another check. It first removes what an
-interrupted earlier check left stopped:
+With ``--live``, every service under no profile then starts, in a project of its own, with a
+random name and no port on the host, so it never meets a running ``just dev`` or another check. It
+first removes what an interrupted earlier check left stopped. Then it checks that:
 
 - a crash of any process of a service would leave nothing of its memory: its own core-file limit is
   still 1, and one that runs Java writes no crash report (ADR-226);
-- every service turns healthy, neither a service's main process nor what it execs, its health
+- every long-running service turns healthy, neither its main process nor what it execs, its health
   check among them, runs as root or in root's group inside its container, by any of its real,
   effective, saved and file-system ids, and the migrate step exits 0;
 - the PostgreSQL server runs with #250's settings, and every Java connection is ``app``'s, past
@@ -182,7 +185,7 @@ DOCKER_STEP_PREFIX = "runc:["
 JAVA = "java"
 NO_JAVA_CRASH_REPORT = "-XX:ErrorFile=/dev/null"
 
-# The one profile `just dev` starts, for the services whose files git ignores (ADR-152, #172).
+# The one profile `just dev` starts, for the services whose files git ignores (ADR-152).
 DEV_PROFILES = frozenset({"data"})
 
 # The top-level keys the file may hold, each read by a rule: the holder rule refuses Compose
@@ -287,8 +290,8 @@ COMMENT_LINE = re.compile(r"^[ \t]*#.*$", re.MULTILINE)
 SPELLING_ESCAPE = re.compile(r"\\[xuU]|\\$", re.MULTILINE)
 
 # The only volume the stack creates. `just db-reset` runs `down --volumes`, which deletes every
-# named volume the file creates and every anonymous one, so any other service keeps its data in a
-# bind mount of a folder git ignores (ADR-156).
+# named volume the file creates and every anonymous one, so any other service's data sits in a
+# folder git ignores, which it mounts read-only (ADR-156).
 NAMED_VOLUMES = frozenset({"postgres-data"})
 
 # The database's volume, and the one service that may mount it: any other could read or change
@@ -296,7 +299,9 @@ NAMED_VOLUMES = frozenset({"postgres-data"})
 DATABASE_VOLUME = "postgres-data"
 DATABASE_SERVICE = "postgres"
 
-# The start order ADR-041 and ADR-145 require: (service, the service it waits for, the condition).
+# The start order, as (service, the service it waits for, the condition). ADR-041 and ADR-145 put
+# PostgreSQL before migrate and migrate before the core. The core also waits for the optimizer, so
+# that its first solve finds a solver worker that has loaded (ADR-199).
 START_ORDER = (
     ("core", "migrate", "service_completed_successfully"),
     ("core", "optimizer", "service_healthy"),
@@ -316,8 +321,8 @@ PROPERTY_LINE = re.compile(r"^(?P<key>[a-z][a-z0-9.-]*)=(?P<value>.*)$", re.MULT
 # A service's environment value that is only a variable with a default, ${KEY:-default}.
 DEFAULTED_VARIABLE = re.compile(r"^\$\{(?P<key>[A-Z0-9_]+):?-(?P<default>[^}]*)\}$")
 # The core's variables that copy a setting of its application.properties, which each must bind: the
-# solve's values, the optimizer's grace (#198) and OSRM's timeout (#178). Not the two base URLs,
-# which the file leaves out.
+# solve's values, the optimizer's grace and OSRM's timeout. Not the two base URLs, which the file
+# leaves out.
 COPIED_SETTINGS_PREFIXES = (
     "DISPATCHFLOW_SOLVE_",
     "DISPATCHFLOW_OPTIMIZER_GRACE",
@@ -432,8 +437,8 @@ PROJECT_STATE = re.compile(r"(?P<state>[a-z]+)\(\d+\)")
 
 # The lines of /proc/<pid>/status that name a process's real, effective, saved and file-system
 # users and groups, as numbers inside the container's own user namespace, and the line that names
-# the groups added to them. A process whose real, saved or file-system id is 0 can take root's
-# back with no privilege, so each of the four counts.
+# the groups added to them. A process whose real or saved id is 0 can take root's back with no
+# privilege, and a file-system id of 0 opens root's files, so each of the four counts.
 STATUS_IDS = {
     kind: re.compile(rf"^{kind}:\s+(?P<ids>\d+(?:\s+\d+){{3}})[ \t]*$", re.MULTILINE)
     for kind in ("Uid", "Gid")
@@ -478,7 +483,8 @@ def main(arguments: list[str]) -> int:
         arguments: the command line, without the script's name; ``--live`` adds the live check.
 
     Returns:
-        The process's exit status: 0 when every check passed and the live stack was removed.
+        The process's exit status: 0 when every check passed and, with ``--live``, the stack was
+        removed; 1 otherwise.
     """
     for name in ENDING_SIGNALS:
         if hasattr(signal, name):
@@ -668,10 +674,10 @@ def static_problems(
 def top_level_key_problems(configuration: Configuration) -> list[str]:
     """Each top-level key no rule reads, such as Compose's jobs.
 
-    Every rule reads the services, so a key beside them that starts a container of its own would
-    escape them all: Compose runs a job on a `docker compose run` or on a schedule, and the live
-    check starts neither. Run on the file as written too, since Compose leaves out of the resolved
-    file a model no service uses.
+    The rules on containers read only the services, so a key beside them that starts a container
+    of its own would escape them all: Compose runs a job on a `docker compose run` or on a schedule,
+    and the live check starts neither. Run on the file as written too, since Compose leaves out of
+    the resolved file a model no service uses.
     """
     return [
         f"the file declares Compose {key}, which no rule here reads"
@@ -1159,7 +1165,7 @@ def credential_problems(
 
 
 def start_order_problems(configuration: Configuration) -> list[str]:
-    """Each wait that ADR-041 and ADR-145's start order needs and the file lacks."""
+    """Each wait that START_ORDER names and the file lacks."""
     problems = []
     for service, dependency, condition in START_ORDER:
         waits = configuration["services"][service].get("depends_on", {}).get(dependency, {})
@@ -1185,8 +1191,8 @@ def profiled_service_problems(configuration: Configuration) -> list[str]:
     ADR-019 and ADR-156: it runs as `user: "<uid>:<gid>"`, both numbers and neither of them 0, and
     adds no group but by a non-zero number. A user or group given by name could still be root's
     inside the image, so only a number counts, and a bare uid isn't enough: Docker takes its groups
-    from the image's /etc/passwd and /etc/group, and gives one they lack group 0 (#311). Run on the
-    file as written too, where a user or group given through a variable isn't a number, since a
+    from the image's /etc/passwd and /etc/group, and gives one they lack group 0 (ADR-167). Run on
+    the file as written too, where a user or group given through a variable isn't a number, since a
     developer's own infra/deploy/.env could set that variable to 0.
     """
     problems = []
@@ -1342,8 +1348,8 @@ def postgres_tag_problems(configuration: Configuration, testcontainers_text: str
 def wiremock_tag_problems(configuration: Configuration, pom_text: str) -> list[str]:
     """The stack's WireMock image when it is not the core's test WireMock's version.
 
-    Dependabot bumps the pom's wiremock.version alone, so the stubs the tests check would run on one
-    version and the fake Esri on another until a bump of one copy fails here (#165).
+    Dependabot bumps the pom's wiremock.version alone, so without this check the tests would run the
+    stubs on one version and the fake Esri on another.
 
     Args:
         configuration: the file as Compose resolves it.
@@ -1375,9 +1381,9 @@ def core_default_problems(written: Configuration, core_properties_text: str) -> 
 
     Compose always passes such a variable, so a core under `just dev` never reads the file's own
     value, and a change to one copy alone would leave the stack and the tests apart (ADR-187
-    decision 7). A DISPATCHFLOW_SOLVE_ or DISPATCHFLOW_OPTIMIZER_GRACE variable that binds no
-    property there is named too: it would bind nothing, as one spelled with the property's dashes as
-    underscores does.
+    decision 7). A DISPATCHFLOW_SOLVE_, DISPATCHFLOW_OPTIMIZER_GRACE or DISPATCHFLOW_OSRM_TIMEOUT
+    variable with a default that binds no property there is named too: it would bind nothing, as one
+    spelled with the property's dashes as underscores does.
 
     Args:
         written: the file as written, which still shows each variable's default.
@@ -1892,7 +1898,7 @@ def proxy_problems(answers: Iterable[tuple[dict[str, str], int, int]]) -> list[s
 
 
 def remove_leftover_check_projects(environment: dict[str, str]) -> None:
-    """Removes what an earlier check left when it was killed before it could remove its project."""
+    """Removes what a killed earlier check left, once every container of its project has stopped."""
     result = run(
         ["docker", "compose", "ls", "--all", "--format", "json"],
         environment,
@@ -1949,7 +1955,7 @@ class LiveStack:
         return result.stdout
 
     def start(self) -> None:
-        """Builds the images and waits until every service is healthy and migrate is done."""
+        """Builds the images and waits for each service under no profile: healthy, or done."""
         say(f"starting the stack as {self.project}; the first build takes several minutes")
         result = subprocess.run(
             self.build_compose_command(
@@ -1978,7 +1984,7 @@ class LiveStack:
         remaps users can't hide root. A health check, or a ``docker compose exec``, runs as the
         container's user, which an entrypoint that drops only its main process to another user
         leaves root, so it reads an exec's own ids too (ADR-169). An image whose user has no line
-        in its /etc/passwd runs in group 0, which the user alone doesn't show (#311).
+        in its /etc/passwd runs in group 0, which the user alone doesn't show (ADR-167).
         """
         problems: list[str] = []
         for name in self.running_services():

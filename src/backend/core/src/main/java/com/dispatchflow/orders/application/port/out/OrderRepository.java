@@ -87,7 +87,7 @@ public interface OrderRepository {
     /**
      * Every order of a customer not yet anonymized, cancelled ones and every date included. Once
      * retiring a customer is built, it asks Planning about these orders. Planning owns whether a
-     * plan is completed, so this filters by no date (BR-43, DL §4.3).
+     * plan is completed, so this filters by no date (DL §4.3).
      *
      * @param customer the customer
      * @return the orders' IDs, each once; empty when the customer has none

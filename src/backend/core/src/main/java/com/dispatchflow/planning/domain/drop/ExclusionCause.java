@@ -9,7 +9,7 @@ package com.dispatchflow.planning.domain.drop;
 public enum ExclusionCause {
     /** Its start or end depot has no coordinates (FR-197). */
     DEPOT_WITHOUT_LOCATION,
-    /** The road network has no route from its start to its end depot (FR-66, FR-197). */
+    /** The road network has no route from its start to its end depot (ADR-112). */
     NO_ROAD_BETWEEN_DEPOTS,
     /** It was marked unavailable before it made a stop (FR-07). */
     VEHICLE_UNAVAILABLE,

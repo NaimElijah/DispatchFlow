@@ -27,7 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code retire} do.
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead
+ * (ADR-140).
  *
  * <p>To Be Implemented.
  */

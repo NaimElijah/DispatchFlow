@@ -1,6 +1,6 @@
 # Weekly version updates, opened against dev like every other pull request. Minor and patch bumps
 # are grouped into one PR per ecosystem and folder, so they don't flood the board; a major bump gets
-# its own PR.
+# its own PR, and so does every Docker image bump, which has no group.
 version: 2
 
 updates:
@@ -98,9 +98,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
-    # The Expo SDK fixes the versions that work together, so they move only with an SDK upgrade
-    # (`npx expo install --fix`), never one package at a time (ADR-012, ADR-021). React Native is
-    # 0.x, so its next release counts as a minor; the SDK pins React and React Native exactly.
+    # The Expo SDK fixes the versions that work together, so a major or minor one moves only with
+    # an SDK upgrade (`npx expo install --fix`), never one package at a time (ADR-021);
+    # patches still come through. React Native is 0.x, so its next release counts as a minor; the
+    # SDK pins React and React Native exactly.
     ignore:
       - dependency-name: "*"
         update-types: [version-update:semver-major, version-update:semver-minor]

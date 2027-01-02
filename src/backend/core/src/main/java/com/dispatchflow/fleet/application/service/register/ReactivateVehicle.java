@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * A dispatcher makes a retired vehicle active again, so new plans may use it (FR-193). It counts
  * again, so the limit, its depots and uniqueness are checked as for a new one (BR-36, BR-40,
  * BR-48). Like every changing call it writes its audit record, a refused attempt's in its own
- * transaction (NFR-23, ADR-110).
+ * transaction (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead
+ * (ADR-140).
  *
  * <p>To Be Implemented.
  */

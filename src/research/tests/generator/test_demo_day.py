@@ -1,3 +1,8 @@
+"""The demo day's contents, and how its command generates it, re-dates it and replaces addresses.
+
+Some tests compare the committed `demo/` files with files of the core and of `infra/`.
+"""
+
 import csv
 import json
 import os

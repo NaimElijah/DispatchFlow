@@ -56,7 +56,7 @@ import org.junit.jupiter.params.provider.CsvSource;
  * The customer screens' reads over fake {@link OrdersViews}. {@link CustomerQueries#search} asks
  * for one more than the limit, so an extra match sets {@code hasMore} and the extra one is dropped
  * from the answer (FR-134). {@link CustomerQueries#listFlaggedAddresses} hands on the view's answer
- * as it is, in the view's order (FR-63, FR-149). {@link CustomerQueries#getGeocodingBacklog} asks
+ * as it is, in the view's order (FR-63). {@link CustomerQueries#getGeocodingBacklog} asks
  * for Israel's today (NFR-135). {@link CustomerQueries#list} cuts a page the way the search cuts
  * its answer (FR-56), and {@link CustomerQueries#listLikelyDuplicates} refuses a bad phone or
  * address on its field and says which of the two each match shares (FR-212).
