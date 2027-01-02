@@ -30,7 +30,7 @@ interface ImportBatches extends Repository<ImportBatch, UUID> {
 
     /**
      * Loads an import with its rows and its rejected rows. Both are ordered lists, not bags, and
-     * only one of them is ever filled, so fetching them together multiplies nothing.
+     * at most one of them holds rows at a time, so fetching them together multiplies nothing.
      *
      * @param id the import's UUID
      * @return the import, or empty

@@ -45,10 +45,12 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The geocoding job against in-memory fakes and a fixed clock (FR-12, FR-63, FR-64, NFR-135): a
- * found point becomes the location, flagged when the match is partial, far from a road or outside
- * the service area; no match flags it; an outage leaves the request for 24 hours and then gives
- * up; a hand-placed location stays; the day's cap holds; and a stale save leaves the request for
- * its next try.
+ * found point becomes the location, flagged when the match is partial or ambiguous, far from a road
+ * or outside the service area; no match flags it; an outage leaves the request for 24 hours and
+ * then gives up; a hand-placed location stays; a request for an address the customer no longer has
+ * is dropped with no lookup; the day's cap holds, and one run claims at most 20; a stale save
+ * leaves the request for its next try; and an unexpected failure is thrown once the other requests
+ * are answered.
  */
 class GeocodeCustomersTest {
 
@@ -495,7 +497,7 @@ class GeocodeCustomersTest {
         }
     }
 
-    /** Customers of which some another change saved between the job's read and its save. */
+    /** A customer store where another change saves some customers between a read and a save. */
     private record ChangedElsewhere(InMemoryCustomerRepository customers, Set<CustomerId> changed)
             implements CustomerRepository {
 

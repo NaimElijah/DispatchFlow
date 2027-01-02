@@ -20,9 +20,9 @@ import org.apache.commons.csv.CSVRecord;
 
 /**
  * Reads the committed list of public Be'er Sheva places, which {@link PublicPlacesListTest} checks and
- * the match-rate measurement sends to Esri (#155, #175). It is public because the measurement sits in
- * the {@code esri} package, and it cuts each address with {@link AddressDetails} on its behalf, so
- * that class stays package-private.
+ * the match-rate measurement sends to Esri. It is public because the measurement sits in the {@code
+ * esri} package. This class also cuts each address with {@link AddressDetails} for the measurement,
+ * so that {@code AddressDetails} stays package-private.
  */
 public final class PublicPlaces {
 
@@ -133,7 +133,10 @@ public final class PublicPlaces {
             return normalized().text().contains(GERESH);
         }
 
-        /** The house number its location is of, as this row's script writes it, or none for a place's own point. */
+        /**
+         * The house number of the row's location, as its script writes it; empty for a place's own
+         * point.
+         */
         Optional<String> houseNumber() {
             String[] streetAndNumber = place.sourceRef().split("/");
             if (streetAndNumber.length < 2) {

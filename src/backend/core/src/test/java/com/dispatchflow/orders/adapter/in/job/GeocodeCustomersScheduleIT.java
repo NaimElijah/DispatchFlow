@@ -11,7 +11,8 @@ import org.springframework.scheduling.config.TaskManagementConfigUtils;
 
 /**
  * The geocoding schedule under the {@code test} profile: the job is wired, and nothing schedules it,
- * so no test geocodes behind its own back; each calls {@code GeocodeCustomers.geocodeDue} itself.
+ * so no run starts during a test unasked. A test that needs a run calls {@code
+ * GeocodeCustomers.geocodeDue} itself.
  */
 @IntegrationTest
 class GeocodeCustomersScheduleIT {

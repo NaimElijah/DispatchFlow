@@ -69,8 +69,9 @@ public interface CustomerRepository {
     Map<NormalizedAddress, List<CustomerMatch.Candidate>> listMatchCandidatesAtEach(List<NormalizedAddress> addresses);
 
     /**
-     * A customer's last delivery date: the latest delivery date of any of its orders, from which a
-     * customer never retired counts its retention (BR-98, NFR-257, ADR-102).
+     * A customer's last delivery date: the latest delivery date of any of its orders. A customer
+     * never retired counts its retention from this date, or from the day it was created if that is
+     * later (BR-98, NFR-257, ADR-102).
      *
      * @param customer the customer
      * @return the latest delivery date of any of its orders, cancelled ones included, or empty when
@@ -79,9 +80,10 @@ public interface CustomerRepository {
     Optional<DeliveryDate> findLastDeliveryDate(CustomerId customer);
 
     /**
-     * The customers whose retention may be over at an instant: retired a year before it, or, never
-     * retired, with neither a creation nor an order within the year before it (BR-98, NFR-257,
-     * ADR-075). {@link Customer#anonymize} decides each one, in Israel's calendar.
+     * The customers whose retention may be over at an instant: those retired at least a year before
+     * it, and those never retired that were created at least a year before it and have no order
+     * dated within that year or later (BR-98, NFR-257, ADR-075). {@link Customer#anonymize} decides
+     * each one, in Israel's calendar.
      *
      * @param now the time of the retention job
      * @return the customers to try, each once; an anonymized one is never among them

@@ -25,8 +25,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The one builder of {@link Order}s for tests: {@link #placed()} goes through {@link Order#place}
  * alone, and {@link #build()} reaches the state the builder describes through it and the commands,
- * then saves it (ADR-127 decision 2): a later attempt through put-backs onto its own date, then a
- * cancellation or an anonymization.
+ * then saves it (ADR-127 decisions 1 and 2): a later attempt through put-backs onto its own date,
+ * then the cancellation and the anonymization, if described.
  *
  * <p>{@link #build} fails when the commands reach another state than {@link #description}, the
  * state the builder describes.
@@ -58,7 +58,7 @@ final class OrderBuilder {
         return this;
     }
 
-    /** At a later attempt, each before it dropped from its plan and put back onto its own date. */
+    /** At a later attempt: each earlier one was dropped and put back onto the order's own date. */
     OrderBuilder atAttempt(int number) {
         this.attempt = Attempt.of(number);
         return this;
@@ -82,7 +82,11 @@ final class OrderBuilder {
         return this;
     }
 
-    /** Places the order on its date, which must not be before {@link OrdersTestData#TODAY}. */
+    /**
+     * Places the order on its date and does nothing more: it isn't saved, and the builder's
+     * attempt, cancellation and anonymization are ignored. The date must lie from {@link
+     * OrdersTestData#TODAY} to a year after it.
+     */
     Order placed() {
         return Order.place(ORDER, CUSTOMER, details(), OrdersTestData.DEFAULTS, emptyDate(date), TODAY, lastChangedAt);
     }
@@ -116,8 +120,8 @@ final class OrderBuilder {
 
     /**
      * Places the order on its date as if that day were today, puts it back onto its own date until
-     * it reaches its attempt, cancels or anonymizes it as described, and saves it. On its own date a
-     * put-back raises no event (ADR-115), so the saved order has none to forget.
+     * it reaches its attempt, cancels and anonymizes it as described, and saves it. Saving
+     * publishes and clears the events its commands raised.
      *
      * @return the order, at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the builder describes

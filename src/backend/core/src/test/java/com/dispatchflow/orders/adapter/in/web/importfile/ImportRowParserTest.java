@@ -50,7 +50,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class ImportRowParserTest {
 
-    /** A header for reading the width tests through #141's reader, which sets the width flag. */
+    /** A header for the width tests, which use the file reader since it counts a row's cells. */
     private static final String HEADER = "customer_name,address,phone,date,window_start,window_end,"
             + "weight_kg,volume_l,service_min,priority,leave_at_door,reference";
 
@@ -70,7 +70,7 @@ class ImportRowParserTest {
                                 .containsExactly(new FieldRefused(WEIGHT_KG, FieldRefusal.QUANTITY_OUT_OF_RANGE)));
     }
 
-    /** The demo's rejected row: each time reads, but the window ends before it starts (ARD §5.2). */
+    /** The row ADR-228 starts from: each time reads, but the window ends before it starts. */
     @Test
     void GivenAWindowThatEndsBeforeItStarts_WhenParsed_ThenEveryCellsTextIsKeptTheTwoTimesIncluded() {
         Map<ImportColumn, String> cells = validCells();
@@ -89,7 +89,7 @@ class ImportRowParserTest {
         assertThat(textsOf(parsed)).containsEntry(WEIGHT_KG, "12 kg").containsKey(ADDRESS);
     }
 
-    /** Text no stored value could be: past its cap, or with a character that turns the text around it. */
+    /** Text no stored value could be: past its cap, or with a forbidden character. */
     @ParameterizedTest
     @MethodSource("textsNoValueHolds")
     void GivenACellPastItsCapOrWithAForbiddenCharacter_WhenParsed_ThenItsWholeTextIsKept(
@@ -383,7 +383,7 @@ class ImportRowParserTest {
         });
     }
 
-    /** The demo's bad row is spreadsheet row 15, its priority written as 7, and the only one (#222). */
+    /** The demo's bad row is spreadsheet row 15, its priority written as 7, and the only one. */
     @Test
     void GivenTheDemoFile_WhenParsed_ThenRow15AloneIsRefusedForItsPriority() {
         List<ImportRow> rows =
@@ -506,7 +506,7 @@ class ImportRowParserTest {
         return "Cohen,Herzl 5,052-345-6780,10/11/2026,08:00,12:00,10,20,15,3,no,R1";
     }
 
-    /** The single row of a two-line CSV, read through #141's reader so its width flag is set. */
+    /** The single row of a two-line CSV, read through the file reader so its cell count is set. */
     private static RawRow onlyRow(String csv) {
         OrderFileReadResult result = new OrderFileReader().read(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThat(result).isInstanceOf(OrderFileReadResult.Read.class);

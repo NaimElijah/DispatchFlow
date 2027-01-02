@@ -13,7 +13,10 @@ import org.junit.jupiter.api.Test;
 /** A customer as an import row's candidate (FR-60, FR-310): only an active customer is one. */
 class CustomerCandidateTest {
 
-    /** A year and five months after {@link CustomerBuilder#CREATED}, so a retention from it is over. */
+    /**
+     * A year and five months after {@link CustomerBuilder#CREATED}, when a customer created at that
+     * earlier time is past its retention.
+     */
     private static final Instant LAST_YEAR = Instant.parse("2026-06-01T09:00:00Z");
 
     @Test

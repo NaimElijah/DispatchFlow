@@ -6,10 +6,10 @@ import java.util.Optional;
 
 /**
  * The outside geocoding service, which turns an address into coordinates (FR-12, TS §6.4). Esri's
- * ArcGIS geocoding service serves it in stored mode, with self-hosted Nominatim as the fallback
- * from the pilot (ADR-085, ADR-173). The adapter keeps the cache that stops one address being
- * looked up again, within the provider's terms (FR-13, NFR-17), and records each entry's last
- * use, so an entry unused for a year can be deleted (NFR-259, ADR-075).
+ * ArcGIS geocoding service serves it in stored mode, and self-hosted Nominatim is its fallback once
+ * built (ADR-085, ADR-173). The adapter keeps the cache that stops one address being looked up
+ * again, within the provider's terms (FR-13, NFR-17), and records each entry's last use, so an
+ * entry unused for a year can be deleted (NFR-259, ADR-075).
  *
  * <p>A use case calls it before its transaction opens (DL §6.3), so no transaction waits on HTTP.
  * It answers the point and the match's quality only; the distance to the nearest road is {@code
@@ -20,13 +20,14 @@ import java.util.Optional;
 public interface Geocoder {
 
     /**
-     * Looks an address up, from the cache when it holds the address.
+     * Looks an address up, and answers from the cache when the cache has it.
      *
      * @param address the normalized address (FR-398)
      * @return the point and the match's quality, or empty when the provider found no match (FR-63,
-     *     FR-218)
-     * @throws GeocoderUnavailable when the provider can't be reached or refuses the call, so the
-     *     request stays in the outbox and is tried again (FR-64)
+     *     FR-218) or wasn't asked, because nothing is left of the address once its door details are
+     *     cut (NFR-288), or the text is longer than the provider accepts
+     * @throws GeocoderUnavailable when the provider can't be reached, refuses the call or gives an
+     *     answer that can't be read, so the request stays in the outbox and is tried again (FR-64)
      */
     Optional<GeocodeMatch> lookUp(NormalizedAddress address);
 

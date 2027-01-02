@@ -6,11 +6,11 @@ import java.util.Objects;
 /**
  * What has happened at an order's stop, as Live Operations answers; Customers &amp; Orders
  * translates it into its {@code StopState} (DL §3.3, BR-92). The effective outcome counts, after
- * any correction (FR-333); a held report is not an outcome (BR-132). Each fact names the attempt
- * whose stop it is (FR-258).
+ * any correction (FR-333); a held report is not an outcome (BR-132). Each fact but {@link NoFact}
+ * names the attempt whose stop it is (FR-258).
  *
- * <p>To Be Implemented. It is built case by case; at first every stop answers {@link NoFact}
- * (ADR-121).
+ * <p>To Be Implemented. At first every stop answers {@link NoFact}; the other facts come once
+ * driving and reporting are built (ADR-121).
  */
 public sealed interface StopProgressFact {
 

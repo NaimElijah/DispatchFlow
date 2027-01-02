@@ -21,20 +21,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A dispatcher uploads an order file, which is checked and kept as a preview for an hour (FR-10,
- * FR-203, FR-399, ADR-086). The file reader in the web adapter decodes it (FR-61, FR-313), refuses
- * a file it can't read (FR-209, FR-314), and reads CSV and, once the Excel import is built, Excel
- * (FR-138) into rows; {@code ImportRowParser} then turns each row's cells into the domain's values
- * against the fixed columns (FR-309, FR-364). The use case builds the
- * {@code ImportContext}: for each distinct normalized address in the file, the active customers
- * that have it (FR-60, FR-205, FR-310 to FR-312, FR-398); for each distinct date, its capacity
- * under the date's lock; and the company's defaults for a customer a row creates (FR-311). It then
+ * FR-203, FR-399, ADR-086). The file reader in the web adapter reads a UTF-8 CSV file into rows
+ * (FR-61) and refuses a file it can't read (FR-209, FR-314); it reads Windows-1255 (FR-313) and
+ * Excel (FR-138) files once reading them is built. {@code ImportRowParser} then turns each row's
+ * cells into the domain's values against the fixed columns (FR-309, FR-364). The use case builds
+ * the {@code ImportContext}: for each distinct normalized address a parsed row names, the active
+ * customers that have it (FR-60, FR-205, FR-310 to FR-312, FR-398); for each distinct date a parsed
+ * row names, its capacity under the date's lock; and the company's defaults for a customer a row
+ * creates (FR-311). It then
  * calls {@code ImportBatch.preview}, which keeps every error with its row. A preview is never
  * refused: its rejected rows are left out at confirmation, and a confirmation with no valid row is
  * refused (FR-204, FR-413).
  *
  * <p>Like every changing call it writes its audit record (NFR-23). A file the reader refuses never
- * reaches this use case, so the web adapter's file reader writes that refusal's record itself,
- * through {@code AuditLog.recordRefusal} with the refusal's code (NFR-23).
+ * reaches this use case, so the web adapter writes that refusal's record itself, through {@code
+ * AuditLog.recordRefusal} with the refusal's code (NFR-23).
  */
 @Transactional
 public class PreviewOrderImport {
@@ -83,7 +84,7 @@ public class PreviewOrderImport {
      * @param actor the dispatcher
      * @param hash the file's hash
      * @param encoding how the reader decoded it
-     * @param rows every row the reader parsed, each read whole or with its fields' refusals
+     * @param rows every row the reader parsed, each read whole or with why it couldn't be
      * @return the new preview's ID; the web adapter then reads {@link ImportQueries#getPreview}
      *     with it, so the upload answers with the preview (ADR-086)
      */

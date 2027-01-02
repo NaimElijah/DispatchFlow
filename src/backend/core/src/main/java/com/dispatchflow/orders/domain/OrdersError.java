@@ -20,8 +20,8 @@ import java.util.Objects;
 public sealed interface OrdersError extends DomainError {
 
     /**
-     * An order placed, rescheduled or put back on a date before today (BR-116). Other modules
-     * declare the same error with the same meaning.
+     * An order placed, rescheduled, put back or imported on a date before today (BR-116). Other
+     * modules declare the same error with the same meaning.
      *
      * @param date the refused date
      */
@@ -62,16 +62,18 @@ public sealed interface OrdersError extends DomainError {
     record NoServiceTime() implements OrdersError {}
 
     /**
-     * An order whose reference another uncancelled order on its date already carries (FR-211). The
-     * reference itself is not named; the row number or the form says which one it is.
+     * An order whose reference is already taken on its date, by another uncancelled order or by an
+     * earlier row of the same import that imports (FR-211, BR-137). The reference itself is not
+     * named; the row number or the form says which one it is.
      *
      * @param date the date the reference is taken on
      */
     record DuplicateOrderReference(DeliveryDate date) implements OrdersError {}
 
     /**
-     * A date that already holds its limit of uncancelled orders (BR-101, BR-113, NFR-05). The
-     * message names the limit.
+     * A date with no room for one more order: its uncancelled orders, with the earlier rows of an
+     * import that import there, already make up the limit (BR-101, BR-113, NFR-05). The message
+     * names the limit.
      *
      * @param date the full date
      * @param limit the most uncancelled orders a date holds
@@ -87,7 +89,8 @@ public sealed interface OrdersError extends DomainError {
     record StopAlreadyHasFact(OrderId order) implements OrdersError {}
 
     /**
-     * A command on an order that is cancelled, which stays cancelled (DL §4.3).
+     * A change, reschedule, cancellation or put-back of a cancelled order, which stays cancelled
+     * (DL §4.3).
      *
      * @param order the cancelled order
      */
@@ -115,10 +118,10 @@ public sealed interface OrdersError extends DomainError {
      */
     record OrderAnonymized(OrderId order) implements OrdersError {}
 
-    /** An address with no text but whitespace (FR-08, FR-310). */
+    /** An address with no letter or digit, such as only spaces or punctuation (FR-08, FR-310). */
     record BlankAddress() implements OrdersError {}
 
-    /** A customer's or a recipient's name with no text but whitespace (FR-59, FR-87). */
+    /** A customer's or a recipient's name with nothing visible in it (FR-59, FR-87). */
     record BlankContactName() implements OrdersError {}
 
     /**
@@ -162,7 +165,8 @@ public sealed interface OrdersError extends DomainError {
     }
 
     /**
-     * A change to a retired customer, or retiring it again (BR-43, FR-56).
+     * A change to a retired customer, retiring it again, or placing an order for it (BR-43, FR-56,
+     * FR-193).
      *
      * @param customer the retired customer
      */
@@ -199,14 +203,15 @@ public sealed interface OrdersError extends DomainError {
      * several errors has one of these for each.
      *
      * @param row the row's number in the file (FR-412)
-     * @param reason why the row is refused: a field's refusal as the reader found it, such as the
-     *     kernel's {@code QuantityOutOfRange}, or a rule of this context
+     * @param reason why the row is refused: a refusal as the reader found it, such as a {@link
+     *     FieldUnreadable}, or a rule's, such as {@link DateFull} or the kernel's {@code
+     *     NonexistentLocalTime}
      */
     record RowRefused(RowNumber row, DomainError reason) implements OrdersError {}
 
     /**
      * An import row left a required column blank (FR-203; BR-50 for a required weight or volume). The
-     * column says which one, so the dispatcher fixes it; no cell text is kept.
+     * column says which one, so the dispatcher fixes it; the error holds no cell text.
      *
      * @param column the blank column
      */
@@ -220,7 +225,8 @@ public sealed interface OrdersError extends DomainError {
 
     /**
      * An import row's column held text that is not the number, date, time or yes-or-no it needs
-     * (FR-203). The column says which one; the unreadable text is not kept.
+     * (FR-203). The column says which one. The error doesn't hold the text, which the unreadable
+     * row keeps to show (ADR-228).
      *
      * @param column the unreadable column
      */
@@ -253,8 +259,8 @@ public sealed interface OrdersError extends DomainError {
      * An import row whose cells do not line up with the header: {@code cells} differs from the
      * header's {@code expected} width — fewer cells than the header, or a filled cell past its last
      * column (FR-203, ADR-172 decision 11). The row's cells may have shifted, so none is read; the
-     * row is rejected by its number. Both counts leave the trailing blank cells a spreadsheet pads
-     * out (#141).
+     * row is rejected by its number. Neither count includes the blank cells a spreadsheet pads past
+     * the last column.
      *
      * @param cells the row's cell count
      * @param expected the header's cell count
@@ -265,8 +271,8 @@ public sealed interface OrdersError extends DomainError {
          * Checks the stored counts: a real mismatch has a non-negative cell count, at least one
          * expected column, and the two differing — were they equal the row would line up (ADR-172).
          *
-         * @throws StoredStateInvalid when a stored form has {@code cells < 0}, {@code expected < 1}
-         *     or {@code cells == expected}
+         * @throws StoredStateInvalid when {@code cells < 0}, {@code expected < 1} or {@code cells
+         *     == expected}: a reader bug or a damaged stored row
          */
         public RowWidthMismatch {
             if (cells < 0 || expected < 1 || cells == expected) {
@@ -285,7 +291,10 @@ public sealed interface OrdersError extends DomainError {
     /** Confirming, discarding or expiring an import the dispatcher discarded (DL §9.4). */
     record ImportDiscarded() implements OrdersError {}
 
-    /** Confirming, discarding or expiring an import whose hour has passed (FR-399, ADR-086). */
+    /**
+     * Confirming an import whose hour has passed, or confirming, discarding or expiring one already
+     * expired (FR-399, ADR-086).
+     */
     record ImportExpired() implements OrdersError {}
 
     /** Expiring an import preview before its hour has passed (FR-399, ADR-086). */

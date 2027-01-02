@@ -11,7 +11,10 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** Hand-written candidates with invented points, in the shape #342 recorded; never Esri's own answers (ADR-200). */
+/**
+ * Hand-written candidates with invented points, shaped like Esri's; never Esri's own answers
+ * (ADR-200).
+ */
 class EsriCandidatesTest {
 
     /** An invented point in the Negev, and one about 2 km east of it. */

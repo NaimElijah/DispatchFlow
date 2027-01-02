@@ -78,7 +78,8 @@ import org.junit.jupiter.api.Test;
  * Confirming and discarding an import against in-memory fakes of Orders' ports and the real audit
  * log (FR-204, FR-399, FR-413, ADR-086, ADR-172): each valid row imports, each other row is listed
  * by number with its reasons, the context is read again with its dates locked in ascending order,
- * each new customer gets one geocoding request, and every refusal leaves its own record.
+ * each new customer gets one geocoding request, and every refusal but a stale version's leaves its
+ * own record.
  */
 class ConfirmOrderImportTest {
 

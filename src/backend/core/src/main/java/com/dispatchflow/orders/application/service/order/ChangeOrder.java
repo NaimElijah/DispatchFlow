@@ -16,9 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A dispatcher changes an order's fields other than its date and reference (FR-57): the use case
- * asks Live Operations, through the {@link StopProgress} port it implements, what happened at the
- * current attempt's stop, translates the answer into the domain's {@code StopState}, and calls
- * {@code Order.change}. No change is made once the stop is arrived at or has an outcome (BR-92).
+ * asks Live Operations what happened at the current attempt's stop, through the {@link
+ * StopProgress} port, which Live Operations implements, translates the answer into the domain's
+ * {@code StopState}, and calls {@code Order.change}. No change is made once the stop is arrived at
+ * or has an outcome (BR-92).
  * On a published plan the change reaches the route through a re-optimization (FR-206), and the
  * new last change time marks the stop changed since publishing (FR-397).
  *
@@ -27,9 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Planning, through the {@link OrderPlacement#getPlacement} port Planning implements, asked with
  * the order's date and current attempt.
  *
- * <p>Neither answer is built yet (ADR-121): {@code getPlacement} is missing in full, and {@code
- * StopProgress} answers no report for every stop until driving and reporting build it in full, so
- * until then no change is refused as {@code StopAlreadyHasFact}.
+ * <p>Neither answer is built yet: {@code getPlacement} and {@code StopProgress.getState} still
+ * throw. {@code getState} first answers no report for every stop, and in full once driving and
+ * reporting are built (ADR-121), so until then no change is refused as {@code StopAlreadyHasFact}.
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).

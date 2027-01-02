@@ -5,9 +5,9 @@ import com.dispatchflow.shared.GeoPoint;
 /**
  * Whether a point lies inside the company's service area (FR-320). Customers &amp; Orders owns the
  * area: in the Alpha, the Be'er Sheva boundary read at startup, later what the monthly road-data
- * build produces. Planning asks it for each vehicle position it
- * sends to a re-optimization: ADR-050 has the core compute each position's in-service-area flag,
- * and the optimizer treats a position outside the area as unusable.
+ * build produces. Once re-optimization is built, Planning asks it for each vehicle position it
+ * sends: ADR-050 has the core compute each position's in-service-area flag, and the optimizer
+ * treats a position outside the area as unusable.
  */
 public interface ServiceAreaCheck {
 

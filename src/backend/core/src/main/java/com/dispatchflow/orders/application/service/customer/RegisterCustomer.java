@@ -16,16 +16,17 @@ import java.util.Optional;
  * defaults from the form or, when the form gives none, the company's (FR-125, ADR-104).
  *
  * <p>{@link RegisterCustomerChange} holds the transaction, which builds the form's values, stores
- * the customer and writes the audit record of its success (ADR-129). A refused registration rolls
- * the change back, and the use case then records the refusal in a transaction of its own, through
- * {@link Refusals} (NFR-23, ADR-110, ADR-149, ADR-150). The record names no customer, since none
- * was made.
+ * the customer, writes its geocoding request (FR-12) and writes the audit record of its success
+ * (ADR-129). A refused registration rolls the change back, and the use case then records the
+ * refusal in a transaction of its own, through {@link Refusals} (NFR-23, ADR-110, ADR-149,
+ * ADR-150). The record names no customer, since none was made.
  *
- * <p>The name, phone, address, note and default window go in as plain values and become a {@code
- * ContactName}, {@code PhoneNumber}, {@code Address}, {@code DriverNote} and {@code DailyWindow}
- * inside the recorded attempt, so a value the domain refuses — a blank name, an invalid phone, an
- * over-long or bidi-spoofed text, or an inverted window — is refused and recorded (FR-377,
- * ADR-160 decision 8).
+ * <p>The name, phone, address, note, default window and default service time go in as plain values
+ * and become a {@code ContactName}, {@code PhoneNumber}, {@code Address}, {@code DriverNote},
+ * {@code DailyWindow} and {@code ServiceTime} inside the recorded attempt. So a value the domain
+ * refuses is refused and recorded (FR-377, ADR-160 decision 8): a blank name, an invalid phone, a
+ * text that is over-long or holds a control character or a bidi embedding, override or isolate, an
+ * inverted window, or a service time of zero or over a day.
  */
 public final class RegisterCustomer {
 
@@ -53,10 +54,11 @@ public final class RegisterCustomer {
      * @param actor the dispatcher
      * @param command what the form gives, as plain values
      * @return the new customer's ID and the version its first entity tag carries
-     * @throws RuleViolation with the customer value the domain refused — {@code BlankContactName},
-     *     {@code InvalidPhoneNumber}, {@code BlankAddress}, {@code InvalidDailyWindow}, {@code
-     *     NonPositiveServiceTime}, {@code ServiceTimeTooLong}, or a kernel text error — once its refused
-     *     record is stored. A refused text or phone names its field (ADR-215)
+     * @throws RuleViolation once its refused record is stored, with the error for the value the
+     *     domain refused: {@code BlankContactName}, {@code InvalidPhoneNumber}, {@code
+     *     BlankAddress}, {@code InvalidDailyWindow}, {@code NonPositiveServiceTime}, {@code
+     *     ServiceTimeTooLong} or a kernel text error. A refused text or phone names its field
+     *     (ADR-215)
      */
     public RegisteredCustomer register(Actor actor, Command command) {
         return Refusals.runAndRecordAnyRefusal(
@@ -104,7 +106,8 @@ public final class RegisterCustomer {
      *
      * @param windowStart when the customer's delivery window opens
      * @param windowEnd when it closes
-     * @param serviceTimeMinutes how long a stop there takes, in whole minutes, if the form sets one
+     * @param serviceTimeMinutes how long a stop there takes, in whole minutes; empty leaves the
+     *     customer with no default service time, not the company's
      */
     public record ProposedDefaults(LocalTime windowStart, LocalTime windowEnd, Optional<Integer> serviceTimeMinutes) {
 

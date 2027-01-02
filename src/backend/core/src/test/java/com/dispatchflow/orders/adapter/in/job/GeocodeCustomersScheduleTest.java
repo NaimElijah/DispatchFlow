@@ -28,8 +28,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.slf4j.MDC;
 
 /**
- * One run of the geocoding schedule, against the job on in-memory fakes: what it logs, and that a
- * run that fails is logged with no address and no point, and stops nothing (NFR-19).
+ * Runs of the geocoding schedule, against the job on in-memory fakes: what they log, and that a
+ * run that fails is logged with no address, and stops nothing (NFR-19).
  */
 class GeocodeCustomersScheduleTest {
 

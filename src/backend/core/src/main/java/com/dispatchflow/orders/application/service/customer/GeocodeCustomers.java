@@ -21,22 +21,23 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The geocoding job, which works the outbox (FR-12, FR-13, FR-63, FR-64, NFR-135, DL §12): it
- * claims the due requests, at most what is left of the day's {@value
+ * claims the due requests, at most 20 a run (ADR-213) and at most what is left of the day's {@value
  * GeocodeRequests#DAILY_LOOKUPS} lookups (NFR-135), and calls the {@link Geocoder} for each outside
  * any transaction (DL §6.3). For a point found, it then asks {@link RoadSnap} how far the point
- * lies from the nearest road, still before any transaction (ADR-085), and builds {@code
+ * lies from the nearest road, still outside any transaction (ADR-085), and builds {@code
  * GeocodeResult.Found} from both answers; no match becomes {@code GeocodeResult.NotFound}. Then,
  * one customer per transaction, {@code Customer.recordGeocode} records the answer with the service
  * area and flags the doubtful ones (FR-63), and the request is done. A {@link GeocoderUnavailable}
- * or a {@link RoadSnapUnavailable} leaves the request for the next try, 15 minutes later; after 24
- * hours the job records {@code GeocodeResult.GaveUp}, which leaves the customer flagged for a
- * dispatcher to place its location by hand (FR-64). Past the day's cap the requests wait for the
- * next day, and the run says so, for its schedule to log; the dispatcher is told through {@link
+ * or a {@link RoadSnapUnavailable} leaves the request for a next try, 15 minutes or more later;
+ * after 24 hours the job records {@code GeocodeResult.GaveUp}, which leaves the customer flagged
+ * for a dispatcher to place its location by hand (FR-64). Past the day's cap the requests wait for
+ * the next day, and the run says so, for its schedule to log; the dispatcher is told through {@link
  * CustomerQueries#getGeocodingBacklog} (NFR-135).
  *
  * <p>Before each lookup it asks whether the answer would still be recorded: a customer whose
  * address changed or whose location was placed by hand meanwhile has its request deleted with no
- * lookup, so no such answer is paid for (ADR-200 decision 2).
+ * lookup, so no lookup is paid for when its answer is already sure to be thrown away (ADR-200
+ * decision 4 prices each lookup).
  *
  * <p>The {@link Geocoder} and the {@link RoadSnap} are outside calls, so this class opens no
  * transaction: {@link GeocodeCustomersChange} claims the due requests in one, and records each
@@ -45,7 +46,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class GeocodeCustomers {
 
-    /** How long the job retries a provider it can't reach before it gives up on a request (FR-64). */
+    /**
+     * How long after a request was made the job keeps retrying it while a provider gives no usable
+     * answer, before it gives up (FR-64).
+     */
     static final Duration RETRY_WINDOW = Duration.ofHours(24);
 
     private final Geocoder geocoder;
@@ -69,9 +73,9 @@ public final class GeocodeCustomers {
     }
 
     /**
-     * Works the due requests. A request that fails in a way the job doesn't expect, such as a lock
-     * timeout or a customer that fails its load check, stays for its next try, and the job goes on
-     * with the rest, so one request never stops the others.
+     * Works the due requests, at most 20 a run (ADR-213). A request that fails in a way the job
+     * doesn't expect, such as a lock timeout or a customer that fails its load check, stays for its
+     * next try, and the job goes on with the rest, so one request never stops the others.
      *
      * @param call the job's server step
      * @return how many requests were answered, given up on, or deleted because the customer no

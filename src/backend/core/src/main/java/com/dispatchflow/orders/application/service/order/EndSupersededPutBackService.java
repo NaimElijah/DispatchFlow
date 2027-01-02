@@ -19,12 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
  * attempt is no longer the put-back's changes nothing, so a redelivered event is safe. It writes
  * its audit record with the listener's server step (NFR-23, ADR-110).
  *
- * <p>Domain gap: {@code Order} has no method that ends a put-back attempt, and a put-back doesn't
- * keep the earlier attempt's date and window. Neither is built yet (ADR-121): {@code
- * Order.putBack} keeps them, and {@code Order.endPutBack(Attempt, Instant)} returns the order to
- * the attempt before the one given, on that attempt's date and window. It frees the later date's
- * capacity (BR-101), skips the past-date check, and changes nothing when the order's current
- * attempt is no longer that one.
+ * <p>Domain gap: {@code Order} has no method that ends a put-back attempt, and {@code
+ * Order.putBack} doesn't keep the earlier attempt's date and window. When they are built (ADR-121),
+ * {@code putBack} keeps them, and a new method, {@code Order.endPutBack(Attempt, Instant)}, returns
+ * the order to the attempt before the one given, on that attempt's date and window. It frees the
+ * later date's capacity (BR-101), skips the past-date check, and changes nothing when the order's
+ * current attempt is no longer the one given.
  *
  * <p>To Be Implemented.
  */

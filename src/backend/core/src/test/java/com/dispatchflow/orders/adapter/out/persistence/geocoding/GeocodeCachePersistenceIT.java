@@ -27,7 +27,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link GeocodeCache} against a real PostgreSQL, called as the core calls it, as {@code app} and
- * outside any transaction (ADR-129): what a row stores, that a hit moves its last use, and that the
+ * outside any transaction (ADR-129): what a row stores, that a hit moves its last use, that the
+ * first answer stored is kept, that one provider's answer isn't served for another, and that the
  * table refuses what it must. Each test uses invented addresses of its own, so the shared database
  * holds no clash.
  */

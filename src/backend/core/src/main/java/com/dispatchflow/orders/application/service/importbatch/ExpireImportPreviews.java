@@ -15,7 +15,7 @@ import java.util.List;
 /**
  * The hourly sweep that expires import previews whose hour has passed, deleting their rows (FR-399,
  * NFR-31, ADR-086, DL §10.3): {@code ImportBatch.expire}, one preview per transaction. A preview
- * confirmed or discarded since it was listed refuses, and the sweep moves on to the next.
+ * confirmed, discarded or expired since it was listed refuses, and the sweep moves on to the next.
  *
  * <p>It lists the previews due, then expires them one by one, and opens no transaction of its own:
  * {@link ExpireImportPreviewsChange} holds each preview's (ADR-129). A {@code @Transactional}
@@ -25,12 +25,12 @@ import java.util.List;
  * <p>A preview whose save finds it changed, or whose row another transaction holds past the lock
  * timeout (ADR-136), is skipped too: if it is still open, the next run lists it again.
  *
- * <p>Any other failure is a defect: a refusal that doesn't say the preview ended, such as {@code
- * ImportNotYetExpired} for a preview listed too soon, a preview that can't load because its stored
- * error names a moved or renamed record (ADR-127 decision 7), or an {@link AssertionError} from a
- * broken rule. The sweep goes on with the rest, then fails the run with {@link PreviewsNotExpired},
- * naming each such preview with its own cause for its schedule to log. The application layer can't
- * log itself.
+ * <p>The sweep treats any other failure as a defect: a refusal that doesn't say the preview
+ * ended, such as {@code ImportNotYetExpired} for a preview listed too soon, a preview that can't
+ * load because its stored error names a moved or renamed record (ADR-127 decision 7), or an {@link
+ * AssertionError} from a broken rule. The sweep goes on with the rest, then fails the run with
+ * {@link PreviewsNotExpired}, naming each such preview with its own cause for its schedule to log.
+ * The application layer can't log itself.
  *
  * <p>A second run, such as ADR-066's second delivery of one hour's trigger, finds nothing more to
  * expire: an expired preview is no longer listed.
@@ -49,7 +49,7 @@ public final class ExpireImportPreviews {
     }
 
     /**
-     * Expires every preview whose hour has passed.
+     * Expires the previews made more than an hour ago, one at a time.
      *
      * @param call the job's server step
      * @return how many previews were expired

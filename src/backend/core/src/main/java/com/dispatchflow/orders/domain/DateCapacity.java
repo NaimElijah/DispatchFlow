@@ -14,8 +14,9 @@ import java.util.stream.Collectors;
  * A date's uncancelled orders, read under the date's transaction-scoped advisory lock, and the
  * limit of {@value #LIMIT} they may reach (BR-101, BR-113, NFR-05, ADR-060; DL §5). Every method that
  * adds an order to a date requires one: {@link Order#place}, {@link Order#reschedule}, {@link
- * Order#putBack} and {@link ImportBatch#confirm}. Only the repository query that takes the lock
- * builds it, which an ArchUnit rule checks (DL §3.9 rule 6).
+ * Order#putBack} and {@link ImportBatch#confirm}. In production code only a persistence adapter
+ * may build it, which an ArchUnit rule checks (DL §3.9 rule 6); the order repository does, after it
+ * takes the lock.
  *
  * <p>It also holds each order's reference, so the same snapshot decides whether a reference is free
  * on the date (FR-211). A cancelled order is not among them, so its reference no longer counts

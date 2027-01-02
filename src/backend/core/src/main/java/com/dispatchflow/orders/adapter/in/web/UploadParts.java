@@ -15,14 +15,15 @@ import org.springframework.web.multipart.support.StandardMultipartHttpServletReq
 import org.springframework.web.util.WebUtils;
 
 /**
- * Checks an upload's parts against the contract's {@code OrderImportUpload}, which holds one
- * {@code file} and nothing else ({@code additionalProperties: false}). Spring binds the first part
+ * Checks that an upload holds its one {@code file} and nothing else, as the contract's {@code
+ * OrderImportUpload} declares ({@code additionalProperties: false}). Spring binds the first part
  * named {@code file} and drops the rest without a word, so a dispatcher who picked two files would
- * plan a day without the second (#460 review G1).
+ * plan a day without the second.
  *
- * <p>Files are read from Spring's multipart view and fields from the servlet's parts: a test's
- * {@code MockMvc} puts a file it is given only in the first, and Tomcat puts every part in the
- * second, so neither is counted twice.
+ * <p>The check reads the files from Spring's multipart view, then the fields, which have no file
+ * name, from the servlet's parts. A test's {@code MockMvc} puts a file it is given only in the
+ * first, and Tomcat puts every part in the second, so the second read skips parts with a file name
+ * and counts none twice.
  */
 final class UploadParts {
 
@@ -38,12 +39,14 @@ final class UploadParts {
     private UploadParts() {}
 
     /**
-     * The first part beyond the one {@code file}, as an item at its name's pointer.
+     * Finds the first thing in the upload besides its one file, and returns the error that names
+     * it.
      *
      * @param request the upload, a multipart request Spring has already parsed
-     * @return the item, or empty when the upload holds exactly one {@code file}
+     * @return the error, at the part's name: {@code DUPLICATE_PROPERTY} for a second {@code file},
+     *     {@code UNKNOWN_PROPERTY} for any other part; empty when there is nothing besides the file
      * @throws UncheckedIOException when the parts the container parsed can't be read, a server fault
-     * @throws IllegalStateException when the request is not the multipart one Spring parsed
+     * @throws IllegalStateException when the container can't parse the request's parts
      */
     static Optional<ProblemItem> extraPart(HttpServletRequest request) {
         for (Map.Entry<String, List<MultipartFile>> files :

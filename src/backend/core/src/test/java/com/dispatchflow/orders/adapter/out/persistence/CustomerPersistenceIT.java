@@ -77,9 +77,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * and loads as, the version, the candidates at an address, the last delivery date, the customers
  * due for anonymization, and the stored states the load check and the schema refuse.
  *
- * <p>The database is shared and never cleaned, and the retention lookup reads every customer. So
- * test {@code n} keys its own customers ({@code customerId(n)}, {@code customerId(100 + n)}, …),
- * gives each its own address, and reads only its own customers out of a lookup's answer.
+ * <p>The database is shared with other test classes and a test's customers stay in it, and the
+ * retention lookup reads every customer. So test {@code n} keys its own customers ({@code
+ * customerId(n)}, {@code customerId(100 + n)}, …), numbers their addresses from {@code n}, and
+ * reads only its own customers out of a lookup's answer.
  */
 @IntegrationTest
 class CustomerPersistenceIT {

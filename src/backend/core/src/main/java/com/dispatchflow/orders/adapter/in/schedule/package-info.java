@@ -1,7 +1,7 @@
 /**
- * Customers & Orders' timed triggers (ADR-130): the nightly retention steps {@code
- * ForgetUnusedGeocodes} and {@code AnonymizeCustomers}, {@code AnonymizeOrders} at 03:00, and the
- * hourly {@code ExpireImportPreviews}.
+ * Customers &amp; Orders' timed triggers (ADR-130): the hourly {@code ExpireImportPreviews} and,
+ * once the nightly retention run is built (ADR-121 decision 9), its three steps at 03:00:
+ * {@code ForgetUnusedGeocodes}, {@code AnonymizeCustomers} and {@code AnonymizeOrders}.
  */
 @NullMarked
 package com.dispatchflow.orders.adapter.in.schedule;

@@ -9,9 +9,10 @@ import java.util.Objects;
 
 /**
  * A failed or dropped order was put back onto another date, as its next attempt (FR-75, FR-258,
- * ADR-115). Planning takes the attempt's drop off the old date's plan, as it does for a date change
- * (FR-316), so that plan can still be published; a failed attempt's stop keeps its recorded outcome
- * (FR-258). A put-back on the order's own date raises no event.
+ * ADR-115). Once Planning's listener is built, Planning takes the attempt's drop off the old date's
+ * plan when that plan is ready, as it does for a date change (FR-316), so that plan can still be
+ * published; a failed attempt's stop keeps its recorded outcome (FR-258). A put-back on the order's
+ * own date raises no event.
  *
  * @param eventId the event's ID
  * @param occurredAt when the order was put back

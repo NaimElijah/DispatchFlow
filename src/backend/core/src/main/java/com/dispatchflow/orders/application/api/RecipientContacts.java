@@ -5,8 +5,9 @@ import com.dispatchflow.shared.application.NotFound;
 import java.util.List;
 
 /**
- * The phones stops' recipients can be messaged at, which Messaging asks before it sends (DL §2.2,
- * FR-348). It answers many orders in one read, so a route's or a day's stops cost one call.
+ * Answers the phones at which the recipients of stops can be messaged. Messaging asks it before it
+ * sends (DL §2.2, FR-348). It answers many orders in one read, so a route's or a day's stops cost
+ * one call.
  *
  * <p>To Be Implemented.
  */

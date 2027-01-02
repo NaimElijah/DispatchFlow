@@ -40,23 +40,31 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A delivery address with a name, a contact phone and defaults (DL §4.3, §17). It owns the rules
- * about its location: a hand-placed location always wins over geocoding (BR-13, FR-215) and clears
- * every address flag (FR-217); a changed address clears it and is geocoded again (BR-104); a hand-
- * placed location lies in the service area (FR-320). It is retired, never deleted (BR-43), and
- * anonymized in place when its retention ends (BR-98, NFR-257, ADR-075).
+ * about its location:
  *
- * <p>Its default window and service time start as the company's, which Access's company profile
- * holds and the application layer passes in (FR-125, FR-184, ADR-104). The service time may be
- * absent; an order given none is then refused (BR-124).
+ * <ul>
+ *   <li>a hand-placed location always wins over geocoding (BR-13, FR-215) and clears every address
+ *       flag (FR-217);
+ *   <li>a changed address clears the location, hand-placed or not, and is geocoded again (BR-104);
+ *   <li>a location can be placed by hand only inside the service area (FR-320).
+ * </ul>
+ *
+ * <p>It is retired, never deleted (BR-43), and anonymized in place when its retention ends (BR-98,
+ * NFR-257, ADR-075).
+ *
+ * <p>Its default window and service time are the company's unless the dispatcher gives others.
+ * Access's company profile holds the company's, and the application layer passes the defaults in
+ * (FR-125, FR-184, ADR-104). The service time may be absent; an order given none is then refused
+ * (BR-124).
  *
  * <p>Its name, phone, address, notes and location are personal data.
  *
  * <p>It is mapped for JPA (ADR-126): its key is its ID's UUID, its {@link Location} and its {@link
- * State} each a kind and nullable columns, its flags a set of names, and its defaults, which never
- * change after registration, columns of its own. Its normalized address is stored beside its
- * address, so {@code CustomerRepository.listMatchCandidatesAt} finds a match with an index. Every
- * method checks all its rules before it changes anything, and every change ends by checking the
- * invariants at rest.
+ * State} each a kind and nullable columns, its flags a set of names, and its defaults, which no
+ * command changes yet, columns of its own. Its normalized address is stored beside its address, so
+ * {@code CustomerRepository.listMatchCandidatesAt} finds a match with an index. Every command
+ * checks all its rules before it changes anything, and every change ends by checking the invariants
+ * at rest.
  */
 @Entity
 @Table(schema = "orders", name = "customer")
@@ -65,7 +73,10 @@ public class Customer extends AggregateRoot implements PersonalData {
     /** A geocoded point farther than this from the nearest road is flagged (FR-63); a starting value. */
     public static final double FAR_FROM_ROAD_METRES = 300;
 
-    /** How long after retirement, or after the last order, a customer's personal data is kept (NFR-257, ADR-075). */
+    /**
+     * How long a customer's personal data is kept after retirement, or, for a customer never
+     * retired, after the later of its creation and its last order (NFR-257, ADR-075, ADR-102).
+     */
     public static final Period RETENTION = Period.ofYears(1);
 
     /** Whether the customer is active, retired or anonymized (DL §4.3). */
@@ -103,9 +114,10 @@ public class Customer extends AggregateRoot implements PersonalData {
 
         /**
          * Rebuilds a stored state from its columns (ADR-178 decision 3), running every check the
-         * root's load runs: the kind must be a known {@link StateKind}, {@code since} must be absent
-         * for an active customer and present and no earlier than {@code createdAt} for a retired or
-         * anonymized one. Only the module's domain and its persistence adapter call it.
+         * root's load runs on the state: the kind must be a known {@link StateKind}, {@code since}
+         * must be absent for an active customer and present and no earlier than {@code createdAt}
+         * for a retired or anonymized one. Only the module's domain and its persistence adapter
+         * call it.
          *
          * @param kind the stored {@code state} column: {@code ACTIVE}, {@code RETIRED} or {@code
          *     ANONYMIZED}
@@ -178,7 +190,10 @@ public class Customer extends AggregateRoot implements PersonalData {
     @PersonalColumn
     private @Nullable Address address;
 
-    /** The address's matching form (FR-310), kept beside it for the lookup; null exactly when it is. */
+    /**
+     * The address's matching form (FR-310), kept beside it for the lookup; null exactly when the
+     * address is.
+     */
     @PersonalColumn
     private @Nullable String normalizedAddress;
 
@@ -257,8 +272,8 @@ public class Customer extends AggregateRoot implements PersonalData {
      * @param address its address as typed
      * @param note its standing notes for drivers, if any (FR-08)
      * @param defaults its default window and service time, from the form or the company's (FR-125)
-     * @param now the time of creation, from which a customer that never gets an order counts its
-     *     retention (NFR-257, ADR-102)
+     * @param now the time of creation, from which its retention counts while it is not retired and
+     *     has no order (NFR-257, ADR-102)
      * @return the customer, never saved
      */
     public static Customer register(
@@ -347,11 +362,11 @@ public class Customer extends AggregateRoot implements PersonalData {
 
     /**
      * Changes the address (BR-104). A different address clears the location, hand-placed or not,
-     * and its flags, so the customer is geocoded again; the same text changes nothing. The dispatcher
-     * is warned before, by the screen.
+     * and every address flag, so the customer is geocoded again; the same text changes nothing.
+     * Once changing an address is built, its screen warns the dispatcher first.
      *
      * @param newAddress the address as typed
-     * @return {@code true} when the address changed, so the use case requests geocoding
+     * @return {@code true} when the address changed, so the caller must request geocoding
      * @throws RuleViolation with {@link CustomerAnonymized} or {@link CustomerRetired}
      */
     public boolean changeAddress(Address newAddress) {
@@ -368,8 +383,8 @@ public class Customer extends AggregateRoot implements PersonalData {
 
     /**
      * Whether an answer for this address would still be recorded: the customer still has it and its
-     * location was not placed by hand (BR-104, BR-13). The geocoding job asks before a lookup, so an
-     * answer that would be thrown away is never paid for (ADR-200).
+     * location was not placed by hand (BR-104, BR-13). The geocoding job asks before a lookup, so
+     * it pays for none whose answer is already sure to be thrown away (ADR-200).
      *
      * @param lookedUp the normalized address a request names
      * @return {@code true} when {@link #recordGeocode} would record an answer for it
@@ -384,6 +399,9 @@ public class Customer extends AggregateRoot implements PersonalData {
      * becomes the location, flagged when the match is partial or ambiguous, outside the service area,
      * or more than {@value #FAR_FROM_ROAD_METRES} m from a road. No match, or a lookup the outbox gave
      * up on after 24 hours (FR-64, DL §12), flags the missing match and keeps no location.
+     *
+     * <p>A recorded answer's flags replace the old ones, except an import's location-check flag,
+     * which stays (FR-311). A retired customer's answer is still recorded (ADR-102).
      *
      * @param result the geocoder's answer
      * @param area the company's service area
@@ -418,7 +436,7 @@ public class Customer extends AggregateRoot implements PersonalData {
                 found.add(AddressFlag.NO_MATCH);
             }
         }
-        // An import's location-check flag stays until a dispatcher places the location (FR-311).
+        // A geocode keeps an import's location-check flag, which asks for a check by hand (FR-311).
         if (addressFlags.contains(AddressFlag.CREATED_BY_IMPORT)) {
             found.add(AddressFlag.CREATED_BY_IMPORT);
         }
@@ -429,8 +447,9 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Places the location by hand (FR-14, FR-218). It wins over every later geocoding result
-     * (BR-13), is used for every future order (FR-215), and clears every address flag (FR-217).
+     * Places the location by hand (FR-14, FR-218) and clears every address flag (FR-217). Until the
+     * address changes, it wins over every later geocoding result (BR-13, BR-104) and is used for
+     * every future order (FR-215).
      *
      * @param point the point placed on the map
      * @param area the company's service area
@@ -566,8 +585,8 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * When it was registered, from which a customer with no order counts its retention (NFR-257,
-     * ADR-102).
+     * When it was registered. A customer that is not retired and has no order counts its retention
+     * from this time (NFR-257, ADR-102).
      *
      * @return the time of registration
      */
@@ -594,8 +613,9 @@ public class Customer extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * What a new order for the customer takes when given no window or service time (BR-49,
-     * BR-124), asked only to place one: a retired or anonymized customer gets no new order (FR-193).
+     * Returns the window and service time that a new order of this customer takes when it is given
+     * none of its own (BR-49, BR-124). Call this to place an order: it refuses a retired or an
+     * anonymized customer, which gets no new order (FR-193).
      *
      * @return its defaults
      * @throws RuleViolation with {@link CustomerAnonymized} or {@link CustomerRetired}

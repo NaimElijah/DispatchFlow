@@ -15,8 +15,8 @@ import org.jspecify.annotations.Nullable;
  * The floor of an order's door (FR-86), as typed: a number, or a word such as a ground floor's
  * name. Blank text is no floor, so a floor always has text. The driver sees it at the stop.
  *
- * <p>It is a class with one factory rather than a record, so a blank one can't be built. It is
- * personal data with the order's address: {@link #toString()} hides it. It takes the kernel's
+ * <p>It is a class with a private constructor rather than a record, so a blank one can't be built.
+ * It is personal data with the order's address: {@link #toString()} hides it. It takes the kernel's
  * shared text rule, {@code PlainText} with {@code TextKind.NAME} (ADR-106).
  */
 public final class Floor implements PersonalData {

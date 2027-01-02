@@ -11,8 +11,9 @@ import java.util.Optional;
  *
  * <p>An entry is keyed by the cut text and the provider that answered, so one building shares one
  * entry, and an answer the fake gave is never served once the real provider is selected. Only found
- * answers are kept: a miss is asked again next time. Each call runs in its own short transaction, as
- * the geocoder is called outside any (ADR-129, ADR-204): nothing here takes a lock.
+ * answers are kept: a miss is asked again next time. The geocoder is called outside any transaction
+ * (ADR-129, ADR-204), so each read and each write here runs in a short one of its own, and nothing
+ * takes a lock.
  */
 public interface GeocodeCache {
 
@@ -33,9 +34,10 @@ public interface GeocodeCache {
      * instead of being met here.
      *
      * <p>The first answer stored for a text and provider is kept: a second, such as one another run
-     * fetched at the same time, is dropped and the call returns normally. But for a moment: if the
-     * first run's row commits between the second's check and its write, the second's write replaces
-     * it. Both answers come from one provider for one text, so either is right (ADR-204).
+     * fetched at the same time, is dropped and the call returns normally. There is one short
+     * exception: if the first run's row commits between the second run's check and its write, the
+     * second's write replaces it. Both answers come from one provider for one text, so either is
+     * right (ADR-204).
      *
      * @param query the cut text
      * @param provider the provider that answered

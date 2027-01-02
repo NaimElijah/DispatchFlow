@@ -13,7 +13,7 @@ import java.util.Set;
  * The one alias table (ADR-086, FR-84): every accepted header name, in its canonical English form,
  * in the English aliases of the ARD's Table A.1, or in Hebrew, mapped to its {@link ImportColumn}.
  * The file reader resolves a header through it, and the import template (FR-84) writes a canonical
- * name back.
+ * name back once the template download is built.
  *
  * <p>A header is matched after trimming and lower-casing in {@link Locale#ROOT}, so {@code Address}
  * and {@code address} are one name; Hebrew is unaffected by case. The Hebrew aliases include DL §17's
@@ -67,7 +67,7 @@ final class ColumnAliases {
         for (ImportColumn column : ImportColumn.values()) {
             addAlias(table, column.columnName(), column);
         }
-        // Table A.1's twelve headers, the English aliases; the others are their own name.
+        // Table A.1's headers that differ from the canonical name; address, phone and date don't.
         addAlias(table, "ref", ImportColumn.REFERENCE);
         addAlias(table, "name", ImportColumn.CUSTOMER_NAME);
         addAlias(table, "from", ImportColumn.WINDOW_START);

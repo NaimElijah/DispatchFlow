@@ -18,9 +18,9 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 
 /**
- * The one builder of {@link Customer}s for tests: {@link #registered()} goes through {@link
- * Customer#register} alone, and {@link #build()} reaches the state the builder describes through the
- * factory and the commands, then saves it (ADR-127 decision 2).
+ * The test builder of {@link Customer}: {@link #registered()} goes through {@link
+ * Customer#register} alone, and {@link #build()} reaches the state the builder describes through a
+ * factory and the commands (ADR-127 decision 1), then saves it in memory (decision 2).
  *
  * <p>The builder describes the customer it wants; {@link #build} replays the commands that lead
  * there and fails when they reach another state, so a test never starts from a state no command
@@ -63,6 +63,12 @@ public final class CustomerBuilder {
 
     private CustomerBuilder() {}
 
+    /**
+     * Starts a builder of an active customer with the default ID and details, no location and no
+     * flag.
+     *
+     * @return a new builder
+     */
     public static CustomerBuilder aCustomer() {
         return new CustomerBuilder();
     }
@@ -81,9 +87,9 @@ public final class CustomerBuilder {
     }
 
     /**
-     * The customer an import row created (FR-311), under the keys a test outside this package gives
-     * it: registered through the import's own command, so it has no note and no location and carries
-     * the location-check flag.
+     * Builds a customer as an import row creates it (FR-311), with the ID and details a test
+     * outside this package gives: registered through the import's own command, so it has no note
+     * and no location and carries the location-check flag.
      *
      * @return the customer, never saved
      */
@@ -97,15 +103,20 @@ public final class CustomerBuilder {
         return this;
     }
 
-    /** Created by an import row (FR-311), so it has no note and carries the location-check flag. */
+    /**
+     * Created by an import row (FR-311), so it has no note, and carries the location-check flag
+     * unless its location is placed by hand or it is anonymized.
+     */
     CustomerBuilder createdByImport() {
         this.createdByImport = true;
         return this;
     }
 
     /**
-     * Geocoded at a point with a match quality. The flags are those the answer gives, which {@link
-     * #build} checks: the quality's, outside the area, far from a road, and the import's.
+     * Geocoded at a point with a match quality. {@code withFlags} are the flags the answer should
+     * give, such as the quality's or outside {@link #AREA}, which {@link #build} checks. Listing
+     * {@code FAR_FROM_ROAD} also puts the answer's point far from a road, and listing {@code
+     * CREATED_BY_IMPORT} makes the customer an import's.
      */
     public CustomerBuilder geocodedAt(GeoPoint point, MatchQuality quality, AddressFlag... withFlags) {
         this.location = new Location.Geocoded(point, quality);
@@ -115,16 +126,19 @@ public final class CustomerBuilder {
         return this;
     }
 
+    /** Geocoded at a point as an exact match; see the overload that takes a match quality. */
     public CustomerBuilder geocodedAt(GeoPoint point, AddressFlag... withFlags) {
         return geocodedAt(point, MatchQuality.EXACT, withFlags);
     }
 
+    /** Places the location by hand; {@link #build} is refused for a point outside {@link #AREA}. */
     public CustomerBuilder placedByHandAt(GeoPoint point) {
         this.location = new Location.HandPlaced(point);
         this.geocodeFlags = EnumSet.noneOf(AddressFlag.class);
         return this;
     }
 
+    /** Retired at a time. */
     public CustomerBuilder retiredAt(Instant at) {
         this.retiredAt = at;
         return this;
@@ -190,6 +204,8 @@ public final class CustomerBuilder {
      *
      * @return the customer, at version 0 with no pending event
      * @throws AssertionError when the commands reach another state than the builder describes
+     * @throws com.dispatchflow.shared.RuleViolation when a command refuses, such as a location
+     *     placed outside {@link #AREA} or an anonymization before retention is over
      */
     public Customer build() {
         Customer customer = createdByImport

@@ -24,7 +24,8 @@ import java.util.Objects;
 public record Address(String text) implements PersonalData {
 
     /**
-     * Checks the address has text.
+     * Puts the address in the kernel's normal form (ADR-106) and checks that its matching form, a
+     * {@link NormalizedAddress}, holds a letter or a digit.
      *
      * @throws RuleViolation with {@link TextTooLong} past the {@link TextKind#ADDRESS} cap, with {@link
      *     TextHasForbiddenCharacters}, or with {@link BlankAddress} when its normalized form holds no

@@ -13,11 +13,11 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * One active customer whose address carries a flag (FR-63), as the dispatcher checks it before a
- * solve and the map shows it apart from a routed stop (FR-149). A flag never stops the solve
- * (FR-216). The dispatcher places a flagged customer's location by hand from the map (FR-14,
- * FR-149), through {@code PlaceCustomerLocation}, which takes the version read here. The name,
- * address and location are personal data, so it prints redacted.
+ * One active customer whose address carries a flag (FR-63), which the dispatcher checks before a
+ * solve. Once the map shows flagged addresses, it draws them apart from routed stops (FR-149). A
+ * flag never stops the solve (FR-216). The dispatcher places a flagged customer's location by hand
+ * on a map (FR-14), through {@code PlaceCustomerLocation}, which takes the version read here. The
+ * name, address and location are personal data, so it prints redacted.
  *
  * @param customer the customer
  * @param name its name

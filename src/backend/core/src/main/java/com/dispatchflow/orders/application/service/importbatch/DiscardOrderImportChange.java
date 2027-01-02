@@ -49,7 +49,7 @@ public class DiscardOrderImportChange {
      * @param id the import
      * @param expected the version of the preview the dispatcher discarded (BR-76)
      * @throws NotFound when no import has the ID
-     * @throws StaleVersion when the import changed since {@code expected}
+     * @throws StaleVersion when the import changed since {@code expected}, or since it was loaded
      * @throws RuleViolation with {@code ImportAlreadyConfirmed}, {@code ImportDiscarded} or {@code
      *     ImportExpired}
      */

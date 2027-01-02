@@ -10,7 +10,7 @@ import com.dispatchflow.shared.Attempt;
  * <p>A cancellation is still shown beside an outcome, from {@link Order#isCancelled()}.
  */
 public enum OrderStatus {
-    /** On no plan in force, or a put-back's new attempt (FR-258, BR-131, FR-337). */
+    /** On no plan in force, like a put-back's new attempt until placed (FR-258, BR-131, FR-337). */
     UNPLANNED,
     /** Served by a route of a plan in force. */
     PLANNED,

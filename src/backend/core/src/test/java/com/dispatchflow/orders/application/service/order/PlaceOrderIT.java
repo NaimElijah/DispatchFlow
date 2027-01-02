@@ -51,9 +51,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * reads the date's orders only once it holds the date's advisory lock, so a placing that waits for
  * the lock sees what the holder added once it commits.
  *
- * <p>It calls the use case, not the operation: the call wrapper would re-run a placing that the
- * unique index refused, and the re-run would answer the same 422, so only a call below the wrapper
- * shows whether the date's orders were read before or after the lock.
+ * <p>It calls the use case, not the operation, so it sees the domain's own refusal. A placing that
+ * read the date's orders before it held the lock would miss the added reference, and the database's
+ * unique index would then refuse its insert with a persistence error instead.
  */
 @IntegrationTest
 class PlaceOrderIT {
@@ -191,7 +191,7 @@ class PlaceOrderIT {
         }
     }
 
-    /** Each statement runs in a transaction of its own, so it reads the lock table afresh. */
+    /** Each statement runs in a transaction of its own, so it reads the sessions' waits afresh. */
     private int countSessionsWaitingOnAdvisoryLock() {
         return jdbc.sql("""
                         SELECT count(*) FROM pg_catalog.pg_stat_activity

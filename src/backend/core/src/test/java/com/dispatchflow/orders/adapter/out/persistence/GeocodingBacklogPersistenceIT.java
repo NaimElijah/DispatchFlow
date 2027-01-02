@@ -30,8 +30,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * {@link OrdersViews#getGeocodingBacklog} against PostgreSQL, as {@code app} (NFR-135, FR-64,
- * #396): how many requests wait in the geocoding outbox, and whether the given day's tries reached
+ * {@link OrdersViews#getGeocodingBacklog} against PostgreSQL, as {@code app} (NFR-135, FR-64): how
+ * many requests wait in the geocoding outbox, and whether the given day's tries reached
  * the cap. Each test starts with an empty outbox and no tries, since the count is over every
  * customer's requests and other tests' customers write them too.
  */
@@ -115,7 +115,8 @@ class GeocodingBacklogPersistenceIT {
         addWaitingRequests(1);
         change(addWaitingRequest(), customer -> customer.placeLocation(CustomerBuilder.INSIDE, CustomerBuilder.AREA));
 
-        // The job drops its request with no lookup (BR-13), and drops none once the cap is reached.
+        // The job drops the hand-placed customer's request with no lookup (BR-13), but drops none
+        // once the day's cap is reached.
         assertThat(views.getGeocodingBacklog(TODAY)).isEqualTo(new GeocodingBacklog(1, false));
     }
 
@@ -163,7 +164,7 @@ class GeocodingBacklogPersistenceIT {
         return id;
     }
 
-    /** Changes a customer as a use case does, which leaves its request in the outbox. */
+    /** Changes and saves a customer, without touching the request it has in the outbox. */
     private void change(CustomerId id, Consumer<Customer> change) {
         transactions.inTransaction(() -> {
             Customer customer = customers.find(id).orElseThrow();

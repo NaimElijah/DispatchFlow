@@ -7,8 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Customers &amp; Orders' implementation of {@link ServiceAreaCheck}: it asks the current {@code
- * ServiceArea} whether it contains a point, so Planning can flag each position it sends to a
- * re-optimization (FR-320, ADR-050).
+ * ServiceArea} whether it contains a point, so that, once re-optimization is built, Planning can
+ * flag each position it sends (FR-320, ADR-050).
  */
 @Transactional(readOnly = true)
 public class ServiceAreaCheckService implements ServiceAreaCheck {

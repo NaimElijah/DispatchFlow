@@ -13,7 +13,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The columns a customer search, list or likely-duplicate check reads for one customer, before they are rebuilt into a {@link
+ * The columns read for one customer by a customer search, a customer list, a likely-duplicate
+ * check or an import preview's matches, before they are rebuilt into a {@link
  * CustomerSummary} (ADR-178 decision 2): the ID, the name, phone and address as stored text, the
  * state's kind, the time it began and the time the customer was created. The read adapter's native
  * query builds one per matching row, and {@link #toSummary()} rebuilds the domain values through
@@ -22,11 +23,12 @@ import org.jspecify.annotations.Nullable;
  * redacted.
  *
  * @param id the customer's ID
- * @param name its name as stored, null only in a damaged row (none of them reads an anonymized customer)
+ * @param name its name as stored, null only in a damaged row, since no query that builds this
+ *     reads an anonymized customer
  * @param phone its contact phone as stored, in E.164 form, null only in a damaged row
  * @param address its address as stored, null only in a damaged row
- * @param state the stored {@code state} column, {@code ACTIVE} or {@code RETIRED} (none of
- *     them reads an anonymized customer)
+ * @param state the stored {@code state} column, {@code ACTIVE} or {@code RETIRED}, since no query
+ *     that builds this reads an anonymized customer
  * @param stateSince the stored {@code state_since}: null for an active customer, the time it retired
  *     for a retired one
  * @param createdAt the stored {@code created_at}, which the state's time is checked against
@@ -43,8 +45,9 @@ record StoredCustomerSummary(
 
     /**
      * The summary these columns store, with every value rebuilt through the rule that first made it.
-     * A search reads only active and retired customers, which hold a name, phone and address, so a
-     * null in one is a damaged row, reported as an incident rather than a 500 from a null check.
+     * The queries that build this read only active and retired customers, which hold a name, phone
+     * and address, so a null in one is a damaged row, reported as an incident rather than a 500
+     * from a null check.
      *
      * @return the customer summary
      * @throws StoredStateInvalid when a stored value no longer meets its rule, the state's kind and

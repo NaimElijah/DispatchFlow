@@ -13,7 +13,7 @@ import java.util.Set;
 
 /**
  * Maps Esri's candidates to our match quality (ADR-173 decision 2, as ADR-200 decision 3 amends it).
- * The rows are read in this order:
+ * These rules are tried in this order, and the first that fits decides:
  *
  * <ol>
  *   <li>no candidate: no match;
@@ -25,8 +25,9 @@ import java.util.Set;
  *       {@link MatchQuality#PARTIAL}, with Esri's point kept.
  * </ol>
  *
- * <p>No score turns an answer into "no match": that waits for #175's results and a new ADR. The
- * thresholds are ADR-173's starting values, which #175 tunes; a change comes with a new ADR.
+ * <p>No score turns an answer into "no match": a cut-off for that takes a new ADR, from the
+ * match-rate measurement's results. The two score thresholds are ADR-173's starting values, and
+ * changing one takes a new ADR too.
  */
 final class EsriCandidates {
 
@@ -39,8 +40,8 @@ final class EsriCandidates {
     /**
      * How far apart two candidates must be to be different places, in metres. It is sized for
      * house-level answers (ADR-200 decision 3): a building and its neighbours sit within it, two
-     * houses of one name in different streets don't. #175 records the distance between each lookup's
-     * two candidates, which tunes it.
+     * houses of one name in different streets don't. The match-rate measurement records the
+     * distance between each lookup's two candidates, which is what tunes it.
      */
     static final double DIFFERENT_PLACES_METRES = 100;
 
@@ -52,10 +53,11 @@ final class EsriCandidates {
     private EsriCandidates() {}
 
     /**
-     * Maps Esri's candidates.
+     * Maps one answer's candidates to our match, by the rules in the class comment.
      *
      * @param candidates the candidates of one answer, in any order
-     * @return the match with the top candidate's answer type and score, or empty when there is none
+     * @return the match with the top candidate's answer type and score, or empty when there is no
+     *     candidate
      * @throws GeocoderUnavailable when the top candidate's point isn't valid WGS 84 degrees, since
      *     the answer can't then be read
      */

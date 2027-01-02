@@ -63,21 +63,20 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The order operations of the generated {@code OrdersOrdersApi}, placing an order (FR-09),
- * listing a date's orders (FR-76, #211) and finding a page of every order (FR-421, #533), as the
- * stand-in Dispatcher against PostgreSQL: the
- * contract's validation, the statuses and headers, what the call stores or reads, and the audit
- * record of each placing's outcome.
+ * listing a date's orders (FR-76) and finding a page of every order (FR-421), as the stand-in
+ * Dispatcher against PostgreSQL: the contract's validation, the statuses and headers, what the call
+ * stores or reads, and the audit record a placing leaves.
  *
- * <p>The database is shared and never cleaned, so test {@code n} keys its own customer under
- * {@link #KEY_PREFIX} and places its orders on its own delivery date, {@code dateOf(n)}, one of
- * this class's {@link DaysAhead}. One test alone uses the latest date the core takes, a year ahead.
+ * <p>This class never cleans the shared database, so each test keys its own customers under {@link
+ * #KEY_PREFIX} and places its orders on delivery dates of its own, from this class's {@link
+ * DaysAhead}. One test alone uses the latest date the core takes, a year ahead.
  */
 @IntegrationTest
 class OrderControllerIT {
 
     private static final long KEY_PREFIX = 0x0190a5e2_6f72_6372L;
 
-    /** The day ahead of test 0's; {@link DaysAhead} keeps this class's days apart from others'. */
+    /** The day ahead of test 0's, in this class's range of {@link DaysAhead}. */
     private static final int FIRST_DAY_AHEAD = 10;
 
     private static final Instant CREATED = Instant.parse("2026-11-01T08:00:00Z");
@@ -88,7 +87,7 @@ class OrderControllerIT {
     /** A word no answer holds of itself, so finding it in one shows that a refused text came back. */
     private static final String REFUSED_WORD = "QXREFUSED";
 
-    /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
+    /** The {@code Accept} the apps' shared client sends by default (ADR-160 decision 4). */
     private static final String APPS_ACCEPT =
             MediaType.APPLICATION_JSON_VALUE + ", " + MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
@@ -259,7 +258,7 @@ class OrderControllerIT {
         assertThat(read(result, "$.code")).isEqualTo("INVALID_TIME_WINDOW");
     }
 
-    /** A lenient reader takes the Base64 form for the customer's ID, and places the order (#438). */
+    /** A lenient JSON reader takes a Base64 ID; only the contract's form is read (ADR-212). */
     @Test
     void GivenACustomerIdInItsBase64Form_WhenPlacingAnOrder_Then400AtTheCustomer() {
         UUID customer = saveCustomer(11, false).value();
@@ -401,7 +400,7 @@ class OrderControllerIT {
         assertThat(paramsOf(result)).isEqualTo(Map.of("field", "recipientName"));
     }
 
-    // --- a date's orders (FR-76, #211)
+    // --- a date's orders (FR-76)
 
     @Test
     void
@@ -571,7 +570,7 @@ class OrderControllerIT {
                 .isEqualTo(Map.of("name", "date", "in", "query"));
     }
 
-    // --- a page of every order (FR-421, #533)
+    // --- a page of every order (FR-421)
 
     @Test
     void GivenAnOrder_WhenSearchOrdersIsCalled_ThenItAnswersItWithoutItsCoordinates() {

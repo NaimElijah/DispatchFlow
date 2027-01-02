@@ -37,7 +37,8 @@ class JpaCustomerRepository implements CustomerRepository {
      *
      * @param customers the Spring Data interface
      * @param versionedSave the shared save, which moves the version by exactly 1
-     * @param entityManager the transaction-bound entity manager, which {@code add} flushes
+     * @param entityManager the transaction-bound entity manager, which {@code add} and {@code
+     *     addAll} flush
      */
     JpaCustomerRepository(Customers customers, VersionedSave versionedSave, EntityManager entityManager) {
         this.customers = Objects.requireNonNull(customers, "customers");

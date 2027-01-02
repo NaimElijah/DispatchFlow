@@ -57,16 +57,15 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
  * The customer operations of the generated {@code OrdersCustomersApi} — registering a customer,
- * searching customers, listing the flagged customers (#219), reading the geocoding backlog (#396)
- * and placing a customer's location by hand — as the stand-in Dispatcher, against PostgreSQL and
- * the committed Be'er Sheva boundary (#209): the contract's validation, the statuses and headers,
- * and what the calls store or answer.
+ * searching and listing customers, finding likely duplicates, listing the flagged customers,
+ * reading the geocoding backlog and placing a customer's location by hand — as the stand-in
+ * Dispatcher, against PostgreSQL and the committed Be'er Sheva boundary: the contract's validation,
+ * the statuses and headers, and what the calls store or answer.
  *
- * <p>Each test stores a customer of its own, under {@link #KEY_PREFIX} or by a search token it
- * alone carries, since the database is shared and never cleaned. A location or listing test's
- * customer is registered and then flagged {@code NO_MATCH}, as one geocoding found nothing for
- * (FR-218). The flagged list holds every test's customers, so a listing test reads only its own out
- * of it.
+ * <p>The database is shared, so a test that needs customers of its own stores them under {@link
+ * #KEY_PREFIX} or with a search token it alone carries. The backlog tests also clear the geocoding
+ * outbox and the day's lookup tries. The flagged list holds other tests' flagged customers too, so
+ * a listing test reads only its own out of it.
  */
 @IntegrationTest
 class CustomerControllerIT {
@@ -87,7 +86,7 @@ class CustomerControllerIT {
 
     private static final String NO_CUSTOMER = "0190a5e2-706c-6163-8000-00000000dead";
 
-    /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
+    /** The {@code Accept} the apps' shared client sends by default (ADR-160 decision 4). */
     private static final String APPS_ACCEPT =
             MediaType.APPLICATION_JSON_VALUE + ", " + MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 
@@ -335,7 +334,7 @@ class CustomerControllerIT {
         MvcTestResult placed =
                 putLocation(customer.value().toString(), listedETag, BEER_SHEVA.latitude(), BEER_SHEVA.longitude());
 
-        // The list's tag is the one #220's screen sends back, and a hand-placed location has no flag.
+        // The place-location screen sends back the list's tag. A hand-placed location has no flag.
         assertThat(placed).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(listedEntriesOf(listFlagged(), customer)).isEmpty();
     }
@@ -483,7 +482,7 @@ class CustomerControllerIT {
                 .content("{}")
                 .exchange();
 
-        // GET /customers is the list (#534), which reads only an offset and a limit from the URL:
+        // GET /customers is the list, which reads only an offset and a limit from the URL:
         // the text is no parameter of it, so the call is refused for the offset it lacks.
         assertThat(onTheCustomers).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(read(onTheCustomers, "$.errors[0].code")).isEqualTo("MISSING_PARAMETER");
@@ -701,7 +700,7 @@ class CustomerControllerIT {
         assertThat(registered).hasStatus(HttpStatus.CREATED);
         String id = read(registered, "$.customerId");
 
-        // The spaces around the token are stripped, so the search still finds the customer (M28).
+        // The spaces around the token are stripped, so the search still finds the customer.
         MvcTestResult found = searchCustomers(" QXTRIM ", 50);
 
         assertThat(found).hasStatus(HttpStatus.OK);
@@ -1003,7 +1002,10 @@ class CustomerControllerIT {
         }
     }
 
-    /** Sends the apps' {@code Accept}, as the first operation with no success body must (ADR-162). */
+    /**
+     * Sends the apps' {@code Accept}, as the test of the first operation with no success body must
+     * (ADR-160 decision 4).
+     */
     private MvcTestResult putLocation(String customer, String ifMatch, double latitude, double longitude) {
         return mvc.put()
                 .uri("/api/v1/customers/{customerId}/location", customer)
@@ -1024,8 +1026,8 @@ class CustomerControllerIT {
     }
 
     /**
-     * Registers a customer, records that geocoding found nothing for it and, if asked, retires it
-     * before storing it, which makes its version 1.
+     * Registers a customer, records that geocoding found nothing for it and stores it. If asked, it
+     * then retires the customer in a second transaction, which makes its version 1.
      */
     private CustomerId saveFlaggedCustomer(int n, boolean retired) {
         Customer customer = unsavedCustomer(n);

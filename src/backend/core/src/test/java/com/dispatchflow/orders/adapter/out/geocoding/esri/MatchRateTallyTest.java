@@ -22,7 +22,7 @@ import java.util.List;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
 
-/** The match-rate measurement's counting, on invented rows and answers (#175). */
+/** The match-rate measurement's counting, on invented rows and answers. */
 class MatchRateTallyTest {
 
     private static final Offset<Double> A_CENTIMETRE = within(0.01);

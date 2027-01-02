@@ -36,8 +36,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The client against WireMock, with answers written by hand, with invented values, in the shapes #342
- * recorded. No answer of Esri's own is here (ADR-200).
+ * The client against WireMock, with answers written by hand, with invented values, in the shapes
+ * the recorded calls showed. No answer of Esri's own is here (ADR-200).
  */
 class EsriClientTest {
 

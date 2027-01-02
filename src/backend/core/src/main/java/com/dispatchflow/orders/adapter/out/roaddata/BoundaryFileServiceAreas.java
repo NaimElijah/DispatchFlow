@@ -25,9 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The service area read once, at startup, from a GeoJSON file of its boundary (FR-320, ADR-130
- * decision 4). In the Alpha the road data is the Be'er Sheva clip committed in #309, so the area is
- * that clip's boundary, {@code infra/osrm/beer-sheva.geojson}: FR-320's "the whole extract until a
- * company is known".
+ * decision 4). In the Alpha the road data is clipped to Be'er Sheva, so the area is that clip's
+ * boundary, the committed file {@code infra/osrm/beer-sheva.geojson}: FR-320's "the whole extract
+ * until a company is known".
  *
  * <p>The file is named by {@value #VARIABLE}, which the Compose {@code core} service always sets.
  * Unset or blank, it is {@link #DEFAULT_BOUNDARY}, the committed file as reached from {@code
@@ -36,8 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Feature}'s geometry, in WGS 84 longitude and latitude, as GeoJSON orders them.
  *
  * <p>A file that is missing, unreadable, not JSON, of another geometry, or not a valid polygon with
- * an area in degrees fails the start, naming {@value #VARIABLE} and the path: no area would hold every hand-placed location
- * to a wrong boundary (fail fast).
+ * an area in degrees fails the start, naming {@value #VARIABLE} and the path. No other area is used
+ * in its place, which would hold every hand-placed location to a wrong boundary (fail fast).
  */
 @Component
 class BoundaryFileServiceAreas implements ServiceAreas {
@@ -158,8 +158,9 @@ class BoundaryFileServiceAreas implements ServiceAreas {
         try {
             return geometries.createLinearRing(coordinates);
         } catch (IllegalArgumentException notARing) {
-            // JTS refuses a ring that isn't closed or has one to three positions. It accepts one of none,
-            // whose polygon is empty, which requireValid refuses.
+            // JTS refuses a ring that isn't closed or has one or two positions. It accepts one of
+            // none, whose polygon is empty, and one of three, whose polygon isn't valid:
+            // requireValid refuses both.
             throw new IllegalStateException(refusalMessage(file, "holds a ring JTS refuses"), notARing);
         }
     }
@@ -182,9 +183,10 @@ class BoundaryFileServiceAreas implements ServiceAreas {
     }
 
     /**
-     * The boundary, if every location could fall inside it. An empty one, or one in another grid's
-     * metres, would leave every point outside and every hand-placed location refused, with nothing
-     * saying why; a self-crossing ring would make {@code covers} answer for an area nobody drew.
+     * Returns the boundary, or refuses one that is empty, invalid or not in WGS 84 degrees. An
+     * empty one, or one in another grid's metres, would leave every point outside and every
+     * hand-placed location refused, with nothing saying why. A self-crossing ring would make {@code
+     * covers} answer for an area nobody drew.
      */
     private static <G extends Geometry & Polygonal> G requireValid(Path file, G boundary) {
         if (boundary.isEmpty()) {

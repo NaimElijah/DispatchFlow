@@ -6,18 +6,20 @@ import java.util.Objects;
 
 /**
  * Why the reader refused a file. The refusal is the reader's, not the domain's: a file refused here
- * never reaches Customers &amp; Orders, and {@code OrderImportController} turns it into the
- * matching problem response and writes {@code AuditLog.recordRefusal} (NFR-23).
+ * never reaches a use case. {@code OrderImportController} writes {@code AuditLog.recordRefusal}
+ * (NFR-23), and {@code OrdersErrorHandler} answers the matching problem response.
  *
- * <p>Each reason's {@link #code} is its public problem code, which #140 records and the contract's
- * {@code previewOrderImport} lists. The params never hold a cell's text (NFR-19, ADR-043): they name a column by its
- * key, such as {@code WEIGHT_KG}, as a row's error names it, a 1-based header position, a row
- * number or a limit, never a header's own text,
- * which can be a customer's name in a file saved without its header line. The web app holds the
- * file, so it can show the dispatcher the header at a named position itself.
+ * <p>Each reason's {@link #code} is its public problem code, which the refusal's audit record
+ * carries and the contract's {@code previewOrderImport} lists. The params never hold a cell's text
+ * (NFR-19, ADR-043): they name a column by its key, such as {@code WEIGHT_KG}, as a row's error
+ * names it, a 1-based header position, a row number or a limit, never a header's own text, which
+ * can be a customer's name in a file saved without its header line. The web app holds the file, so
+ * it can show the dispatcher the header at a named position itself.
  *
  * @param reason why the file was refused
- * @param params the detail of the reason, each a number or a column's key; empty for most reasons
+ * @param params the detail of the reason, each a number or a column's key; empty for {@code
+ *     TOO_LARGE}, {@code WORKBOOK}, {@code FORBIDDEN_BYTES}, {@code NOT_UTF8}, {@code NO_HEADER}
+ *     and {@code EMPTY}
  */
 public record FileRefusal(Reason reason, Map<String, Object> params) {
 
@@ -48,12 +50,12 @@ public record FileRefusal(Reason reason, Map<String, Object> params) {
     }
 
     /** The file has no data row: a header but no row below it, or no readable content at all — zero
-     * bytes, only a UTF-8 byte order mark, or only empty lines. */
+     * bytes, only a UTF-8 byte order mark, or only rows whose cells are all blank. */
     static FileRefusal empty() {
         return new FileRefusal(Reason.EMPTY, Map.of());
     }
 
-    /** The first line is not a header: it is empty, or no cell of it names a column (FR-309). */
+    /** The first line is no header: blank before content, or naming no column (FR-309). */
     static FileRefusal noHeader() {
         return new FileRefusal(Reason.NO_HEADER, Map.of());
     }
@@ -134,11 +136,11 @@ public record FileRefusal(Reason reason, Map<String, Object> params) {
         return "FileRefusal[" + reason + "]";
     }
 
-    /** Why a file is refused before any of its rows reaches Customers &amp; Orders. */
+    /** Why a file is refused before any of its rows reaches a use case. */
     public enum Reason {
         /**
          * Over the 5 MB limit (NFR-37). The multipart cap refuses such a file with 413 {@code
-         * BODY_TOO_LARGE} before the reader runs, so this backstop answers the same code (#140).
+         * BODY_TOO_LARGE} before the reader runs, so this backstop answers the same code.
          */
         TOO_LARGE("BODY_TOO_LARGE"),
         /** A workbook, by its zip signature; Excel is not in the Alpha. */
@@ -153,10 +155,10 @@ public record FileRefusal(Reason reason, Map<String, Object> params) {
         MALFORMED("IMPORT_FILE_MALFORMED"),
         /**
          * A line longer than any row the columns' limits allow, refused before the parser builds it
-         * as one record: a single line of millions of cells would run the heap out (#460 review G2).
+         * as one record: a single line of millions of cells would run the heap out.
          */
         LINE_TOO_LONG("IMPORT_FILE_LINE_TOO_LONG"),
-        /** No header line: the first line is empty or names no column (FR-309). */
+        /** No header line: a blank first line before content, or one naming no column (FR-309). */
         NO_HEADER("IMPORT_FILE_NO_HEADER"),
         /** A header names a column the alias table does not know (FR-309). */
         UNKNOWN_COLUMN("IMPORT_FILE_UNKNOWN_COLUMN"),
@@ -165,7 +167,7 @@ public record FileRefusal(Reason reason, Map<String, Object> params) {
         /** A header lacks one of Table A.1's twelve columns (FR-309). */
         MISSING_COLUMN("IMPORT_FILE_MISSING_COLUMN"),
         /** No data row: a header with no row below it, or no readable content (zero bytes, a byte
-         * order mark only, or only empty lines). */
+         * order mark only, or only blank rows). */
         EMPTY("IMPORT_FILE_EMPTY");
 
         private final String code;

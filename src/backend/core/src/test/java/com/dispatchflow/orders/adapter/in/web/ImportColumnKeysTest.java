@@ -15,9 +15,10 @@ import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * The contract's list of the import columns' keys. A row's error names its column by one, and a row's
- * {@code cellTexts} are looked up by them (FR-420), but the generated types hold only a string, so a
- * column the contract doesn't list would reach the screen unnamed.
+ * Checks that the contract lists every import column's key, in {@link ImportColumn}'s order. A
+ * row's error names its column by one, and a row's {@code cellTexts} are looked up by them
+ * (FR-420), but the generated types hold only a string, so a column the contract doesn't list would
+ * reach the screen unnamed.
  */
 class ImportColumnKeysTest {
 

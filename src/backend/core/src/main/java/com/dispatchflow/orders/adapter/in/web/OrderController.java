@@ -36,13 +36,14 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * Serves the company's orders, the generated {@code OrdersOrdersApi}: its one controller
  * (ApplicationRules rule 22), so every order operation of the {@code orders-orders} tag lands here.
- * It places an order (FR-09), lists a date's orders (FR-76) and finds a page of every order
- * (FR-421). It maps the contract's types to the use cases' and back, and decides nothing.
+ * It places an order (FR-09), lists a date's orders (FR-76) and searches all orders, of every
+ * delivery date, a page at a time (FR-421). It maps the contract's types to the use cases' and
+ * back, and decides nothing.
  *
- * <p>Finding orders is a {@code POST} that only reads, since its text may be a name or a phone and
- * no URL holds personal data (ADR-223), so it carries {@code @ReadsOnly}: its refusals leave no
- * audit record (NFR-23). It passes the dates plain, as listing does, and answers whether a customer
- * has a location, never the location itself: the list draws no map.
+ * <p>Finding orders is a {@code POST} that only reads, since its text may be a name, a phone or an
+ * address and no URL holds personal data (ADR-223), so it carries {@code @ReadsOnly}: its refusals
+ * leave no audit record (NFR-23). It passes the dates plain, as listing does, and answers whether a
+ * customer has a location, never the location itself: the list draws no map.
  *
  * <p>Listing passes the query's date plain, since only the domain can refuse its year (ADR-160
  * decision 8). Each order's window goes out as its two local times of day on its date, as a form
@@ -54,13 +55,14 @@ import org.springframework.web.util.UriComponentsBuilder;
  * a value only the domain can refuse, so the use case builds it inside its recorded attempt, where
  * a bad one — a year outside 1 to 9999, a window in the skipped hour, a weight with three decimals,
  * an over-long text or an invalid phone — is refused with its code and leaves an audit record
- * (FR-377, ADR-150 decision 4, ADR-160 decision 8). The service time and the priority go plain
+ * (FR-377, ADR-150 decision 1, ADR-160 decision 8). The service time and the priority go plain
  * beside them, though the contract's bounds have already refused a bad one with a 400. The window's two wall-clock times the contract's {@code
  * HH:mm} pattern has already checked, so this parses them here; the use case places them on the
  * date.
  *
  * <p>An order's version travels as a strong entity tag, {@code "<version>"}: the 201 sends the
- * new order's, version 0, which its next change sends back as {@code If-Match} (ADR-057, ADR-157).
+ * new order's, version 0, which a change of the order sends back as {@code If-Match} once changing
+ * an order is built (ADR-057, ADR-157).
  *
  * <p>Every operation declares the client headers {@code X-App} and {@code X-App-Version}, which the
  * access interceptor has already read into the call's context for its audit record (ADR-082), so

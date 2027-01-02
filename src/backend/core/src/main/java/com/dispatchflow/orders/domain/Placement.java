@@ -5,8 +5,9 @@ import java.util.Objects;
 
 /**
  * Where the plan of an order's date holds it, as Planning's {@code OrderPlacement} answers and the
- * application layer translates (DL §2.2, §9.6). Each answer names the attempt it is about, because a
- * put-back's new attempt is not yet on any plan (FR-258).
+ * application layer translates (DL §2.2, §9.6). An answer that places the order, {@link Planned}
+ * or {@link Dropped}, names the attempt it is about, because a put-back's new attempt is not yet on
+ * any plan (FR-258). Planning answers no placement until its read is built.
  */
 public sealed interface Placement {
 

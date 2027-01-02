@@ -16,8 +16,9 @@ import java.util.Optional;
  * refusal.
  *
  * <p>Its {@link #number} is the row a spreadsheet shows, counting the header as row 1, so the first
- * data row is 2 and an empty line below keeps the next row's number (FR-412). A cell present and
- * blank holds the empty string; a column past the row's cells is absent from {@link #values}.
+ * data row is 2; empty rows are counted too, so each row keeps its number (FR-412, FR-415). A cell
+ * present and blank holds its text as the file has it, empty or only spaces; a column past the
+ * row's cells is absent from {@link #values}.
  *
  * <p>{@link #cellCount} is the row's cell count, not counting the blank cells a spreadsheet pads
  * past the header, and {@link #headerWidth} is the header's. {@link #widthMatchesHeader()} is

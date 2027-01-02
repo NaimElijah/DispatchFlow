@@ -64,10 +64,11 @@ class JpaGeocodeRequests implements GeocodeRequests {
     /**
      * {@inheritDoc}
      *
-     * <p>Each row is rebuilt on its own. One that can't be, because its text is no longer in normal
-     * form (a changed abbreviation table, say), is still marked tried but left out and not counted,
-     * and logged at ERROR by its customer alone: one damaged row must not stop every other
-     * customer's geocoding. It is logged again at each try until someone repairs or deletes it.
+     * <p>Each row is rebuilt on its own. One that can't be, such as one whose text is no longer in
+     * normal form (after a changed abbreviation table, say), is still marked tried but left out and
+     * not counted, and logged at ERROR by its customer alone: one damaged row must not stop every
+     * other customer's geocoding. It is logged again at each try until someone repairs or deletes
+     * it.
      */
     @Override
     public List<GeocodeRequest> claimDue(Instant now, int max) {

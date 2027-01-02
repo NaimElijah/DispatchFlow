@@ -5,10 +5,11 @@
  * com.dispatchflow.orders.application.port.out.ImportBatchRepository}), the {@link
  * com.dispatchflow.orders.application.port.out.ServiceAreas}, and the read port {@link
  * com.dispatchflow.orders.application.port.out.OrdersViews} with the view records the queries
- * answer with. The ports only the customer use cases use, the customer list, the flagged
- * addresses and the road network's {@code RoadSnap}, sit in {@code customer} (ADR-125); this root
- * imports none of them. The geocoder and its outbox sit in {@code geocoding} (ADR-125); this root
- * names only the outbox's daily cap there, in documentation.
+ * answer with. The port and view records only the customer use cases use, the customer list, the
+ * flagged addresses, the likely duplicates and the road network's {@code RoadSnap}, sit in {@code
+ * customer} (ADR-125); this root imports none of them. The geocoder, its cache and its outbox sit
+ * in {@code geocoding} (ADR-125); this root names only the outbox's daily cap there, in
+ * documentation.
  *
  * <p>Adapters implement every port here. A record that holds a name, a phone, an address, a point
  * or a note is personal data and prints redacted (NFR-19, ADR-106).

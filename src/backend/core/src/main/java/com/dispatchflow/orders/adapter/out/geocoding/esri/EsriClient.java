@@ -29,13 +29,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Esri's ArcGIS geocoding service in stored mode, over HTTP (ADR-173 decision 1, ADR-200): one
- * {@code findAddressCandidates} call per lookup, mapped by {@link EsriCandidates}. It is the real
- * Esri or the WireMock fake of it, whichever base URL it is given; it knows nothing of the cache.
+ * The client of Esri's ArcGIS geocoding service in stored mode, over HTTP (ADR-173 decision 1,
+ * ADR-200): one {@code findAddressCandidates} call per lookup, mapped by {@link EsriCandidates}. It
+ * calls the real Esri or the WireMock fake of it, whichever base URL it is given; it knows nothing
+ * of the cache.
  *
  * <p>The call is a POST with a form body, the key in {@code Authorization: Bearer}, so no URL, trace
  * or proxy log holds the key or the address, and the address can't add parameters of its own. The
- * form holds the cut text as {@code SingleLine} and the fixed parameters below; no other field of the
+ * form holds the cut text as {@code SingleLine} and five fixed parameters; no other field of the
  * customer goes (NFR-288). {@code forStorage=true} goes on every call, since the answers are stored
  * (ADR-173 decision 1).
  *
@@ -43,7 +44,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li>a 200 with candidates, in WGS 84: the mapped match, with Esri's answer type and score;
- *   <li>a 200 with an empty {@code candidates} list: no match;
+ *   <li>a 200 in WGS 84 with an empty {@code candidates} list: no match;
  *   <li>a timeout, no connection, a 429 or a 5xx: {@link GeocoderUnavailable}, logged at WARN, since
  *       Esri may answer later and the outbox retries (FR-64);
  *   <li>any other status, a 401 or 403 among them, a 200 whose body holds an {@code error} object, such
@@ -55,9 +56,10 @@ import tools.jackson.databind.json.JsonMapper;
  * 400 (ADR-200), and retrying it for 24 hours can't help. It answers no match, so the dispatcher
  * places the customer by hand (FR-63).
  *
- * <p>No line it logs holds the address, a point, the key or the URL: only the status, Esri's error
- * code and a reason, with an exception's types alone ({@link ValueFreeException}). It adds no retry
- * and no throttle: the outbox retries, and Esri publishes no request limit (ADR-200).
+ * <p>No line it logs holds the address, a point, the key or the URL. A failure's line holds only
+ * the status, Esri's error code and a reason, with an exception's types and stack frames ({@link
+ * ValueFreeException}); the line for a text too long holds only its number of characters. It adds
+ * no retry and no throttle: the outbox retries, and Esri publishes no request limit (ADR-200).
  */
 public final class EsriClient {
 
@@ -73,15 +75,15 @@ public final class EsriClient {
     /** The most candidates a lookup asks for, and so the most stored geocodes it pays for (ADR-200). */
     static final int MAX_LOCATIONS = 2;
 
-    /** The reason a failure carries when no whole answer came in time. */
+    /** The reason a failure carries when the connection or the whole answer didn't come in time. */
     static final String TIMEOUT = "timeout";
 
-    /** The reason a failure carries when no connection opened or it broke. */
+    /** The reason a failure carries when no connection opened or it broke, but for a timeout. */
     static final String UNREACHABLE = "unreachable";
 
     /**
-     * The most bytes of an answer read: two candidates take under 2 KiB, so more is no answer of
-     * Esri's, and an unbounded read could exhaust the heap.
+     * The most bytes of an answer read. Two candidates take under 2 KiB, so an answer over this cap
+     * isn't one of Esri's, and an unbounded read could exhaust the heap.
      */
     static final int MOST_BYTES = 64 * 1024;
 
@@ -129,8 +131,8 @@ public final class EsriClient {
                 .build();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(httpClient);
         requests.setReadTimeout(Objects.requireNonNull(readTimeout, "readTimeout"));
-        // Spring sends Accept-Encoding and inflates the answer by default, which would let a small
-        // answer grow past MOST_BYTES before it is counted.
+        // Spring sends Accept-Encoding and inflates the answer by default, so an answer of a few
+        // bytes could become far more than MOST_BYTES, all of which closing the response reads.
         requests.enableCompression(false);
         this.restClient = RestClient.builder().requestFactory(requests).build();
     }
@@ -149,13 +151,13 @@ public final class EsriClient {
     }
 
     /**
-     * Asks Esri for one cut address's candidates, before they are mapped. {@link #lookUp} is its one
-     * caller in the product; the match-rate measurement also reads the second candidate, which the
-     * mapped answer leaves out (#175).
+     * Asks Esri for one cut address's candidates, before they are mapped. {@link #lookUp} is its
+     * one caller in the product; the match-rate measurement calls it too, to read the second
+     * candidate, which the mapped answer leaves out.
      *
      * @param query the cut text, sent as {@code SingleLine}
-     * @return the candidates as Esri lists them, at most {@value #MAX_LOCATIONS}, or none when Esri found
-     *     none or the text is longer than Esri accepts
+     * @return the candidates as Esri lists them (it is asked for at most {@value #MAX_LOCATIONS}),
+     *     or none when Esri found none or the text is longer than Esri accepts
      * @throws GeocoderUnavailable as {@link #lookUp} does
      */
     List<EsriCandidate> lookUpCandidates(GeocodeQuery query) {
@@ -186,7 +188,7 @@ public final class EsriClient {
         return parseCandidates(answer.body());
     }
 
-    /** Sends the call, and reads the status and the whole body. */
+    /** Sends the call, and reads the status and at most one byte past {@link #MOST_BYTES}. */
     private Answer send(GeocodeQuery query) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("SingleLine", query.text());
@@ -216,8 +218,8 @@ public final class EsriClient {
     }
 
     /**
-     * The candidates of a 200's body, checked against the shape #342 recorded, each point within
-     * WGS 84's range.
+     * Reads the candidates of a 200's body, checking it against the shape the recorded calls showed
+     * (ADR-200) and each point against WGS 84's range.
      *
      * @throws GeocoderUnavailable when the body holds an {@code error} object, can't be read, or puts a
      *     point out of range
@@ -275,7 +277,7 @@ public final class EsriClient {
             }
             return root;
         } catch (JacksonException broken) {
-            // The parser's message quotes the body, which holds the address: only its type is logged.
+            // The parser's message quotes the body, which holds the address: log no message.
             throw unavailable(log.atError(), UNREADABLE, HttpStatus.OK.value(), null, broken);
         }
     }
@@ -318,6 +320,6 @@ public final class EsriClient {
         return false;
     }
 
-    /** A status and the whole body, read before the connection is let go. */
+    /** A status and the body, cut off past {@link #MOST_BYTES}, read before the call ends. */
     private record Answer(int status, byte[] body) {}
 }

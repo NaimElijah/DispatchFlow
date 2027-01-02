@@ -44,7 +44,7 @@ public class ExpireImportPreviewsChange {
     /**
      * The previews made more than a preview's hour before now. One made exactly an hour ago waits
      * for the next run, as FR-399 allows: {@code expire} would take it, but its rows still go within
-     * two hours of its preview.
+     * two hours of its preview, unless that run fails or has to skip it.
      *
      * @return the previews, each once, oldest first
      */

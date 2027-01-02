@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One row of an import file as {@code ImportRowParser} parsed it (ADR-086): either every field read,
- * or the refusal of each field it could not read, with the cells' text to show. The parser is in the
- * CSV import's adapter; this context receives its rows and never reads bytes.
+ * One row of an import file as {@code ImportRowParser} parsed it (ADR-086). It is either {@link
+ * Parsed}, with every field read, or {@link Unreadable}: with the refusal of each field the parser
+ * could not read and the cells' text to show, or, when the row's cells don't line up with the
+ * header, with that one refusal and no text (ADR-172). The parser is in the order import's web
+ * adapter; the domain receives its rows and never reads bytes.
  */
 public sealed interface ImportRow extends PersonalData {
 
@@ -46,12 +48,16 @@ public sealed interface ImportRow extends PersonalData {
     }
 
     /**
-     * A row with fields the reader refused, such as a weight with more than two decimals, which the
-     * kernel's {@code Weight} refuses with {@code QuantityOutOfRange} (ADR-102).
+     * A row the reader could not read whole. Either it refused one or more fields, such as a weight
+     * with more than two decimals, which the kernel's {@code Weight} refuses with {@code
+     * QuantityOutOfRange} (ADR-102), or the row's cells don't line up with the header, so it read
+     * none of them (ADR-172 decision 11).
      *
      * @param number the row's number
-     * @param fieldErrors each field's refusal, in column order; never empty
-     * @param cellTexts the text of its cells, only to be shown (FR-420)
+     * @param fieldErrors why it can't be read: each field's refusal, in column order, or the one
+     *     {@code RowWidthMismatch}; never empty
+     * @param cellTexts the text of its filled cells, only to be shown (FR-420); none when the cells
+     *     don't line up with the header
      */
     record Unreadable(RowNumber number, List<DomainError> fieldErrors, CellTexts cellTexts) implements ImportRow {
 

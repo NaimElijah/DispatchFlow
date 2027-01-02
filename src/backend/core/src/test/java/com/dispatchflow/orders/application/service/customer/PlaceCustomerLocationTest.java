@@ -40,7 +40,8 @@ import org.junit.jupiter.api.Test;
  * Placing a customer's location by hand (FR-14, FR-215, FR-217, FR-218, FR-320, BR-13, BR-76),
  * against an in-memory customer store, a fixed service area and the real audit log over an
  * in-memory store: the change places the point, clears the flags and records its success, and the
- * use case records each refusal once the change has refused (ADR-110, ADR-149, ADR-150).
+ * use case records each refusal but a stale version's, once the change has refused (ADR-110,
+ * ADR-149, ADR-150).
  */
 class PlaceCustomerLocationTest {
 

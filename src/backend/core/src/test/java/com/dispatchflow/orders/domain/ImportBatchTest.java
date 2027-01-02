@@ -82,7 +82,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** {@link ImportBatch}'s invariants (DL §4.3, §9.4), ADR-086's rules and ADR-102's point on decimals. */
+/**
+ * {@link ImportBatch}'s invariants (DL §4.3, §9.4), ADR-086's rules as ADR-172 amends them,
+ * ADR-115's recipient rule and ADR-102's point on decimals.
+ */
 class ImportBatchTest {
 
     private static final Instant HALF_AN_HOUR_LATER = inMinutes(30);
@@ -1146,7 +1149,10 @@ class ImportBatchTest {
         }
     }
 
-    /** The values a stored row is rebuilt from refuse what no reader writes (ADR-127 decision 1). */
+    /**
+     * The values a stored row is rebuilt from refuse what no reader writes, as {@link
+     * StoredStateInvalid}.
+     */
     @Nested
     class StoredRowValues {
 

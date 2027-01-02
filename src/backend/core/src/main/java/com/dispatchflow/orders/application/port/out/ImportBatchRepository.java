@@ -10,6 +10,7 @@ import java.util.Optional;
 /**
  * Where imports are kept, as whole {@link ImportBatch} aggregates (DL §3.6, §4.3, ADR-086). A
  * confirmed, discarded or expired batch keeps none of its rows (NFR-31), so its save deletes them.
+ * A confirmed one keeps each rejected row's number and reasons, which its save writes (FR-414).
  */
 public interface ImportBatchRepository {
 

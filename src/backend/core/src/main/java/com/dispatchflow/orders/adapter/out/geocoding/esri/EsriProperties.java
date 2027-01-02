@@ -17,13 +17,13 @@ import org.springframework.stereotype.Component;
  *
  * <p>Esri's base URL and the timeouts have their defaults in {@code application.properties}. The
  * fake's base URL has none: each run that uses the fake sets it ({@code compose.dev.yaml} to its
- * {@code wiremock} service, {@code just core-run} to the loopback port it publishes, the tests to a
- * closed one), and only the {@code fake} mode needs it, so it is optional here and {@code
- * GeocoderProperties} requires it in that mode. The key has none either: it comes from the
- * environment alone, as
+ * {@code wiremock} service, {@code just core-run} to the loopback port Compose publishes, the
+ * integration tests to a closed one), and only the {@code fake} mode needs it, so it is optional
+ * here and {@code GeocoderProperties} requires it in that mode. The key has none either: it comes
+ * from the environment alone, as
  * {@code DISPATCHFLOW_ESRI_API_KEY}, whose one home on a laptop is the git-ignored {@code
- * infra/deploy/.env} (ADR-139 decision 4). An environment variable outranks each value, under Spring
- * Boot's relaxed name. {@link #toString()} hides the key.
+ * infra/deploy/.env} (ADR-139 decision 4). An environment variable under Spring Boot's relaxed name
+ * outranks a properties file's value. {@link #toString()} hides the key.
  */
 @Component
 public final class EsriProperties {
@@ -31,13 +31,13 @@ public final class EsriProperties {
     /** Esri's geocode server's base URL's key. */
     public static final String BASE_URL = "dispatchflow.esri.base-url";
 
-    /** The WireMock fake's base URL's key, which only the {@code fake} mode reads. */
+    /** The setting that holds the WireMock fake's base URL, which only {@code fake} mode calls. */
     public static final String FAKE_BASE_URL = "dispatchflow.esri.fake-base-url";
 
-    /** The API key's key, which {@code DISPATCHFLOW_ESRI_API_KEY} sets. */
+    /** The setting that holds the API key, which {@code DISPATCHFLOW_ESRI_API_KEY} sets. */
     public static final String API_KEY = "dispatchflow.esri.api-key";
 
-    /** The key of how long a connection to Esri may take to open. */
+    /** The setting that holds how long a connection to Esri may take to open. */
     public static final String CONNECT_TIMEOUT = "dispatchflow.esri.connect-timeout";
 
     /** The key of how long a whole answer may take once a call is sent. */
@@ -56,8 +56,10 @@ public final class EsriProperties {
      *
      * @param environment the core's configuration
      * @throws IllegalStateException when Esri's base URL is missing, a base URL that is set is not an
-     *     http or https URL with a host, or a timeout is missing or not positive, naming the key and
-     *     never a value
+     *     http or https URL with a host, or a timeout is missing or not positive; the message names
+     *     the setting and never quotes its value
+     * @throws org.springframework.boot.context.properties.bind.BindException when a timeout's value
+     *     isn't a duration
      */
     public EsriProperties(Environment environment) {
         Binder binder = Binder.get(environment);
@@ -84,7 +86,7 @@ public final class EsriProperties {
     }
 
     /**
-     * The WireMock fake of Esri's geocode server, which only the {@code fake} mode reads.
+     * The WireMock fake of Esri's geocode server, which only the {@code fake} mode calls.
      *
      * @return its base URL, or empty when the run sets none
      */

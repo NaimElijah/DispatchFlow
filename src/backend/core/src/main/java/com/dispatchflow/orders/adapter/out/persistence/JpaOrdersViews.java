@@ -51,15 +51,21 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Customers &amp; Orders' read adapter (ADR-178): it answers the module's screens from its own
- * tables, without loading aggregates, and rebuilds a stored value through the code its aggregate
- * rebuilds it with on load. So far it finds customers for the search (FR-134), lists them page by
- * page (FR-56), finds the ones a customer being saved likely duplicates (FR-212), reads the flagged
- * customers (FR-63, #219) and the geocoding backlog (NFR-135, #396),
- * reads a date's orders with their customers' locations and flags, for a solve and for the order list (FR-15, FR-76, FR-320,
- * BR-22, #211), finds a page of every order (FR-421, #533), and reads an import's preview and a confirmed import's rejected rows (FR-203, FR-312,
- * FR-414, #213); the rest is still to build, so every other read throws {@code To Be Implemented.}
- * as its signature does.
+ * Customers &amp; Orders' read adapter (ADR-178). It answers the module's reads from its own
+ * tables, without loading aggregates, and rebuilds each stored value through the same code that
+ * the aggregate's load uses. These reads are built:
+ *
+ * <ul>
+ *   <li>the customer search (FR-134), the customer list, page by page (FR-56), and the customers
+ *       that a customer being saved likely duplicates (FR-212);
+ *   <li>the flagged customers (FR-63) and the geocoding backlog (NFR-135);
+ *   <li>a date's orders with their customers' locations and flags, for a solve and for the order
+ *       list (FR-15, FR-76, FR-320, BR-22);
+ *   <li>a page of every order (FR-421);
+ *   <li>an open import preview (FR-203, FR-312) and a confirmed import's rejected rows (FR-414).
+ * </ul>
+ *
+ * <p>The other reads are not built yet.
  */
 @Component
 class JpaOrdersViews implements OrdersViews {
@@ -114,9 +120,10 @@ class JpaOrdersViews implements OrdersViews {
     }
 
     /**
-     * Escapes {@code LIKE}'s wildcards so a {@code \}, {@code %} or {@code _} in the search text
-     * matches itself in the name, rather than standing for any run of characters or any one
-     * character. The query names {@code \} as its escape, so the backslash is doubled first.
+     * Escapes {@code LIKE}'s wildcards, so a {@code \}, {@code %} or {@code _} in the search text
+     * matches itself in a name or a reference. Unescaped, {@code %} would stand for any run of
+     * characters and {@code _} for any one. The queries name {@code \} as their escape character,
+     * so the backslash is doubled first.
      */
     private static String escapeLike(String text) {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
@@ -297,10 +304,10 @@ class JpaOrdersViews implements OrdersViews {
      * row for each of a customer's flags, ordered by the window's start, then its end, then the
      * order's ID. An anonymized customer has no name or address (BR-98), and no location.
      *
-     * <p>No index serves it: the partial indexes on the date leave cancelled orders out. With about
-     * three years of full days, some 230,000 orders, it scans in about 24 ms, far under NFR-59's
-     * 500 ms, so an index waits until the list nears that budget, as the customer search's does
-     * (ADR-192).
+     * <p>No index serves it: each index that leads with the date leaves out either the cancelled or
+     * the anonymized orders. With about three years of full days, some 230,000 orders, it scans in
+     * about 24 ms, far under NFR-59's 500 ms, so an index waits until the list nears that budget,
+     * as the customer search's does (ADR-192).
      */
     @Override
     public List<OrderRow> listOrdersOn(DeliveryDate date) {
@@ -312,14 +319,14 @@ class JpaOrdersViews implements OrdersViews {
     /**
      * {@inheritDoc}
      *
-     * <p>Two queries read it: the first the page's order IDs, the second those orders joined to
-     * their customers, a row for each of a customer's flags, in the same order. A limit on the
-     * second would count a customer's flags as orders. A missing date reads as the first or the
-     * last one a delivery date holds, so the query binds no null.
+     * <p>Two queries read it: the first the page's order IDs, the second, run only when there are
+     * some, those orders joined to their customers, a row for each of a customer's flags, in the
+     * same order. A limit on the second would count a customer's flags as orders. A missing date
+     * reads as the first or the last one a delivery date holds, so the query binds no null.
      *
      * <p>No index serves it. With about three years of full days, some 230,000 orders, the first page
      * took 140 ms, but a text over every date can pass NFR-59's 500 ms at the 95th percentile, so
-     * ADR-237 looks again well before that size.
+     * ADR-237 says to look at this again once the orders reach about 100,000.
      */
     @Override
     public List<OrderRow> listOrders(OrderFilter filter, int offset, int limit) {
@@ -379,10 +386,10 @@ class JpaOrdersViews implements OrdersViews {
     /**
      * {@inheritDoc}
      *
-     * <p>Three queries read the import's own columns, its rows as their stored form, and the
-     * customers its {@code AmbiguousAddress} errors name, so the preview is read without loading the
-     * batch, whose rows a confirmation may hold a thousand of. Each row's errors decode through the
-     * converter its batch decodes them with (ADR-127 decision 7).
+     * <p>Up to three queries read it: the import's own columns; for an open preview, its rows as
+     * their stored form; and, when an {@code AmbiguousAddress} error names any, those customers. So
+     * the preview is read without loading the batch, which may hold 1,000 rows (NFR-287). Each
+     * row's errors decode through the converter its batch decodes them with (ADR-127 decision 7).
      */
     @Override
     public Optional<ImportPreviewView> findImportPreview(ImportBatchId batch) {
@@ -406,7 +413,10 @@ class JpaOrdersViews implements OrdersViews {
                 });
     }
 
-    /** The customers the rows' {@code AmbiguousAddress} errors name, read in one query. */
+    /**
+     * The customers that the rows' {@code AmbiguousAddress} errors name, but for anonymized ones,
+     * read in one query, or in none when the errors name no customer.
+     */
     private List<CustomerSummary> listMatchedCustomers(List<PreviewRow> rows) {
         Set<UUID> named = rows.stream()
                 .flatMap(row -> row.errors().stream())
@@ -425,8 +435,9 @@ class JpaOrdersViews implements OrdersViews {
     /**
      * {@inheritDoc}
      *
-     * <p>Two queries read the import's own columns and its rejected rows as their stored form, which
-     * hold each row's number and reasons only (FR-417).
+     * <p>One query reads the import's own columns. Only for a confirmed import does a second read
+     * its rejected rows, as their stored form, which holds each row's number and reasons and
+     * nothing else (FR-417).
      */
     @Override
     public Optional<ImportRejectedRowsView> findRejectedRows(ImportBatchId batch) {

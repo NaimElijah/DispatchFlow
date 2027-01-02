@@ -56,7 +56,10 @@ public sealed interface Location extends PersonalData {
         };
     }
 
-    /** No coordinates: geocoding has not answered or found nothing, so the order drops as missing location (BR-14). */
+    /**
+     * No coordinates: geocoding has not answered or found nothing, or the customer is anonymized.
+     * An order of such a customer drops as missing location (BR-14).
+     */
     record Missing() implements Location {
 
         @Override
@@ -106,8 +109,8 @@ public sealed interface Location extends PersonalData {
     }
 
     /**
-     * Coordinates a dispatcher placed on the map (FR-14, FR-218), used for every future order
-     * (FR-215).
+     * Coordinates a dispatcher placed on the map (FR-14, FR-218), used for every future order until
+     * the customer's address changes (FR-215, BR-104).
      *
      * @param coordinates the point placed
      */

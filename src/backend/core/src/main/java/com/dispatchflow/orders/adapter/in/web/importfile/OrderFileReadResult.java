@@ -21,7 +21,12 @@ public sealed interface OrderFileReadResult {
      */
     record Read(List<RawRow> rows, FileEncoding encoding, FileHash hash) implements OrderFileReadResult {
 
-        /** Copies the rows and checks every part is given and that there is at least one row. */
+        /**
+         * Copies the rows and checks every part is given.
+         *
+         * @throws IllegalArgumentException when there is no row: a file with none is refused
+         *     instead
+         */
         public Read {
             Objects.requireNonNull(rows, "rows");
             Objects.requireNonNull(encoding, "encoding");

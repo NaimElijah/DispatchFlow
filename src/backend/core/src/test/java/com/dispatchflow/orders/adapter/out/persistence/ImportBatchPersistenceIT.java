@@ -93,10 +93,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * and the schema refuse. Then {@link OrdersViews}' two reads of an import, a preview's and a
  * confirmed import's (ADR-178 decision 8).
  *
- * <p>The database is shared and never cleaned, and the sweep's lookup reads every import. So test
- * {@code n} keys its own imports ({@code batchId(n)}, {@code batchId(100 + n)}, …), previews them
- * at its own time, {@code previewedAt(n)}, and reads only its own imports out of the lookup's
- * answer.
+ * <p>The database is shared with other test classes, a test's imports stay in it unless the test
+ * damaged them, and the sweep's lookup reads every import. So each test {@code n} keys its own
+ * imports, previews them around its own time, {@code previewedAt(n)}, and reads only its own
+ * imports out of the lookup's answer.
  */
 @IntegrationTest
 class ImportBatchPersistenceIT {
@@ -294,7 +294,7 @@ class ImportBatchPersistenceIT {
 
     /**
      * A rejected row keeps its number and reasons, never the row's contents (FR-414, FR-417), so
-     * its table holds no column a personal value could go into.
+     * its table has no column for them.
      */
     @Test
     void GivenTheRejectedRowTable_WhenItsColumnsAreRead_ThenItHoldsOnlyTheBatchPositionNumberAndErrors() {
@@ -753,7 +753,8 @@ class ImportBatchPersistenceIT {
 
     /**
      * {@code count} clean rows for new customers tomorrow, each at its own address, numbered from 2
-     * since the header is row 1 (FR-412); the first gives every optional part, the others none.
+     * since the header is row 1 (FR-412); the first gives every optional order detail, the others
+     * none.
      */
     private static List<ImportRow> cleanRows(int n, int count) {
         DeliveryDate tomorrow = DeliveryDate.of(today(n).plusDays(1));

@@ -19,8 +19,9 @@ public sealed interface CustomerMatch {
 
     /**
      * An active customer found for an address, with the contact an import row is compared against
-     * and the defaults its new orders take. A row naming someone else makes them its order's
-     * recipient (FR-87, FR-348, ADR-115). The name and phone are personal data.
+     * and the defaults its new orders take. A row whose name or phone differs from these can name
+     * someone else as its order's recipient; a recipient the row fills in itself is kept (FR-87,
+     * FR-348, ADR-115). The name and phone are personal data.
      *
      * @param id the customer
      * @param name its name (FR-59)

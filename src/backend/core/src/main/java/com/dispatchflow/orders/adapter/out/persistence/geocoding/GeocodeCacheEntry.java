@@ -97,8 +97,8 @@ class GeocodeCacheEntry {
     }
 
     /**
-     * Records a lookup's use of the row, so it is kept while in use (NFR-259). A use never moves it
-     * back.
+     * Records a lookup's use of the row, so a row still in use is kept (NFR-259). A use at an
+     * earlier time never moves the last use back.
      *
      * @param usedAt when the lookup was made
      */

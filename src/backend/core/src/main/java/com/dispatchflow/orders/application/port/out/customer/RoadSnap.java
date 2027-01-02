@@ -20,8 +20,9 @@ public interface RoadSnap {
      * @param point the point the geocoder found
      * @return the distance in metres, 0 or more; {@link Double#POSITIVE_INFINITY} when no road lies
      *     near the point at all, which flags it far from a road
-     * @throws RoadSnapUnavailable when the road network can't be reached or refuses the call, so
-     *     the request stays in the outbox and is tried again (FR-64)
+     * @throws RoadSnapUnavailable when the road network can't be reached, refuses the call or gives
+     *     an answer that can't be read, so the request stays in the outbox and is tried again
+     *     (FR-64)
      */
     double metresToRoad(GeoPoint point);
 }

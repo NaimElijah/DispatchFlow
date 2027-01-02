@@ -5,14 +5,17 @@ package com.dispatchflow.orders.domain;
  * flag never stops the solve (FR-216), and a hand-placed location clears every flag (FR-217).
  */
 public enum AddressFlag {
-    /** The geocoder found no match (FR-63). */
+    /**
+     * The geocoder found no match, or the lookup was given up after failing for 24 hours (FR-63,
+     * FR-64).
+     */
     NO_MATCH,
     /**
      * The geocoder placed the address only roughly: it is unsure of the house, or found only the
      * street or the town (FR-63, ADR-173).
      */
     PARTIAL_MATCH,
-    /** The geocoder found several candidates (FR-63). */
+    /** The geocoder found two or more places that fit about equally well (FR-63, ADR-173). */
     AMBIGUOUS_MATCH,
     /** The geocoded point lies outside the service area (FR-63, FR-320). */
     OUTSIDE_SERVICE_AREA,

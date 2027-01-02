@@ -15,10 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A dispatcher retires a customer, which is never deleted (FR-56, BR-43): the use case reads every
- * order of the customer not yet anonymized, with no date filter, asks Planning, through the {@link
- * RecordUsage} port it implements, which plans not yet completed use them, translates the answer
- * into the domain's {@code InUse}, and calls {@code Customer.retire}. A retired customer is no
- * longer matched by imports.
+ * order of the customer not yet anonymized, with no date filter, asks Planning which plans not yet
+ * completed use them, through the {@link RecordUsage} port, which Planning implements, translates
+ * the answer into the domain's {@code InUse}, and calls {@code Customer.retire}. A retired customer
+ * is no longer matched by imports.
  *
  * <p>Like every changing call it writes its audit record, a refused attempt's in its own
  * transaction (NFR-23, ADR-110).

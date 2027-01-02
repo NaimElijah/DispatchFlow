@@ -57,7 +57,9 @@ import org.junit.jupiter.params.provider.CsvSource;
  * for one more than the limit, so an extra match sets {@code hasMore} and the extra one is dropped
  * from the answer (FR-134). {@link CustomerQueries#listFlaggedAddresses} hands on the view's answer
  * as it is, in the view's order (FR-63, FR-149). {@link CustomerQueries#getGeocodingBacklog} asks
- * for Israel's today (NFR-135).
+ * for Israel's today (NFR-135). {@link CustomerQueries#list} cuts a page the way the search cuts
+ * its answer (FR-56), and {@link CustomerQueries#listLikelyDuplicates} refuses a bad phone or
+ * address on its field and says which of the two each match shares (FR-212).
  */
 class CustomerQueriesTest {
 
@@ -232,7 +234,10 @@ class CustomerQueriesTest {
                 .toList();
     }
 
-    /** An {@link OrdersViews} that answers a search with the first {@code limit} of its customers. */
+    /**
+     * An {@link OrdersViews} that answers a search or a page of the list from its customers, and a
+     * likely-duplicate check with all of them.
+     */
     private record MatchingCustomers(List<CustomerSummary> all) implements OrdersViews {
 
         @Override

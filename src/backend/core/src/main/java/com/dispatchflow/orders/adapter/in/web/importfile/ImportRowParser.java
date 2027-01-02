@@ -67,6 +67,9 @@ import java.util.Set;
  * order and its cells' text to show (FR-420, ADR-228). The batch then adds the rules that need the
  * customers, the dates and the other rows.
  *
+ * <p>A row whose cells don't line up with the header is not parsed at all: it is {@code Unreadable}
+ * with one {@code RowWidthMismatch} and no cell text (ADR-172 decision 11).
+ *
  * <p>A blank required field is a {@link FieldMissing}; text that is not the number, date, time or
  * yes-or-no it needs is a {@link FieldUnreadable}; a value its own rule refuses is a {@link
  * FieldRefused} naming the column and the {@link FieldRefusal}, so no error carries a cell's text
@@ -85,10 +88,11 @@ public class ImportRowParser {
     private static final BigDecimal SECONDS_IN_A_MINUTE = BigDecimal.valueOf(60);
 
     /**
-     * The most characters a number cell may hold. {@code new BigDecimal(String)} is quadratic in the
-     * length, so a multi-megabyte cell would hold a core for minutes; a value longer than this is
-     * refused as unreadable before parsing, as {@code Quantities} guards the same way (ADR-061,
-     * ADR-106). It sits well above the longest weight, volume or service time anyone types.
+     * The most characters a weight, volume or service-time cell may hold. {@code new
+     * BigDecimal(String)} is quadratic in the length, so a multi-megabyte cell would hold a core
+     * for minutes; a value longer than this is refused as unreadable before parsing.
+     * {@code Quantities} bounds a parsed number's decimals for the same reason (ADR-061, ADR-106).
+     * It sits well above the longest weight, volume or service time anyone types.
      */
     private static final int MAX_NUMBER_LENGTH = 128;
 
@@ -102,7 +106,8 @@ public class ImportRowParser {
      * Parses the row.
      *
      * @param row the row the file reader read
-     * @return the parsed row, or the row with every field's refusal in column order
+     * @return the parsed row; or the unreadable row with every field's refusal in column order, or
+     *     with the one refusal of a row whose cells don't line up with the header
      */
     public ImportRow parse(RawRow row) {
         // A row whose cells don't line up with the header may have shifted, so parse none of them and
@@ -151,10 +156,10 @@ public class ImportRowParser {
     }
 
     /**
-     * The window from its two columns: both or neither (FR-08). Each present time is parsed on its
-     * own column, so no field's refusal is lost when the other is missing, and each is put on the
-     * date on its own column, so a skipped-hour time is refused on the column it is in, not both on
-     * the start (ADR-088).
+     * The window from its two columns: both or neither. Each present time is parsed on its own
+     * column, so no field's refusal is lost when the other is missing, and each is put on the date
+     * on its own column, so a skipped-hour time is refused on the column it is in, not both on the
+     * start (ADR-088). A window that doesn't end after it starts is refused on the start's column.
      */
     private static Optional<TimeWindow> parseWindow(RawRow row, Optional<DeliveryDate> date, List<DomainError> errors) {
         String startText = cellText(row, WINDOW_START);

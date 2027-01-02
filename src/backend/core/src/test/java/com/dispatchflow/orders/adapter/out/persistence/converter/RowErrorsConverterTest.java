@@ -115,12 +115,13 @@ class RowErrorsConverterTest {
 
     /**
      * The stored form of each error in {@link #previewErrors()}, as the converter writes it today.
-     * Each names its error's binary class name and components, and these texts now live for good in
-     * {@code orders.import_row.errors} and in a confirmed import's {@code
-     * orders.import_rejected_row.errors} (ADR-127 decision 7, ADR-172). Renaming or moving an error
-     * record, its enclosing interface or a component changes the form, so a stored batch would never
-     * load again while every round trip stays green: such a change needs a migration rewriting both
-     * columns (core {@code CLAUDE.md}), and then this table changes with it.
+     * Each names its error's binary class name and components, and these texts now live in {@code
+     * orders.import_row}'s {@code errors} and {@code field_errors} while a preview is open, and for
+     * good in a confirmed import's {@code orders.import_rejected_row.errors} (ADR-127 decision 7,
+     * ADR-172). Renaming or moving an error record, its enclosing interface or a component changes
+     * the form, so a stored batch would never load again while every round trip stays green: such a
+     * change needs a migration rewriting all three columns (core {@code CLAUDE.md}), and then this
+     * table changes with it.
      */
     private static final Map<Class<? extends DomainError>, String> STORED_FORMS = Map.ofEntries(
             entry(
@@ -405,11 +406,12 @@ class RowErrorsConverterTest {
     /**
      * Every {@link ImportColumn}'s stored name, pinned. A {@code FieldMissing}, {@code
      * FieldUnreadable} or {@code FieldRefused} stores its column by this name in {@code
-     * orders.import_rejected_row.errors} for good, so renaming a constant — {@code SERVICE_MIN} is
-     * also the template's header — would stop every kept row that holds it from loading. An open
-     * preview stores it too, in {@code orders.import_row}'s errors and as a key of its {@code
-     * cell_texts}, so the rename's migration covers all three (ADR-228). The map's keys are checked
-     * against {@code values()}, so a new column with no pinned name fails here (ADR-172, Consequences).
+     * orders.import_rejected_row.errors} for good, so renaming a constant, for example to change
+     * the header name {@link ImportColumn#columnName} makes from it, would stop every kept row that
+     * holds it from loading. An open preview stores it too, in {@code orders.import_row}'s {@code
+     * errors} and {@code field_errors} and as a key of its {@code cell_texts}, so the rename's
+     * migration covers all four columns (ADR-228). The map's keys are checked against {@code
+     * values()}, so a new column with no pinned name fails here (ADR-172, Consequences).
      */
     private static final Map<ImportColumn, String> COLUMN_NAMES = Map.ofEntries(
             entry(ImportColumn.CUSTOMER_NAME, "CUSTOMER_NAME"),

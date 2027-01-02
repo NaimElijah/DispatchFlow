@@ -9,9 +9,9 @@ import java.util.stream.Collectors;
 
 /**
  * What a test sees of a {@link DateCapacity}: its date, how many orders it counts, which of some
- * orders it holds, and which of some references another order already carries. The persistence
- * tests read a capacity the repository built through it, because those answers are the package's
- * own.
+ * orders it holds, and which of some references an order of the date already carries. The
+ * persistence tests, outside this package, read a capacity the repository built through this
+ * record, because those answers are package-private.
  *
  * @param date the date
  * @param count how many uncancelled orders it counts

@@ -8,8 +8,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the Orders context's error codes, which both apps translate (NFR-144). That each error has a
- * refusal test is checked for every module by {@code ErrorRefusalTestsTest}.
+ * Pins the Orders context's error codes, by which an app finds each error's Hebrew and English text
+ * (NFR-144). That each error has a refusal test is checked for every module by {@code
+ * ErrorRefusalTestsTest}.
  */
 class OrdersErrorTest {
 

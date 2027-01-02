@@ -16,18 +16,18 @@ import org.springframework.stereotype.Component;
 /**
  * Runs the import previews' sweep at the top of every hour in {@code Asia/Jerusalem}, under a fresh
  * trace ID each run (FR-399, NFR-31, ADR-086, TS §6 <i>Schedules</i>). A preview is due an hour
- * after it was made, so its rows are gone within two hours of its preview.
+ * after it was made, so its rows are gone within two hours of the preview, unless a run fails or
+ * has to skip it.
  *
  * <p>The schedule runs wherever {@code SchedulingConfiguration} turns scheduling on: in {@code dev}
  * and {@code just core-run}, never under {@code test}, where a test calls {@link #expireDue} itself.
  * A run that fails is logged with no value (NFR-19): one ERROR line for each preview the sweep
- * couldn't expire, naming its ID and its own cause's type, so whoever is called can find it. The
- * next run tries those
- * previews again.
+ * couldn't expire, naming its ID and its own cause's type, so whoever is called can find it; and
+ * one ERROR line with the exception's type when the run fails as a whole, such as on the listing.
+ * The next run tries again.
  *
- * <p>A second run of one hour, such as ADR-066's second delivery, expires nothing more, and a
- * second core instance would only find each preview ended: the sweep skips a preview another run
- * expired first.
+ * <p>A second run of one hour, such as ADR-066's second delivery, or a second core instance expires
+ * no preview twice: the sweep skips a preview another run expired first.
  */
 @Component
 public final class ExpireImportPreviewsSchedule {
@@ -38,7 +38,7 @@ public final class ExpireImportPreviewsSchedule {
     /** The zone of every schedule (ADR-088); an annotation takes a constant, not {@code IsraelDateTime.ZONE}. */
     static final String ZONE = "Asia/Jerusalem";
 
-    /** The step the job's audit records name; its log lines carry only the run's trace ID. */
+    /** The step the audit records name; no log line does, but both carry the run's trace ID. */
     static final String STEP = "expireImportPreviews";
 
     private static final Logger log = LoggerFactory.getLogger(ExpireImportPreviewsSchedule.class);
@@ -76,7 +76,8 @@ public final class ExpireImportPreviewsSchedule {
                         .log("An import preview could not be expired");
             }
         } catch (RuntimeException failed) {
-            // The next run tries again; an exception's message may quote a row, so only its type is logged.
+            // The next run tries again. An exception's message may quote a row, so only the types
+            // and stack frames are logged.
             log.atError()
                     .addKeyValue("exception", failed.getClass().getSimpleName())
                     .setCause(ValueFreeException.of(failed))

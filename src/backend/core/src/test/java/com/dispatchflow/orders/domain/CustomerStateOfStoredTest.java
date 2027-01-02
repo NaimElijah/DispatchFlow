@@ -11,10 +11,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Rebuilding a stored customer state (ADR-178 decision 3, #196 review T6): {@code ofStored} runs
- * every check the root's load runs, so an unknown kind, a time that does not fit the kind, or a
- * state older than the customer is a {@link StoredStateInvalid} incident, never a user-facing
- * refusal.
+ * Rebuilding a stored customer state (ADR-178 decision 3): {@code ofStored} runs every check the
+ * root's load runs on the state, so an unknown kind, a time that does not fit the kind, or a state
+ * older than the customer is a {@link StoredStateInvalid} incident, never a user-facing refusal.
  */
 class CustomerStateOfStoredTest {
 

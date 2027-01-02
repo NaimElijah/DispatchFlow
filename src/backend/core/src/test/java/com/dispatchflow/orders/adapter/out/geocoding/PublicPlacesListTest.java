@@ -22,7 +22,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The public Be'er Sheva places that Esri's match rate is measured on (#155, #175, ADR-085,
+ * The public Be'er Sheva places that Esri's match rate is measured on (ADR-085,
  * ADR-173): the committed list is complete, cites a source for every location, and holds no row that
  * would waste one of the measurement's paid lookups. The README beside the list says where it comes
  * from.
@@ -105,7 +105,7 @@ class PublicPlacesListTest {
                         assertThat(locations).as(place.toString()).hasSize(1));
     }
 
-    /** #175 tallies by script, so a wrong label would move a row into the other script's rate. */
+    /** The match-rate report tallies by script, so a wrong label would skew two scripts' rates. */
     @Test
     void GivenTheList_WhenRead_ThenEveryAddressIsWrittenInItsScript() {
         assertThat(rows)
@@ -146,7 +146,7 @@ class PublicPlacesListTest {
                 .allSatisfy((place, ids) -> assertThat(ids).as(place.toString()).hasSize(1));
     }
 
-    /** Only these rows can show whether FR-140 needs more than FR-398 does (#175). */
+    /** Only these rows can show whether FR-140 needs more than FR-398 does. */
     @Test
     void GivenTheList_WhenRead_ThenSomePlacesAreSpelledInHebrewInTwoWays() {
         assertThat(rows.stream()

@@ -9,8 +9,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The new values of an order's changeable fields (FR-57, FR-86, FR-87, FR-135). The date changes only
- * through {@link Order#reschedule}, and the outside reference not at all.
+ * The new values of an order's changeable fields (FR-57, FR-86, FR-87, FR-135). The date changes
+ * through {@link Order#reschedule} or {@link Order#putBack} instead. The outside reference is never
+ * changed; {@link Order#anonymize} removes it.
  *
  * @param window the window, on the order's date
  * @param weight the weight demand

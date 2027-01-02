@@ -19,7 +19,7 @@ import java.util.OptionalDouble;
 import java.util.stream.Collectors;
 
 /**
- * Writes the match-rate report as Markdown (#175). Only the team may read it: Esri's agreement forbids
+ * Writes the match-rate report as Markdown. Only the team may read it: Esri's agreement forbids
  * publishing its figures (ADR-200 decision 1), and it holds no point of Esri's.
  */
 final class MatchRateReport {

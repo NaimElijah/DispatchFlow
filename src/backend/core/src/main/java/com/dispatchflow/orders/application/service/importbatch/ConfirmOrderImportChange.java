@@ -34,10 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
  * reads what it stored, a moved version or the customer it created, instead of importing twice. Then
  * it loads the import, checks its version, reads the context again — each address's candidates, and
  * each date's capacity under the date's lock, in ascending date order as the preview reads them, so
- * two confirmations can't deadlock (ADR-162 decision 6) — confirms the batch, saves it, adds every new customer and order, writes a geocoding
- * request for each new customer, and writes the audit record of its success, all in one
- * transaction (DL §6.1 point 1, TS §6.2, ADR-060, ADR-129, ADR-149). The batch is saved before the
- * adds, whose flush would otherwise write it outside {@code VersionedSave}'s check.
+ * a confirmation and a preview that share dates can't deadlock (ADR-162 decision 6) — confirms
+ * the batch, saves it, adds every new customer and order, writes a geocoding request for each new
+ * customer, and writes the audit record of its success, all in one transaction (DL §6.1 point 1,
+ * TS §6.2, ADR-060, ADR-129, ADR-149). The batch is saved before the adds, whose flush would
+ * otherwise write it outside {@code VersionedSave}'s check.
  */
 @Transactional
 public class ConfirmOrderImportChange {
@@ -97,7 +98,7 @@ public class ConfirmOrderImportChange {
      * @return the orders and customers the import created, and each rejected row's number and
      *     reasons
      * @throws NotFound when no import has the ID
-     * @throws StaleVersion when the import changed since {@code expected}
+     * @throws StaleVersion when the import changed since {@code expected}, or since it was loaded
      * @throws RuleViolation as {@link ImportBatch#confirm} throws it
      * @throws RuleViolations with the summary {@code NothingToImport} when no row is valid
      */

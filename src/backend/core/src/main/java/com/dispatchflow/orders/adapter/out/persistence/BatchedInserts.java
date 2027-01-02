@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A confirmed import adds up to 1,000 customers and 1,000 orders while it holds their dates'
  * locks, which other calls wait at most 2 seconds for (ADR-136). One round trip per row held the
- * locks for seconds; batches of {@link #SIZE} hold them for a fraction of one (#460 review, item 1).
+ * locks for seconds; batches of {@link #SIZE} hold them for a fraction of one.
  *
  * <p>Only this flush batches. Hibernate also batches a versioned update, and runs a batch only at
  * the next flush or commit, so batching the whole core would move a stale update's failure out of

@@ -11,8 +11,9 @@ import org.locationtech.jts.geom.prep.PreparedGeometryFactory;
 
 /**
  * The company's area (FR-320): the road-data extract's boundary polygon, or the company's part of
- * it, which the monthly road-data build produces and the application layer loads. Its one question
- * is whether a point lies inside, checked in memory with JTS (TS §9, the service area row).
+ * it. An adapter reads it from a boundary file at startup; once the monthly road-data build is
+ * built, that build produces the file. Its one question is whether a point lies inside, checked in
+ * memory with JTS (TS §9, the service area row).
  *
  * <p>Coordinates are WGS 84 degrees, with longitude as JTS's x and latitude as its y. A point on the
  * boundary counts as inside.

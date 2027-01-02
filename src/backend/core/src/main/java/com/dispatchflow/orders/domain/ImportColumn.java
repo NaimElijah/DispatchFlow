@@ -5,7 +5,7 @@ import java.util.Locale;
 /**
  * A column of an order import file (FR-309, ADR-086). These are the eighteen fixed, named columns,
  * in the order ADR-086 lists them. The enum holds the canonical name only; the file reader's one
- * alias table maps every accepted header, English or Hebrew, to a column (FR-84), so the domain
+ * alias table maps every accepted header, English or Hebrew, to a column (ADR-086), so the domain
  * names a column and the adapter knows its spellings.
  *
  * <p>The import's row errors name the column they refuse with a value of this enum.
@@ -35,7 +35,7 @@ public enum ImportColumn {
     LEAVE_AT_DOOR,
     /** The order's external reference (FR-85); its uniqueness on a date is FR-211. */
     REFERENCE,
-    /** A standing note for drivers (FR-08). */
+    /** The order's own delivery note, which its driver is to see (FR-135). */
     DELIVERY_NOTE,
     /** The floor, part of the access details (DL §4.3). */
     FLOOR,
@@ -49,8 +49,10 @@ public enum ImportColumn {
     RECIPIENT_PHONE;
 
     /**
-     * The column's canonical name, as ADR-086 writes it: the constant's name in lower case, such as
-     * {@code customer_name}. It names the column in a refusal and in the import template (FR-84).
+     * The column's canonical header name, as ADR-086 writes it: the constant's name in lower case,
+     * such as {@code customer_name}. The alias table accepts it as a header, and the import
+     * template writes it once the template download is built (FR-84). A refusal names a column by
+     * its constant's name instead, such as {@code CUSTOMER_NAME}.
      *
      * @return the canonical name
      */

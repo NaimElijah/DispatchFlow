@@ -36,7 +36,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** The measurement's loop against WireMock, so its first run is never the paid one (#175). */
+/**
+ * The measurement's checks before a run, and its loop against WireMock, so its first run is never
+ * the paid one.
+ */
 class MatchRateRunTest {
 
     private static final String SERVER_PATH = "/arcgis/rest/services/World/GeocodeServer";

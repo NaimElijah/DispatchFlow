@@ -30,9 +30,10 @@ import tools.jackson.databind.node.ArrayNode;
  * StoredStateInvalid.restoreOrThrow}, which the base class runs.
  *
  * <p>Writing refuses with {@link AssertionError} an error the reader would refuse, so no row is
- * stored that can't be loaded again. It checks the type first, then reads its own text back: a
- * record of an admitted type can still hold a component Jackson can't rebuild, such as one typed by
- * an interface, which it writes as its fields with no type to read them back by.
+ * stored that can't be loaded again. It checks the type first, then reads its own text back and
+ * compares: a record of an admitted type can still hold a component Jackson can't rebuild, such as
+ * one typed by an interface, which it writes as its fields with no type to read them back by, or
+ * one that comes back unequal to what was written.
  */
 @Converter(autoApply = true)
 public final class RowErrorsConverter extends StoredValueConverter<RowErrors, String> {
@@ -115,8 +116,9 @@ public final class RowErrorsConverter extends StoredValueConverter<RowErrors, St
         try {
             return JSON.treeToValue(value, errorType);
         } catch (JacksonException unreadable) {
-            // A record's own rule refused the stored components: rethrown for restoreOrThrow, which
-            // names the rule. Jackson's message quotes the stored text, so no other cause is kept.
+            // When a record's own rule refused the stored components, that refusal is rethrown for
+            // restoreOrThrow, which names the rule. Jackson's message quotes the stored text, so no
+            // other cause is kept.
             throw ruleViolationIn(unreadable)
                     .orElseThrow(() -> new StoredStateInvalid(RowErrors.class, NOT_WELL_FORMED));
         }

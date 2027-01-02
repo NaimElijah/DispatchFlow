@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
  * full of optional parts, so it is stored as this embeddable: a kind, the row's number and errors,
  * the refused fields of an unreadable row and its cells' text, and the nullable columns of a parsed
  * row's line. {@link #toPreviewRow()} builds the public record every caller sees. Only {@code
- * ImportBatch} makes one, and Orders' read adapter selects it in JPQL to read a preview without
- * loading its batch (ADR-178 decision 2).
+ * ImportBatch} and Hibernate make one, and Orders' read adapter selects it in JPQL to read a
+ * preview without loading its batch (ADR-178 decision 2).
  *
  * <p>Both error lists are {@link RowErrors}, each one JSON column (ADR-127 decision 7). The {@link
  * CellTexts} are one JSON column too (ADR-228).

@@ -49,23 +49,32 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Goods to deliver to a customer on a date (DL §4.3, §17). It owns the rules about one order: its
- * date isn't past (BR-116) or more than a year ahead (BR-141), its window lies on its date (BR-35),
- * it has a service time (BR-124), it can't change once its stop has a fact (BR-92), a cancelled order
- * stays cancelled, and only a failed or dropped order is put back, starting the next attempt (FR-75,
- * FR-258). It tells the other contexts when it is cancelled, moved to another date, or put back onto
- * one. With a {@link DateCapacity} it also keeps a date's orders under the limit (BR-101, BR-113) and
- * their references unique (FR-211, ADR-102).
+ * Goods to deliver to a customer on a date (DL §4.3, §17). It owns the rules about one order:
+ *
+ * <ul>
+ *   <li>the date it is placed on or moved to isn't past (BR-116) or more than a year ahead
+ *       (BR-141);
+ *   <li>its window lies on its date (BR-35), and it has a service time (BR-124);
+ *   <li>it can't be changed, rescheduled or cancelled once the current attempt's stop has a fact,
+ *       an arrival or an outcome (BR-92);
+ *   <li>a cancelled order stays cancelled;
+ *   <li>only a failed or dropped order is put back, starting the next attempt (FR-75, FR-258).
+ * </ul>
+ *
+ * <p>It tells the other contexts when it is cancelled, moved to another date, or put back onto
+ * another date. With a {@link DateCapacity} it also keeps a date's orders within the limit (BR-101,
+ * BR-113) and their references unique (FR-211, ADR-102).
  *
  * <p>Whether it is planned, dropped, delivered or failed is not stored here: {@link
- * OrderStatus#derive} works it out from its three owners (DL §9.6).
+ * OrderStatus#derive} works it out from what the order, Planning and Live Operations each say (DL
+ * §9.6).
  *
  * <p>Its recipient, delivery note, access details and outside reference are personal data, removed
  * 90 days after its date (NFR-257).
  *
  * <p>It is mapped for JPA (ADR-126) in {@code orders.customer_order}, because PostgreSQL reserves
  * {@code order}: its key is its ID's UUID, its {@link State} a kind and the cancellation's time,
- * and its recipient and access details nullable columns of their own. Every method checks all its
+ * and its recipient and access details nullable columns of their own. Every command checks all its
  * rules before it changes anything, and every change ends by checking the invariants at rest.
  */
 @Entity
@@ -81,7 +90,7 @@ public class Order extends AggregateRoot implements PersonalData {
     /** Whether the order is active or cancelled (DL §4.3). A cancelled order stays cancelled. */
     public sealed interface State {
 
-        /** The order may still be served. */
+        /** The order isn't cancelled. It may already have an outcome. */
         record Active() implements State {}
 
         /**
@@ -160,7 +169,10 @@ public class Order extends AggregateRoot implements PersonalData {
 
     private boolean anonymized;
 
-    /** When the order joined its date: placed on it, rescheduled to it, or put back to it (BR-71). */
+    /**
+     * When the order joined its date: placed on it, rescheduled to it, or put back onto it from
+     * another date (BR-71).
+     */
     private Instant placedAt;
 
     private Instant lastChangedAt;
@@ -231,10 +243,10 @@ public class Order extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The rules of a new order that need neither the date's other orders nor the clock beyond
-     * {@code today}, every one of them, so an import row lists them all (ADR-086). Without defaults,
-     * as for a row whose address matches several customers, the window is checked only when given
-     * and the service time not at all.
+     * Returns what is wrong with a new order's date, window and service time: every error, not just
+     * the first, so an import row lists them all (ADR-086). It needs neither the date's other
+     * orders nor any time but {@code today}. Without defaults, as for a row whose address matches
+     * several customers, the window is checked only when given and the service time not at all.
      */
     static List<DomainError> problemsPlacing(
             OrderDetails details, Optional<OrderDefaults> defaults, DeliveryDate date, LocalDate today) {
@@ -268,8 +280,9 @@ public class Order extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * The rules of an order joining a date through its capacity: its reference is free there
-     * (FR-211), and the date has room, unless the order is already one of its orders (BR-113).
+     * Returns what stops an order from joining a date, as the date's {@link DateCapacity} shows it:
+     * another order of the date has its reference (FR-211), or the date is full. An order already
+     * among the date's orders doesn't count again (BR-113).
      */
     static List<OrdersError> problemsJoiningDate(
             DateCapacity capacity, Optional<OrderId> self, Optional<ExternalReference> reference) {
@@ -353,8 +366,9 @@ public class Order extends AggregateRoot implements PersonalData {
 
     /**
      * Changes the order's fields other than its date and reference (FR-57). On a published plan the
-     * change reaches the route through a re-optimization (FR-206); the last change time tells
-     * publishing and re-optimization it changed (FR-397, BR-82).
+     * change reaches the route through a re-optimization (FR-206). Once publishing and
+     * re-optimization are built, the last change time tells them that the order changed (FR-397,
+     * BR-82).
      *
      * @param change the new values
      * @param progress what has happened at its stop, from Live Operations
@@ -416,7 +430,9 @@ public class Order extends AggregateRoot implements PersonalData {
     }
 
     /**
-     * Cancels the order (FR-58). Planning takes its stop off at once (FR-207, FR-316).
+     * Cancels the order (FR-58) and raises {@code OrderCancelled}. Once Planning's listener for it
+     * is built, Planning takes the order's stop or drop off a ready or published plan at once
+     * (FR-207, FR-316).
      *
      * @param progress what has happened at its stop, from Live Operations
      * @param now the time of the cancellation; a time before the order joined its date, from a
@@ -439,9 +455,9 @@ public class Order extends AggregateRoot implements PersonalData {
      * next attempt (FR-75, FR-258, BR-94, BR-95). The earlier attempt's outcome stays as recorded.
      * On its own date it doesn't count again toward the limit (BR-113) and raises no event; on
      * another date its reference is checked as a new order's (ADR-102), and it raises {@link
-     * OrderPutBack}, so Planning takes the old attempt's drop off the old date's plan (ADR-115).
-     * Only a move to another date sets the time it joined its date (BR-71): on its own date it never
-     * left it.
+     * OrderPutBack}. Once Planning's listener for that event is built, Planning takes the old
+     * attempt's drop off the old date's ready plan (ADR-115). Only a move to another date sets the
+     * time it joined its date (BR-71): on its own date it never left it.
      *
      * @param placement where Planning holds the current attempt
      * @param progress what has happened at its stop, from Live Operations
@@ -606,7 +622,7 @@ public class Order extends AggregateRoot implements PersonalData {
     /**
      * The order's outside reference.
      *
-     * @return the reference, or empty
+     * @return the reference, or empty when it has none or once anonymized
      */
     public Optional<ExternalReference> reference() {
         return Optional.ofNullable(externalReference);
@@ -614,7 +630,7 @@ public class Order extends AggregateRoot implements PersonalData {
 
     /**
      * When the order joined its date: placed on it, rescheduled to it, or put back to it from
-     * another date, which a publication compares with the solve's request (BR-71).
+     * another date. It is compared with a solve's request time to find a late order (BR-71).
      *
      * @return the time
      */

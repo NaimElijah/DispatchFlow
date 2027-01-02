@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The match-rate report's text, on invented rows and answers (#175). */
+/** The match-rate report's text, on invented rows and answers. */
 class MatchRateReportTest {
 
     private static final LocalDate DAY = LocalDate.of(2027, 1, 3);
@@ -60,7 +60,7 @@ class MatchRateReportTest {
                 .contains("| BS-903 | unavailable: timeout | | | | | | |");
     }
 
-    /** Each figure below differs once a row of another group is counted, or two columns change places. */
+    /** The rows are picked so that one counted in another group too changes a figure below. */
     @Test
     void GivenRowsOfEveryGroup_WhenWritten_ThenTheMainFiguresAndEachGroupHoldTheirOwnRowsAlone() {
         Row noNumber = row("BS-905", "רחוב הדוגמה, עיר הדוגמה", "he");
