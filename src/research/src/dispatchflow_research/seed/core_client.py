@@ -25,9 +25,9 @@ nothing, and waits two seconds before each call falls back to IPv4.
 """
 API_ROOT: Final = "/api/v1"
 TIMEOUT_SECONDS: Final = 30
-"""Longer than the core waits for a lock before it answers 503, so its answer always arrives."""
+"""Longer than the core waits for a lock, so the seed gets its 503 rather than giving up first."""
 PROBLEM_KEYS: Final = frozenset({"title", "code", "params", "traceId"})
-"""What `require_accepted` reads of a refusal; the contract's `Problem` always holds them."""
+"""The keys `require_accepted` needs in a refusal; the contract's `Problem` always holds them."""
 
 type JsonObject = dict[str, Any]
 
@@ -45,7 +45,7 @@ class Call:
 
 @dataclass(frozen=True)
 class Answer:
-    """The core's answer, a refusal included: its status, its `ETag` and its body, `{}` for none."""
+    """The core's answer or refusal: its status, its `ETag` and its body, `{}` for a 204."""
 
     status: int
     etag: str | None
@@ -93,7 +93,7 @@ def http_sender(core_url: str, network: HTTPHandler | None = None) -> Send:
 
     Returns:
         A `Send`, which raises `CoreCallError` when nothing answers at the address within
-        `TIMEOUT_SECONDS`, or what answers isn't JSON.
+        `TIMEOUT_SECONDS`, or an answer other than a 204 holds no JSON object.
     """
     # A development core answers only this laptop, so a proxy the laptop uses for other hosts can't
     # reach it. urllib would take one from the environment, or from Windows' settings.

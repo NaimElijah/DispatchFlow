@@ -1,17 +1,20 @@
-"""The command behind `just seed`: it loads a day to plan into a running core (#243, ADR-221).
+"""The command behind `just seed`: it loads a day to plan into a running core (ADR-221).
 
-It gives one date a depot, five vehicles, a driver for each on that date's roster, and twenty
-customers in Be'er Sheva with an order each. It calls the operations the web app's forms call, so
-the day passes the same rules. It is a day to develop on, never the demo's (#179).
+It adds a depot, five vehicles, a driver for each and twenty customers in Be'er Sheva, and for
+one date a roster of those drivers and an order for each customer. It calls the operations the
+web app's forms call, so the day passes the same rules. It is a day to develop on, never the
+demo's.
 
 Run from the repository's root, for tomorrow in Israel or the date given::
 
     just seed [YYYY-MM-DD]
 
-**An empty database only.** It first reads what the core holds, and stops before it writes when it
-finds a depot, a vehicle, a driver, or an order on the date. An account has one driver record, so a
-database holds one seeded day. A run that stopped halfway isn't finished by another: `just db-reset`
-empties the database.
+**Only a database with no fleet, and no order on the date.** It first reads what the core holds,
+and stops before it writes when it finds a depot, a vehicle, a driver or an order on the date,
+or too few Driver accounts with no driver record. It doesn't look at customers, or at orders on
+other dates. An account has one driver record, so a database holds one seeded day. A run that
+stopped halfway isn't finished by another, so empty the database first: `just db-reset` empties
+`just dev`'s, and `just core-run` starts with an empty one each time.
 
 **The day** is `day.json`, beside this file, in the shapes of the contract's requests, without the
 IDs and the date, which this fills in. Its people, phones and plates are invented. Its customers are
@@ -106,7 +109,7 @@ def read_day(path: Path = DAY_FILE) -> SeedDay:
 
 
 def load_day(day: SeedDay, day_date: date, send: Send) -> None:
-    """Loads the day onto the date, stopping at the first call the core refuses.
+    """Loads the day into the core, its roster and orders on the date, stopping at a failed call.
 
     Args:
         day: The day.
@@ -114,8 +117,10 @@ def load_day(day: SeedDay, day_date: date, send: Send) -> None:
         send: What sends each call.
 
     Raises:
-        SeedStoppedError: When the database isn't empty or has too few driver accounts, before
-            anything is written; or when a write is refused, which leaves part of the day behind.
+        SeedStoppedError: When the core already holds a depot, a vehicle, a driver or an order on
+            the date, or has too few driver accounts, before anything is written. Also when,
+            from the first write on, a call is refused or gets no usable answer, or the roster
+            leaves a driver out; part of the day may then stay behind.
         CoreCallError: When a read before the first write fails, so nothing was written.
     """
     _require_no_fleet_or_orders(day_date, send)
@@ -143,7 +148,7 @@ def main(
     Args:
         arguments: The command line; `sys.argv`'s when None.
         now: The clock that settles tomorrow, the past and a year ahead; the system's when None.
-        send: What sends each call; HTTP to `DISPATCHFLOW_CORE_URL` when None.
+        send: What sends each call; HTTP to the address `core_url_from` gives when None.
 
     Raises:
         SystemExit: When the date or the core's address is refused, or the day can't be loaded.
@@ -174,9 +179,14 @@ def main(
 
 
 def _require_no_fleet_or_orders(day_date: date, send: Send) -> None:
-    """Stops when the core holds what this would write.
+    """Stops when the core holds a depot, a vehicle, a driver or an order on the date.
 
-    The fleet counts too: a run that failed before its first driver leaves only depot and vehicles.
+    It doesn't look at customers. The fleet counts too: a run that failed before its first driver
+    leaves only depot and vehicles.
+
+    Raises:
+        SeedStoppedError: When the core holds one of them.
+        CoreCallError: When a read fails.
     """
     register = _send_and_require_accepted(
         send, Call("getFleetRegister", "GET", "/fleet/register")
@@ -200,7 +210,14 @@ def _already_holds_error(found: str) -> SeedStoppedError:
 
 
 def _list_unlinked_driver_accounts(count: int, send: Send) -> list[str]:
-    """The first of the seeded Driver accounts, by the address they sign in with, one per driver."""
+    """The IDs of the first `count` Driver accounts with no driver record, by sign-in address.
+
+    They are active accounts with the Driver role, seeded or not.
+
+    Raises:
+        SeedStoppedError: When there are fewer than `count`.
+        CoreCallError: When the read fails.
+    """
     unlinked = Call("listUnlinkedDriverAccounts", "GET", "/fleet/unlinked-driver-accounts")
     accounts = [
         account["accountId"]
@@ -251,7 +268,7 @@ def _load_customer(entry: SeedCustomer, send: Send) -> str:
 
     The core's geocoding job runs every 10 seconds, and may answer for the customer between the two
     calls. Its version has then moved, and placing it answers 412. One more try with the new version
-    is enough: the job answers once, and nobody else knows the customer.
+    is enough: the job answers once, and the seed expects nobody else to change the customer.
     """
     register = Call("registerCustomer", "POST", "/customers", entry.customer)
     registered = _send_and_require_accepted(send, register)
@@ -275,8 +292,9 @@ def _load_customer(entry: SeedCustomer, send: Send) -> str:
 def _find_flagged_customer_version(customer_id: str, send: Send) -> str | None:
     """The customer's `ETag` from the flagged list, the only read that gives one; None when absent.
 
-    The fake geocoder knows none of the day's addresses, so it flags every customer it answers for.
-    The real one may match an address exactly, which flags nothing, and the seed then stops.
+    The fake geocoder knows none of the day's addresses, so every customer it answers for is
+    flagged. The real one may match an address exactly, which flags nothing: if that answer comes
+    before the placing, the seed stops.
     """
     flagged = _send_and_require_accepted(
         send, Call("listFlaggedCustomers", "GET", "/customers/flagged")

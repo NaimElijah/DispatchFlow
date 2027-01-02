@@ -1,1 +1,4 @@
-"""The PyVRP adapter, the study's reference solver, which never enters the product (FR-286)."""
+"""Holds the adapter for PyVRP, the study's reference solver, once it is built (FR-51).
+
+It never enters the product (FR-286).
+"""

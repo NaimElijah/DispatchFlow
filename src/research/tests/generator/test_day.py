@@ -41,7 +41,7 @@ def phones(generated: SyntheticDay) -> list[str]:
 
 
 def is_valid_quantity(value: Decimal, most_integer_digits: int) -> bool:
-    """Mirrors the core's `Quantities.normalized`: positive, two decimals, bounded digits."""
+    """Mirrors the core's `Quantities.normalizeOrRefuse`: positive, two decimals, bounded digits."""
     exponent = value.normalize().as_tuple().exponent
     assert isinstance(exponent, int)
     integer_digits = max(value.adjusted() + 1, 0)

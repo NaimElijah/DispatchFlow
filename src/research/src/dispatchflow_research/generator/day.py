@@ -20,9 +20,10 @@ commit it ran:
   holds every window, on the day's date (ADR-088).
 
 The capacities don't bind: 200 orders on 15 vehicles fill about a sixth of the fleet's kilograms and
-a fourteenth of its litres. A study of the capacity limits needs smaller vehicles or heavier orders.
+a fifteenth of its litres. A study of the capacity limits needs smaller vehicles or heavier orders.
 
-The depot, the vehicles and the drivers are values in Python only: the CSV holds the orders alone.
+The CSV holds the orders alone. `demo_day` writes the depot, the vehicles and the drivers of its
+day to `fleet.json`.
 
 The same addresses, parameters and seed always give the same day. The seed drives one
 `random.Random` and one Faker instance of this call's own, never the global ones.
@@ -57,7 +58,7 @@ PHONE_RANGE: Final = range(500_000_000, 500_100_000)
 """Israeli mobile numbers 050-0000000 to 050-0099999, as national significant numbers (NFR-207).
 
 Israel reserves no range for fiction, so these look like real numbers, and only the fake provider
-may send to them (NFR-206). Decided on #159, 2026-12-11.
+may send to them (NFR-206). Decided on 2026-12-11.
 """
 LOCAL_PHONE_DIGITS: Final = 10
 """A local Israeli mobile number: a trunk 0 and nine digits."""

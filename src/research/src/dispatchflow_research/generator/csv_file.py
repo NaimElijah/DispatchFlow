@@ -1,10 +1,10 @@
 """Writes a synthetic day's orders as a CSV file the core's import reads (FR-45, ARD Table A.1).
 
 The columns are Table A.1's twelve headers, in its order, which the importer takes as English
-aliases (#141). The six optional columns Table A.1 lacks aren't written. Dates are written
-`10/11/2026` and times `08:00`, as Table A.1 shows them. `door` is always `no`: every window is hard
-in the Alpha's solve, and no Alpha screen makes a leave-at-door order. The file is UTF-8 with a
-byte-order mark, which the importer skips and Excel needs to show Hebrew.
+aliases. The six optional columns Table A.1 lacks aren't written. Dates are written `10/11/2026`
+and times `08:00`, as Table A.1 shows them. `door` is always `no`: the generator draws no
+leave-at-door order, and the Alpha's solve keeps every window hard, door ones too (ADR-188). The
+file is UTF-8 with a byte-order mark, which the importer skips and Excel needs to show Hebrew.
 
 A priority of 3 may be written blank, which the importer reads as 3 (BR-53), so a file can show both
 ways of giving the default.

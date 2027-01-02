@@ -8,8 +8,8 @@ Run from `src/research`, after `just data` has put the extract in `data/osm/`::
 
 The pin is the root justfile's `geofabrik_extract`. Pass that full extract, never the
 `beer-sheva.osm.pbf` clip beside it: the clip cuts the boundaries of towns on its edge, and their
-houses with no `addr:city` are dropped. The date is from today to a year ahead, since the import
-refuses an order dated before or after that (BR-116, BR-141).
+houses with no `addr:city` are dropped. Give a date from today to a year ahead: this command
+doesn't check it, and the import refuses an order dated before or after that (BR-116, BR-141).
 
 The box defaults to `BEER_SHEVA_BOX`. argparse, since Typer arrives in Semester B (TS §8).
 """

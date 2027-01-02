@@ -144,7 +144,7 @@ def test_given_a_refused_call_when_seeding_then_it_stops_and_names_the_operation
     assert core.customers == {}
 
 
-def test_given_list_orders_on_date_answers_an_order_when_seeding_then_it_stops_before_writing_and_names_db_reset(  # noqa: E501
+def test_given_list_orders_on_date_answers_an_order_when_seeding_then_it_stops_before_writing_and_names_db_reset(  # noqa: E501 (the name states the whole case)
     core: FakeCore,
 ) -> None:
     core.orders.append({"orderId": "order-0", "date": SEED_DATE})
@@ -164,7 +164,7 @@ def test_given_an_order_on_another_date_when_seeding_then_the_day_is_loaded(core
     assert len([order for order in core.orders if order["date"] == SEED_DATE]) == 20
 
 
-def test_given_a_driver_record_already_exists_when_seeding_then_it_stops_before_writing_and_names_db_reset(  # noqa: E501
+def test_given_a_driver_record_already_exists_when_seeding_then_it_stops_before_writing_and_names_db_reset(  # noqa: E501 (the name states the whole case)
     core: FakeCore,
 ) -> None:
     core.drivers.append({"accountId": "account-1"})
@@ -408,7 +408,7 @@ def test_given_the_committed_day_when_read_then_every_place_is_inside_the_servic
         assert BEER_SHEVA_BOX.contains(place["longitude"], place["latitude"]), place
 
 
-def test_given_the_committed_day_when_read_then_every_address_is_in_be_er_sheva_with_no_door_detail(  # noqa: E501
+def test_given_the_committed_day_when_read_then_every_address_is_in_be_er_sheva_with_no_door_detail(  # noqa: E501 (the name states the whole case)
 ) -> None:
     for address in (c.customer["address"] for c in DAY.customers):
         assert address.endswith(", באר שבע"), address

@@ -1,9 +1,9 @@
-"""The fake Esri's stubs for a day's addresses, each matching the text the core sends (#165, #179).
+"""The fake Esri's stubs for a day's addresses, each matching the text the core sends.
 
 The core never sends an address as typed: it sends `NormalizedAddress.text()` (FR-398) with the
 apartment, floor, entrance and code details cut (ADR-173 decision 1, ADR-205). So a stub matches
 that form, which `normalize_address` computes here as the core's `NormalizedAddress.normalize` does,
-through the same steps. It differs on a few rare characters no generated address holds: the core
+through the same steps. It differs on a few rare characters that no demo address holds: the core
 lower-cases `İ`, full-width Latin letters and Roman numerals such as `Ⅳ`, and this leaves them as
 they are. The cut isn't copied: `holds_a_door_detail` turns away any address the cut could touch, so
 a day's address is sent as its normalized text whole. `test_fake_esri.py` holds the core's own cases
@@ -59,7 +59,10 @@ DOOR_DETAIL_WORDS: Final = frozenset(
         "entrance",
     }
 )
-"""Every word the core's `AddressDetails` starts a cut at, in its normalized spelling."""
+"""Words of the core's `AddressDetails` markers, as normalized: each marker it cuts holds one.
+
+The marker `door code` is found by its `code`, so `door` isn't here.
+"""
 CODE_PREFIX_LETTERS: Final = "והבלש"
 """The letters the cut lets stand before a code marker, as in `הקוד` (ADR-205)."""
 MOST_PREFIX_LETTERS: Final = 2
@@ -80,7 +83,8 @@ STUB_NUMBER_PATTERN: Final = "[0-9][0-9][0-9]"
 class Place:
     """An address as typed, where Esri is to put it in WGS 84 degrees, and whether it is doubtful.
 
-    A doubtful place's stub answers the street alone, which the core reads as partial (#222).
+    A doubtful place's stub answers the street alone, which the core reads as partial (ADR-173
+    decision 2).
     """
 
     address: str
@@ -90,11 +94,12 @@ class Place:
 
 
 def normalize_address(typed: str) -> str:
-    """The text the core matches and sends an address by (FR-398), as `NormalizedAddress` makes it.
+    """The address's normalized text (FR-398), as the core's `NormalizedAddress` makes it.
 
-    Format characters go, then NFC; combining marks go, then NFC again; every geresh and gershayim
-    look-alike becomes the one; a geresh ends its word; any other character that is no letter, digit
-    or space becomes a space; spaces collapse; abbreviations expand; Latin letters go lower case.
+    Format characters go, then NFC; non-spacing marks go, then NFC again; a look-alike of the
+    geresh or the gershayim becomes that mark, and two gereshes become a gershayim; a geresh before
+    a letter ends its word; any other character that is no letter, digit or space becomes a space;
+    spaces collapse; abbreviations expand; Latin letters go lower case.
     """
     unformatted = "".join(c for c in typed if unicodedata.category(c) != "Cf")
     composed = unicodedata.normalize("NFC", unformatted)
@@ -209,7 +214,10 @@ def replace_stubs(places: Sequence[Place], folder: Path, prefix: str) -> int:
 
 
 def _is_kept(character: str) -> bool:
-    """A letter, a digit, a space, the geresh or the gershayim, as the core's punctuation step."""
+    """Whether the core's punctuation step keeps the character, not turning it into a space.
+
+    It keeps letters, digits, spaces, the geresh and the gershayim.
+    """
     category = unicodedata.category(character)
     return (
         category.startswith(("L", "N")) or character.isspace() or character in (GERESH, GERSHAYIM)
@@ -217,7 +225,11 @@ def _is_kept(character: str) -> bool:
 
 
 def _lower_case_latin(character: str) -> str:
-    """The character in lower case when it is a Latin letter; any other is left as it is."""
+    """The character lower-cased when it is a Latin letter, or else as it is.
+
+    A few that the core lower-cases, such as `İ`, full-width letters and Roman numerals, stay as
+    they are.
+    """
     if not unicodedata.name(character, "").startswith("LATIN"):
         return character
     lowered = character.lower()

@@ -1,4 +1,4 @@
-r"""Solves the committed demo day as the core would ask the optimizer to, from its files (#222).
+r"""Solves the committed demo day as the core would ask the optimizer to, from its files.
 
 Research is a primary adapter over the optimizer's application layer, with no HTTP to it and no core
 (TS §8). `build_daily_request` builds the `DailyRequest` the core's `DailyRequestMapper` would send
@@ -9,20 +9,20 @@ for the day once the bad row's fix and the typed-in order are in:
 - the core's default planning settings: FR-321's two peaks at 1.3 and off-peak 1.0, FR-227's 10 %
   buffer, no fixed vehicle cost, no departure allowance (ADR-101), and its configured door-window
   rate and breaks flag (ADR-121);
-- `matrix.json`'s base durations and distances, which `TravelTimeModel` factors and buffers
-  (ADR-048).
+- `matrix.json`'s base durations and distances. `TravelTimeModel` factors and buffers the
+  durations (ADR-048).
 
 The matrix's points are the depot, then each order in the CSV's order, then the typed-in order at
 the place it really stands. `write_matrix` asks OSRM's `table` service for them by `POST`, the
-points in the body (ADR-225), and rounds each value up, as the core does (#178). A matrix whose
+points in the body (ADR-225), and rounds each value up, as the core does. A matrix whose
 points are no longer the day's is refused, so a changed address can't solve on old times. Run
-from `src/research`, with OSRM on the Be'er Sheva extract::
+from `src/research`; `matrix` needs OSRM running on the Be'er Sheva extract::
 
     uv run --locked python -m dispatchflow_research.generator.demo_solve matrix [--osrm URL]
     uv run --locked python -m dispatchflow_research.generator.demo_solve solve [--runs N]
 
 `solve` runs the day under FR-19's 60-second limit with seeds 1 to N and prints each run's routes
-and drops, or why it found no plan, for tuning; #222's ten checks through the product come after.
+and drops, or why it found no plan, for tuning.
 It reads neither the day's date, taking it for one with no clock change, nor the `door` column,
 which the demo day leaves at `no`. OR-Tools doesn't read the seed, so the clock alone makes the runs
 differ.
@@ -66,7 +66,7 @@ SOLVER: Final = "ortools"
 DAILY_LIMIT_SECONDS: Final = 60.0
 """FR-19's daily limit, the one the demo's solves run under."""
 DAY_SECONDS: Final = 86_400.0
-"""The demo's date has no clock change (ADR-088)."""
+"""The length of a day with no clock change. The solve takes the demo's date to be one."""
 PEAKS: Final = ((time(7, 0), time(9, 30)), (time(15, 30), time(18, 30)))
 PEAK_FACTOR: Final = 1.3
 OFF_PEAK_FACTOR: Final = 1.0
@@ -86,7 +86,9 @@ class StaleMatrixError(ValueError):
 
 
 def build_daily_request(folder: Path, budget: Budget, seed: int) -> DailyRequest:
-    """The day's daily solve, as the core would send it once the fix and the typed-in are in.
+    """The day's solve request, as the core would send it once every order is in.
+
+    The orders are the CSV's, with the bad row as the fix file has it, then the typed-in order.
 
     Args:
         folder: The day's folder, as `demo_day` writes it, with its matrix.
@@ -162,7 +164,8 @@ def read_day_points(folder: Path) -> list[Point]:
 
     Raises:
         OSError: When a file can't be read.
-        KeyError: When the typed-in customer has no place yet: pick the doubtful address first.
+        KeyError: When a file lacks a field, or the typed-in customer has no place yet: pick the
+            doubtful address first.
     """
     fleet = _read_json(folder / FLEET_FILE)
     depot = fleet["depot"]["location"]
@@ -188,6 +191,7 @@ def write_matrix(folder: Path, osrm: str) -> None:
         OSError: When OSRM can't be reached or a file can't be read or written.
         ValueError: When OSRM refuses the table, or its answer isn't an `Ok` table of the points'
             size.
+        KeyError: When the typed-in customer has no place yet, or a file lacks a field.
     """
     points = read_day_points(folder)
     body = json.dumps(
@@ -216,7 +220,7 @@ def write_matrix(folder: Path, osrm: str) -> None:
 def to_matrix_json(points: Sequence[Point], answer: dict[str, Any]) -> dict[str, Any]:
     """`matrix.json`'s content from OSRM's `table` answer over the points.
 
-    Each value is rounded up to a whole second or metre, as the core rounds OSRM's (#178), and
+    Each value is rounded up to a whole second or metre, as the core rounds OSRM's, and
     `null`, no road, is kept, for `build_daily_request` to read as NaN.
 
     Args:
@@ -258,6 +262,8 @@ def main(
         SystemExit: When an argument is missing or malformed, or a solve found no plan.
         OSError: When OSRM can't be reached or a file can't be read or written.
         StaleMatrixError: When the matrix's points are not the day's.
+        ValueError: When OSRM refuses the table or answers something else, or a cell can't be read.
+        KeyError: When the typed-in customer has no place yet, or a file lacks a field.
     """
     parsed = _parser().parse_args(arguments)
     if parsed.command == "matrix":
@@ -357,12 +363,12 @@ def _replace_null_with_nan(rows: list[list[int | None]]) -> list[list[float]]:
 
 
 def _rounded_up(rows: list[list[float | None]]) -> list[list[int | None]]:
-    """Each value up to a whole second or metre, as the core rounds OSRM's (#178)."""
+    """Each value up to a whole second or metre, as the core rounds OSRM's."""
     return [[None if value is None else math.ceil(value) for value in row] for row in rows]
 
 
 def _parse_run_count(text: str) -> int:
-    """The number of solves, at least one, so that no run can't pass for a success."""
+    """The number of solves, at least one, since no run at all would pass for a success."""
     runs = int(text)
     if runs < 1:
         raise argparse.ArgumentTypeError(f"must be 1 or more, but is {text}")
