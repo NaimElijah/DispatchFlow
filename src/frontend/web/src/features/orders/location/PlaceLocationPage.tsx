@@ -39,8 +39,9 @@ const CUSTOMER_ZOOM = 17
 
 /**
  * The refusals after which saving again can't succeed: the customer can no longer change, or is
- * gone. While such a refusal shows, the screen offers the way back to the list, and holds the
- * marker and *Save location*.
+ * gone. Such a refusal stays until the dispatcher leaves this customer's page, with the way back to
+ * the list beside it. Until then the marker can't be moved nor the location saved; *Cancel* only
+ * puts the marker back.
  */
 const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMIZED', 'NOT_FOUND']
 
@@ -57,7 +58,8 @@ const FINAL_REFUSALS: readonly string[] = ['CUSTOMER_RETIRED', 'CUSTOMER_ANONYMI
  * A save someone else's change made stale (412) reads the list again and keeps the candidate, so the
  * dispatcher saves it again at the new version: the geocoding job may save a customer moments after
  * it was registered, which moves its version. A refusal for the point leaves the marker where it
- * was dropped; one after which no save can succeed offers the way back instead.
+ * was dropped, and goes with the next move or *Cancel*; one after which no save can succeed stays,
+ * and offers the way back instead.
  *
  * The customer is read from the flagged list, under the list's cache key: the Alpha has no read of
  * one customer. One who isn't on it, placed or retired since, gets a message and the way back.
@@ -301,7 +303,9 @@ export function PlaceLocationPage() {
               variant="default"
               disabled={candidate === undefined || save.isPending}
               onClick={() => {
-                save.reset()
+                if (!final) {
+                  save.reset()
+                }
                 setDraft(undefined)
               }}
             >
