@@ -1,7 +1,7 @@
--- Creates DispatchFlow's two database roles (ADR-041, ADR-145). The postgres image runs every file in
--- /docker-entrypoint-initdb.d once, through psql as its superuser, and only while the data folder is
--- empty: a database that already exists keeps the roles it has, so a change here reaches the
--- development stack's database only after `just db-reset`. A run that stops leaves the data
+-- Creates DispatchFlow's two database roles (ADR-041, ADR-145). The postgres image runs every .sql
+-- file in /docker-entrypoint-initdb.d once, through psql as its superuser, and only while the data
+-- folder is empty: a database that already exists keeps the roles it has, so a change here reaches
+-- the development stack's database only after `just db-reset`. A run that stops leaves the data
 -- folder made but the roles missing, and the next start skips this file, so empty the data folder,
 -- with `just db-reset` in the development stack, before starting again. The roles and
 -- their grants are made in one transaction, so such a run leaves all of them or none, and the

@@ -69,7 +69,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * {@link JpaOrdersViews}, Orders' {@code *Views} read adapter, against PostgreSQL (ADR-178,
- * FR-134, FR-398, FR-63, FR-149): what its customer search and list, its likely duplicates, its
+ * FR-134, FR-398, FR-63): what its customer search and list, its likely duplicates, its
  * flagged list, a date's two reads and the search of every order read back of customers and orders
  * written through their commands and repositories. The customer search scans the table (ADR-192),
  * rebuilds each matching customer's whole summary through the rules that first made it, leaves
@@ -334,7 +334,7 @@ class OrdersViewsPersistenceIT {
         return summaries.stream().map(CustomerSummary::customer).toList();
     }
 
-    // --- flagged customers (FR-63, FR-149, FR-217)
+    // --- flagged customers (FR-63, FR-217)
 
     @Test
     void GivenAGeocodedCustomerWithTwoFlags_WhenListing_ThenItComesBackOnceWithItsPointQualityFlagsAndVersion() {

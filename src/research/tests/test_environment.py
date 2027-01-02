@@ -1,3 +1,5 @@
+"""The research environment has the optimizer and PyVRP, and PyVRP can solve in it."""
+
 from importlib.util import find_spec
 
 from pyvrp import Model

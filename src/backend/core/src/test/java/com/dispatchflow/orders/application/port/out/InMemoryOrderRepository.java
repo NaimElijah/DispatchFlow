@@ -19,8 +19,8 @@ import java.util.Optional;
  * Orders kept in memory for application tests. A test seeds a date's capacity with {@link
  * #withCapacity}; {@link #readCapacityUnderLock} answers it, an empty date for one with none, and
  * records each date it locks in order, so a test can check the dates are locked in ascending order
- * (ADR-060). {@link #add} publishes a new order's events through {@code AsSaved.saveInMemory} and
- * keeps the order, which {@link #find} answers.
+ * (ADR-162 decision 6). {@link #add} publishes a new order's events through {@code
+ * AsSaved.saveInMemory} and keeps the order, which {@link #find} answers.
  *
  * <p>Unlike PostgreSQL, {@link #readCapacityUnderLock} doesn't count the orders passed to {@link
  * #add}: it answers only the capacity a test seeded. A test that places two orders on one date and

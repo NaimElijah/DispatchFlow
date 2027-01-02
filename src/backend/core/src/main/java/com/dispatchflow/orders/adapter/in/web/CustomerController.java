@@ -47,7 +47,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  * (ApplicationRules rule 22), so every customer operation of the {@code orders-customers} tag lands
  * here. It registers a customer (FR-08, FR-59), finds customers (FR-134) and the ones a new customer
  * likely duplicates (FR-212), lists every customer a page at a time (FR-56), lists the flagged
- * customers (FR-63, FR-149), tells how many geocoding lookups wait (FR-64, NFR-135), and places a
+ * customers (FR-63), tells how many geocoding lookups wait (FR-64, NFR-135), and places a
  * customer's location by hand (FR-14, FR-218, FR-320, BR-76). It maps the contract's types to the
  * use cases' and back, and decides nothing.
  *

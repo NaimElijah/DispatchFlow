@@ -1,3 +1,8 @@
+"""`generate_day` repeats a day from its seed, keeps the core's limits and refuses bad counts.
+
+The core isn't run: `is_valid_quantity` copies its rule for weights and volumes.
+"""
+
 import re
 from dataclasses import replace
 from datetime import date

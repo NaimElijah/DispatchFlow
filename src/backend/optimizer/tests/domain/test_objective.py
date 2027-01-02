@@ -1,3 +1,8 @@
+"""`Problem.cost` prices a daily solution's travel, drops, door windows and vehicles used.
+
+`test_reoptimization.py` holds the penalties that a re-optimization adds.
+"""
+
 import math
 from dataclasses import replace
 

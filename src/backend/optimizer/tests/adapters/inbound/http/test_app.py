@@ -1,3 +1,5 @@
+"""The app answers its liveness probe with UP and serves no generated API docs."""
+
 import pytest
 from fastapi.testclient import TestClient
 

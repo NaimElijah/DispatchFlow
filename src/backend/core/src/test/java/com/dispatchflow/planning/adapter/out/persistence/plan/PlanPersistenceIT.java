@@ -224,7 +224,7 @@ class PlanPersistenceIT {
                 .isEmpty();
     }
 
-    // --- a stop that changes routes keeps its row and its ID (ADR-126 decision 11)
+    // --- a stop that changes routes keeps its row and its ID (ADR-127 decision 11)
 
     @Test
     void GivenAStopMovedFromTheFirstRouteToTheSecond_WhenSavedAndLoaded_ThenItIsTheSameStopOnTheSecondRoute() {

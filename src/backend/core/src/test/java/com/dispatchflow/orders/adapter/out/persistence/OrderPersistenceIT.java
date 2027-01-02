@@ -368,7 +368,7 @@ class OrderPersistenceIT {
                 .isEmpty();
     }
 
-    // --- a customer's orders not yet anonymized (BR-43)
+    // --- a customer's orders not yet anonymized (FR-305)
 
     @Test
     void GivenACustomersOrdersInEveryState_WhenThoseNotAnonymizedAreRead_ThenTheCancelledOnesAreAmongThem() {

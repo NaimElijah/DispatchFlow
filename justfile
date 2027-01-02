@@ -29,7 +29,7 @@ maven_mirror := "https://maven-central.storage-download.googleapis.com/maven2"
 # pinned, and Dependabot's bumps of that lockfile reach it too (ADR-152). --only-dev installs
 # neither the optimizer nor its own dependencies.
 infra_tools := "uv run --project src/backend/optimizer --locked --only-dev"
-# The map's files, which `just data` builds (#152). Protomaps keeps a daily build for a week but the
+# The map's files, which `just data` builds. Protomaps keeps a daily build for a week but the
 # last build of each basemap version for good (https://build-metadata.protomaps.dev/builds.json),
 # so the pin names the newest such build, 4.15.1's, and moves only when a newer version's last build
 # is kept: a daily pin would stop downloading a week later (ADR-158). The fonts and sprite come
@@ -48,14 +48,14 @@ infra_tools := "uv run --project src/backend/optimizer --locked --only-dev"
 # The tiles' build and the fonts and sprite commit pair with @protomaps/basemaps, pinned at 5.7.2 in
 # src/frontend/packages/map-style/package.json, whose layers read their fields, font stacks and
 # sprite names: a bump of either side checks the other. A sprite that gains a `townhall` icon ends
-# buildMapStyle's town-hall swap (#385): delete the swap in the same bump.
+# buildMapStyle's town-hall swap: delete the swap in the same bump.
 pmtiles_image := "protomaps/go-pmtiles:v1.31.2@sha256:06574f01f55a78f78f887bc7ebf729a5c093c0d6e17d9876300cfcb0758b59d3"
 protomaps_build := "20260811"
 israel_tiles_sha256 := "f0c0d38f8473a029be9fd8212c9fb1db5d8c6600335bf9142e1366562fc8f359"
 basemaps_assets_commit := "028c18f713baecad011301ff7a69acc39bcc2ae7"
 basemaps_assets_sha256 := "57e40e8c512bd8042d0a3a251f19d0d1c8523ad963c666c3c6643bada4dc92d0"
 caddy_image := "caddy:2.11.9-alpine"
-# The road network OSRM routes on, which `just data` prepares (#168). Geofabrik keeps a daily
+# The road network OSRM routes on, which `just data` prepares. Geofabrik keeps a daily
 # extract for about a week, a first-of-month one for about three months and a first-of-January one
 # for years, so the pin names the extract of 1 December 2026, kept through the Alpha's demos, and
 # moves once, after 12 January and before 30 January, to 270101 (ADR-185). The download is checked
@@ -72,7 +72,7 @@ osrm_image := "ghcr.io/project-osrm/osrm-backend:26.11.0-debian"
 # `just data`'s containers fetch and unpack files from outside, so they run as nobody, holding no
 # capability and unable to gain one, as the stack's own services do (ADR-019).
 data_container := "--rm --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges:true"
-# The steps that fetch nothing run with no network at all.
+# The road network's steps that fetch nothing run with no network at all.
 data_offline := data_container + " --network none"
 
 # List every recipe.
@@ -82,31 +82,30 @@ default:
 # Install the git hooks and every component's dependencies. Run `mise install` first.
 setup: hooks-setup core-setup optimizer-setup research-setup web-setup mobile-setup e2e-setup
 
-# Install the git hooks lefthook.yml runs: the staged files' format and lint, and the secret scan,
-# before each commit, and commitlint on its message.
+# Install the git hooks: format, lint and secret scan on staged files, commitlint on messages.
 hooks-setup:
     lefthook install
 
-# Scan the checked-out branch's whole history for secrets, as CI does on every push, with
-# .gitleaks.toml's rules and accepted findings. An inline `gitleaks:allow` counts for nothing. git
-# log shows no merge's changes by default, so a merge of two branches is read for what its author
-# changed beyond the automatic merge, such as a conflict's resolution, and a merge of more, which
-# git can't merge again, for all it changed against its first parent (ADR-183). A finding is
+# .gitleaks.toml's rules and accepted findings apply. An inline `gitleaks:allow` counts for nothing.
+# git log shows no merge's changes by default, so a merge of two branches is read for what its
+# author changed beyond the automatic merge, such as a conflict's resolution, and a merge of more,
+# which git can't merge again, for all it changed against its first parent (ADR-183). A finding is
 # rotated, never only deleted (NFR-105), and .gitleaksignore then lists its fingerprint.
+# Scan the checked-out branch's whole history for secrets, as CI does on every push.
 secrets:
     gitleaks git --redact --no-banner --verbose --ignore-gitleaks-allow --log-opts="--full-history --diff-merges=remerge HEAD"
     gitleaks git --redact --no-banner --verbose --ignore-gitleaks-allow --log-opts="--min-parents=3 --diff-merges=first-parent HEAD"
 
-# Check a commit message, or a pull request title, written to a file: a Conventional Commit whose
-# first line is under 72 characters. CI checks each pull request's title with it, and the
-# commit-msg hook's script runs the same command, so a path git names reaches commitlint untouched.
-# It skips pnpm's check that src/frontend's packages are current, which a merge that changes them
-# would fail.
+# CI checks each pull request's title with this, and the commit-msg hook's script runs the same
+# command, so a path git names reaches commitlint untouched. It skips pnpm's check that
+# src/frontend's packages are current, which a merge that changes them would fail.
+# Check a commit message or PR title in a file: Conventional Commit, first line under 72 characters.
 commit-message-check file:
     pnpm --config.verify-deps-before-run=false --dir src/frontend exec commitlint --edit "{{ file }}"
 
-# Run every check that CI runs, but the pull request title's, which has no title to check here.
-# Needs Docker, for the core's integration tests, the audit and the development stack.
+# Needs Docker for the core's integration tests, the audit and the development stack. A pull
+# request's title is CI's check alone: there is none to check here.
+# Run every check that CI runs, but the pull request title's. Needs Docker.
 check: core-check optimizer-check research-check web-check mobile-check e2e-check contracts-check audit infra-check secrets
 
 # Reformat every component's code.
@@ -142,10 +141,10 @@ core-format:
 core-gen:
     {{ mvnw }} -B -ntp org.openapitools:openapi-generator-maven-plugin:generate@client-api org.openapitools:openapi-generator-maven-plugin:generate@optimization-api
 
-# Start the core backend on 127.0.0.1:8080, under the dev profile, against a throwaway PostgreSQL
-# container. Needs Docker. The console is readable text with each request's trace ID, and the JSON
-# lines go to logs/core.log at the repository's root (ADR-164). A variable, not an argument, carries
-# the path, so neither PowerShell nor the Maven plugin splits a path that holds a space.
+# The console is readable text with each request's trace ID, and the JSON lines go to logs/core.log
+# at the repository's root (ADR-164). A variable, not an argument, carries the path, so neither
+# PowerShell nor the Maven plugin splits a path that holds a space.
+# Start the core on 127.0.0.1:8080, dev profile, on a throwaway PostgreSQL. Needs Docker.
 [working-directory('src/backend/core')]
 [env("LOGGING_FILE_NAME", justfile_directory() / "logs" / "core.log")]
 core-run:
@@ -164,8 +163,9 @@ core-schema-draft:
 optimizer-setup: && optimizer-gen
     uv sync --locked
 
-# Generate the optimization API's Pydantic models from the contract into the HTTP adapter, never
-# committed; pyproject.toml's [tool.datamodel-codegen] holds the options (ADR-195).
+# pyproject.toml's [tool.datamodel-codegen] holds the options. The models are never committed
+# (ADR-195).
+# Generate the HTTP adapter's Pydantic models from the optimization API's contract.
 [working-directory('src/backend/optimizer')]
 optimizer-gen:
     uv run --locked datamodel-codegen --input ../../../contracts/optimization-api/v1/openapi.yaml --output src/dispatchflow_optimizer/adapters/inbound/http/generated/models.py
@@ -184,9 +184,10 @@ optimizer-format:
     uv run --locked ruff format .
     uv run --locked ruff check --fix .
 
-# Start the optimizer on port 8000, reloading on every change. The console is readable text with
-# each request's trace ID, and the JSON lines go to logs/optimizer.log at the repository's root; the
-# reloader's own few lines stay uvicorn's text (ADR-164).
+# The console is readable text with each request's trace ID, and the JSON lines go to
+# logs/optimizer.log at the repository's root; the reloader's own few lines stay uvicorn's text
+# (ADR-164).
+# Start the optimizer on port 8000, reloading on every change.
 [working-directory('src/backend/optimizer')]
 [env("DISPATCHFLOW_LOG_FORMAT", "console")]
 [env("DISPATCHFLOW_LOG_FILE", justfile_directory() / "logs" / "optimizer.log")]
@@ -283,8 +284,8 @@ e2e-setup:
     npx --no-install playwright install {{ if os() == "linux" { "--with-deps" } else { "" } }} --only-shell chromium
 
 # Format check, strict type check, then the web app's production build in Chromium: the map under
-# the Content Security Policy (#187, ADR-232). It runs the `map` project by name, since #259's demo
-# needs a running stack. Needs no Docker, no `just data` and no network.
+# the Content Security Policy (ADR-232). It runs the `map` project by name, since the demo's suite,
+# once #259 is built, needs a running stack. Needs no Docker, no `just data` and no network.
 [doc("Check the browser tests, then run the map's on the web app's production build")]
 [working-directory('tests/e2e')]
 e2e-check: web-gen
@@ -310,8 +311,8 @@ contracts-check:
 # repository runs the one stack and its one database (ADR-156). It is named with -p, so a
 # COMPOSE_PROJECT_NAME in infra/deploy/.env can't move the stack onto another project's network,
 # where that project's containers would reach the core (ADR-169). The `data` profile holds the
-# services whose files git ignores, tiles (#152) and osrm (#168); `just infra-check`
-# starts none of them, and check_dev_stack.py's DEV_PROFILES holds the same name.
+# services whose files git ignores, tiles and osrm; `just infra-check` starts none of them, and
+# check_dev_stack.py's DEV_PROFILES holds the same name.
 dev_stack := "docker compose -p dispatchflow -f infra/deploy/compose.dev.yaml --profile data"
 dev_env := justfile_directory() / "infra/deploy/.env"
 
@@ -337,8 +338,8 @@ dev: _dev-env _dev-data
     {{ dev_stack }} watch --no-up
 
 # Stop the stack and remove its containers. Its database stays for the next `just dev`. Stop the
-# watch first: one left running rebuilds and starts a service again when its lockfile or manifest
-# changes.
+# watch first: one left running rebuilds and starts a service again when a file that a rebuild rule
+# of compose.dev.yaml watches changes, such as a lockfile.
 [doc("Stop the development stack, keeping its database")]
 dev-down: _dev-env
     {{ dev_stack }} down
@@ -354,11 +355,12 @@ db-reset: _dev-env
 
 # Give the core that `just dev` or `just core-run` started a day to plan: a depot, 5 vehicles with
 # their drivers on the date's roster, and 20 customers in Be'er Sheva with an order each, through
-# the client API (#243, ADR-221). It loads an empty database only, and one date per database, since
-# it gives every seeded Driver account its one driver record. So never seed the demo's database: the
-# demo enters its own fleet (#179), and starts from `just db-reset`. Run it with the fake geocoder: the
-# real one may be asked, and paid, for a customer before the seed places it (ADR-200). The date's
-# pattern keeps anything but a date out of the shell.
+# the client API (ADR-221). It stops before it writes when the core holds a depot, a vehicle, a
+# driver or an order on the date, or too few Driver accounts with no driver record. A database takes
+# one seeded day, since the seed gives every seeded Driver account its one driver record. So never
+# seed the demo's database: the demo enters its own fleet, and starts from `just db-reset`. Run it
+# with the fake geocoder: the real one may be asked, and paid, for a customer before the seed places
+# it (ADR-200). The date's pattern keeps anything but a date out of the shell.
 [doc("Load a day to plan into the running core's empty database: tomorrow in Israel, or YYYY-MM-DD")]
 [working-directory('src/research')]
 [arg("date", pattern='(\d{4}-\d{2}-\d{2})?')]
@@ -380,8 +382,9 @@ _dev-env:
     @{{ if path_exists(dev_env) == "true" { "" } else { error("infra/deploy/.env is missing: copy infra/deploy/.env.example to infra/deploy/.env and fill in its three passwords") } }}
 
 # Format check, lint, strict type check and tests of the checker; then check that the stack's file
-# publishes every port on 127.0.0.1 and gives each service only its own secrets, and start the whole
-# stack in a throwaway project with no port on the host, check it, and remove it. Needs Docker.
+# publishes every port on 127.0.0.1 and gives each service only its own secrets, and start every
+# service under no profile in a throwaway project with no port on the host, check it, and remove it.
+# Check the development stack's checker and its file, then start and check the stack. Needs Docker.
 infra-check:
     {{ infra_tools }} ruff format --check infra/deploy
     {{ infra_tools }} ruff check infra/deploy
@@ -402,11 +405,14 @@ infra-format:
 # so the recipe is the same on Windows and macOS (NFR-208). Needs Docker Desktop and the network. A
 # native Linux Docker is untested: its bind mount keeps the host's owner, so the containers' user,
 # nobody, may be unable to write to data/, and the first step then fails before it writes anything.
-# Steps 1-3 write .part files, and only step 3 swaps them in, after every check passed, so a failure
-# there leaves the served tiles and their BUILD as they were. A failure in steps 4-8 leaves
-# data/osrm/ as it was, but keeps the tiles step 3 already swapped in. The cut goes to data/tiles-cut/,
-# which the service doesn't serve, and its step mounts nothing else, so an unchecked cut is never
-# served and the pmtiles image can't reach the files beside it.
+# Steps 1-3 write .part files, and only step 3 swaps them in, after every check passed, so a failed
+# fetch, cut or check leaves the served tiles and their BUILD as they were. A failure part way
+# through step 3's swap leaves the old BUILD beside files that are missing or new: run the recipe
+# again. A failure in steps 4-7 leaves data/osrm/ as it was, and one part way through step 8's swap
+# leaves no BUILD, so `just dev` refuses the folder; both keep the tiles step 3 already swapped in.
+# The cut goes to data/tiles-cut/, which the service doesn't serve, and its step mounts nothing else
+# of data/, so an unchecked cut is never served and the pmtiles image can't reach the files beside
+# it.
 #   1. Remove a failed run's .part files, make the two folders if they are missing, fetch the
 #      fonts' archive, check its hash, and copy the fonts and sprite with links resolved: the
 #      tiles service follows a link anywhere in its container, so data/tiles/ holds none.
@@ -422,10 +428,10 @@ infra-format:
 #      older extract of Israel and Palestine, and leaves every other file in data/osm/.
 #   6. Clip it to infra/osrm/beer-sheva.geojson with osmium.
 #   7. Prepare the clip for contraction hierarchies with OSRM's car profile, in two steps.
-#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, for a look at the roads OSRM routes on
-#      (the demo's addresses are checked against infra/osrm/beer-sheva.geojson), replace data/osrm/'s files with the prepared ones, and write BUILD
-#      last. A running osrm service keeps what it loaded until it restarts, so the recipe ends
-#      with the command that restarts it.
+#   8. Keep the clip as data/osm/beer-sheva.osm.pbf, for a look at the roads OSRM routes on,
+#      replace data/osrm/'s files with the prepared ones, and write BUILD last. A running osrm
+#      service keeps what it loaded until it restarts, so the recipe ends by printing the command
+#      that restarts it.
 # Steps 6 to 8 fetch nothing, so they run with no network.
 # A hash that doesn't match is printed, so a pin that moved on purpose can be retaken from it.
 [doc("Build the map's tiles and OSRM's road network into data/, from sources checked by hash")]

@@ -63,7 +63,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 @IntegrationTest
 class FleetRosterControllerIT {
 
-    /** The {@code Accept} both apps send on every call (ADR-160 decision 4). */
+    /** The {@code Accept} the apps' shared client sends by default (ADR-160 decision 4). */
     private static final String APPS_ACCEPT =
             MediaType.APPLICATION_JSON_VALUE + ", " + MediaType.APPLICATION_PROBLEM_JSON_VALUE;
 

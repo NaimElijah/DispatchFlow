@@ -6,9 +6,10 @@ import java.util.Objects;
 
 /**
  * An order fixed to a vehicle or a driver. A daily solve serves the order there or drops it
- * (FR-91). The pin is the drop's reason when its target drives no route, or can't serve the order
- * even alone (FR-228); otherwise the drop has another reason, such as <em>displaced</em>. A plan
- * holds at most one pin per order.
+ * (FR-91). The pin is the drop's reason when no vehicle that can drive a route honours it, or when
+ * none that does can serve the order even alone (FR-228), unless a reason tested before it applies,
+ * such as a missing location (ADR-053). Otherwise the drop has another reason, such as
+ * <em>displaced</em>. A plan holds at most one pin per order.
  *
  * @param order the order
  * @param target what it is pinned to

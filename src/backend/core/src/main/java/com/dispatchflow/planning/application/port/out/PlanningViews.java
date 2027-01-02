@@ -227,7 +227,7 @@ public interface PlanningViews {
     List<OrderPlacementFact> listPlacementsOn(DeliveryDate date);
 
     /**
-     * The plans not yet completed that serve or drop any of the given orders (BR-43). The orders
+     * The plans not yet completed that serve or drop any of the given orders (FR-305). The orders
      * carry no date filter, so this is where "not yet completed" is decided (DL §4.3).
      *
      * <p>To Be Implemented.

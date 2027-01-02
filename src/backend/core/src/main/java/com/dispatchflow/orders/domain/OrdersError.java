@@ -151,7 +151,7 @@ public sealed interface OrdersError extends DomainError {
     record OutsideServiceArea() implements OrdersError {}
 
     /**
-     * Retiring a customer that a plan not yet completed uses (BR-43).
+     * Retiring a customer that a plan not yet completed uses (FR-305, DL §4.3).
      *
      * @param customer the refused customer
      * @param plans the plans that use it, ordered by ID
@@ -165,8 +165,8 @@ public sealed interface OrdersError extends DomainError {
     }
 
     /**
-     * A change to a retired customer, retiring it again, or placing an order for it (BR-43, FR-56,
-     * FR-193).
+     * A change to a retired customer, retiring it again, or placing an order for it (FR-56, FR-193,
+     * DL §4.3).
      *
      * @param customer the retired customer
      */

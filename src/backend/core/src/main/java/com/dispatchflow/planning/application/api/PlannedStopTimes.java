@@ -12,7 +12,8 @@ import java.util.Objects;
  *
  * <p>To Be Implemented.
  *
- * @param travelIn the buffered travel from the depot or the stop before it, never negative
+ * @param travelIn the buffered travel from the stop before it, or from where the route starts,
+ *     never negative
  * @param arrival when the vehicle is planned to reach the stop
  * @param serviceStart when service is planned to start; later than the arrival only after a wait
  *     (BR-03)

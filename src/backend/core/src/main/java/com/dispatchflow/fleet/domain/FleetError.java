@@ -57,7 +57,7 @@ public sealed interface FleetError extends DomainError {
 
     /**
      * The vehicle is not active: it is retired, or the register doesn't hold it. So it can't be
-     * changed, retired again, rostered or marked unavailable (BR-43, DL §4.2).
+     * changed, retired again, rostered or marked unavailable (FR-193, DL §4.2).
      *
      * @param vehicle the vehicle
      */

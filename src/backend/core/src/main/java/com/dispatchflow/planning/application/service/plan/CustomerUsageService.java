@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Planning's implementation of Customers &amp; Orders' {@link RecordUsage}, which Customers &amp;
- * Orders asks before it retires a customer (BR-43, DL §2.1's dashed arrow). It reads the plans
+ * Orders asks before it retires a customer (FR-305, DL §2.1's dashed arrow). It reads the plans
  * through {@link PlanningViews}.
  *
  * <p>Customers &amp; Orders names every order of the customer not yet anonymized, whatever its date,

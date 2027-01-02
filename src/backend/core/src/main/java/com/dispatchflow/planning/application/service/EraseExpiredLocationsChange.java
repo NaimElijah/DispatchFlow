@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The three transactions of {@link EraseExpiredLocations}, each of which ends one kind of copy and
- * writes its audit record with the count and no personal data (NFR-184, NFR-257, NFR-260, ADR-110,
+ * writes its audit record with no personal data (NFR-184, NFR-257, NFR-260, ADR-110,
  * ADR-121, ADR-129).
  *
  * <p>To Be Implemented.

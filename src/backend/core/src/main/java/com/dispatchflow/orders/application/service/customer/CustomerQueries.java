@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The customer screens' reads (FR-56, FR-63, FR-134, FR-149, FR-212, FR-216, FR-259): finding a
+ * The customer screens' reads (FR-56, FR-63, FR-134, FR-212, FR-216, FR-259): finding a
  * customer, listing them all a page at a time, one customer's page, the warning about a likely
  * duplicate, and the flagged addresses checked before a solve, with the geocoding lookups still
  * waiting (NFR-135). Every read is the dispatcher's, authorized by role from its operation

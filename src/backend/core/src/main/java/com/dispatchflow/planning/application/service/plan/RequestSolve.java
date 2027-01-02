@@ -32,7 +32,7 @@ import java.util.Optional;
  * choice brings the check against {@code RouteOptimizer#listSolvers()}, which lists only FR-20's
  * solvers; when the optimizer can't be reached for them, the request then goes on unchecked, and
  * if the optimizer is still unreachable when the job runs, it fails as <em>optimizer
- * unavailable</em> (ADR-121 P16). The solver choice also brings
+ * unavailable</em> (ADR-121). The solver choice also brings
  * {@code PlanningSettings}' default solver of each kind, which ADR-004 puts there.
  *
  * <p>{@link RequestSolveChange} holds the transaction, which makes the plan solving, queues the job

@@ -1,3 +1,8 @@
+"""The seed loads its committed day into the core, or stops and says why.
+
+`fake_core.py` stands in for the core.
+"""
+
 import json
 import re
 from datetime import UTC, datetime

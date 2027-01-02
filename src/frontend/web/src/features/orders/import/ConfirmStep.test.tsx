@@ -285,7 +285,8 @@ describe('confirming a preview', () => {
     expect(card.textContent).toContain('2 new customers are created.')
     // A new customer's orders wait for its location (FR-311, BR-14).
     expect(card.textContent).toContain('until then its orders cannot be planned.')
-    // The flagged list opens without the customers an import created, so the text says how to see them.
+    // The flagged list opens without the customers flagged only for an import, so the text says how
+    // to see them.
     expect(card.textContent).toContain(
       'To see them, open Flagged addresses and choose "Created by an import".',
     )

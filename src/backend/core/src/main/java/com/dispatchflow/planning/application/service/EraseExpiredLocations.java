@@ -20,7 +20,7 @@ import com.dispatchflow.planning.application.port.out.solvejob.SolveJobRepositor
  * </ul>
  *
  * <p>Each of the three steps runs in a transaction of its own and writes its audit record there,
- * with the count and no personal data (ADR-110). A step already done finds nothing, so a run
+ * with no personal data (ADR-110). A step already done finds nothing, so a run
  * repeated after a failure is harmless. The scheduler runs it with the other retention steps at
  * 03:00 {@code Asia/Jerusalem} (DL §10.3). {@link EraseExpiredLocationsChange} holds the three
  * transactions, and this step runs them one after the other (ADR-129).

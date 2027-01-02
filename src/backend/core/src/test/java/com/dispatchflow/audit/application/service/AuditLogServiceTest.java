@@ -330,8 +330,9 @@ class AuditLogServiceTest {
     }
 
     /**
-     * Every part of a record comes from the server, so Audit's refusal of one is a bug, thrown as
-     * an {@code IllegalStateException} that no use case takes for its change's refusal (ADR-149).
+     * The server makes or checks every part Audit can refuse, so its refusal of one is a bug,
+     * thrown as an {@code IllegalStateException} that no use case takes for its change's refusal
+     * (ADR-149).
      */
     private static void assertABugCausedBy(ThrowingCallable call, DomainError error) {
         assertThatThrownBy(call)

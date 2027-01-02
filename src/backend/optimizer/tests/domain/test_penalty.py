@@ -1,3 +1,5 @@
+"""`PenaltyScale` derives the drop unit K, prices a drop by priority and refuses bad values."""
+
 import math
 
 import pytest

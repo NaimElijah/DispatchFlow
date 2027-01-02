@@ -1,3 +1,8 @@
+"""The seed's client: the request it sends, the answer it returns and the errors it raises.
+
+A canned `urllib` handler stands in for the network.
+"""
+
 import json
 from collections.abc import Callable
 from email.message import Message

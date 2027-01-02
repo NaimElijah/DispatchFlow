@@ -1,3 +1,8 @@
+"""The service's logging: the lines it writes, its settings and what the lines leave out.
+
+`test_trace.py` holds how a request gets its trace ID.
+"""
+
 import io
 import json
 import logging

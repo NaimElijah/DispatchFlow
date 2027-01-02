@@ -1,3 +1,5 @@
+"""PyVRP is neither installed in the service's environment nor listed in its lockfile (ADR-004)."""
+
 import tomllib
 from importlib.util import find_spec
 from pathlib import Path

@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * A dispatcher replaces an active driver's weekly shift template, which fills the per-date values
  * nobody has set (FR-79, ADR-103). The empty template leaves every date to the default shift. Like
  * every changing call it writes its audit record, a refused attempt's in its own transaction
- * (NFR-23, ADR-110).
+ * (NFR-23, ADR-110). The web layer's call wrapper records a stale version instead (ADR-140).
  *
  * <p>To Be Implemented. The Alpha leaves weekly shifts out (DL §4.2).
  */
